@@ -14,6 +14,8 @@ $f="$env:TEMP\Installer-Jarvis.bat"; iwr https://github.com/TonyNio-IA/Jarvis-as
 
 **▶ Installer et utiliser Jarvis de A à Z, en vidéo (13 min) : [le tutoriel complet, version 1.73](https://youtu.be/yesA0x9CbMM)**
 
+**▶ La conversation vocale (bêta), en vidéo (3 min) : [la démo](https://youtu.be/37qGZVvGeFQ)**
+
 **▶ Tout ce qu'il sait faire, en vidéo (20 min) : [J'ai créé mon propre JARVIS : tout ce qu'il sait faire](https://www.youtube.com/watch?v=xOM06Lr_elk)** · la première démo (6 min) : [Je parle à mon PC et il m'obéit](https://www.youtube.com/watch?v=3Xd91q7618U)
 
 **Jarvis est un assistant vocal en français pour Windows 11.** Tu dis « Jarvis », il comprend ta demande, y répond à voix haute et agit sur ton PC : ouvrir une application, gérer les fenêtres, lancer de la musique, poser un rappel, lire ou traduire un texte copié, décrire ce qui est à l'écran. Les demandes simples sont traitées sur le PC en une seconde ; les autres sont confiées à Claude.
@@ -37,7 +39,7 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 
 - **Apparence** : thèmes prêts à l'emploi (Vice City, Iron Man, Océan, Forêt, Aurore, Galaxie, Graphite...), aperçu du thème au simple survol, reflets, suivi de la souris, danse sur la musique, mode discret, jauges, position et taille.
 - **Son** : bips, voix d'homme ou de femme, vitesse, sensibilité du micro et du mot de réveil, vidéos des enfants en français seulement.
-- **Conversation vocale (bêta)** : parler à Jarvis comme à une personne et lui couper la parole en parlant. Réservé à l'abonnement Claude Pro (ou supérieur) : voir [Nouveau en 1.70](#nouveau-en-170).
+- **Conversation vocale (bêta)** : parler à Jarvis comme à une personne et lui couper la parole en parlant. Réservé à l'abonnement Claude Pro (ou supérieur) : voir [Nouveau en 1.70](#nouveau-en-170), et [la démo en vidéo](https://youtu.be/37qGZVvGeFQ).
 - **Assistants** : relier Claude, ou brancher un assistant gratuit de secours.
 - **Comptes** : les mails et l'agenda de chaque profil.
 - **Alertes, Profils, Historique** : alertes météo, les personnes du foyer, les dernières demandes et réponses.

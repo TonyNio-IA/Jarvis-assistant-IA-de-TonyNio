@@ -16,6 +16,8 @@ This line downloads the installer of the latest release published on this page (
 
 **▶ Installing and using Jarvis from A to Z, on video (13 min, in French): [the full tutorial, version 1.73](https://youtu.be/yesA0x9CbMM)**
 
+**▶ Voice conversation (beta), on video (3 min, in French): [the demo](https://youtu.be/37qGZVvGeFQ)**
+
 **▶ Everything it can do, on video (20 min, in French): [I built my own JARVIS: everything it can do](https://www.youtube.com/watch?v=xOM06Lr_elk)** · the first demo (6 min): [watch on YouTube](https://www.youtube.com/watch?v=3Xd91q7618U)
 
 **Jarvis is a voice assistant for Windows 11 that speaks and understands French.** Say "Jarvis", then your request: it answers aloud and acts on your PC. It opens apps, manages windows, plays music, sets reminders, reads or translates copied text, and describes what is on screen. Simple requests are handled on the PC in about a second; everything else is sent to Claude.
@@ -39,7 +41,7 @@ Everything can be set without editing a file: right-click the reactor then « R�
 
 - **Apparence** (appearance): ready-made themes (Vice City, Iron Man, Ocean, Forest, Aurora, Galaxy, Graphite...), a preview of a theme just by hovering it, reflections, mouse tracking, dancing to music, compact mode, gauges, position and size.
 - **Son** (sound): beeps, male or female voice, speed, microphone and wake-word sensitivity, French-only videos for kids.
-- **Conversation vocale (beta)**: talk to Jarvis like to a person and interrupt it just by speaking. Requires a Claude Pro subscription (or higher): see [New in 1.70](#new-in-170).
+- **Conversation vocale (beta)**: talk to Jarvis like to a person and interrupt it just by speaking. Requires a Claude Pro subscription (or higher): see [New in 1.70](#new-in-170), and [the video demo (in French)](https://youtu.be/37qGZVvGeFQ).
 - **Assistants**: link Claude, or connect a free backup assistant.
 - **Comptes** (accounts): each profile's mail and calendar.
 - **Alertes, Profils, Historique**: weather alerts, household members, the latest requests and answers.
