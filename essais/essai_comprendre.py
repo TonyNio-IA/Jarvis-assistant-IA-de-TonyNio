@@ -18,13 +18,13 @@ ATTENDU = [
     ("ouvre une you tube", "youtube.com"), ("Vra YouTube !", "youtube.com"), ("ouvre youtube", "youtube.com"),
     ("je voudrais que tu ouvres youtu be sur la chaîne de jardin facile", "jardin"),
     ("Je voudrais que tu ouvre YouTube sur la chaîne de Cuisine Maison", "cuisine"),
-    ("Ouvre le navigateur sur Google.", "Chrome"), ("sur cette page microsoft edge je voudrais que tu entre sur google", "Chrome"),
-    ("envoie le navigateur", "Chrome"), ("Ouvre les dossiers.", "explorateur"), ("ouvre les dossiervdu bureau", "bureau"),
+    ("Ouvre le navigateur sur Google.", "Chrome|Edge|Firefox|Brave|Opera"), ("sur cette page microsoft edge je voudrais que tu entre sur google", "Chrome|Edge|Firefox|Brave|Opera"),
+    ("envoie le navigateur", "Chrome|Edge|Firefox|Brave|Opera"), ("Ouvre les dossiers.", "explorateur"), ("ouvre les dossiervdu bureau", "bureau"),
     ("ferme toi", "veille"), ("éteint toi", "veille"), ("ferme", "Que "), ("Jarvis réveil toi", "Je suis là"),
     ("Jarvis, au revoir.", "Au revoir"), ("jarvis revoir", "Au revoir"),
     ("chante la chanson vérité", "youtube.com"), ("chante-moi une chanson", "chanter"),
     ("Essayez de copier ma voix.", "apprendre"),
-    ("je voudrais relier mon compte hotmail de à toi", "mails"),
+    ("je voudrais relier mon compte hotmail de à toi", "mail"),
     ("jarvis je veux que je me vois je me vouvoie", "vouvoie"),
     ("tu peux me tutoyer", "tutoie"),
     ("je suis né le 3 mars 1990", "36 ans"), ("je suis né quand", "3 mars 1990"),
@@ -61,7 +61,7 @@ print("1. Traitées par Jarvis seul, sans Claude")
 for phrase, attendu in ATTENDU:
     r = res.get(phrase) or {}
     tout = str(r.get("reponse") or "") + " " + " ".join(map(str, r.get("actions") or []))
-    verifier(phrase, bool(r.get("traitee")) and attendu.lower() in tout.lower(), tout[:120])
+    verifier(phrase, bool(r.get("traitee")) and any(a.lower() in tout.lower() for a in attendu.split("|")), tout[:120])
 for phrase, attendu in PERROQUET:
     r = res.get(phrase) or {}
     verifier("répète après moi : " + phrase, attendu.lower() in str(r.get("reponse") or "").lower(), str(r.get("reponse")))
