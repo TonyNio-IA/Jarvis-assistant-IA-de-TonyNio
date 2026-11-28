@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.71**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.72**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -46,6 +46,15 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.72
+
+- **Écrire directement au créateur de Jarvis.** Dites « Jarvis, envoie un message à ton créateur » : Jarvis répond « Oui, je t'écoute » et envoie votre phrase. Vous pouvez aussi écrire dans Réglages, onglet **Assistance**. La réponse s'affiche, Jarvis la lit une fois, et toute la conversation reste dans l'onglet. Votre PC ne peut lire que sa propre conversation ; « Effacer ma conversation » l'efface partout. Rien en mode enfant ni invité.
+- **Nouvel onglet Assistance** (aussi par clic droit sur le réacteur) : signaler un problème, proposer une amélioration, votre numéro d'utilisateur anonyme, et les notifications du créateur.
+- **Annonces du créateur** : de courtes annonces signées (même signature que les mises à jour), affichées puis lues une seule fois. Interrupteur dans l'onglet Assistance. Rien n'est envoyé : Jarvis lit seulement un fichier public.
+- **Alerte micro** : si le micro semble muet, ou si Jarvis n'entend jamais « Jarvis », il le dit une fois par jour, par écrit puis à voix haute. Calcul fait sur le PC uniquement.
+- **« Prends une photo de l'écran »** fait une capture d'écran, même sans Claude.
+- **Les petites fenêtres** (QR code du Wi-Fi invité, rappel confié à Windows, IA locale) prennent le thème de Jarvis ; les boutons de la fenêtre IA locale restent visibles même avec un long texte.
 
 ## Nouveau en 1.71
 
@@ -722,7 +731,7 @@ Facultatif : avec une clé de l'API officielle de Météo-France (portail-api.me
 | `jarvis_tts.py` | La voix Windows de secours |
 | `jarvis_config.py` | La lecture des réglages personnels (`config.json`) |
 | `config.exemple.json` | Le modèle de réglages personnels à copier |
-| `installation-stable.txt` | Une ligne : la version sur laquelle démarre une nouvelle installation, actuellement la 1.71 (les mises à jour vont toujours vers la dernière version) |
+| `installation-stable.txt` | Une ligne : la version sur laquelle démarre une nouvelle installation, actuellement la 1.72 (les mises à jour vont toujours vers la dernière version) |
 | `installateur/` | L'installateur : `Installer-Jarvis.bat` fait tout le travail ; `lanceur.cs` est le petit programme `.exe` qui porte l'icône du réacteur et lance ce `.bat` ; `Lisez-moi-si-Windows-bloque.txt` est l'aide en cas de blocage par Windows |
 | `requirements.txt` | Les modules Python nécessaires |
 | `LICENSE.md` | La licence (PolyForm Strict 1.0.0) |
@@ -759,6 +768,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.72 | Mise à jour forcée : écrire directement au créateur (« envoie un message à ton créateur », onglet Assistance) ; annonces signées ; alerte micro ; les nouvelles installations commencent en 1.72. |
 | 1.71 | Mise à jour forcée : mémoire plus fiable (oublier, corriger) ; « et demain ? » ; thème Graphite en option ; réglages par familles et au clavier ; installateur « Étape N sur M » ; les nouvelles installations commencent en 1.71. |
 | 1.70 | Conversation vocale (bêta, réservée à Claude Pro) ; Jarvis comprend plus de choses sans Claude ; fautes corrigées pour Wikipédia ; micro ou casque changé repéré en une seconde. |
 | 1.69 | Mise à jour forcée : mises à jour signées (manifeste signé, chaque fichier vérifié avant d'arrêter Jarvis) ; un refus des rapports n'est plus jamais réactivé ; essais publics lancés par GitHub à chaque envoi. |

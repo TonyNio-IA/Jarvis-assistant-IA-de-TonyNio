@@ -36,12 +36,15 @@ DETAIL = ("Rapport technique : les phrases mal comprises, les erreurs, les fonct
           "le matériel du PC, les réglages jamais faits, les assistants de secours branchés (le nom du service seulement), les appareils associés (sans leur nom), le type des appareils "
           "que Jarvis ne sait pas encore piloter et les ateliers des enfants arrêtés (nom de l'atelier et étape "
           "seulement).\n\n"
-          "Rapport complet : la même chose, plus vos conversations avec Jarvis.\n\n"
+          "Rapport complet : la même chose, plus vos conversations avec Jarvis. Le contenu de vos mails et de votre "
+          "agenda n'y figure jamais : une réponse qui les lit est remplacée par une mention neutre.\n\n"
           "Avant l'envoi, les textes sont nettoyés : prénoms des profils, ville, adresses mail, numéros de téléphone et "
           "codes sont remplacés. Aucune voix n'est envoyée. Les rapports sont gardés 12 mois, puis effacés.\n\n"
           "Dans tous les cas, un compteur anonyme (un numéro propre à ce PC, sans lien avec vous, la version de Jarvis et de Windows, et le "
           "type de matériel : processeur, mémoire, carte graphique, portable ou fixe) sert à "
           "compter les utilisateurs ; il se coupe dans les réglages.\n\n"
+          "Jarvis peut aussi recevoir des annonces ou des réponses du créateur (Réglages, onglet « Assistance »). "
+          "Il ne fait que les lire : rien n'est envoyé, et l'interrupteur s'y trouve.\n\n"
           "Vous pouvez changer d'avis à tout moment (Réglages, rubrique « Rapports »), et y effacer vos données. "
           "Contact : " + jarvis_rapports.CONTACT)
 

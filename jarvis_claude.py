@@ -93,7 +93,7 @@ def rapport(nom, *args, **kwargs):
     except Exception as erreur_rapport:
         print("(Rapports :", nom, type(erreur_rapport).__name__, ")")
 
-VERSION = "1.71"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.72"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -1353,25 +1353,75 @@ def demander_avec_secours(message, demande, longue=False, morceau=None):
         rattrape = rattrapage_local(demande)           # ce que Jarvis sait encore faire sans Claude
         if rattrape:
             return rattrape, False
+    module = None
     try:
         import jarvis_assistants
-        if not jarvis_assistants.utilisable_maintenant():
-            return proposer_un_assistant(reponse), erreur     # limite de Claude : une solution, pas seulement le constat
-        if not longue:                                 # ouvrir une application : l'assistant de secours n'a pas accès au PC
-            locale = jarvis_assistants.reponse_action(demande, os.path.exists(CLAUDE_EXE))
-            if locale:
-                print("Secours : réponse locale (ouverture d'application non trouvée)")
-                return locale, False
-        texte, nom, _ = (jarvis_assistants.demander(demande, True) if longue
-                         else jarvis_assistants.demander(demande))
-        if texte:
-            print("Secours :", nom)
-            if os.path.exists(CLAUDE_EXE):         # Claude est là mais indisponible : on le dit ; sinon, pas de bavardage
-                return f"Claude n'est pas disponible, j'ai demandé à {nom}. {texte}", False
-            return texte, False
+        module = jarvis_assistants
+        if jarvis_assistants.utilisable_maintenant():
+            if not longue:                             # ouvrir une application : l'assistant de secours n'a pas accès au PC
+                locale = jarvis_assistants.reponse_action(demande, os.path.exists(CLAUDE_EXE))
+                if locale:
+                    print("Secours : réponse locale (ouverture d'application non trouvée)")
+                    return locale, False
+            texte, nom, _ = (jarvis_assistants.demander(demande, True) if longue
+                             else jarvis_assistants.demander(demande))
+            if texte:
+                print("Secours :", nom)
+                if os.path.exists(CLAUDE_EXE):     # Claude est là mais indisponible : on le dit ; sinon, pas de bavardage
+                    return f"Claude n'est pas disponible, j'ai demandé à {nom}. {texte}", False
+                return texte, False
     except Exception as erreur_secours:
         print("Secours :", erreur_secours)
-    return reponse, erreur
+    if not longue:                                 # personne pour répondre : Jarvis cherche lui-même (Wikipédia)
+        trouve = recherche_seule(demande)
+        if trouve:
+            return trouve, False
+    raison = _raison_assistants(module) if module else ""
+    if raison:                                     # des assistants sont branchés mais bloqués : dire pourquoi et quoi faire
+        print("Secours : assistants indisponibles :", raison)
+        return raison, erreur
+    return proposer_un_assistant(reponse), erreur  # limite de Claude : une solution, pas seulement le constat
+
+
+def recherche_seule(demande):
+    """Une question de savoir (capitale, hauteur, qui a inventé, c'est quoi...) : la réponse de Wikipédia, ou None.
+    Jamais en mode enfant (Wikipédia n'est pas filtré pour les enfants) ni invité."""
+    try:
+        import jarvis_enfant
+        import jarvis_extras
+        if jarvis_enfant.actif() or jarvis_extras.invite():
+            return None
+        import jarvis_recherche
+        return jarvis_recherche.repondre(demande)
+    except Exception as erreur:
+        print("Recherche seule :", type(erreur).__name__, erreur)
+        return None
+
+
+def _raison_assistants(module):
+    """Assistants branchés mais tous bloqués : la raison (complète une fois par heure, courte ensuite), ou « »."""
+    try:
+        import jarvis_enfant
+        import jarvis_extras
+        if jarvis_enfant.actif() or jarvis_extras.invite():
+            return ""
+        raison = module.pourquoi_indisponible()
+    except Exception as erreur:
+        print("Raison assistants :", erreur)
+        return ""
+    if not raison:
+        return ""
+    vous = bool(jarvis_personnalite.vouvoiement())
+    if _une_fois_par_heure("raison_assistants"):
+        suite = (" Pour les vérifier, dites : ouvre les assistants." if vous
+                 else " Pour les vérifier, dis : ouvre les assistants.")
+        texte = raison + suite
+    else:
+        texte = ("Vos assistants ne peuvent pas répondre pour le moment. Dites : ouvre les assistants." if vous
+                 else "Tes assistants ne peuvent pas répondre pour le moment. Dis : ouvre les assistants.")
+    if vous:
+        texte = texte.replace("Tes assistants", "Vos assistants").replace("ton accord", "votre accord")
+    return texte
 
 
 claude = ClaudeContinu()
@@ -1811,6 +1861,13 @@ def traiter(demande, recognizer):
     mesure = (f"Whisper {whisper_ici:.1f} s, " if whisper_ici else "")
     minuscules = demande.lower()
     sous_titre(derniers_textes[0] if derniers_textes else demande)
+    if jarvis_commandes.dictee_createur_en_attente():    # « Oui, je t'écoute. » : cette phrase EST le message au créateur
+        reponse = jarvis_commandes.commande_instantanee(derniers_textes or [demande])
+        derniere_reponse = reponse
+        etat("reponse")
+        interrompu = parler(reponse)
+        preparer_ecoute(recognizer)
+        return interrompu
     # Qui parle ? Si la voix d'un autre profil est reconnue, Jarvis passe dessus avant de répondre
     bonjour_profil = ""
     try:
@@ -2319,6 +2376,14 @@ def conversation(demande, recognizer):
             jarvis_commandes.demander_confirmation("maj")
             if parler(jarvis_maj.annonce()):
                 break
+        elif (not jarvis_commandes.confirmation_en_attente() and not jarvis_accueil.en_attente_de_reponse()):
+            try:                           # une annonce signée, dite une seule fois, après une réponse (jamais en pleine question)
+                import jarvis_annonces
+                texte_annonce = jarvis_annonces.a_dire()
+            except Exception:
+                texte_annonce = None
+            if texte_annonce and parler(texte_annonce):
+                break
         # Après une question (éteindre le PC ? une question de quiz ?), Jarvis attend plus longtemps la réponse
         delai = (DELAI_ECOUTE_DEMANDE if jarvis_commandes.confirmation_en_attente()
                  or (derniere_reponse or "").rstrip().endswith("?") else DELAI_SUITE)
@@ -2745,6 +2810,16 @@ def main():
         if "je suis revenu à la version" in reprise:      # retour à la version d'avant : ça, il faut le dire
             point_pret.put((reprise, None))
     jarvis_maj.verifier_en_arriere_plan()        # une version plus récente est-elle publiée sur GitHub ?
+    try:
+        import jarvis_annonces
+        jarvis_annonces.verifier_en_arriere_plan()   # une annonce signée du créateur ? (jamais bloquant)
+    except Exception as erreur_annonces:
+        print("Annonces :", erreur_annonces)
+    try:
+        import jarvis_chat
+        jarvis_chat.suivre_en_arriere_plan()        # réponses du créateur au chat d'assistance
+    except Exception as erreur_chat:
+        print("Chat :", erreur_chat)
     threading.Thread(target=_surveiller_ecoute, daemon=True).start()   # note où l'écoute s'arrête, si elle s'arrête
 
     heure = time.localtime().tm_hour

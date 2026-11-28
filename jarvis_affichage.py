@@ -488,6 +488,7 @@ class Affichage:
                 (4, "" if coupe else "", "Rallumer le micro" if coupe else "Couper le micro"),
                 (None, None, None),
                 (3, "", "Réglages"),
+                (7, "\ue8f2", "Assistance"),
                 (None, None, None),
                 (5, "\ue7ba", "Signaler un problème"),
                 (6, "\uea80", "Proposer une amélioration"),
@@ -569,6 +570,13 @@ class Affichage:
         if choix == 3:
             try:
                 import jarvis_reglages_ui
+                jarvis_reglages_ui.ouvrir()
+            except Exception as erreur:
+                print("Réglages indisponibles :", erreur)
+        elif choix == 7:                          # Assistance : les Réglages, ouverts directement sur cet onglet
+            try:
+                import jarvis_reglages_ui
+                jarvis_reglages_ui._fenetre["page"] = "Assistance"
                 jarvis_reglages_ui.ouvrir()
             except Exception as erreur:
                 print("Réglages indisponibles :", erreur)

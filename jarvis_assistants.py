@@ -30,7 +30,9 @@ import jarvis_config
 
 FICHIER = jarvis_config.chemin("assistants.json")
 DELAI_REPONSE_S = 60
-PAUSE_QUOTA_S = 3600          # un compte à court de quota est mis de côté une heure
+PAUSE_QUOTA_S = 3600          # un compte à court de quota (deux fois en 20 minutes) est mis de côté une heure
+PAUSE_QUOTA_COURTE_S = 90     # première limite : souvent « trop de questions à la minute » (Gemini, Groq) : 1 min 30
+QUOTA_REPETE_S = 20 * 60
 PAUSE_PANNE_S = 300           # un fournisseur qui ne répond pas : 5 minutes
 MAX_REPONSE = 4000            # caractères gardés d'une réponse (Jarvis la lit à voix haute)
 _verrou = threading.RLock()
@@ -372,6 +374,55 @@ def disponible():
         return False
 
 
+def _minutes(secondes):
+    m = max(1, int(round(secondes / 60)))
+    return "1 minute" if m == 1 else f"{m} minutes"
+
+
+def pourquoi_indisponible():
+    """Phrase simple qui dit pourquoi aucun assistant branché ne peut répondre maintenant (désactivé après une clé
+    refusée, en pause après une limite ou une panne, accord pas donné...). « » s'il n'y a aucun compte, ou si un compte
+    est prêt. Ne lève jamais d'erreur. Rien de secret dedans (ni clé, ni question)."""
+    try:
+        d = charger()
+        comptes = d.get("comptes") or []
+        if not comptes or _utilisables(d):
+            return ""
+        maintenant = time.time()
+        raisons = []
+        for c in comptes:
+            nom = re.sub(r"\s*\((?:gratuit|français|sur ton PC|des centaines)[^)]*\)", "", nom_affiche(c))
+            if not (c.get("cle") or PAR_ID.get(c.get("fournisseur"), {}).get("sans_cle")):
+                raisons.append(f"{nom} n'a pas de clé")
+            elif not c.get("actif", True):
+                raisons.append(f"{nom} est désactivé" + (", sa clé a été refusée" if "clé" in str(c.get("derniere_erreur", "")) else ""))
+            elif c.get("pause_jusqua", 0) > maintenant:
+                pourquoi = "a atteint sa limite" if "limite" in str(c.get("derniere_erreur", "")) else "ne répondait pas"
+                raisons.append(f"{nom} {pourquoi}, je le réessaie dans {_minutes(c['pause_jusqua'] - maintenant)}")
+            elif not (d.get("consentement") or sur_ce_pc(c)):
+                raisons.append(f"{nom} attend ton accord pour l'envoi des questions")
+        if not raisons:
+            return ""
+        return "Tes assistants ne peuvent pas répondre pour le moment : " + " ; ".join(raisons[:3]) + "."
+    except Exception as erreur:
+        print("Assistants, raison :", erreur)
+        return ""
+
+
+def reprendre_pauses():
+    """« Réessaie les assistants » : enlève les pauses (pas les comptes désactivés pour une clé refusée)."""
+    with _verrou:
+        d = charger()
+        n = 0
+        for c in d["comptes"]:
+            if c.get("pause_jusqua", 0) > time.time():
+                c["pause_jusqua"] = 0
+                n += 1
+        if n:
+            sauver(d)
+        return n
+
+
 # ------------------------------------------------------------------ appels réseau
 
 class Erreur(Exception):
@@ -576,8 +627,14 @@ def demander(texte, longue=False):
                 derniere = str(e)
                 journaliser(c, texte, "", f"{e.genre} : {e}", time.time() - debut if "debut" in dir() else 0)
                 duree = {"quota": PAUSE_QUOTA_S, "panne": PAUSE_PANNE_S, "adresse": PAUSE_PANNE_S}.get(e.genre, 0)
+                if e.genre == "quota":         # une limite « à la minute » passe vite : une heure seulement si ça revient
+                    if time.time() - float(c.get("quota_vu", 0) or 0) > QUOTA_REPETE_S:
+                        duree = PAUSE_QUOTA_COURTE_S
+                    modifier_compte(c["id"], quota_vu=time.time())
                 if e.genre == "cle":
                     modifier_compte(c["id"], actif=False, derniere_erreur=str(e))
+                elif e.genre == "modele":      # modèle retiré par le fournisseur : on en choisira un autre la prochaine fois
+                    modifier_compte(c["id"], modele="", derniere_erreur=str(e), pause_jusqua=time.time() + 30)
                 else:
                     modifier_compte(c["id"], pause_jusqua=time.time() + duree, derniere_erreur=str(e))
             except Exception as e:

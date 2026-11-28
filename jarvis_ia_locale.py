@@ -193,6 +193,15 @@ def fenetre(demo=False):
     import tkinter as tk
     from tkinter import ttk
     f = tk.Tk()
+    import jarvis_theme_fenetre
+    T = jarvis_theme_fenetre.appliquer(f)
+    try:
+        style = ttk.Style(f)
+        style.theme_use("clam")
+        style.configure("Horizontal.TProgressbar", troughcolor=T["CREUX"], background=T["ACCENT"],
+                        bordercolor=T["BORD"], lightcolor=T["ACCENT"], darkcolor=T["ACCENT"])
+    except Exception:
+        pass
     f.title("Jarvis – une IA gratuite sur ton PC")
     larg = min(720, f.winfo_screenwidth() - 60)
     haut = min(560, f.winfo_screenheight() - 100)
@@ -205,9 +214,9 @@ def fenetre(demo=False):
     texte.pack(fill="both", expand=True, padx=16)
     f.bind("<Configure>", lambda e: texte.config(wraplength=max(300, f.winfo_width() - 40)))
     barre = ttk.Progressbar(f, maximum=1000)
-    detail = tk.Label(f, font=("Segoe UI", 10), anchor="w", fg="#555")
+    detail = tk.Label(f, font=("Segoe UI", 10), anchor="w", fg=T["DISCRET"])
     boutons = tk.Frame(f)
-    boutons.pack(fill="x", padx=16, pady=14)
+    boutons.pack(fill="x", padx=16, pady=14, side="bottom", before=texte)
     etat = {"annule": False}
 
     def montrer(t, corps, actions=()):
@@ -216,13 +225,14 @@ def fenetre(demo=False):
         for b in boutons.winfo_children():
             b.destroy()
         for nom, fonction, principal in actions:
-            tk.Button(boutons, text=nom, font=police, command=fonction, padx=12,
-                      bg="#2e7d32" if principal else None, fg="white" if principal else None).pack(side="right", padx=4)
+            tk.Button(boutons, text=nom, font=police, command=fonction, padx=12, relief="flat", cursor="hand2",
+                      bg=T["ACCENT"] if principal else T["PANNEAU2"], fg=T["ENCRE"] if principal else T["TEXTE"],
+                      activebackground=T["SURVOL"], activeforeground=T["TEXTE"]).pack(side="right", padx=4)
 
     def progression(visible):
         if visible:
-            barre.pack(fill="x", padx=16, before=boutons)
-            detail.pack(fill="x", padx=16, before=boutons)
+            detail.pack(fill="x", padx=16, side="bottom", after=boutons)
+            barre.pack(fill="x", padx=16, side="bottom", after=boutons)
         else:
             barre.pack_forget()
             detail.pack_forget()

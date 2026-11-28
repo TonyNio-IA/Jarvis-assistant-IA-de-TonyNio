@@ -424,6 +424,18 @@ AIDE = [
      "Quand une phrase ressemble de très près à une commande connue, Jarvis la propose au lieu de se tromper."),
     ("Bases", "« premiers pas »", "Rouvre la fenêtre de bienvenue : comment me parler et quoi essayer."),
     ("Bases", "« fais un diagnostic »", "Vérifie le micro, le son, Whisper, Claude et la connexion (onglet Santé)."),
+    ("Bases", "« envoie ton rapport »", "Envoie tout de suite le rapport, si les rapports sont allumés (page Rapports)."),
+    ("Bases", "« envoie un message à ton créateur »",
+     "Jarvis répond « Oui, je t'écoute » : ta phrase suivante part au créateur de Jarvis. Sa réponse arrive dans Réglages, "
+     "onglet Assistance (où tu peux aussi lui écrire), et Jarvis te la lit. « non, laisse tomber » annule."),
+    ("Bases", "« réessaie les assistants »", "Remet en service les assistants mis en pause après une limite, ou dit pourquoi ils ne répondent pas."),
+    ("Bases", "Suivre les nouveautés de Jarvis",
+     "Sur la page GitHub du projet, clique sur « Watch », puis « Custom », puis coche « Releases » : GitHub te prévient à chaque nouvelle "
+     "version. Tu peux aussi suivre le flux https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases.atom dans un lecteur RSS."),
+    ("Windows", "« fais les mises à jour de Windows »", "Ouvre Windows Update (la mise à jour de Jarvis, c'est « mets-toi à jour »)."),
+    ("Windows", "« ouvre le menu Démarrer », « prends une photo »", "Le menu Démarrer ; l'application Caméra de Windows."),
+    ("Windows", "« ouvre le fichier lettre de motivation », « ouvre le PDF facture »",
+     "Cherche dans le Bureau, les Documents, les Téléchargements et OneDrive, et ouvre le plus récent."),
     ("Heure et météo", "« quelle heure est-il ? », « quel jour sommes-nous ? »", ""),
     ("Heure et météo", "« quelle heure est-il à Tokyo ? »", "L'heure dans une autre ville."),
     ("Heure et météo", "« quel temps fait-il demain ? »", "La météo de ta ville (« ma ville est … » pour la changer)."),
@@ -1640,6 +1652,12 @@ def _construire():
                      lambda v: jarvis_rapports.regler("testeur", bool(v))).pack(side="right", padx=12)
         _texte_souple(tk.Label(cadre, text="Je veux tester les nouvelles versions en avance", wraplength=px(400),
                                justify="left", anchor="w", bg=PANNEAU2, fg=TEXTE, font=POLICE))
+        cadre = ligne()
+        interrupteur(cadre, jarvis_rapports.valeur("annonces", True),
+                     lambda v: jarvis_rapports.regler("annonces", bool(v))).pack(side="right", padx=12)
+        _texte_souple(tk.Label(cadre, text="Annonces de Jarvis : une courte phrase signée du créateur, dite une seule fois "
+                                           "(rien n'est envoyé)",
+                               wraplength=px(400), justify="left", anchor="w", bg=PANNEAU2, fg=TEXTE, font=POLICE))
         section("Écrire au créateur de Jarvis")
         cadre = ligne()
         bouton(cadre, "Signaler un problème", lambda: jarvis_rapports_ui.ouvrir_message("probleme"),
@@ -2278,6 +2296,179 @@ def _construire():
         tk.Label(page, text="Cet onglet est en test : tes retours m'aident à l'améliorer.", bg=PANNEAU, fg=DISCRET,
                  font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
 
+    def page_assistance():
+        import jarvis_annonces
+        import jarvis_rapports
+        import jarvis_rapports_ui
+        vider()
+        titre("Assistance", "Écrire au créateur de Jarvis, et retrouver ici ses réponses et ses annonces. "
+                            "Rien ne part sans votre accord.")
+        section("Écrire au créateur de Jarvis")
+        cadre = ligne()
+        bouton(cadre, "Signaler un problème", lambda: jarvis_rapports_ui.ouvrir_message("probleme"),
+               fort=True).pack(side="left", padx=12, pady=8)
+        bouton(cadre, "Proposer une amélioration", lambda: jarvis_rapports_ui.ouvrir_message("idee")).pack(
+            side="left", pady=8)
+        numero = jarvis_annonces.mon_numero()
+        if numero:
+            tk.Label(page, text=f"Votre numéro d'utilisateur : {numero}. C'est un numéro anonyme : il permet au créateur "
+                                "de vous répondre ici, sans savoir qui vous êtes.", bg=PANNEAU, fg=DISCRET, font=POLICE,
+                     wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(4, 0))
+        section("Notifications")
+        cadre = ligne()
+        interrupteur(cadre, jarvis_rapports.valeur("annonces", True),
+                     lambda v: jarvis_rapports.regler("annonces", bool(v))).pack(side="right", padx=12)
+        _texte_souple(tk.Label(cadre, text="Recevoir les réponses et les annonces du créateur (affichées, dites à voix "
+                                           "haute une seule fois, puis gardées ici). Rien n'est envoyé.",
+                               wraplength=px(400), justify="left", anchor="w", bg=PANNEAU2, fg=TEXTE, font=POLICE))
+        liste = jarvis_annonces.historique()
+
+        def tout_effacer():
+            if messagebox.askyesno("Jarvis", "Effacer toutes les notifications gardées sur ce PC ?", parent=racine):
+                jarvis_annonces.effacer()
+                page_assistance()
+
+        if not liste:
+            tk.Label(page, text="Aucune notification pour l'instant. Quand le créateur vous répond ou a quelque chose à "
+                                "dire, ça s'affichera ici.", bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520),
+                     justify="left").pack(anchor="w", padx=22, pady=8)
+        else:
+            cadre = ligne()
+            bouton(cadre, "Tout effacer", tout_effacer).pack(side="right", padx=12, pady=6)
+            tk.Label(cadre, text=f"{len(liste)} notification(s) gardée(s) sur ce PC", bg=PANNEAU2, fg=TEXTE,
+                     font=POLICE).pack(side="left", padx=12, pady=8)
+            for a in liste:
+                cadre = ligne()
+                neuf = not a.get("lu")
+
+                def effacer_une(i=a["id"]):
+                    jarvis_annonces.effacer(i)
+                    page_assistance()
+                bouton(cadre, "Effacer", effacer_une).pack(side="right", padx=12, pady=6)
+                bloc = tk.Frame(cadre, bg=PANNEAU2)
+                bloc.pack(side="left", fill="x", expand=True, padx=12, pady=6)
+                tk.Label(bloc, text=(a.get("date") or "") + ("   NOUVEAU" if neuf else ""), bg=PANNEAU2,
+                         fg=accent["c"] if neuf else DISCRET, font=("Segoe UI Semibold", 9)).pack(anchor="w")
+                _texte_souple(tk.Label(bloc, text=a["texte"], wraplength=px(380), justify="left", anchor="w",
+                                       bg=PANNEAU2, fg=TEXTE, font=POLICE))
+            jarvis_annonces.marquer_lu()            # les avoir ouvertes suffit : elles ne sont plus « nouvelles »
+
+        bloc_chat()
+
+    def bloc_chat():
+        """Tout en bas de l'onglet Assistance : la conversation avec le créateur, et une zone pour lui écrire."""
+        import jarvis_chat
+        section("Discuter avec le créateur")
+        if not jarvis_chat.actif():
+            tk.Label(page, text="Pas disponible en mode enfant ni en mode invité.", bg=PANNEAU, fg=DISCRET, font=POLICE,
+                     wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
+            return
+        tk.Label(page, text="Vos messages sont lus par le créateur de Jarvis, qui vous répond ici (en général dans la "
+                            "journée). N'écrivez ni mot de passe ni information personnelle. Vous pouvez aussi dire : "
+                            "« Jarvis, envoie un message à ton créateur ».", bg=PANNEAU, fg=DISCRET, font=POLICE,
+                 wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(0, 6))
+        cadre = tk.Frame(ligne(), bg=PANNEAU2)
+        cadre.pack(fill="both", expand=True, padx=12, pady=8)
+        fil = tk.Text(cadre, height=9, wrap="word", bg=PANNEAU2, fg=TEXTE, relief="flat", font=POLICE, bd=0,
+                      highlightthickness=0, padx=4, pady=4, cursor="arrow")
+        fil.pack(fill="both", expand=True)
+        fil.tag_configure("date", foreground=DISCRET, font=("Segoe UI", 8))
+        fil.tag_configure("moi", foreground=TEXTE, lmargin1=px(70), lmargin2=px(70))
+        fil.tag_configure("lui", foreground=accent["c"], lmargin1=px(4), lmargin2=px(4), rmargin=px(60))
+        fil.tag_configure("vide", foreground=DISCRET)
+        fil.tag_configure("droite", justify="right")
+        saisie = tk.Text(cadre, height=3, wrap="word", bg=BORD, fg=TEXTE, insertbackground=TEXTE, relief="flat",
+                         font=POLICE, highlightthickness=1, highlightbackground=SURVOL, highlightcolor=accent["c"], padx=6, pady=4)
+        saisie.pack(fill="x", pady=(8, 0))
+        rang = tk.Frame(cadre, bg=PANNEAU2)
+        rang.pack(fill="x", pady=(6, 0))
+        etat = tk.Label(rang, text="", bg=PANNEAU2, fg=DISCRET, font=POLICE, anchor="w", justify="left")
+
+        def remplir():
+            try:
+                if not fil.winfo_exists():
+                    return
+            except tk.TclError:
+                return
+            fil.config(state="normal")
+            fil.delete("1.0", "end")
+            liste = jarvis_chat.messages()
+            if not liste:
+                fil.insert("end", "Aucun message pour l'instant. Écrivez ci-dessous, puis appuyez sur Envoyer.", "vide")
+            for m in liste:
+                qui = "Vous" if m["sens"] == "u" else "Le créateur de Jarvis"
+                quand = time.strftime("%d/%m/%Y %H:%M", time.localtime(m.get("date") or 0))
+                if m.get("attente"):
+                    quand += "  (pas encore parti : pas d'Internet)"
+                cote = "moi" if m["sens"] == "u" else "lui"
+                fil.insert("end", f"{qui}, {quand}\n", ("date", cote))
+                fil.insert("end", m["texte"].strip() + "\n\n", (cote,))
+            fil.config(state="disabled")
+            fil.see("end")
+            jarvis_chat.marquer_lu()
+
+        def plus_tard():                 # appelé depuis le fil du chat : on repasse par la boucle de la fenêtre
+            try:
+                racine.after(0, remplir)
+            except Exception:
+                pass
+
+        def envoyer_(*_):
+            texte = saisie.get("1.0", "end").strip()
+            if not texte:
+                etat.config(text="Écrivez d'abord votre message.")
+                return "break"
+            if bouton_envoi_etat["occupe"]:          # un double clic n'envoie pas deux fois
+                return "break"
+            bouton_envoi_etat["occupe"] = True
+            etat.config(text="Envoi en cours...")
+
+            def tache():
+                resultat, _ = jarvis_chat.envoyer(texte)
+
+                def fin():
+                    bouton_envoi_etat["occupe"] = False
+                    try:
+                        if resultat in ("envoye", "attente"):
+                            saisie.delete("1.0", "end")
+                        etat.config(text={"envoye": "Message envoyé. La réponse s'affichera ici.",
+                                          "attente": "Pas d'Internet : le message partira tout seul plus tard.",
+                                          "trop": "Trop de messages aujourd'hui. Réessayez demain.",
+                                          "vide": "Le message est vide."}.get(resultat, "L'envoi n'a pas marché. Réessayez plus tard."))
+                        remplir()
+                    except tk.TclError:
+                        pass
+                racine.after(0, fin)
+            threading.Thread(target=tache, daemon=True).start()
+            return "break"
+
+        bouton_envoi_etat = {"occupe": False}
+
+        def effacer_conv():
+            if not jarvis_chat.messages():
+                return
+            if messagebox.askyesno("Jarvis", "Effacer toute votre conversation avec le créateur, sur ce PC et chez lui ?",
+                                   parent=racine):
+                def tache():
+                    ok = jarvis_chat.effacer()
+                    racine.after(0, lambda: (etat.config(text="Conversation effacée." if ok else
+                                                         "Effacée sur ce PC. Pas d'Internet : effacez-la de nouveau plus tard."),
+                                             remplir()))
+                threading.Thread(target=tache, daemon=True).start()
+
+        bouton(rang, "Envoyer", envoyer_, fort=True).pack(side="right")
+        bouton(rang, "Effacer ma conversation", effacer_conv).pack(side="right", padx=(0, 8))
+        etat.pack(side="left", fill="x", expand=True)
+        saisie.bind("<Control-Return>", envoyer_)
+        remplir()
+        jarvis_chat.ecouter(plus_tard)
+        jarvis_chat.onglet_ouvert(True)
+
+        def fermeture(_e):
+            jarvis_chat.oublier(plus_tard)
+            jarvis_chat.onglet_ouvert(False)
+        fil.bind("<Destroy>", fermeture, add="+")
+
     # Rangées par usage (1.71), chaque famille avec son titre ; les noms des onglets ne changent pas
     pages = [("Son", page_son), ("Conversation vocale bêta", page_conversation),
              ("Assistants", ouvrir_assistants),
@@ -2285,7 +2476,7 @@ def _construire():
              ("Historique", page_historique), ("Rapports", page_rapports),
              ("Apparence", page_apparence), ("Réacteur", page_reacteur), ("Alertes", page_alertes),
              ("Système", page_systeme), ("Santé", page_sante),
-             ("Aide", page_aide), ("À propos", page_a_propos)]
+             ("Aide", page_aide), ("Assistance", page_assistance), ("À propos", page_a_propos)]
     FAMILLES = {"Son": "AUDIO ET VOIX", "Assistants": "ASSISTANTS", "Profils": "PERSONNES",
                 "Historique": "MÉMOIRE ET\nCONFIDENTIALITÉ", "Apparence": "APPARENCE\nET SYSTÈME", "Aide": "AIDE"}
     DEBUTS_FAMILLE = tuple(FAMILLES)
@@ -2294,7 +2485,7 @@ def _construire():
     # une icône Windows (police Segoe MDL2 Assets) devant chaque rubrique
     icones = {"Apparence": "", "Son": "", "Alertes": "", "Profils": "", "Aide": "",
               "Historique": "", "Santé": "", "Système": "", "À propos": "", "Rapports": "\ue939",
-              "Comptes": "\ue715", "Claude": "\ue8bd", "Assistants": "\ue774", "Conversation vocale bêta": "\ue720"}
+              "Comptes": "\ue715", "Assistance": "\ue8f2", "Claude": "\ue8bd", "Assistants": "\ue774", "Conversation vocale bêta": "\ue720"}
 
     icones["Réacteur"] = ""
 
@@ -2467,6 +2658,14 @@ def _construire():
             racine.deiconify()
             racine.lift()
             racine.focus_force()
+            demande = _fenetre.pop("page", None)              # un onglet demandé (menu du réacteur, voix) : on y va
+            if demande == "Claude":
+                demande = "Assistants"
+            if demande in dict(pages):
+                try:
+                    montrer(demande, dict(pages)[demande])
+                except Exception as erreur:
+                    print("Réglages (changement d'onglet) :", erreur)
         tic["n"] += 1
         if racine.state() == "iconic":
             if tic["n"] % 2 == 0:

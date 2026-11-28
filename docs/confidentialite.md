@@ -35,7 +35,7 @@ Si vous donnez vous-même un nom à votre PC (« Jarvis, nomme ce PC… »), ce 
 
 ## Le rapport complet
 
-Le rapport technique, plus vos conversations avec Jarvis : ce que vous avez demandé (comme Jarvis l'a compris, avec l'autre version entendue quand la reconnaissance vocale hésite), ce qu'il a répondu, et si la réponse est venue de Jarvis lui-même ou de Claude. Cela sert à améliorer la compréhension de Jarvis. Jamais pour un profil enfant ni en mode invité.
+Le rapport technique, plus vos conversations avec Jarvis : ce que vous avez demandé (comme Jarvis l'a compris, avec l'autre version entendue quand la reconnaissance vocale hésite), ce qu'il a répondu, et si la réponse est venue de Jarvis lui-même ou de Claude. Cela sert à améliorer la compréhension de Jarvis. Jamais pour un profil enfant ni en mode invité. Le contenu des mails et de l'agenda n'est jamais envoyé, même en rapport complet : une réponse qui les lit est remplacée par une mention neutre avant l'envoi.
 
 ## Ce qui n'est jamais envoyé
 
@@ -67,3 +67,21 @@ Si l'envoi échoue (pas d'Internet), Jarvis réessaie trois fois, puis abandonne
 ## Contact
 
 Pour toute question ou demande (y compris l’effacement de vos données), ouvrez un ticket : https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/issues
+
+## Annonces et assistance (Jarvis 1.72)
+
+Le créateur peut publier de courtes annonces signées (avec la même clé que les mises à jour) : Jarvis les relit au démarrage puis toutes les 30 minutes, les affiche dans sa fenêtre, les dit une fois à voix haute, puis les garde dans Réglages, onglet « Assistance ». Une annonce peut viser un numéro d'utilisateur anonyme (6 caractères, le même que dans les rapports) pour répondre à quelqu'un, sans mise à jour.
+
+- Rien n'est envoyé : Jarvis ne fait que télécharger un fichier public. Une signature fausse ou absente fait tout ignorer, et une annonce n'est qu'un texte : elle ne lance jamais d'action.
+- Le texte d'une réponse reste neutre : il ne reprend jamais le contenu de votre message.
+- L'historique reste sur votre PC et s'efface depuis l'onglet. L'interrupteur « Recevoir les réponses et les annonces » est dans le même onglet (activé par défaut). Rien en mode enfant ni invité.
+- Jarvis peut aussi vous prévenir, sur votre PC seulement, que son micro semble muet ou qu'il n'arrive pas à reconnaître « Jarvis ». Ce calcul reste local.
+
+## Discuter avec le créateur (Jarvis 1.72)
+
+Dans Réglages, onglet « Assistance », ou en disant « Jarvis, envoie un message à ton créateur », vous pouvez écrire au créateur de Jarvis, qui vous répond au même endroit.
+
+- Un message ne part que si vous l'avez écrit ou dicté vous-même. Il passe par le même dépôt Google que les rapports, avec le numéro anonyme de votre PC. Les noms et lieux que Jarvis connaît sont masqués, comme dans « Signaler un problème ». N'écrivez ni mot de passe ni information personnelle.
+- Votre PC ne peut lire que sa propre conversation. Jarvis ne la relit que s'il y en a une : toutes les 30 secondes quand l'onglet est ouvert ou juste après un envoi, sinon toutes les 30 minutes.
+- Une réponse s'affiche et est dite une fois à voix haute (si l'interrupteur des notifications est activé), puis reste dans l'onglet.
+- « Effacer ma conversation » l'efface sur votre PC et chez le créateur. « Effacer mes données » (page Rapports) l'efface aussi. Limites : 1 500 caractères par message, 30 messages par jour. Rien en mode enfant ni invité.

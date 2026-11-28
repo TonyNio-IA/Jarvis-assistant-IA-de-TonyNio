@@ -1100,6 +1100,13 @@ def sans_claude(t, brut, demander_confirmation, ouvrir):
             return None
     except Exception:
         pass
+    try:                                    # capitale, hauteur, qui a inventé, comment ça marche... : la phrase qui répond
+        import jarvis_recherche
+        reponse = jarvis_recherche.repondre(brut)
+        if reponse:
+            return reponse
+    except Exception as erreur:
+        print("Recherche :", type(erreur).__name__, erreur)
     try:                                    # « qui est... », « c'est quoi... » : le début de l'article de Wikipédia
         import jarvis_wikipedia
         reponse = jarvis_wikipedia.repondre(brut)
@@ -1118,6 +1125,11 @@ def sans_claude(t, brut, demander_confirmation, ouvrir):
     else:
         question = re.sub(r"^\W*(?:jarvis\W+)?(?:fais(?:-moi)? une recherche (?:sur |a propos de |pour )?|cherche(?:-moi)?(?: sur (?:internet|google))? |"
                           r"recherche |trouve-moi )", "", brut.strip(" .!?«»\"'"), flags=re.I) or brut
+        try:
+            import jarvis_complements
+            question = jarvis_complements.nettoyer_recherche(question)
+        except Exception as erreur:
+            print("Recherche :", erreur)
         adresse, quoi = "https://www.google.com/search?q=" + urllib.parse.quote(question.strip()), "cette question"
 
     # une recherche demandée en toutes lettres (« fais une recherche sur les tortues ») : lancée tout de suite

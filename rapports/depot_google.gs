@@ -21,11 +21,15 @@ function doPost(e) {
     var brut = (e && e.postData && e.postData.contents) || '';
     if (brut.length > TAILLE_MAX) return reponse({ok: false, raison: 'trop gros'});
     var d = JSON.parse(brut);
+    if (String(d.genre || '').indexOf('admin_') === 0) return reponse(chatAdmin(d));
     var id = String(d.id || '').replace(/[^a-f0-9]/gi, '').slice(0, 32);
     if (id.length < 16) return reponse({ok: false, raison: 'id'});
     var genre = String(d.genre || '');
     if (genre === 'signal') return reponse(signal(id, d));
     if (genre === 'effacer') return reponse(effacer(id));
+    if (genre === 'chat_envoyer') return reponse(chatEnvoyer(id, d));
+    if (genre === 'chat_lire') return reponse(chatLire(id));
+    if (genre === 'chat_effacer') return reponse(chatEffacer(id));
     if (!SOUS_DOSSIERS[genre]) return reponse({ok: false, raison: 'genre'});
     if (doublon(id, genre, d, brut)) { signal(id, d); return reponse({ok: true, doublon: true}); }
     var dossier = sousDossier(SOUS_DOSSIERS[genre]);
@@ -63,6 +67,228 @@ function doublon(id, genre, d, brut) {
   } finally {
     verrou.releaseLock();
   }
+}
+
+
+// =============================================================================================
+//  Chat d'assistance (1.72) : l'utilisateur écrit depuis Jarvis, le créateur répond depuis son programme.
+//   - Un PC ne lit QUE sa propre conversation (il doit donner son numéro complet, 32 caractères,
+//     qui ne quitte jamais son PC autrement que vers ce dépôt).
+//   - Le créateur s'identifie avec une clé secrète gardée sur son PC. Seule son empreinte (SHA-256)
+//     est gardée ici. La toute première clé reçue (admin_init) devient la clé : ensuite plus personne
+//     ne peut la changer, sauf en effaçant la propriété CHAT_CLE dans l'éditeur du script.
+//   - Les messages sont rangés dans le tableur « Chat de Jarvis » (onglets Messages et Conversations).
+//   - Limites : 1500 caractères par message, 30 messages par 24 h et par PC, numéros bloquables.
+// =============================================================================================
+var CHAT_MAX_TEXTE = 1500;
+var CHAT_MAX_JOUR = 30;
+var CHAT_MAX_RENDUS = 60;          // messages renvoyés à un PC (les plus récents)
+
+function chatClasseur() {
+  var r = racine();
+  var it = r.getFilesByName('Chat de Jarvis');
+  if (it.hasNext()) return SpreadsheetApp.open(it.next());
+  var ss = SpreadsheetApp.create('Chat de Jarvis');
+  DriveApp.getFileById(ss.getId()).moveTo(r);
+  var m = ss.getSheets()[0];
+  m.setName('Messages');
+  m.appendRow(['Date', 'PC', 'Sens', 'Texte', 'Numéro', 'Version']);
+  m.setFrozenRows(1);
+  var c = ss.insertSheet('Conversations');
+  c.appendRow(['PC', 'État', 'Bloqué', 'Lu par le créateur le']);
+  c.setFrozenRows(1);
+  return ss;
+}
+
+function chatFeuille(nom) { return chatClasseur().getSheetByName(nom); }
+
+function chatTexte(t) {
+  return String(t || '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, CHAT_MAX_TEXTE);
+}
+
+function chatNumero() {
+  return 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+}
+
+/** La ligne (1, 2...) de ce PC dans l'onglet Conversations, ou 0. */
+function chatLigneConv(f, id) {
+  var t = f.getRange('A:A').createTextFinder(id).matchEntireCell(true).findNext();
+  return t ? t.getRow() : 0;
+}
+
+function chatConv(id) {
+  var f = chatFeuille('Conversations');
+  var l = chatLigneConv(f, id);
+  if (!l) return {feuille: f, ligne: 0, etat: '', bloque: false, lu: null};
+  var v = f.getRange(l, 1, 1, 4).getValues()[0];
+  return {feuille: f, ligne: l, etat: String(v[1] || ''), bloque: String(v[2]) === 'oui', lu: v[3] instanceof Date ? v[3] : null};
+}
+
+function chatRegler(id, colonne, valeur) {
+  var f = chatFeuille('Conversations');
+  var l = chatLigneConv(f, id);
+  if (!l) { f.appendRow([id, '', '', '']); l = f.getLastRow(); }
+  f.getRange(l, colonne).setValue(valeur);
+}
+
+function chatMessages(filtre) {
+  var f = chatFeuille('Messages');
+  var n = f.getLastRow();
+  if (n < 2) return [];
+  return f.getRange(2, 1, n - 1, 6).getValues().filter(function (v) { return v[1] && (!filtre || v[1] === filtre); })
+    .map(function (v) {
+      return {date: v[0] instanceof Date ? v[0].getTime() : 0, id: String(v[1]), sens: String(v[2]),
+              texte: String(v[3]), numero: String(v[4]), version: String(v[5])};
+    });
+}
+
+function chatEnvoyer(id, d) {
+  var texte = chatTexte(d.texte);
+  if (!texte) return {ok: false, raison: 'vide'};
+  var verrou = LockService.getScriptLock();
+  verrou.waitLock(20000);
+  try {
+    var conv = chatConv(id);
+    if (conv.bloque) return {ok: false, raison: 'refuse'};
+    var depuis = Date.now() - 86400000;
+    var recents = chatMessages(id).filter(function (m) { return m.sens === 'u' && m.date > depuis; });
+    if (recents.length >= CHAT_MAX_JOUR) return {ok: false, raison: 'trop'};
+    var dernier = recents[recents.length - 1];
+    if (dernier && dernier.texte === texte && Date.now() - dernier.date < 60000) return {ok: true, numero: dernier.numero, doublon: true};
+    var numero = chatNumero();
+    chatFeuille('Messages').appendRow([new Date(), id, 'u', texte, numero, String(d.version || '').slice(0, 20)]);
+    chatRegler(id, 2, 'à répondre');
+  } finally {
+    verrou.releaseLock();
+  }
+  return {ok: true, numero: numero};
+}
+
+function chatLire(id) {
+  var liste = chatMessages(id).slice(-CHAT_MAX_RENDUS).map(function (m) {
+    return {date: m.date, sens: m.sens, texte: m.texte, numero: m.numero};
+  });
+  return {ok: true, messages: liste};
+}
+
+function chatEffacer(id) {
+  var verrou = LockService.getScriptLock();
+  verrou.waitLock(20000);
+  var n = 0;
+  try {
+    var f = chatFeuille('Messages');
+    var lignes = f.getRange('B:B').createTextFinder(id).matchEntireCell(true).findAll()
+      .map(function (c) { return c.getRow(); }).sort(function (a, b) { return b - a; });
+    lignes.forEach(function (l) { f.deleteRow(l); n++; });
+    var c = chatFeuille('Conversations');
+    var l = chatLigneConv(c, id);
+    if (l) {
+      var bloque = String(c.getRange(l, 3).getValue()) === 'oui';
+      if (bloque) c.getRange(l, 2).setValue('');    // un numéro bloqué le reste, même après effacement
+      else c.deleteRow(l);
+    }
+  } finally {
+    verrou.releaseLock();
+  }
+  return {ok: true, effaces: n};
+}
+
+// ----- Côté créateur (son programme « Chat de Jarvis », sur son PC) -----
+
+function chatEmpreinte(cle) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(cle))
+    .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+
+function chatCleValide(cle) {
+  if (!cle || String(cle).length < 32) return false;
+  var cache = CacheService.getScriptCache();
+  var gardee = cache.get('CHAT_CLE');
+  if (!gardee) {
+    gardee = PropertiesService.getScriptProperties().getProperty('CHAT_CLE') || '';
+    if (gardee) cache.put('CHAT_CLE', gardee, 21600);
+  }
+  return !!gardee && gardee === chatEmpreinte(cle);
+}
+
+function chatAdmin(d) {
+  var genre = String(d.genre);
+  if (genre === 'admin_init') {
+    var props = PropertiesService.getScriptProperties();
+    if (props.getProperty('CHAT_CLE')) return {ok: chatCleValide(d.cle), deja: true};
+    if (!d.cle || String(d.cle).length < 32) return {ok: false, raison: 'cle'};
+    props.setProperty('CHAT_CLE', chatEmpreinte(d.cle));
+    chatClasseur();
+    return {ok: true};
+  }
+  if (!chatCleValide(d.cle)) return {ok: false, raison: 'cle'};
+  var id = String(d.pc || '').replace(/[^a-f0-9]/gi, '').slice(0, 32);
+  if (genre === 'admin_liste') return chatListe();
+  if (id.length < 16) return {ok: false, raison: 'id'};
+  if (genre === 'admin_conversation') {
+    chatRegler(id, 4, new Date());
+    return {ok: true, messages: chatMessages(id).map(function (m) { return {date: m.date, sens: m.sens, texte: m.texte, numero: m.numero, version: m.version}; })};
+  }
+  if (genre === 'admin_repondre') {
+    var texte = chatTexte(d.texte);
+    if (!texte) return {ok: false, raison: 'vide'};
+    var numero = chatNumero();
+    chatFeuille('Messages').appendRow([new Date(), id, 'c', texte, numero, '']);
+    chatRegler(id, 2, 'répondu');
+    chatRegler(id, 4, new Date());
+    return {ok: true, numero: numero};
+  }
+  if (genre === 'admin_etat') {
+    var etat = {a_repondre: 'à répondre', repondu: 'répondu', termine: 'terminé'}[String(d.etat)];
+    if (!etat) return {ok: false, raison: 'etat'};
+    chatRegler(id, 2, etat);
+    return {ok: true};
+  }
+  if (genre === 'admin_bloquer') {
+    chatRegler(id, 3, d.bloquer ? 'oui' : '');
+    return {ok: true};
+  }
+  if (genre === 'admin_effacer') return chatEffacer(id);
+  return {ok: false, raison: 'genre'};
+}
+
+/** Une ligne par conversation, avec l'état de Jarvis d'après le tableau des utilisateurs. */
+function chatListe() {
+  var convs = {};
+  chatMessages(null).forEach(function (m) {
+    var c = convs[m.id] = convs[m.id] || {pc: m.id, numero: court(m.id), messages: 0, dernier: null, version_message: ''};
+    c.messages++;
+    c.dernier = m;
+    if (m.sens === 'u' && m.version) c.version_message = m.version;
+  });
+  var f = chatFeuille('Conversations');
+  var n = f.getLastRow();
+  if (n >= 2) {
+    f.getRange(2, 1, n - 1, 4).getValues().forEach(function (v) {
+      var id = String(v[0]);
+      if (!id) return;
+      var c = convs[id] = convs[id] || {pc: id, numero: court(id), messages: 0, dernier: null, version_message: ''};
+      c.etat = String(v[1] || '');
+      c.bloque = String(v[2]) === 'oui';
+      c.lu = v[3] instanceof Date ? v[3].getTime() : 0;
+    });
+  }
+  var pc = {};
+  try {
+    tableau().getSheetByName('PC').getDataRange().getValues().slice(1).forEach(function (r) {
+      pc[String(r[0])] = {signal: r[2] instanceof Date ? r[2].getTime() : 0, version: String(r[3] || ''), nom: String(r[6] || '')};
+    });
+  } catch (e) {}
+  var messagesParPc = {};
+  chatMessages(null).forEach(function (m) { (messagesParPc[m.id] = messagesParPc[m.id] || []).push(m); });
+  var liste = Object.keys(convs).map(function (id) {
+    var c = convs[id], p = pc[id] || {};
+    var nonLus = (messagesParPc[id] || []).filter(function (m) { return m.sens === 'u' && m.date > (c.lu || 0); }).length;
+    return {pc: id, numero: c.numero, etat: c.etat || '', bloque: !!c.bloque, messages: c.messages, non_lus: nonLus,
+            dernier: c.dernier ? {date: c.dernier.date, sens: c.dernier.sens, texte: c.dernier.texte.slice(0, 200)} : null,
+            signal: p.signal || 0, version: p.version || c.version_message || '', nom: p.nom || ''};
+  });
+  return {ok: true, conversations: liste, maintenant: Date.now()};
 }
 
 function doGet() {
@@ -168,6 +394,7 @@ function effacer(id) {
   var f = tableau().getSheetByName('PC');
   var trouve = f.getRange('A:A').createTextFinder(id).matchEntireCell(true).findNext();
   if (trouve) f.deleteRow(trouve.getRow());
+  try { n += chatEffacer(id).effaces; } catch (e) {}
   return {ok: true, effaces: n};
 }
 

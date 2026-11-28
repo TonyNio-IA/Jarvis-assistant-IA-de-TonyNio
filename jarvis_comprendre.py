@@ -176,9 +176,9 @@ _VALEURS = {"zéro": 0, "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "
             "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "treize": 13, "quatorze": 14, "quinze": 15, "seize": 16,
             "vingt": 20, "trente": 30, "quarante": 40, "cinquante": 50, "cent": 100}
 _N = r"(\d+|" + "|".join(_VALEURS) + r")"
-_MOINS = r"(?:mang\w*|donn\w*|perd\w*|perdu|vend\w*|vendu|utilis\w*|offert|offre|offr\w*|cass\w*|jet\w*|enl[eè]v\w*|retir\w*|prend\w*|pris|bu|boit|boiv\w*|dépens\w*)"
+_MOINS = r"(?:mang\w*|donn\w*|perd\w*|perdu|vend\w*|vendu|utilis\w*|offert|offre|offr\w*|cass\w*|jet\w*|enl[eè]v\w*|retir\w*|prend\w*|pris|bu|boit|boiv\w*|dépens\w*|tomb\w*|fait tomber|égar\w*|egar\w*)"
 _PLUS = r"(?:achet\w*|re[çc]oi\w*|re[çc]u|gagn\w*|trouv\w*|ramass\w*|cueill\w*|ajout\w*|obtien\w*|obtenu)"
-_PROBLEME = re.compile(r"\ba\s+" + _N + r"\s+(\w+).*?\b(" + _MOINS + r"|" + _PLUS + r")\b(?:\s+(?:en|lui|leur|à \w+))?\D*?" + _N +
+_PROBLEME = re.compile(r"\b(?:a|ai|as|avait|avais|avons|avez|ont|possède|possede)\s+" + _N + r"\s+(\w+).*?\b(" + _MOINS + r"|" + _PLUS + r")\b(?:\s+(?:en|lui|leur|à \w+))?\D*?" + _N +
                        r".*\bcombien\b")
 
 
@@ -317,6 +317,22 @@ _CAUSETTE = [
      "Prenez une petite pause, ça fait du bien. Je peux mettre une musique calme : dites « mets de la musique zen »."),
     (re.compile(r"^\W*(?:jarvis\W+)?(?:il fait (?:froid|chaud|beau|moche)|j'ai (?:froid|chaud))\W*$"),
      "Je peux te donner la météo : demande « quel temps fait-il ».", "Je peux vous donner la météo : demandez « quel temps fait-il »."),
+    (re.compile(r"\b(?:as[- ]tu|tu as|t'as|est-ce que tu as|ressens[- ]tu|tu ressens|éprouves[- ]tu|tu éprouves)\b.*\b(?:émotions?|"
+                r"sentiments?|des sentiments|une âme|une conscience|des états d'âme)\b|\bj'aimerais(?: bien)? que tu aies des émotions\b|"
+                r"\bje voudrais que tu aies des émotions\b|^\W*(?:jarvis\W+)?(?:es[- ]tu|tu es|est-ce que tu es|t'es) "
+                r"(?:content|heureux|triste|fâché|faché|en colère|amoureux|vivant|conscient)\b"),
+     "Je n'ai pas de vraies émotions : je suis un programme. Mais j'aime bien quand on discute, et je suis là pour t'aider.",
+     "Je n'ai pas de vraies émotions : je suis un programme. Mais j'aime bien quand on discute, et je suis là pour vous aider."),
+    (re.compile(r"^\W*(?:jarvis\W+)?(?:es[- ]tu|tu es|est-ce que tu es|t'es) (?:un robot|une machine|un humain|une personne|"
+                r"une intelligence artificielle|une ia)\W*\??$"),
+     "Je suis Jarvis, un assistant vocal : un programme qui tourne sur ce PC, pas un humain.",
+     "Je suis Jarvis, un assistant vocal : un programme qui tourne sur ce PC, pas un humain."),
+    (re.compile(r"^\W*(?:jarvis\W+)?(?:qui t'a (?:créé|cree|crée|fait|programmé|inventé|développé)|qui est ton créateur|"
+                r"qui est ton papa|qui t'a construit)\W*\??$"),
+     "J'ai été créé par TonyNio.", "J'ai été créé par TonyNio."),
+    (re.compile(r"^\W*(?:jarvis\W+)?(?:merci|merci beaucoup|merci jarvis|super merci|c'est gentil|t'es génial|tu es génial|"
+                r"t'es super|tu es super|bravo|bien joué)(?:\W+jarvis)?\W*$"),
+     "Avec plaisir !", "Avec plaisir !"),
     (re.compile(r"^\W*(?:jarvis\W+)?(?:je suis triste|ça va pas|ca va pas|ça ne va pas|je déprime|j'ai le moral à zéro)\W*$"),
      "Je suis désolé. Si tu veux, je peux mettre une musique que tu aimes, ou te raconter une blague pour te changer les idées.",
      "Je suis désolé. Si vous voulez, je peux mettre une musique que vous aimez, ou vous raconter une blague pour vous changer les idées."),

@@ -401,9 +401,9 @@ def demande(texte):
     simple = lambda x: re.sub(r"[^\w ]", "", str(x).lower()).strip()
     if re.fullmatch(r"\W*(?:jarvis\W+)?(?:stop|arr[eê]te|annule|non\W*pas ça|non\W*pas ca|non c'est pas ça|laisse tomber"
                     r"|c'est pas ça|tais[- ]toi)\W*", str(texte).lower()):
-        noter("annulation", demande=anonymiser(avant["texte"], 160), apres_s=round(ecart, 1))
+        noter("annulation", demande=anonymiser(sans_contenu_prive(avant["texte"]), 160), apres_s=round(ecart, 1))
     elif difflib.SequenceMatcher(None, simple(texte), simple(avant["texte"])).ratio() > 0.85:
-        noter("refaite", demande=anonymiser(texte, 160), apres_s=round(ecart, 1))
+        noter("refaite", demande=anonymiser(sans_contenu_prive(texte), 160), apres_s=round(ecart, 1))
 
 
 def reponse(texte_demande, par, duree, erreur=False, etape="", origine="pc", enfant=False):
@@ -419,7 +419,7 @@ def reponse(texte_demande, par, duree, erreur=False, etape="", origine="pc", enf
         infos["erreur"] = True
     noter("reponse", **infos)
     if par == "claude" and not enfant:
-        noter("demande_claude", demande=anonymiser(texte_demande, 200), categorie=cat,
+        noter("demande_claude", demande=anonymiser(sans_contenu_prive(texte_demande), 200), categorie=cat,
               **({"origine": origine} if origine != "pc" else {}))
 
 
@@ -431,10 +431,34 @@ def faux_reveil(cause, entendu=""):
     noter("faux_reveil", cause=cause, entendu=anonymiser(entendu, 80))
 
 
+# Mails et agenda (1.72) : leur contenu (expéditeur, texte, rendez-vous, message dicté) ne part jamais dans un rapport,
+# même « Complet ». On garde seulement qu'il s'agissait d'un mail ou de l'agenda.
+_SUJET_PRIVE = re.compile(r"\b(?:e-?mails?|mails?|courriels?|messagerie|bo[iî]te (?:mail|de r[ée]ception)|agenda|"
+                          r"rendez-vous|calendrier|exp[ée]diteur)\b", re.I)
+_REPONSE_PRIVEE = re.compile(r"^\W*(?:Mail de |Demain dans l'agenda|Dans l'agenda|Aujourd'hui dans l'agenda|Tu as \d+ (?:nouveaux? )?mails?|"
+                             r"Vous avez \d+ (?:nouveaux? )?mails?)|\bobjet\s*:", re.I)
+REPONSE_CACHEE = "[mail ou agenda : contenu non joint]"
+
+
+def sans_contenu_prive(demande):
+    """La demande, sans le contenu d'un mail ou d'un rendez-vous (« envoie un mail à Paul pour lui dire que... »)."""
+    t = str(demande or "")
+    m = _SUJET_PRIVE.search(t)
+    if not m:
+        return t
+    return t[:m.end()] + " [contenu non joint]"
+
+
 def conversation(texte_demande, texte_reponse, par="", autre=""):
     """Un échange (niveau « Complet » seulement) : ce que Jarvis a compris, sa réponse, qui a répondu (« local » ou « claude »)
-    et, si Whisper et Vosk n'ont pas entendu la même chose, l'autre version : c'est ce qui permet d'améliorer la compréhension."""
-    infos = {"demande": anonymiser(texte_demande, 400), "reponse": anonymiser(texte_reponse, 600)}
+    et, si Whisper et Vosk n'ont pas entendu la même chose, l'autre version : c'est ce qui permet d'améliorer la compréhension.
+    Un mail ou l'agenda : ni leur contenu, ni la réponse ne partent."""
+    prive = bool(_SUJET_PRIVE.search(str(texte_demande or "")) or _SUJET_PRIVE.search(str(autre or ""))
+                 or _REPONSE_PRIVEE.search(str(texte_reponse or "")) or _SUJET_PRIVE.search(str(texte_reponse or "")))
+    if prive:
+        texte_demande, autre = sans_contenu_prive(texte_demande), sans_contenu_prive(autre)
+    infos = {"demande": anonymiser(texte_demande, 400),
+             "reponse": REPONSE_CACHEE if prive else anonymiser(texte_reponse, 600)}
     if par in ("local", "claude"):
         infos["par"] = par
     if autre and str(autre).strip().lower() != str(texte_demande).strip().lower():
@@ -791,9 +815,39 @@ def _micro():
             "mesures": len(v)}
 
 
+def alerte_micro():
+    """(identifiant, texte) si la session montre un micro muet ou un « Jarvis » jamais reconnu, sinon None.
+    L'identifiant change chaque jour : une alerte au plus par jour et par cause."""
+    with _verrou:
+        s = dict(_session)
+    jour = time.strftime("%Y-%m-%d")
+    if s["jarvis"] > 0:
+        return None
+    if s["ecoute_s"] >= SESSION_MUET_S and s["niveau_max"] < SEUIL_MICRO_MUET:
+        return ("alerte-micro-muet-" + jour,
+                "Je n'entends aucun son venant de ton micro depuis un moment. Vérifie qu'il est branché, qu'il n'est pas "
+                "coupé dans Windows, et choisis le bon micro dans les Réglages, onglet Son.")
+    if s["phrase"] >= SESSION_PHRASES and s["ecoute_s"] >= SESSION_PHRASES_S:
+        return ("alerte-micro-jarvis-" + jour,
+                "J'entends des paroles, mais je n'arrive pas à reconnaître le mot Jarvis. Rapproche-toi du micro et dis "
+                "Jarvis distinctement, ou regarde le micro choisi dans les Réglages, onglet Son.")
+    return None
+
+
+def _prevenir_micro():
+    try:
+        alerte = alerte_micro()
+        if alerte:
+            import jarvis_annonces
+            jarvis_annonces.signaler_local(*alerte)
+    except Exception:
+        pass
+
+
 def _suivre_micro():
     while True:
         time.sleep(30)
+        _prevenir_micro()
         try:
             jc = sys.modules.get("jarvis_claude")
             if jc is not None and not getattr(jc, "micro_coupe", False):
@@ -812,6 +866,12 @@ INTERVALLE_ECOUTE = 3600            # les compteurs rejoignent le journal toutes
 RAPPORT_ECOUTE_APRES = 24 * 3600    # rien d'autre à signaler : un bilan d'écoute par jour au plus
 _CLES_ECOUTE = ("ecoute_s", "coupe_s", "son_s", "phrase", "jarvis", "presque_jarvis", "sans_micro")
 _ecoute = {"niveau_max": 0.0, "depuis": time.time()}
+# Compteurs de la session en cours (jamais remis à zéro par l'envoi horaire) : ils servent seulement à prévenir
+# la personne sur son propre PC, une fois, que son micro ou son « Jarvis » pose problème. Rien n'est envoyé.
+_session = {"ecoute_s": 0.0, "niveau_max": 0.0, "phrase": 0, "jarvis": 0}
+SESSION_MUET_S = 20 * 60            # micro muet pendant 20 min d'écoute
+SESSION_PHRASES = 40                # 40 phrases entendues...
+SESSION_PHRASES_S = 10 * 60         # ...pendant au moins 10 min d'écoute, sans jamais « Jarvis »
 
 
 def ecoute_bloc(secondes, niveau, coupe=False):
@@ -821,6 +881,9 @@ def ecoute_bloc(secondes, niveau, coupe=False):
             _ecoute["coupe_s"] = _ecoute.get("coupe_s", 0.0) + secondes
             return
         _ecoute["ecoute_s"] = _ecoute.get("ecoute_s", 0.0) + secondes
+        _session["ecoute_s"] += secondes
+        if niveau > _session["niveau_max"]:
+            _session["niveau_max"] = niveau
         if niveau >= SEUIL_SON_ECOUTE:
             _ecoute["son_s"] = _ecoute.get("son_s", 0.0) + secondes
         if niveau > _ecoute["niveau_max"]:
@@ -833,6 +896,8 @@ def ecoute(quoi, nombre=1):
     if quoi in _CLES_ECOUTE:
         with _verrou:
             _ecoute[quoi] = _ecoute.get(quoi, 0) + nombre
+            if quoi in _session:
+                _session[quoi] += nombre
 
 
 def _vider_ecoute(force=False):

@@ -1429,7 +1429,7 @@ def _commande_fermer(t):
 
 
 def _commande_capture(t):
-    if not re.search(r"capture (d'|de l'|l'|de mon |de )?[ée]cran|copie d'[ée]cran|screenshot", t):
+    if not re.search(r"capture (d'|de l'|l'|de mon |de )?[ée]cran|copie d'[ée]cran|screenshot|photo (?:de |d')(?:l'|mon |ton )?[ée]cran", t):
         return None
     dossier = os.path.join(DOSSIER_PERSO, "Pictures", "Jarvis")
     os.makedirs(dossier, exist_ok=True)
@@ -2267,9 +2267,73 @@ def _informations_ensemble(t, brut):
     return " ".join(morceaux)
 
 
+# ----- « Jarvis, envoie un message à ton créateur » (chat d'assistance, 1.72) -----
+
+_CREATEUR = (r"(?:ton|votre|son) (?:créateur|createur|concepteur|développeur|developpeur|inventeur)|tony ?nio|"
+             r"(?:le|au) (?:créateur|createur|concepteur|développeur|developpeur) de jarvis")
+_MESSAGE_CREATEUR = re.compile(
+    r"\b(?:envoie|envoies|envoyer|envoyez|écris|écrire|écrivez|transmets|transmettre|laisse|laisser|fais passer|"
+    r"faire passer|dis|dire|signale|préviens|previens)\b[^.?!]*?\b(?:un |une |le )?(?:message|mot|petit mot|"
+    r"remarque|question)?\b[^.?!]*?\b(?:à|a|au)\s+(?:" + _CREATEUR + r")")
+_SUITE_MESSAGE = re.compile(r"(?:" + _CREATEUR + r")\s*(?:pour lui dire\s+|pour dire\s+|que\s+|qu'|:|,)\s*(.+)$")
+_ANNULE_DICTEE = re.compile(r"^(?:annule|annuler|laisse tomber|laisse|non|stop|oublie|c'est bon|finalement|"
+                            r"pas maintenant|plus tard|tant pis)\b|^rien(?: finalement)?$")
+DELAI_DICTEE = 30          # secondes pour dicter le message après « Oui, je t'écoute. »
+
+
+def _envoyer_au_createur(texte):
+    import jarvis_chat
+    texte = re.sub(r"^\W*jarvis\W+", "", str(texte or ""), flags=re.I).strip()
+    if len(texte.split()) < 2:
+        return "Je n'ai pas compris le message, il n'est pas parti. Redis-moi : Jarvis, envoie un message à ton créateur."
+    resultat, envoye = jarvis_chat.envoyer(texte)
+    if resultat == "envoye":
+        return (f"C'est envoyé à mon créateur : « {envoye} ». Sa réponse s'affichera dans les réglages, "
+                "onglet Assistance, et je te la lirai.")
+    if resultat == "attente":
+        return "Je n'arrive pas à joindre Internet. Je garde ton message et je l'enverrai tout seul dès que possible."
+    if resultat == "trop":
+        return "Tu as déjà envoyé beaucoup de messages aujourd'hui. Réessaie demain."
+    if resultat == "interdit":
+        return "Ce n'est pas possible dans ce mode."
+    return "Je n'ai pas réussi à envoyer ton message. Tu peux l'écrire dans les réglages, onglet Assistance."
+
+
+def dictee_createur_en_attente():
+    return confirmation_en_attente() and _attente[0] == "message_createur"
+
+
+def _suite_dictee_createur(textes):
+    """La phrase qui suit « Oui, je t'écoute. » : c'est le message (la retranscription de Whisper d'abord)."""
+    global _attente
+    _attente = None
+    brut = next((x for x in textes if x and x.strip()), "")
+    propre = re.sub(r"^\W*jarvis\W+", "", _propre(brut))
+    if len(propre.split()) <= 5 and _ANNULE_DICTEE.search(propre.strip(" ,.!")):     # « non laisse tomber », « annule », « rien finalement »
+        return "D'accord, je n'envoie rien."
+    return _envoyer_au_createur(brut)
+
+
+def _commande_message_createur(t, brut):
+    global _attente
+    if not _MESSAGE_CREATEUR.search(t):
+        return None
+    if jarvis_enfant.actif() or jarvis_extras.invite():
+        return "Ce n'est pas possible dans ce mode."
+    suite = _SUITE_MESSAGE.search(brut.lower()) and _SUITE_MESSAGE.search(brut)
+    if not suite:
+        suite = re.search(r"(?i)(?:" + _CREATEUR + r")\s*(?:pour lui dire\s+|pour dire\s+|que\s+|qu'|:|,)\s*(.+)$", brut)
+    if suite and len(suite.group(1).split()) >= 3:      # « dis à ton créateur que la météo ne marche plus »
+        return _envoyer_au_createur(suite.group(1))
+    _attente = ("message_createur", time.time() + DELAI_DICTEE)
+    return "Oui, je t'écoute."
+
+
 def commande_instantanee(textes, annoncer=None):
     """Comme _commande_instantanee, avec le suivi de la conversation : « et demain ? » juste après la date ou la
     météo devient la demande complète (voir jarvis_comprendre.suivi)."""
+    if dictee_createur_en_attente():             # « Oui, je t'écoute. » : cette phrase est le message
+        return _suite_dictee_createur(textes)
     textes = jarvis_comprendre.suivi(textes, _propre) or textes
     reponse = _commande_instantanee(textes, annoncer)
     try:
@@ -2312,12 +2376,17 @@ def _commande_instantanee(textes, annoncer=None):
                 reponse = _commande_alimentation(t)
                 if reponse:
                     return reponse
+            reponse = _commande_message_createur(t, brut)
+            if reponse:
+                return reponse
             ensemble = _informations_ensemble(t, brut)
             if ensemble:
                 return ensemble
             if re.search(r"\bquelle heure\b|^\W*(?:jarvis\W+)?(?:dis|donne|rappelle)[- ]moi l'heure\b|\bl'heure qu'il est\b", t) \
                     and not re.search(r"\b(à|au|aux|en)\s+\w", t):
                 return _heure()
+            if re.search(r"(?:^|\s)(?:et )?(?:quelle heure est[- ]il|il est quelle heure)\W*$", t) and len(t.split()) <= 25:
+                return _heure()                    # « maintenant tu es connecté à Gemini, quelle heure est-il » : la fin compte
             reponse = jarvis_eventail.entre_deux_dates(t)   # deux dates dans la phrase : avant le calendrier, qui n'en voit qu'une
             if reponse:
                 return reponse
@@ -2337,7 +2406,8 @@ def _commande_instantanee(textes, annoncer=None):
             if re.search(r"\b(quel jour|quelle date|on est le combien|nous sommes le combien)\b", t) \
                     and not re.search(r"\b(sera|était|demain|hier)\b", t):
                 return _date()
-            for commande in (lambda: __import__("jarvis_disque").commande(t),   # avant les rappels (« préviens-moi »)
+            for commande in (lambda: __import__("jarvis_complements").commande(t, brut, _commande_meteo),  # Windows Update, fichiers...
+                             lambda: __import__("jarvis_disque").commande(t),   # avant les rappels (« préviens-moi »)
                              lambda: __import__("jarvis_ia_locale").commande(t),  # « installe une IA gratuite sur mon PC »
                              lambda: _commande_reglage_micro(t, annoncer),
                              lambda: commande_micro(t),

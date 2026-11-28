@@ -242,14 +242,19 @@ def _fenetre(texte, quand):
         pass
     racine = tk.Tk()
     racine.title("Jarvis - Rappel")
-    racine.configure(bg="#0b1420")
+    try:
+        import jarvis_theme_fenetre
+        T = jarvis_theme_fenetre.couleurs()
+    except Exception:
+        T = {"FOND": "#0b1420", "ACCENT": "#ff8c42", "TEXTE": "#e8eef5", "DISCRET": "#8a9bb0", "ENCRE": "#0b1420"}
+    racine.configure(bg=T["FOND"])
     racine.attributes("-topmost", True)
     heure = time.strftime("%H h %M", time.localtime(quand))
-    tk.Label(racine, text="Rappel de Jarvis", bg="#0b1420", fg="#ff8c42", font=("Segoe UI Semibold", 15)).pack(padx=28, pady=(20, 4))
-    tk.Label(racine, text=texte, bg="#0b1420", fg="#e8eef5", font=("Segoe UI", 13), wraplength=440, justify="center").pack(padx=28, pady=8)
-    tk.Label(racine, text=f"Prévu à {heure}. Jarvis était fermé : c'est Windows qui te le rappelle.", bg="#0b1420",
-             fg="#8a9bb0", font=("Segoe UI", 9), wraplength=440, justify="center").pack(padx=28, pady=(2, 10))
-    tk.Button(racine, text="D'accord", command=racine.destroy, bg="#ff8c42", fg="#0b1420", relief="flat",
+    tk.Label(racine, text="Rappel de Jarvis", bg=T["FOND"], fg=T["ACCENT"], font=("Segoe UI Semibold", 15)).pack(padx=28, pady=(20, 4))
+    tk.Label(racine, text=texte, bg=T["FOND"], fg=T["TEXTE"], font=("Segoe UI", 13), wraplength=440, justify="center").pack(padx=28, pady=8)
+    tk.Label(racine, text=f"Prévu à {heure}. Jarvis était fermé : c'est Windows qui te le rappelle.", bg=T["FOND"],
+             fg=T["DISCRET"], font=("Segoe UI", 9), wraplength=440, justify="center").pack(padx=28, pady=(2, 10))
+    tk.Button(racine, text="D'accord", command=racine.destroy, bg=T["ACCENT"], fg=T["ENCRE"], relief="flat", activebackground=T["TEXTE"],
               font=("Segoe UI Semibold", 11), padx=22, pady=6, cursor="hand2").pack(pady=(0, 20))
     racine.update_idletasks()
     largeur, hauteur = racine.winfo_reqwidth(), racine.winfo_reqheight()

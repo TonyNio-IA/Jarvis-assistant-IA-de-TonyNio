@@ -140,19 +140,30 @@ ETAPES = (
 )
 
 
+_THEME = {}
+
+
+def _T():
+    """Les couleurs du thème de Jarvis (calculées une fois)."""
+    if not _THEME:
+        import jarvis_theme_fenetre
+        _THEME.update(jarvis_theme_fenetre.couleurs())
+    return _THEME
+
+
 def _etapes(parent, s):
-    grille = tk.Frame(parent, bg="white")
+    grille = tk.Frame(parent, bg=_T()["FOND"])
     largeur, hauteur = int(130 * s), int(220 * s)
     for i, (dessin, legende) in enumerate(ETAPES):
-        case = tk.Frame(grille, bg="white")
+        case = tk.Frame(grille, bg=_T()["FOND"])
         case.grid(row=i // 3, column=i % 3, padx=int(8 * s), pady=int(6 * s), sticky="n")
-        c = tk.Canvas(case, width=largeur + 8, height=hauteur + 8, bg="white", highlightthickness=0)
+        c = tk.Canvas(case, width=largeur + 8, height=hauteur + 8, bg=_T()["FOND"], highlightthickness=0)
         c.pack()
         _arrondi(c, 4, 4, largeur + 4, hauteur + 4, 16 * s, fill="#202124", outline="")
         boite = (4 + 7 * s, 4 + 16 * s, largeur + 4 - 7 * s, hauteur + 4 - 16 * s)
         dessin(_Ecran(c, boite, s))
         legende = legende.replace("« ", "« ").replace(" »", " »")     # pas de guillemet seul en début de ligne
-        tk.Label(case, text=f"{i + 1}. {legende}", font=("Segoe UI", max(8, int(10 * s))), bg="white", fg="#222",
+        tk.Label(case, text=f"{i + 1}. {legende}", font=("Segoe UI", max(8, int(10 * s))), bg=_T()["FOND"], fg=_T()["TEXTE"],
                  wraplength=largeur + 20, justify="center").pack(pady=(2, 0))
     return grille
 
@@ -190,7 +201,8 @@ def main():
 
     fen = tk.Tk()
     fen.title(titre)
-    fen.configure(bg="white")
+    import jarvis_theme_fenetre
+    jarvis_theme_fenetre.appliquer(fen, _T())
     fen.attributes("-topmost", True)
     fen.resizable(False, False)
     hauteur_ecran, largeur_ecran = fen.winfo_screenheight(), fen.winfo_screenwidth()
@@ -200,9 +212,9 @@ def main():
 
     # Le contenu est dans une zone qui défile : sur un petit écran (ou avec la mise à l'échelle de Windows), la
     # fenêtre ne dépasse jamais l'écran et on atteint tout à la molette.
-    toile_fen = tk.Canvas(fen, bg="white", highlightthickness=0)
+    toile_fen = tk.Canvas(fen, bg=_T()["FOND"], highlightthickness=0)
     toile_fen.pack(fill="both", expand=True)
-    hote = tk.Frame(toile_fen, bg="white")
+    hote = tk.Frame(toile_fen, bg=_T()["FOND"])
     fen_hote = toile_fen.create_window((0, 0), window=hote, anchor="n")
 
     def regler(_e=None):
@@ -215,14 +227,14 @@ def main():
     hote.bind("<Configure>", regler)
     fen.bind("<MouseWheel>", lambda e: toile_fen.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 else 1), "units"))
 
-    tk.Label(hote, text=titre, font=("Segoe UI", 22, "bold"), bg="white", wraplength=max(300, largeur_ecran - 80),
+    tk.Label(hote, text=titre, font=("Segoe UI", 22, "bold"), bg=_T()["FOND"], wraplength=max(300, largeur_ecran - 80),
              justify="center").pack(pady=(16, 4))
-    corps = tk.Frame(hote, bg="white")
+    corps = tk.Frame(hote, bg=_T()["FOND"])
     corps.pack(padx=12)
-    gauche = tk.Frame(corps, bg="white")
+    gauche = tk.Frame(corps, bg=_T()["FOND"])
     gauche.pack(side="left", anchor="n")
     tk.Label(gauche, text=donnees.get("texte") or "Vise ce code avec l'appareil photo du téléphone", font=("Segoe UI", 12),
-             bg="white", fg="#444").pack()
+             bg=_T()["FOND"], fg=_T()["DISCRET"]).pack()
     toile = tk.Canvas(gauche, width=taille, height=taille, bg="white", highlightthickness=0)
     toile.pack(padx=12, pady=12)
     for y, ligne in enumerate(matrice):
@@ -231,21 +243,21 @@ def main():
                 toile.create_rectangle(x * case, y * case, (x + 1) * case, (y + 1) * case, fill="black", width=0)
     if adresse:                                   # l'adresse contient une clé : elle n'est pas écrite en clair
         for ligne in donnees.get("lignes") or []:
-            tk.Label(gauche, text=str(ligne), font=("Segoe UI", 12), bg="white", anchor="w", justify="left",
+            tk.Label(gauche, text=str(ligne), font=("Segoe UI", 12), bg=_T()["FOND"], anchor="w", justify="left",
                      wraplength=max(360, taille + 20)).pack(fill="x", padx=12)
     else:
-        tk.Label(gauche, text=f"Réseau : {reseau}", font=("Segoe UI", 13), bg="white").pack()
-        tk.Label(gauche, text=f"Mot de passe : {cle}", font=("Consolas", 15, "bold"), bg="white").pack(pady=(2, 6))
+        tk.Label(gauche, text=f"Réseau : {reseau}", font=("Segoe UI", 13), bg=_T()["FOND"]).pack()
+        tk.Label(gauche, text=f"Mot de passe : {cle}", font=("Consolas", 15, "bold"), bg=_T()["FOND"]).pack(pady=(2, 6))
     if avec_etapes:
         # Les écrans doivent tenir à côté du QR code : on les réduit sur les petits écrans
         s = max(0.6, min(1.15, (hauteur_ecran - 200) / 620, (largeur_ecran - taille - 160) / 520))
-        droite = tk.Frame(corps, bg="white")
+        droite = tk.Frame(corps, bg=_T()["FOND"])
         droite.pack(side="left", anchor="n", padx=(12, 0))
         tk.Label(droite, text="Sur la tablette, touche ce qui est entouré en orange :", font=("Segoe UI", 12, "bold"),
-                 bg="white", fg=ORANGE, wraplength=int(3 * (146 * s + 16)), justify="left").pack(anchor="w", padx=8)
+                 bg=_T()["FOND"], fg=ORANGE, wraplength=int(3 * (146 * s + 16)), justify="left").pack(anchor="w", padx=8)
         _etapes(droite, s).pack()
     tk.Label(hote, text=f"Se ferme tout seul dans {minutes} minute{'s' if minutes > 1 else ''} (ou clique dessus).",
-             font=("Segoe UI", 9), bg="white", fg="#777").pack(pady=(4, 14))
+             font=("Segoe UI", 9), bg=_T()["FOND"], fg=_T()["DISCRET"]).pack(pady=(4, 14))
 
     fen.update_idletasks()
     largeur = min(hote.winfo_reqwidth(), int(largeur_ecran * 0.95))

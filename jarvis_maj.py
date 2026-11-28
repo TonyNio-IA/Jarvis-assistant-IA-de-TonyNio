@@ -803,6 +803,27 @@ def nouveautes_de(version, notes=None):
     return titres[0] if len(titres) == 1 else ", ".join(titres[:-1]) + " et " + titres[-1]
 
 
+# Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
+# Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le chat avec le créateur).
+PHRASES_DE_VERSION = {
+    "1.72": ("Bonne nouvelle : le créateur de Jarvis répond maintenant en direct. Dis : Jarvis, envoie un message à ton "
+             "créateur. Tu peux aussi lui écrire dans les réglages, onglet Assistance."),
+}
+
+
+def phrase_de_version(depuis, actuelle):
+    """La phrase de la version la plus récente franchie par cette mise à jour, ou « ». Jamais en mode enfant ni invité."""
+    try:
+        import jarvis_enfant
+        import jarvis_extras
+        if jarvis_enfant.actif() or jarvis_extras.invite():
+            return ""
+    except Exception:
+        pass
+    franchies = [v for v in PHRASES_DE_VERSION if _nombres(depuis) < _nombres(v) <= _nombres(actuelle)]
+    return PHRASES_DE_VERSION[max(franchies, key=_nombres)] if franchies else ""
+
+
 def bilan_au_demarrage():
     """Après une mise à jour lancée par Jarvis : la phrase qui dit si elle a réussi, ou None."""
     try:
@@ -829,8 +850,9 @@ def bilan_au_demarrage():
                 jarvis_rapports.regler("merci_versions", (deja + [v for v, _ in a_lire])[-30:])   # une seule fois par version
             except Exception:
                 pass
+        phrase = phrase_de_version(suivi.get("depuis"), actuelle)
         return (f"Mise à jour terminée : je suis maintenant en version {actuelle}."
-                + (f" Les nouveautés : {nouveautes}." if nouveautes else "")
+                + (f" {phrase}" if phrase else (f" Les nouveautés : {nouveautes}." if nouveautes else ""))
                 + (f" {merci}" if merci else ""))
     if noter_echec("installation", suivi.get("vers")):
         return echec_a_dire()                  # 2e essai raté : la marche à suivre pour débloquer

@@ -602,8 +602,10 @@ def texte_principal(texte):
     return "\n".join(propres or longues)
 
 
-_LIRE_PAGE = re.compile(r"^\W*(?:jarvis\W+)?(?:lis|lis-moi|lit|lire|relis)(?:-moi| moi)?\s+(?:cette |la |l'|cet )"
-                        r"(?:page|article|site|texte de la page)\W*$")
+_LIRE_PAGE = re.compile(r"^\W*(?:jarvis\W+)?(?:tu peux |peux-tu )?(?:me )?(?:lis|lis-moi|lit|lire|relis)(?:-moi| moi)?\s+(?:"
+                        r"(?:cette |la |l'|cet )(?:page|article|site|texte de la page)(?: du navigateur| web| internet| ouverte| affichée|"
+                        r" à l'écran| de chrome| de google)?"
+                        r"|ce que tu as trouvé|ce que tu viens de trouver|les résultats(?: de la recherche)?|ce qu'il y a sur la page)\W*$")
 PAGE_POUR_CLAUDE = re.compile(r"\b(?:résume|resume|résumer|résument|résumé|resumé|explique|traduis|traduire|analyse|que dit|de quoi parle|"
                               r"c'est quoi|qu'est-ce que dit)\b.*\b(?:cette page|la page|cet article|l'article|ce site)\b"
                               # « j'ai ouvert la page, tu peux me la résumer ? » : la page est nommée avant le verbe

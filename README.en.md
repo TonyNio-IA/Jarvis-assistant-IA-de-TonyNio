@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.71**
+**Français : [README.md](README.md)** · **Current version: 1.72**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -48,6 +48,14 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.72
+
+- **Write directly to Jarvis's creator**: say "Jarvis, envoie un message à ton créateur" (or use Settings, **Assistance** tab). The reply is shown, read aloud once, and kept in the tab. A PC can only read its own conversation; "Effacer ma conversation" deletes it everywhere. Not in child or guest mode.
+- **New Assistance tab** (also from the reactor's right-click menu): report a problem, suggest an improvement, your anonymous user number, the creator's notifications.
+- **Creator announcements**: short signed announcements, shown then read once; nothing is sent.
+- **Microphone alert** once a day if the microphone seems silent or "Jarvis" is never heard (computed on the PC only).
+- "Take a photo of the screen" takes a screenshot, even without Claude; the small windows follow Jarvis's theme.
 
 ## New in 1.71
 
