@@ -12,7 +12,7 @@ $f="$env:TEMP\Installer-Jarvis.bat"; iwr https://github.com/TonyNio-IA/Jarvis-as
 
 <p align="center"><img src="docs/jarvis.gif" alt="Le réacteur de Jarvis : veille, écoute, réponse, rappel, mode discret" width="320"></p>
 
-**▶ Installer Jarvis pas à pas, en vidéo (8 min) : [le tutoriel complet](https://youtu.be/ZbBA3TN2o9E)**
+**▶ Installer et utiliser Jarvis de A à Z, en vidéo (13 min) : [le tutoriel complet, version 1.73](https://youtu.be/yesA0x9CbMM)**
 
 **▶ Tout ce qu'il sait faire, en vidéo (20 min) : [J'ai créé mon propre JARVIS : tout ce qu'il sait faire](https://www.youtube.com/watch?v=xOM06Lr_elk)** · la première démo (6 min) : [Je parle à mon PC et il m'obéit](https://www.youtube.com/watch?v=3Xd91q7618U)
 
@@ -441,7 +441,7 @@ Voir [Jarvis sur la tablette](#jarvis-sur-la-tablette).
 
 ## Installation
 
-**En vidéo :** [le tutoriel d'installation, pas à pas (8 min)](https://youtu.be/ZbBA3TN2o9E), avec un chapitre par étape, y compris quoi faire si Windows bloque le fichier.
+**En vidéo :** [le tutoriel complet, de A à Z (13 min)](https://youtu.be/yesA0x9CbMM), avec un chapitre par étape : installation, quoi faire si Windows bloque le fichier, premiers mots, assistants, « Apprends ma voix », mises à jour (et si tu es bloqué en 1.47), assistance et désinstallation.
 
 ### Méthode recommandée : une ligne à coller dans le Terminal (marche sur tous les PC)
 

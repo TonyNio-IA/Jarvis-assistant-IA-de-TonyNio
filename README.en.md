@@ -14,7 +14,7 @@ This line downloads the installer of the latest release published on this page (
 
 <p align="center"><img src="docs/jarvis.gif" alt="The Jarvis reactor: idle, listening, answering, reminder, compact mode" width="320"></p>
 
-**▶ Installing Jarvis step by step, on video (8 min, in French): [the full tutorial](https://youtu.be/ZbBA3TN2o9E)**
+**▶ Installing and using Jarvis from A to Z, on video (13 min, in French): [the full tutorial, version 1.73](https://youtu.be/yesA0x9CbMM)**
 
 **▶ Everything it can do, on video (20 min, in French): [I built my own JARVIS: everything it can do](https://www.youtube.com/watch?v=xOM06Lr_elk)** · the first demo (6 min): [watch on YouTube](https://www.youtube.com/watch?v=3Xd91q7618U)
 
@@ -427,7 +427,7 @@ Jarvis adapts to what you use, instead of requiring Chrome and iCloud.
 
 ## Installation
 
-**On video:** [the installation tutorial, step by step (8 min, in French)](https://youtu.be/ZbBA3TN2o9E), one chapter per step, including what to do if Windows blocks the file.
+**On video:** [the full tutorial, from A to Z (13 min, in French)](https://youtu.be/yesA0x9CbMM), one chapter per step: installation, what to do if Windows blocks the file, first words, assistants, voice learning, updates (and what to do if you are stuck on 1.47), support and uninstalling.
 
 ### Recommended method: one line to paste into the Terminal (works on every PC)
 
