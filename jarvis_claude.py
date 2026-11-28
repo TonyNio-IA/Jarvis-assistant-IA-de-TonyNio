@@ -2817,9 +2817,9 @@ def main():
         print("Annonces :", erreur_annonces)
     try:
         import jarvis_chat
-        jarvis_chat.suivre_en_arriere_plan()        # réponses du créateur au chat d'assistance
+        jarvis_chat.suivre_en_arriere_plan()        # réponses du créateur au tchat d'assistance
     except Exception as erreur_chat:
-        print("Chat :", erreur_chat)
+        print("Tchat :", erreur_chat)
     threading.Thread(target=_surveiller_ecoute, daemon=True).start()   # note où l'écoute s'arrête, si elle s'arrête
 
     heure = time.localtime().tm_hour

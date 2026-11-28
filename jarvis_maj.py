@@ -804,7 +804,7 @@ def nouveautes_de(version, notes=None):
 
 
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
-# Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le chat avec le créateur).
+# Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
     "1.72": ("Bonne nouvelle : le créateur de Jarvis répond maintenant en direct. Dis : Jarvis, envoie un message à ton "
              "créateur. Tu peux aussi lui écrire dans les réglages, onglet Assistance."),

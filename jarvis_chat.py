@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Chat d'assistance (1.72) : écrire au créateur de Jarvis et recevoir ses réponses, ici, en direct.
+"""Tchat d'assistance (1.72) : écrire au créateur de Jarvis et recevoir ses réponses, ici, en direct.
 
 Comment ça marche
   - L'utilisateur écrit dans Réglages, onglet Assistance, ou dit « Jarvis, envoie un message à ton créateur ».
@@ -163,7 +163,7 @@ def envoyer(texte):
     try:
         r = _poster({"genre": "chat_envoyer", "id": ident, "texte": texte, "version": _version()})
     except Exception as erreur:
-        print("(Chat : pas envoyé maintenant,", type(erreur).__name__, "- il repartira tout seul.)")
+        print("(Tchat : pas envoyé maintenant,", type(erreur).__name__, "- il repartira tout seul.)")
         with _verrou:
             d = _lire_fichier()
             d["en_attente"].append({"date": time.time(), "texte": texte})
@@ -179,7 +179,7 @@ def envoyer(texte):
         if not any(m.get("numero") == r.get("numero") for m in d["messages"]):
             d["messages"].append({"date": time.time(), "sens": "u", "texte": texte, "numero": r.get("numero", "")})
         _ecrire_fichier(d)
-    print("(Chat : message envoyé au créateur.)")
+    print("(Tchat : message envoyé au créateur.)")
     _prevenir()
     _reveiller()
     return "envoye", texte
@@ -233,7 +233,7 @@ def _annoncer(m):
         import jarvis_annonces
         jarvis_annonces.signaler_local("chat-" + m["numero"], "Réponse du créateur de Jarvis : " + texte)
     except Exception as erreur:
-        print("(Chat, présentation :", type(erreur).__name__, ")")
+        print("(Tchat, présentation :", type(erreur).__name__, ")")
 
 
 def effacer():
@@ -243,7 +243,7 @@ def effacer():
     try:
         ok = bool(_poster({"genre": "chat_effacer", "id": ident}).get("ok")) if len(ident) >= 16 else False
     except Exception as erreur:
-        print("(Chat : effacement sur le dépôt impossible,", type(erreur).__name__, ")")
+        print("(Tchat : effacement sur le dépôt impossible,", type(erreur).__name__, ")")
     with _verrou:
         d = _lire_fichier()
         _ecrire_fichier({"messages": [], "en_attente": [], "vus": d["vus"], "lus": d.get("lus", [])})
@@ -285,7 +285,7 @@ def suivre_en_arriere_plan():
                 if actif() and a_une_conversation():
                     synchroniser()
             except Exception as erreur:     # pas d'Internet : normal, on réessaie plus tard
-                print("(Chat :", type(erreur).__name__, "- réessai plus tard.)")
+                print("(Tchat :", type(erreur).__name__, "- réessai plus tard.)")
             ev = _etat["reveil"]
             ev.wait(_intervalle())
             ev.clear()

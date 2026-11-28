@@ -2267,7 +2267,7 @@ def _informations_ensemble(t, brut):
     return " ".join(morceaux)
 
 
-# ----- « Jarvis, envoie un message à ton créateur » (chat d'assistance, 1.72) -----
+# ----- « Jarvis, envoie un message à ton créateur » (tchat d'assistance, 1.72) -----
 
 _CREATEUR = (r"(?:ton|votre|son) (?:créateur|createur|concepteur|développeur|developpeur|inventeur)|tony ?nio|"
              r"(?:le|au) (?:créateur|createur|concepteur|développeur|developpeur) de jarvis")

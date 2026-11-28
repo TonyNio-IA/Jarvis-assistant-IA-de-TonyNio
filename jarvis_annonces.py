@@ -199,7 +199,7 @@ def _verifier_une_fois():
 
 
 def _hors_historique(identifiant):
-    """Les réponses du chat d'assistance sont gardées dans la conversation, pas en double ici."""
+    """Les réponses du tchat d'assistance sont gardées dans la conversation, pas en double ici."""
     return str(identifiant).startswith("chat-")
 
 

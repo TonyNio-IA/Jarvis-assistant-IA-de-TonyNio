@@ -2407,7 +2407,7 @@ def _construire():
             fil.see("end")
             jarvis_chat.marquer_lu()
 
-        def plus_tard():                 # appelé depuis le fil du chat : on repasse par la boucle de la fenêtre
+        def plus_tard():                 # appelé depuis le fil du tchat : on repasse par la boucle de la fenêtre
             try:
                 racine.after(0, remplir)
             except Exception:
