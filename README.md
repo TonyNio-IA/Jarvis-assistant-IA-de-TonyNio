@@ -56,6 +56,7 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Fenêtre principale** : en cas de souci, le titre dit pourquoi (« Pas de micro », « Problème avec Claude », « sans réseau »).
 - **Réglages** rangés par familles (Audio et voix, Assistants, Personnes, Mémoire et confidentialité, Apparence et système, Aide), utilisables au clavier (Tab, flèches, Entrée).
 - **Installation et mises à jour** : la fenêtre dit « Étape 2 sur 3 », la barre avance quand une étape est finie, et une erreur explique quoi faire. Désinstallation au thème et au clavier.
+- **Vérifié en vrai** (28/11/2026) : sur un PC modeste (Celeron, écran à l'échelle 200 %), installation neuve de la 1.71 avec le fichier .exe, Jarvis qui démarre et fonctionne, puis désinstallation : tout le parcours s'est bien passé. La mise à jour forcée est arrivée d'elle-même sur les PC des utilisateurs, y compris depuis la 1.69.
 
 ## Nouveau en 1.70
 

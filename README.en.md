@@ -57,6 +57,7 @@ Everything can be set without editing a file: right-click the reactor then Â« RÃ
 - **New optional "Graphite" theme** (the default theme is unchanged).
 - **Main window** says why something is wrong (no microphone, Claude problem, offline). **Settings** grouped by family and usable with the keyboard.
 - **Install and updates**: "Step 2 of 3", a progress bar that moves when a step is done, and errors that say what to do.
+- **Tested for real** (28/11/2026): on a modest PC (Celeron, display scaled to 200 %), a fresh install of 1.71 with the .exe file, Jarvis starting and working, then uninstalling: the whole journey went well. The forced update reached users' PCs on its own, including from 1.69.
 
 ## New in 1.70
 
