@@ -46,7 +46,7 @@ BONS, RATES = [], []
 
 def verifier(nom, cond, detail=""):
     (BONS if cond else RATES).append(nom)
-    print(("  ok   " if cond else "  RATÉ "), nom, ("| " + detail) if detail and not cond else "")
+    print(("  ok   " if cond else "  NON  "), nom, ("| " + detail) if detail and not cond else "")
 
 
 entree = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8")
