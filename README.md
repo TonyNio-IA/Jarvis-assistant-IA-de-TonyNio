@@ -24,17 +24,22 @@ Un réacteur animé, toujours visible dans un coin de l'écran, montre ce qu'il 
 
 ## La fenêtre de réglages
 
-Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « Réglages… », ou « **Jarvis, ouvre les réglages** ». Chaque changement s'applique en direct, avec un aperçu du réacteur.
+Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « Réglages… », ou « **Jarvis, ouvre les réglages** ». Chaque changement s'applique en direct, avec un aperçu du réacteur. Les onglets sont rangés par familles (Audio et voix, Assistants, Personnes, Mémoire et confidentialité, Apparence et système, Aide) et se parcourent aussi au clavier (Tab, flèches, Entrée).
 
 <p align="center">
 <img src="docs/reglages_apparence.png" alt="Réglages : thèmes, couleurs et reflets du réacteur" width="49%">
+<img src="docs/reglages_apparence_graphite.png" alt="Réglages avec le thème Graphite (1.71) : graphite et bleu nuit, accent cyan" width="49%">
 <img src="docs/reglages_son.png" alt="Réglages : bips, voix, vitesse et sensibilité du micro" width="49%">
 <img src="docs/reglages_profils.png" alt="Réglages : un profil par personne du foyer" width="49%">
 <img src="docs/reglages_aide.png" alt="Réglages : toutes les commandes, avec recherche" width="49%">
+<img src="docs/reglages_a_propos.png" alt="Réglages, onglet À propos : la version, les mises à jour et la désinstallation" width="49%">
 </p>
 
-- **Apparence** : thèmes prêts à l'emploi (Vice City, Iron Man, Océan, Forêt, Aurore, Galaxie...), aperçu du thème au simple survol, reflets, suivi de la souris, danse sur la musique, mode discret, jauges, position et taille.
+- **Apparence** : thèmes prêts à l'emploi (Vice City, Iron Man, Océan, Forêt, Aurore, Galaxie, Graphite...), aperçu du thème au simple survol, reflets, suivi de la souris, danse sur la musique, mode discret, jauges, position et taille.
 - **Son** : bips, voix d'homme ou de femme, vitesse, sensibilité du micro et du mot de réveil, vidéos des enfants en français seulement.
+- **Conversation vocale (bêta)** : parler à Jarvis comme à une personne et lui couper la parole en parlant. Réservé à l'abonnement Claude Pro (ou supérieur) : voir [Nouveau en 1.70](#nouveau-en-170).
+- **Assistants** : relier Claude, ou brancher un assistant gratuit de secours.
+- **Comptes** : les mails et l'agenda de chaque profil.
 - **Alertes, Profils, Historique** : alertes météo, les personnes du foyer, les dernières demandes et réponses.
 - **Aide** : toutes les commandes rangées par thème, avec une recherche.
 - **Santé** : un diagnostic en un clic (micro, haut-parleur, reconnaissance vocale, Claude, connexion, disque).
@@ -447,14 +452,14 @@ Ne colle jamais dans le Terminal une commande reçue par message, par mail ou tr
 
 ### Autre méthode : le fichier Installer-Jarvis.exe
 
-1. **Télécharge l'installateur : [Installer-Jarvis.exe](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/latest/download/Installer-Jarvis.exe)** (environ 230 Ko).
+1. **Télécharge l'installateur : [Installer-Jarvis.exe](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/latest/download/Installer-Jarvis.exe)** (environ 250 Ko).
 2. **Double-clique dessus.** Windows affiche sans doute un écran bleu « Windows a protégé votre ordinateur » : c'est normal pour un petit programme gratuit qui n'est pas signé par un éditeur payant. Clique sur **Informations complémentaires**, puis sur **Exécuter quand même**.
 
 <a id="bloque-par-windows"></a>**Si Windows affiche « Contrôle intelligent des applications a bloqué un fichier potentiellement dangereux » :** c'est une protection de Windows 11 (elle n'est pas active sur tous les PC). Elle laisse passer les programmes que Microsoft connaît déjà, ou ceux signés avec un certificat payant. Jarvis n'est ni l'un ni l'autre : c'est un projet personnel et gratuit. Ce blocage ne veut pas dire que le fichier est dangereux, et il n'y a pas de bouton « Exécuter quand même ». Dans ce cas, utilise la méthode recommandée ci-dessus : elle ne passe pas par le navigateur et ne désactive rien.
 
 ### Dans la fenêtre d'installation
 
-1. **Réponds aux questions** : ton prénom, ta ville et son code postal, la voix de Jarvis (homme ou femme), s'il te tutoie ou te vouvoie, et si tu veux utiliser ton abonnement Claude (l'installateur explique ce qu'il apporte ; tu pourras le relier plus tard). La case « rapport technique » est cochée : elle aide à corriger Jarvis, tu peux la décocher. Ensuite, l'installation se fait toute seule (une dizaine de minutes, selon ta connexion et ton PC). Elle met en place :
+1. **Réponds aux questions** : ton prénom, ta ville et son code postal, la voix de Jarvis (homme ou femme), s'il te tutoie ou te vouvoie, et si tu veux utiliser ton abonnement Claude (l'installateur explique ce qu'il apporte ; tu pourras le relier plus tard). La case « rapport technique » est cochée : elle aide à corriger Jarvis, tu peux la décocher. Ensuite, l'installation se fait toute seule (une dizaine de minutes, selon ta connexion et ton PC). La fenêtre indique l'étape en cours (par exemple « Étape 2 sur 3 ») et sa barre avance à chaque étape terminée ; l'étape « Jarvis » est la plus longue. Si quelque chose bloque, un message dit quoi faire. Elle met en place :
    - Python 3.14 (depuis python.org), dans ton dossier personnel ;
    - les composants Microsoft Visual C++ : Windows demande ton autorisation, réponds **Oui** (dans la fenêtre de l'installateur, cette consigne est écrite en vert) ;
    - Jarvis, ses modules (y compris ceux de la PlayStation 5), son modèle vocal et celui qui reconnaît qui parle, dans `C:\Jarvis` ;
@@ -465,7 +470,7 @@ Ne colle jamais dans le Terminal une commande reçue par message, par mail ou tr
 
 <p align="center">
 <img src="docs/installateur_accueil.png" alt="L'installateur de Jarvis : les questions du début, et en vert la consigne « clique sur le bouton Oui »" width="49%">
-<img src="docs/installateur_progression.png" alt="L'installateur de Jarvis pendant l'installation : la barre d'avancement et la consigne en vert" width="49%">
+<img src="docs/installateur_progression.png" alt="L'installateur de Jarvis pendant l'installation : « Étape 2 sur 3 » et la barre d'avancement" width="49%">
 </p>
 
 Pour avoir la météo de chez toi, dis-lui une fois : « **Jarvis, ma ville est** … » suivi du nom de ta ville.
@@ -508,7 +513,7 @@ Jarvis crée aussi ses propres fichiers au fil de l'usage (mémoire, rappels, no
   La ville se règle dans `ville.txt` (fichier gardé sur le PC, jamais publié : `Nom;latitude;longitude`).
   Il le prépare en arrière-plan et le lit dès qu'il est prêt ; « Jarvis, annule le point du jour » l'arrête.
   (Réglage `POINT_DU_JOUR_AUTO = True` pour qu'il le prépare tout seul au premier démarrage du matin.)
-- Réponse immédiate, sans Claude, pour : l'heure, la date, la météo (aujourd'hui, demain, après-demain, via Open-Meteo), le volume, la musique (pause, suivant, précédent), les minuteurs et rappels (« rappelle-moi dans 20 minutes de sortir le linge »), l'ouverture d'applications courantes et le verrouillage du PC.
+- Réponse immédiate, sans Claude, pour : l'heure, la date, la météo (aujourd'hui, demain, après-demain, via Open-Meteo ; juste après, « et demain ? » suffit), le volume, la musique (pause, suivant, précédent), les minuteurs et rappels (« rappelle-moi dans 20 minutes de sortir le linge »), l'ouverture d'applications courantes et le verrouillage du PC.
 - « Jarvis, répète » : il redit sa dernière réponse.
 - Rappels à heure fixe : « rappelle-moi à 18 h d'appeler le garage », « réveille-moi demain à 7 h », « quels sont mes rappels », « annule mes rappels ». Ils sont conservés si le PC redémarre.
 - « Ferme Chrome », « fais une capture d'écran », « cherche le fichier facture », « ouvre WinRAR » (toute application du menu Démarrer).
@@ -522,7 +527,7 @@ Jarvis crée aussi ses propres fichiers au fil de l'usage (mémoire, rappels, no
 - Texte copié : « lis ce que j'ai copié », « résume le texte copié », « traduis le texte sélectionné en anglais », « corrige le texte copié » (le résultat est remis dans le presse-papiers, prêt à coller).
 - « Jarvis, redémarre-toi ». Un gardien le relance tout seul s'il plante ou si le micro est débranché.
 - « Jarvis, note que... » et « Jarvis, lis mes notes » (fichier `notes.txt`).
-- Mémoire durable : « Jarvis, retiens que... », « qu'est-ce que tu as retenu ? », « oublie que... », « efface toute ta mémoire » (avec confirmation). Jarvis garde aussi le fil des derniers échanges : il sait de quoi vous parliez même après un redémarrage. Tout reste dans `memoire.json`, sur le PC.
+- Mémoire durable : « Jarvis, retiens que... », « qu'est-ce que tu as retenu ? », « oublie que... », « corrige ce souvenir : ... » ou « en fait, retiens que ... », « efface toute ta mémoire » (avec confirmation). Jarvis garde aussi le fil des derniers échanges : il sait de quoi vous parliez même après un redémarrage. Tout reste dans `memoire.json`, sur le PC.
 - Au-dessus du réacteur, la fenêtre de discussion : les mots compris s'y écrivent au fil de l'écoute, puis la réponse de Jarvis les remplace. Clique dedans pour écrire ta demande au clavier (Entrée l'envoie) : Jarvis y répond par écrit, et à voix haute comme d'habitude. Elle disparaît quand le réacteur se fait discret, et revient dès que tu passes la souris dessus ou que tu lui parles.
 - Sous le réacteur : l'état de Jarvis, l'heure, puis la charge du processeur, la mémoire, la carte graphique et le réseau en temps réel.
 - Jarvis sur une tablette ou un téléphone de la maison : voir [Jarvis sur la tablette](#jarvis-sur-la-tablette).
@@ -568,7 +573,7 @@ Jarvis crée aussi ses propres fichiers au fil de l'usage (mémoire, rappels, no
 - Défi du jour (profil enfant) : « donne-moi mon défi » ; une étoile par défi réussi, Jarvis le propose aussi une fois par jour au plus, et fait le bilan des étoiles le dimanche. « Combien j'ai d'étoiles ? »
 - Histoires à deux voix : les personnages féminins parlent avec la voix de Denise.
 - En mode enfant, le réacteur devient trois fois plus grand : l'enfant voit de loin si Jarvis écoute, réfléchit ou répond.
-- Fenêtre de réglages aux couleurs de Jarvis (clic droit sur le réacteur, « Réglages… », ou « Jarvis, ouvre les réglages ») : thèmes (Vice City, Iron Man, Océan, Forêt...), reflets, suivi de la souris, danse, nuit, mode discret, jauges, position, taille, bips, voix, sensibilité du micro et du mot de réveil, alertes météo, profils, aide avec recherche, historique, démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix). Tout s'applique en direct, avec un aperçu.
+- Fenêtre de réglages aux couleurs de Jarvis (clic droit sur le réacteur, « Réglages… », ou « Jarvis, ouvre les réglages ») : thèmes (Vice City, Iron Man, Océan, Forêt, Graphite...), reflets, suivi de la souris, danse, nuit, mode discret, jauges, position, taille, bips, voix, sensibilité du micro et du mot de réveil, alertes météo, profils, aide avec recherche, historique, démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix). Tout s'applique en direct, avec un aperçu.
 - Corrections d'écoute : Jarvis corrige tout seul ses erreurs d'écoute habituelles, et tu peux lui en apprendre : « quand tu entends mes mots, c'est mets-moi », « quelles corrections connais-tu ? », « oublie la correction mes mots ».
 - Diagnostic : « Jarvis, fais un diagnostic » vérifie le micro, le haut-parleur, la reconnaissance vocale, Claude, la connexion et le disque (aussi dans l'onglet Santé des réglages). Après un plantage, il dit au redémarrage ce qui s'est passé.
 - Vidéos des enfants en français seulement (YouTube Kids), réglable dans l'onglet Profils.

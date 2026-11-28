@@ -26,20 +26,26 @@ An animated reactor sits in a corner of the screen and shows what Jarvis is doin
 
 ## The settings window
 
-Everything can be set without editing a file: right-click the reactor then « Réglages… », or say « **Jarvis, ouvre les réglages** ». Every change applies live, with a preview of the reactor.
+Everything can be set without editing a file: right-click the reactor then « Réglages… », or say « **Jarvis, ouvre les réglages** ». Every change applies live, with a preview of the reactor. Tabs are grouped by family (sound and voice, assistants, people, memory and privacy, appearance and system, help) and can be browsed with the keyboard (Tab, arrows, Enter).
 
 <p align="center">
 <img src="docs/reglages_apparence.png" alt="Settings: themes, colours and reflections of the reactor" width="49%">
+<img src="docs/reglages_apparence_graphite.png" alt="Settings with the Graphite theme (1.71): graphite and midnight blue, cyan accent" width="49%">
 <img src="docs/reglages_son.png" alt="Settings: beeps, voice, speed and microphone sensitivity" width="49%">
 <img src="docs/reglages_profils.png" alt="Settings: one profile per household member" width="49%">
 <img src="docs/reglages_aide.png" alt="Settings: every command, with search" width="49%">
+<img src="docs/reglages_a_propos.png" alt="Settings, About tab: version, updates and uninstall" width="49%">
 </p>
 
-- **Apparence** (appearance): ready-made themes (Vice City, Iron Man, Ocean, Forest, Aurora, Galaxy...), a preview of a theme just by hovering it, reflections, mouse tracking, dancing to music, compact mode, gauges, position and size.
+- **Apparence** (appearance): ready-made themes (Vice City, Iron Man, Ocean, Forest, Aurora, Galaxy, Graphite...), a preview of a theme just by hovering it, reflections, mouse tracking, dancing to music, compact mode, gauges, position and size.
 - **Son** (sound): beeps, male or female voice, speed, microphone and wake-word sensitivity, French-only videos for kids.
+- **Conversation vocale (beta)**: talk to Jarvis like to a person and interrupt it just by speaking. Requires a Claude Pro subscription (or higher): see [New in 1.70](#new-in-170).
+- **Assistants**: link Claude, or connect a free backup assistant.
+- **Comptes** (accounts): each profile's mail and calendar.
 - **Alertes, Profils, Historique**: weather alerts, household members, the latest requests and answers.
 - **Aide** (help): every command by theme, with search.
 - **Santé** (health): a one-click check of the microphone, speaker, speech recognition, Claude, connection and disk.
+- **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
 
@@ -430,14 +436,14 @@ Never paste into the Terminal a command received by message or email, or found o
 
 ### Other method: the Installer-Jarvis.exe file
 
-1. **Download the installer: [Installer-Jarvis.exe](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/latest/download/Installer-Jarvis.exe)** (about 230 KB).
+1. **Download the installer: [Installer-Jarvis.exe](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/latest/download/Installer-Jarvis.exe)** (about 250 KB).
 2. **Double-click it.** Windows will probably show a blue screen, "Windows protected your PC": this is normal for a small free program that is not signed by a paid publisher. Click **More info**, then **Run anyway**.
 
 <a id="blocked-by-windows"></a>**If Windows shows "Smart App Control blocked a file that may be unsafe":** this Windows 11 protection (not active on every PC) only lets through programs Microsoft already knows, or those signed with a paid certificate. Jarvis is neither: it is a free personal project. The block does not mean the file is dangerous, and there is no "Run anyway" button. In that case, use the recommended method above. Do not turn Smart App Control off: once off, Windows does not let you turn it back on without resetting the PC.
 
 ### In the installation window
 
-1. **Answer the questions** (in French): your first name, your town and its postal code, Jarvis's voice (male or female), informal or formal address, and whether you want to use your Claude subscription (the installer explains what it adds; you can link it later). The "technical report" box is checked: it helps fix Jarvis, and you can uncheck it. Then setup runs by itself (about ten minutes, depending on your connection and PC). It installs:
+1. **Answer the questions** (in French): your first name, your town and its postal code, Jarvis's voice (male or female), informal or formal address, and whether you want to use your Claude subscription (the installer explains what it adds; you can link it later). The "technical report" box is checked: it helps fix Jarvis, and you can uncheck it. Then setup runs by itself (about ten minutes, depending on your connection and PC). The window shows the current step (for example « Étape 2 sur 3 », step 2 of 3) and its bar moves on each finished step; the « Jarvis » step is the longest. If something goes wrong, a message says what to do. It installs:
    - Python 3.14 (from python.org), in your user folder;
    - the Microsoft Visual C++ components: Windows asks for your permission, answer **Yes** (in the installer window this instruction is written in green);
    - Jarvis, its modules (PlayStation 5 included), its speech model and the one that recognises who is speaking, in `C:\Jarvis`;
@@ -448,7 +454,7 @@ Never paste into the Terminal a command received by message or email, or found o
 
 <p align="center">
 <img src="docs/installateur_accueil.png" alt="The Jarvis installer: the first questions, with the 'click Yes' instruction in green" width="49%">
-<img src="docs/installateur_progression.png" alt="The Jarvis installer during setup: progress bar and the instruction in green" width="49%">
+<img src="docs/installateur_progression.png" alt="The Jarvis installer during setup: « Étape 2 sur 3 » (step 2 of 3) and the progress bar" width="49%">
 </p>
 
 To get your local weather, say once: "**Jarvis, ma ville est** …" followed by the name of your town.
@@ -492,14 +498,14 @@ The commands below are the French phrases Jarvis understands, with their meaning
 - « Stop » or « Tais-toi » while it speaks: it stops. « Jarvis, répète »: it repeats its last answer.
 
 **Instant commands, handled on the PC without Claude**
-- Time, date and weather: « quelle heure est-il », « quel temps fait-il demain ».
+- Time, date and weather: « quelle heure est-il », « quel temps fait-il demain » (right after, « et demain ? » is enough).
 - Volume and media: « monte le son », « mets en pause », « musique suivante ».
 - Timers and reminders: « mets un minuteur de 10 minutes », « rappelle-moi à 18 h d'appeler le garage ». They survive a restart and show on the reactor.
 - Apps and windows: « ouvre Chrome », « ferme la fenêtre », « mets Chrome à gauche », « mets la fenêtre en plein écran », « affiche le bureau ». The name of an open app is recognized even when misheard.
 - Music: « mets Get Lucky de Daft Punk » plays it on YouTube.
 - Files and screen: « cherche le fichier facture », « fais une capture d'écran ».
 - Dictation: « dicte : je serai là dans dix minutes » types the sentence into the active window.
-- Notes and memory: « note que... », « retiens que... », « qu'est-ce que tu as retenu ? », « oublie que... ».
+- Notes and memory: « note que... », « retiens que... », « qu'est-ce que tu as retenu ? », « oublie que... », « corrige ce souvenir : ... » or « en fait, retiens que ... ».
 - Power, always after confirmation: « éteins l'ordinateur », « redémarre l'ordinateur », « mets l'ordinateur en veille ».
 - Routines: « Jarvis, bonjour » (date, time, weather, today's reminders, PC status) and « Jarvis, bonne nuit » (closes apps and puts the PC to sleep).
 - PC status: « état du PC » gives processor, memory, the heaviest program and disk space.
