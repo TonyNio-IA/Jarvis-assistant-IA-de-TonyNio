@@ -588,6 +588,27 @@ The commands below are the French phrases Jarvis understands, with their meaning
 | `jarvis_gardien.py` | Entry point: starts Jarvis and restarts it if it stops by itself |
 | `jarvis_reacteur.py` | The animated reactor, which starts the listening |
 | `jarvis_claude.py` | Listening, speech recognition and the dialogue with Claude |
+| `jarvis_comprendre.py` | Phrases said differently mapped to known commands, and new requests handled without Claude |
+| `jarvis_conversation.py` | Voice conversation (beta, Claude Pro only): answer spoken while Claude writes it, interrupt by talking |
+| `jarvis_assistants.py` | Backup assistants (Gemini, Groq, Ollama…) when Claude is missing or has hit its limit |
+| `jarvis_claude_reglages.py` | The Claude part of the Assistants tab: status, install and account connection |
+| `jarvis_ia_locale.py` | Step-by-step install of a free AI on the PC (Ollama) |
+| `jarvis_local.py` | Commands done without Claude: chance, calendar, countdowns… |
+| `jarvis_eventail.py` | More local answers: percentages, money, maths, units… |
+| `jarvis_savoir.py` | Small practical-knowledge answers, fully local |
+| `jarvis_wikipedia.py` | Answers from Wikipedia for PCs without Claude (typos fixed with Wikipedia's suggestion) |
+| `jarvis_proche.py` | « Tu voulais dire… ? » when a short phrase is very close to a command |
+| `jarvis_premiers_pas.py` | The "first steps" window after a first install |
+| `jarvis_raccourci.py` | The Ctrl + Alt + J shortcut to type to Jarvis |
+| `jarvis_rappels_windows.py` | Reminders also handed to the Windows Task Scheduler (never lost if Jarvis is closed) |
+| `jarvis_disque.py` | The rare warning when the disk is almost full |
+| `jarvis_departements.py` | The list of French départements (from geo.api.gouv.fr) |
+| `jarvis_tk_sur.py` | A safeguard for Tk windows running in their own thread |
+| `jarvis_agenda_ui.py` | The window to connect a calendar (Google, Outlook, iCloud or any ICS link) |
+| `jarvis_mails_ui.py` | The window to connect a mailbox (Gmail, Orange, Free, La Poste, Yahoo, iCloud, IMAP) |
+| `jarvis_coffre.py` | Stores passwords and links in the Windows Credential Manager |
+| `jarvis_musique.py` | « Qu'est-ce qui joue ? » (what is playing) |
+| `jarvis_appareils.py` | Devices Jarvis cannot control yet |
 | `jarvis_commandes.py` | The instant commands |
 | `jarvis_fenetres.py` | Window management by voice |
 | `jarvis_ecran.py` | Screen capture and clipboard |

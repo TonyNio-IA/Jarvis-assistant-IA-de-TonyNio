@@ -1,18 +1,20 @@
 """
-JARVIS - mode conversation vocale (ESSAI, sur ce PC seulement : non publié).
+JARVIS - mode conversation vocale (BÊTA, publié en 1.70, réservé à l'abonnement Claude Pro ou supérieur).
 
-Un interrupteur dans les Réglages (onglet Son). Éteint, Jarvis se comporte exactement comme avant :
+Un interrupteur dans les Réglages (onglet « Conversation vocale (bêta) »), éteint par défaut, qui ne s'allume
+que si un abonnement Claude Pro est détecté (claude auth status). Éteint, Jarvis se comporte exactement comme avant :
 rien de ce fichier n'est utilisé. Allumé, trois choses changent :
 
 1. Les réponses de Claude sont dites AU FUR ET À MESURE qu'il les écrit : la première phrase part dès
    qu'elle est complète, le son de la suivante se prépare pendant que la première se dit (« Flux »).
 2. On peut couper la parole à Jarvis simplement en parlant, sans dire « stop » ni « Jarvis » (détection de
    voix Silero, déjà présente avec faster-whisper). Avec des haut-parleurs, ce que Jarvis dit lui-même
-   n'est jamais pris pour une coupure (comparaison avec le texte qu'il est en train de dire).
+   n'est jamais pris pour une coupure (niveau du micro comparé à ce que Jarvis joue, et mots comparés au
+   texte qu'il est en train de dire).
 3. La conversation reste ouverte plus longtemps après chaque réponse (SESSION secondes), et, si on le
    demande (SANS_NOM), Jarvis répond aussi sans qu'on dise « Jarvis ».
 
-Les réglages ci-dessous sont modifiables dans Réglages > Son.
+Les réglages ci-dessous sont modifiables dans Réglages > Conversation vocale (bêta).
 """
 
 import collections

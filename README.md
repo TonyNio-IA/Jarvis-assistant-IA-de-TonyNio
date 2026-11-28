@@ -639,7 +639,23 @@ Facultatif : avec une clé de l'API officielle de Météo-France (portail-api.me
 | `jarvis_reacteur.py` | Le réacteur animé, qui lance l'écoute |
 | `jarvis_ecran.py` | La capture de l'écran et le presse-papiers |
 | `jarvis_claude.py` | L'écoute, la reconnaissance vocale et le dialogue avec Claude |
-| `jarvis_voix.py` | La voix naturelle « Henri » (edge-tts) |
+| `jarvis_comprendre.py` | Les phrases dites autrement ramenées aux commandes connues, et de nouvelles demandes traitées sans Claude |
+| `jarvis_conversation.py` | La conversation vocale (bêta, réservée à Claude Pro) : réponse dite pendant que Claude l'écrit, coupure à la voix |
+| `jarvis_assistants.py` | Les assistants de secours (Gemini, Groq, Ollama…) quand Claude n'est pas là ou a atteint sa limite |
+| `jarvis_claude_reglages.py` | La partie « Claude » de l'onglet Assistants : état, installation et connexion du compte |
+| `jarvis_ia_locale.py` | L'installation pas à pas d'une IA gratuite sur le PC (Ollama) |
+| `jarvis_local.py` | Les commandes faites sans Claude : hasard, calendrier, comptes à rebours… |
+| `jarvis_eventail.py` | Des réponses locales de plus : pourcentages, argent, calculs, unités… |
+| `jarvis_savoir.py` | Les petites réponses de culture pratique, entièrement locales |
+| `jarvis_wikipedia.py` | Les réponses tirées de Wikipédia pour les PC sans Claude (fautes corrigées par la suggestion de Wikipédia) |
+| `jarvis_proche.py` | « Tu voulais dire… ? » quand une phrase courte ressemble de très près à une commande |
+| `jarvis_premiers_pas.py` | La fenêtre « Premiers pas » après une première installation |
+| `jarvis_raccourci.py` | Le raccourci Ctrl + Alt + J pour écrire à Jarvis |
+| `jarvis_rappels_windows.py` | Les rappels aussi confiés au Planificateur de tâches de Windows (jamais perdus si Jarvis est fermé) |
+| `jarvis_disque.py` | L'avertissement, rare, quand le disque est presque plein |
+| `jarvis_departements.py` | La liste des départements français (tirée de geo.api.gouv.fr) |
+| `jarvis_tk_sur.py` | Une protection pour les fenêtres Tk qui tournent dans leur propre fil |
+| `jarvis_voix.py` | Les voix naturelles « Henri » et « Denise » (edge-tts) |
 | `jarvis_commandes.py` | Les commandes instantanées (heure, date, volume, applications) |
 | `jarvis_memoire.py` | La mémoire durable (faits retenus, derniers échanges) |
 | `jarvis_fenetres.py` | La gestion des fenêtres à la voix (agrandir, réduire, placer, fermer) |
