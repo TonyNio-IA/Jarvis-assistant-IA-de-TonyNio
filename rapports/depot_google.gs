@@ -223,7 +223,7 @@ function chatAdmin(d) {
   }
   if (!chatCleValide(d.cle)) return {ok: false, raison: 'cle'};
   var id = String(d.pc || '').replace(/[^a-f0-9]/gi, '').slice(0, 32);
-  if (genre === 'admin_liste') return chatListe();
+  if (genre === 'admin_liste') return chatListe(d.tous === true);
   if (id.length < 16) return {ok: false, raison: 'id'};
   if (genre === 'admin_conversation') {
     chatRegler(id, 4, new Date());
@@ -253,7 +253,7 @@ function chatAdmin(d) {
 }
 
 /** Une ligne par conversation, avec l'état de Jarvis d'après le tableau des utilisateurs. */
-function chatListe() {
+function chatListe(tous) {
   var convs = {};
   chatMessages(null).forEach(function (m) {
     var c = convs[m.id] = convs[m.id] || {pc: m.id, numero: court(m.id), messages: 0, dernier: null, version_message: ''};
@@ -288,6 +288,14 @@ function chatListe() {
             dernier: c.dernier ? {date: c.dernier.date, sens: c.dernier.sens, texte: c.dernier.texte.slice(0, 200)} : null,
             signal: p.signal || 0, version: p.version || c.version_message || '', nom: p.nom || ''};
   });
+  if (tous) {   // option « tous les PC » : aussi ceux du tableau qui n'ont jamais écrit (sans créer de conversation)
+    Object.keys(pc).forEach(function (id) {
+      if (!id || convs[id]) return;
+      var p = pc[id];
+      liste.push({pc: id, numero: court(id), etat: '', bloque: false, messages: 0, non_lus: 0, dernier: null,
+                  signal: p.signal || 0, version: p.version || '', nom: p.nom || ''});
+    });
+  }
   return {ok: true, conversations: liste, maintenant: Date.now()};
 }
 

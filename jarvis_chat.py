@@ -150,7 +150,8 @@ def _nettoyer(texte):
 
 def envoyer(texte):
     """Envoie un message au créateur. Renvoie (resultat, texte_envoye) avec resultat :
-    'envoye', 'attente' (pas d'Internet : il partira tout seul plus tard), 'refuse', 'trop', 'vide' ou 'interdit'."""
+    'envoye', 'attente' (pas d'Internet : il partira tout seul plus tard), 'bloque' (numéro bloqué par le créateur),
+    'refuse', 'trop', 'vide' ou 'interdit'."""
     if not actif():
         return "interdit", ""
     texte = _nettoyer(texte)
@@ -173,7 +174,7 @@ def envoyer(texte):
         _reveiller()
         return "attente", texte
     if not r.get("ok"):
-        return ("trop" if r.get("raison") == "trop" else "refuse"), texte
+        return {"trop": "trop", "refuse": "bloque"}.get(r.get("raison"), "refuse"), texte
     with _verrou:
         d = _lire_fichier()
         if not any(m.get("numero") == r.get("numero") for m in d["messages"]):

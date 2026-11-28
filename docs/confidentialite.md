@@ -31,7 +31,8 @@ Si vous donnez vous-même un nom à votre PC (« Jarvis, nomme ce PC… »), ce 
 - les assistants de secours branchés : le nom du service seulement (par exemple « gemini »), jamais une clé ni un compte ;
 - les appareils associés (combien de télés, Apple TV oui ou non…), jamais leur nom ni leurs identifiants ;
 - les appareils que vous avez demandé à Jarvis de piloter et qu'il ne sait pas encore piloter : leur type seulement (par exemple « télé Samsung » ou « volets ») et le nombre de demandes ;
-- les ateliers des enfants arrêtés en cours : le nom de l'atelier, comment il s'est arrêté, le nombre de questions et d'étoiles. Jamais le prénom, la voix ni les réponses de l'enfant.
+- les ateliers des enfants arrêtés en cours : le nom de l'atelier, comment il s'est arrêté, le nombre de questions et d'étoiles. Jamais le prénom, la voix ni les réponses de l'enfant ;
+- la reconnaissance des voix (« apprends ma voix ») : combien de fois l'apprentissage est commencé et réussi, combien de phrases sont retenues, et des mesures de ressemblance entre une voix entendue et les voix apprises (des nombres entre 0 et 2). Jamais la voix, l'empreinte de la voix, l'enregistrement ni le prénom.
 
 ## Le rapport complet
 

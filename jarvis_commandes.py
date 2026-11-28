@@ -1190,6 +1190,12 @@ def _commande_ouvrir(t):
             if connu[0] in ("Spotify", "Deezer"):
                 return f"{connu[0]} n'est pas installé sur ce PC : j'ouvre son site."
             return f"J'ouvre le site {_de(connu[0])}."
+        # ni application, ni site connu : réponse locale (sans appeler Claude) pour « l'application X » ou quand personne d'autre ne peut répondre
+        if 1 <= len(demande.split()) <= 3 and (re.search(r"\b(application|appli|logiciel|programme|jeu)\b", reste)
+                                              or jarvis_comprendre._sans_aide()):
+            return jarvis_comprendre._tu(
+                f"Je ne trouve pas « {demande.strip()} » sur ce PC. Vérifie le nom, ou installe-le d'abord.",
+                f"Je ne trouve pas « {demande.strip()} » sur ce PC. Vérifiez le nom, ou installez-le d'abord.")
     return None
 
 
@@ -1642,7 +1648,8 @@ def _rappels_du_jour(decalage=0):
 
 def _commande_routine(t):
     global _attente
-    if re.match(r"\W*(bonjour|bonsoir|salut)\b(?! (à|a) )", t) and len(t.split()) <= 3:
+    if re.match(r"\W*(?:jarvis\W+)?(bonjour|bonsoir|salut)\b(?! (à|a) )", t) \
+            and len(re.sub(r"^\W*jarvis\W+", "", t).split()) <= 3:
         enfant = jarvis_famille.enfant_actif()
         h = time.localtime().tm_hour
         phrases = [("Bonsoir" if h >= 18 else "Bonjour") + f"{jarvis_config.SALUT}.", _date(), _heure()]
@@ -1688,7 +1695,7 @@ def _commande_routine(t):
             except Exception as erreur:
                 print("Musique du matin :", erreur)
         return " ".join(phrases)
-    if re.match(r"\W*bonne nuit\b", t) and not jarvis_famille.enfant_actif():   # enfant : c'est le coucher
+    if re.match(r"\W*(?:jarvis\W+)?bonne nuit\b", t) and not jarvis_famille.enfant_actif():   # enfant : c'est le coucher
         demain = _rappels_du_jour(1)
         info = ""
         if demain:
@@ -2033,7 +2040,7 @@ def sans_whisper(texte_vosk):
         return True
     if MODE_LEGER and len(t.split()) <= 9 and _COMMANDES_LEGER.search(t) and not deux_demandes(t):
         return True
-    if re.match(r"\W*(bonjour|bonsoir|salut|bonne nuit)\W*$", t):
+    if re.match(r"\W*(?:jarvis\W+)?(bonjour|bonsoir|salut|bonne nuit)(?:\W+jarvis)?\W*$", t):
         return True
     if deux_demandes(t):
         return False
@@ -2272,7 +2279,7 @@ def _informations_ensemble(t, brut):
 _CREATEUR = (r"(?:ton|votre|son) (?:créateur|createur|concepteur|développeur|developpeur|inventeur)|tony ?nio|"
              r"(?:le|au) (?:créateur|createur|concepteur|développeur|developpeur) de jarvis")
 _MESSAGE_CREATEUR = re.compile(
-    r"\b(?:envoie|envoies|envoyer|envoyez|écris|écrire|écrivez|transmets|transmettre|laisse|laisser|fais passer|"
+    r"\b(?:envoie|envoies|envoyer|envoyez|écris|écrit|écrits|écri|ecris|ecrit|écrire|ecrire|écrivez|transmets|transmettre|laisse|laisser|fais passer|"
     r"faire passer|dis|dire|signale|préviens|previens)\b[^.?!]*?\b(?:un |une |le )?(?:message|mot|petit mot|"
     r"remarque|question)?\b[^.?!]*?\b(?:à|a|au)\s+(?:" + _CREATEUR + r")")
 _SUITE_MESSAGE = re.compile(r"(?:" + _CREATEUR + r")\s*(?:pour lui dire\s+|pour dire\s+|que\s+|qu'|:|,)\s*(.+)$")
@@ -2294,6 +2301,8 @@ def _envoyer_au_createur(texte):
         return "Je n'arrive pas à joindre Internet. Je garde ton message et je l'enverrai tout seul dès que possible."
     if resultat == "trop":
         return "Tu as déjà envoyé beaucoup de messages aujourd'hui. Réessaie demain."
+    if resultat == "bloque":
+        return "Tu as été bloqué par mon créateur : tes messages ne lui sont plus transmis."
     if resultat == "interdit":
         return "Ce n'est pas possible dans ce mode."
     return "Je n'ai pas réussi à envoyer ton message. Tu peux l'écrire dans les réglages, onglet Assistance."
@@ -2428,7 +2437,7 @@ def _commande_instantanee(textes, annoncer=None):
                              lambda: jarvis_tablette.commande(t, enfant=jarvis_enfant.actif(),
                                                               invite=jarvis_extras.invite()),
                              lambda: jarvis_profils.commande(t, demander_confirmation),
-                             lambda: jarvis_locuteur.commande(t),
+                             lambda: jarvis_locuteur.commande(t, demander_confirmation),
                              lambda: jarvis_famille.commande_fin_devoirs(t),
                              lambda: jarvis_famille.commande_classe(t),
                              lambda: jarvis_famille.commande_musique_profil(t),

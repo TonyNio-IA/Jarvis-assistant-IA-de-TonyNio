@@ -93,7 +93,7 @@ def rapport(nom, *args, **kwargs):
     except Exception as erreur_rapport:
         print("(Rapports :", nom, type(erreur_rapport).__name__, ")")
 
-VERSION = "1.72"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.73"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -2131,14 +2131,14 @@ def apprendre_voix_guidee(recognizer):
             silences = 0 if entendu.strip() else silences + 1
             if silences >= 4:
                 etat("reponse")
-                jarvis_locuteur.annuler_guide()
+                jarvis_locuteur.annuler_guide("personne")
                 parler("Je n'entends personne, alors on arrête. Tu pourras recommencer quand tu veux.")
                 return False
             if re.search(r"\b(stop|arr[eê]te|annule|j'arr[eê]te|on arr[eê]te)\b", entendu.lower()):
                 etat("reponse")
                 if len(jarvis_locuteur._guide["vecteurs"]) >= 4:          # assez de phrases : on garde
                     return parler("D'accord, on arrête là. " + jarvis_locuteur.terminer_guide(prenom))
-                jarvis_locuteur.annuler_guide()
+                jarvis_locuteur.annuler_guide("arrete")
                 parler("D'accord, on arrête. Tu pourras recommencer quand tu veux.")
                 return False
             if entendu and jarvis_locuteur.apprendre_phrase(entendu, phrase):
@@ -2168,7 +2168,11 @@ def _question_accueil(reponse=""):
         question = jarvis_accueil.question()
         if question:
             return " " + question
-        return jarvis_foyer.a_ajouter_apres(True)
+        suite = jarvis_foyer.a_ajouter_apres(True)
+        if suite or jarvis_commandes.confirmation_en_attente():
+            return suite                      # (un « oui » est déjà attendu : pas d'astuce par-dessus)
+        astuce = jarvis_locuteur.astuce(jarvis_commandes.demander_confirmation)
+        return (" " + astuce) if astuce else ""
     except Exception as erreur:
         print("Accueil :", erreur)
         return ""

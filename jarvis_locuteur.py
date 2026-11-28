@@ -55,6 +55,20 @@ MOTS_COMMUNS_MIN = 0.6     # ... ou en reprendre la plupart des mots (« qui sui
 _verrou = threading.RLock()
 dernier_identifie = None   # profil reconnu à la voix pour la dernière demande (None = inconnu)
 _empreintes = None         # {identifiant ("" = profil principal): [vecteurs]}
+_changement = {"ident": None, "t": 0.0}    # dernier changement de profil fait par la voix
+DELAI_CORRECTION = 120     # « c'est Marie » dans ces secondes après un changement vers un autre profil = erreur
+MESURE_SEULE_INTERVALLE = 120   # une seule voix apprise : une mesure au plus toutes les 2 minutes
+_mesure_seule = {"t": 0.0}
+
+
+def _noter(quoi, **infos):
+    """Mesure anonyme pour les rapports (seulement des nombres : jamais la voix, l'empreinte ni un prénom).
+    Rien n'est noté si l'utilisateur a refusé les rapports, ni en mode invité (vu par jarvis_rapports)."""
+    try:
+        import jarvis_rapports
+        jarvis_rapports.noter("voix", quoi=quoi, **infos)
+    except Exception:
+        pass
 
 
 def preparer(modele):
@@ -101,6 +115,7 @@ def analyser(octets, texte=""):
     if not disponible() or not octets:
         return
     if not _apprentissage["reste"] and _guide["profil"] is None and len(_charger()) < 2:
+        _mesurer_seule(octets, texte)            # une seule voix : mesure de temps en temps, sans rien changer
         return                                   # rien à comparer : pas de calcul inutile
     boite = {"fil": None, "resultat": None}
 
@@ -113,6 +128,27 @@ def analyser(octets, texte=""):
     boite["fil"].start()
     _dernier.update(boite)
     _dernier["boite"] = boite
+
+
+def _mesurer_seule(octets, texte=""):
+    """Une seule voix apprise sur ce PC : Jarvis ne peut reconnaître personne (il faut deux voix pour comparer).
+    De temps en temps, il mesure quand même la distance entre la voix entendue et celle apprise, pour savoir
+    si elle serait reconnue. En arrière-plan, sans retarder la réponse, et sans rien changer."""
+    voix = [v for v in _charger().values() if len(v) >= 3]
+    if len(voix) != 1 or time.time() - _mesure_seule["t"] < MESURE_SEULE_INTERVALLE:
+        return
+    _mesure_seule["t"] = time.time()
+    centre = _centre(voix[0])
+
+    def travail():
+        try:
+            resultat = _vecteur(bytes(octets), texte)
+            if resultat and resultat[1] >= TRAMES_MIN:
+                distance = 1 - float(resultat[0] @ centre)
+                _noter("mesure_seule", distance=round(distance, 2), reconnue=distance <= DISTANCE_MAX)
+        except Exception as erreur:
+            print("Empreinte de voix :", erreur)
+    threading.Thread(target=travail, daemon=True).start()
 
 
 def _resultat(delai=0.8):
@@ -208,6 +244,7 @@ def _echantillon(ident, vecteur):
         return
     _auto_dernier[ident] = time.time()
     auto = _charger_auto()
+    _noter("echantillon_auto")
     with _verrou:
         liste = auto.setdefault(ident, [])
         liste.append(vecteur)
@@ -242,6 +279,9 @@ def identifier(vecteur):
     distances = sorted((1 - float(vecteur @ _centre(v)), i) for i, v in empreintes.items())
     (d1, ident), (d2, _) = distances[0], distances[1]
     print("(Voix : %s)" % ", ".join("%s %.2f" % (i or "principal", d) for d, i in distances))
+    _noter("identification", resultat=("reconnue" if d1 <= DISTANCE_MAX and d2 - d1 >= MARGE_MIN
+                                       else "hesitation" if d1 <= DISTANCE_MAX else "inconnue"),
+           distance=round(d1, 2), marge=round(d2 - d1, 2), voix=len(empreintes))
     if d1 <= DISTANCE_MAX and d2 - d1 >= MARGE_MIN:
         if d1 <= AUTO_DISTANCE_MAX and d2 - d1 >= AUTO_MARGE_MIN:
             _echantillon(ident, vecteur)
@@ -262,6 +302,8 @@ def appliquer():
         return ""                     # la personne vient de dire elle-même qui elle est : on ne la contredit pas
     _confirmable.update(vecteur=vecteur if trames >= TRAMES_CONFIRMEES else None, moment=time.time())
     if trames < TRAMES_MIN:
+        if not _apprentissage["reste"] and len(_charger()) >= 2:
+            _noter("identification", resultat="trop_court")
         return ""
     actif = jarvis_profils.actif() or ""
     if _apprentissage["reste"] and _apprentissage["profil"] == actif:
@@ -281,17 +323,33 @@ def appliquer():
     if ident is None or ident == actif:
         return ""
     prenom = jarvis_profils.activer(ident)
+    _changement.update(ident=ident, t=time.time())
+    _noter("changement_profil")
     return f"Bonjour {prenom}. " if prenom else ""
 
 
 def confirmer(ident):
     """La personne vient de dire elle-même qui elle est (« Jarvis, c'est Marie ») : si ce profil a déjà une
     empreinte, la voix de cette demande y est ajoutée. Jarvis la reconnaîtra mieux d'un jour à l'autre."""
+    if _changement["ident"] is not None and time.time() - _changement["t"] < DELAI_CORRECTION:
+        # la voix venait de faire passer sur un profil, et la personne dit qu'elle est quelqu'un d'autre
+        _noter("correction" if (ident or "") != _changement["ident"] else "changement_confirme")
+        _changement.update(ident=None, t=0.0)
     vecteur = _confirmable.get("vecteur")
     if vecteur is None or time.time() - _confirmable.get("moment", 0) > 20:
         return
     _confirmable["vecteur"] = None
     empreintes = _charger()
+    try:      # la personne a dit qui elle est : aurait-elle été bien reconnue ? (le seul cas où on le sait)
+        connues = {i: v for i, v in empreintes.items() if len(v) >= 3}
+        if (ident or "") in connues and len(connues) >= 2:
+            ecarts = sorted((1 - float(vecteur @ _centre(v)), i) for i, v in connues.items())
+            (d1, premier), (d2, _) = ecarts[0], ecarts[1]
+            _noter("verification", juste=premier == (ident or "") and d1 <= DISTANCE_MAX and d2 - d1 >= MARGE_MIN,
+                   confondue=premier != (ident or ""), distance=round(dict((i, d) for d, i in ecarts)[ident or ""], 2),
+                   marge=round(d2 - d1, 2))
+    except Exception as erreur:
+        print("Empreinte de voix :", erreur)
     if len(empreintes.get(ident or "") or []) < 3:
         return
     # Sécurité : si cette voix ressemble nettement plus à quelqu'un d'autre, elle n'est pas ajoutée
@@ -357,6 +415,7 @@ def ressemble(entendu, phrase):
 def apprendre_phrase(entendu="", phrase=""):
     """Après une phrase répétée : garde son empreinte si c'est bien la phrase demandée et qu'elle est assez
     longue. Renvoie True si elle compte."""
+    _guide["essais"] = _guide.get("essais", 0) + 1
     resultat = _resultat(delai=4.0)
     if not resultat:
         return False
@@ -369,16 +428,20 @@ def apprendre_phrase(entendu="", phrase=""):
     return True
 
 
-def annuler_guide():
-    _guide.update(profil=None, vecteurs=[], demarre=False)
+def annuler_guide(raison=""):
+    """raison (« personne », « arrete ») : l'apprentissage s'arrête avant la fin (noté pour les rapports)."""
+    if raison and _guide["profil"] is not None:
+        _noter("apprentissage_fin", resultat=raison, phrases=len(_guide["vecteurs"]), essais=_guide.get("essais", 0))
+    _guide.update(profil=None, vecteurs=[], demarre=False, essais=0)
 
 
 def terminer_guide(prenom=""):
     """Fin de l'apprentissage guidé : remplace l'empreinte du profil si au moins 4 phrases ont été retenues."""
-    ident, vecteurs = _guide["profil"], list(_guide["vecteurs"])
+    ident, vecteurs, essais = _guide["profil"], list(_guide["vecteurs"]), _guide.get("essais", 0)
     annuler_guide()
     if ident is None:
         return ""
+    _noter("apprentissage_fin", resultat="reussi" if len(vecteurs) >= 4 else "rate", phrases=len(vecteurs), essais=essais)
     qui = f" {prenom}" if prenom else ""
     if len(vecteurs) < 4:
         return (f"Je n'ai pas assez bien entendu{qui}, on réessaiera un peu plus tard, dans un endroit calme. "
@@ -390,9 +453,80 @@ def terminer_guide(prenom=""):
     return f"Bravo{qui} ! C'est bon, je connais ta voix maintenant."
 
 
+# ---------- Astuce : faire découvrir « apprends ma voix » ----------
+FICHIER_ASTUCE = jarvis_config.chemin("astuce_voix.json")
+ASTUCE_APRES = (15, 80)    # l'astuce est dite après la 15e réponse, puis une dernière fois après la 80e
+_astuce = {"t": 0.0}
+DELAI_SUITE_ASTUCE = 900   # un apprentissage commencé dans ce délai compte comme venant de l'astuce
+
+
+def _tu(tu, vous):
+    try:
+        import jarvis_comprendre
+        return jarvis_comprendre._tu(tu, vous)
+    except Exception:
+        return tu
+
+
+def astuce(demander_confirmation=None):
+    """Après une réponse : deux fois au plus en tout, propose d'apprendre sa voix si elle ne l'est pas.
+    Jamais en mode invité ni sur un profil enfant, ni si le modèle des empreintes manque. Renvoie la phrase ou « »."""
+    try:
+        if not disponible():
+            return ""
+        import jarvis_enfant
+        import jarvis_extras
+        if jarvis_extras.invite() or jarvis_enfant.actif():
+            return ""
+        if len(_charger().get(jarvis_profils.actif() or "") or []) >= 3:
+            return ""                                   # cette voix est déjà apprise
+        try:
+            with open(FICHIER_ASTUCE, encoding="utf-8") as f:
+                etat_astuce = json.load(f)
+            if not isinstance(etat_astuce, dict):
+                etat_astuce = {}
+        except (OSError, ValueError):
+            etat_astuce = {}
+        fois = int(etat_astuce.get("fois", 0))
+        if fois >= len(ASTUCE_APRES):
+            return ""
+        etat_astuce["reponses"] = int(etat_astuce.get("reponses", 0)) + 1
+        dire = etat_astuce["reponses"] >= ASTUCE_APRES[fois]
+        if dire:
+            etat_astuce["fois"] = fois + 1
+        try:
+            with open(FICHIER_ASTUCE, "w", encoding="utf-8") as f:
+                json.dump(etat_astuce, f)
+        except OSError:
+            return ""
+        if not dire:
+            return ""
+        _astuce["t"] = time.time()
+        plusieurs = bool(jarvis_profils._lire())
+        _noter("astuce", fois=fois + 1, plusieurs_profils=plusieurs)
+        if demander_confirmation:
+            demander_confirmation(lambda: commande("apprends ma voix"))
+        if plusieurs:
+            return _tu("Astuce : chaque personne de la maison peut me dire « Jarvis, apprends ma voix ». Ensuite, je "
+                       "reconnais qui me parle et je passe tout seul sur son profil. Ça prend une minute. "
+                       "Tu veux apprendre la tienne maintenant ? Dis oui.",
+                       "Astuce : chaque personne de la maison peut me dire « Jarvis, apprends ma voix ». Ensuite, je "
+                       "reconnais qui me parle et je passe tout seul sur son profil. Ça prend une minute. "
+                       "Voulez-vous apprendre la vôtre maintenant ? Dites oui.")
+        return _tu("Astuce : dis « Jarvis, apprends ma voix ». En une minute, j'apprends à reconnaître ta voix : "
+                   "ça me servira dès que d'autres personnes de la maison auront leur profil. "
+                   "Tu veux le faire maintenant ? Dis oui.",
+                   "Astuce : dites « Jarvis, apprends ma voix ». En une minute, j'apprends à reconnaître votre voix : "
+                   "ça me servira dès que d'autres personnes de la maison auront leur profil. "
+                   "Voulez-vous le faire maintenant ? Dites oui.")
+    except Exception as erreur:
+        print("Astuce voix :", erreur)
+        return ""
+
+
 # ---------- À la voix ----------
 
-def commande(t):
+def commande(t, demander_confirmation=None):
     t = t.replace("’", "'").lower()
     # « apprends ma voix » est souvent mal entendu : « apprends m'envoie », « apparemment voie »
     t = re.sub(r"\b(?:apprends?|apprendre|apparemment)\W+(?:ma |la |m'|à |a |ta )?(?:voix|voie|voit|vois|envoie)\b", "apprends ma voix", t)
@@ -400,20 +534,32 @@ def commande(t):
     t = re.sub(r"^\W*(?:jarvis\W+)?(?:attends?|attend|entends?) (?:ma|la|à) (?:voix|voie)\W*$", "apprends ma voix", t)
     if not re.search(r"\b(ma|la|sa) voix\b", t):
         return None
+    if re.fullmatch(r"\W*(?:jarvis\W+)?(?:ma|la) voix\W*", t):        # « ma voix » tout seul (mal entendu ou coupé)
+        if not disponible() or not demander_confirmation:
+            return commande("apprends ma voix")
+        _noter("ma_voix_seul")
+        demander_confirmation(lambda: commande("apprends ma voix"))
+        return _tu("Tu veux que j'apprenne ta voix ? Ça prend une minute. Dis oui.",
+                   "Voulez-vous que j'apprenne votre voix ? Ça prend une minute. Dites oui.")
     actif = jarvis_profils.actif() or ""
     prenom = jarvis_profils.prenom_actif()
     if re.search(r"\b(apprends|apprend|apprendre|enregistre|m[ée]morise|retiens)\b", t):
         if not disponible():
+            _noter("sans_modele")
             return ("Il me manque le petit modèle des empreintes de voix. Pour l'ajouter, relance l'installateur de Jarvis "
                     "et choisis 1, mettre à jour ou réparer : il l'installe tout seul.")
         # Apprentissage guidé : Jarvis dit une phrase, attend qu'on la répète, puis passe à la suivante.
         # L'ancienne empreinte n'est remplacée qu'à la fin, si assez de phrases ont été bien entendues.
-        _guide.update(profil=actif, vecteurs=[], demarre=False)
+        _noter("apprentissage_debut", deja_apprise=len(_charger().get(actif) or []) >= 3,
+               depuis_astuce=time.time() - _astuce["t"] < DELAI_SUITE_ASTUCE,
+               profils=len(jarvis_profils._lire()) + 1)
+        _guide.update(profil=actif, vecteurs=[], demarre=False, essais=0)
         _apprentissage.update(profil=None, reste=0)
         qui = f" {prenom}" if prenom else ""
         return (f"D'accord{qui} ! Je vais te dire {len(PHRASES_GUIDE)} phrases, une par une. Après le bip, "
                 "répète chaque phrase, tranquillement. On commence.")
     if re.search(r"\b(oublie|efface|supprime)\b", t):
+        _noter("oubli")
         annuler_guide()
         with _verrou:
             _charger().pop(actif, None)

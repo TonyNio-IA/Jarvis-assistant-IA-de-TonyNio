@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.72**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.73**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -46,6 +46,14 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.73
+
+- **Apprendre votre voix plus facilement** : dites « Jarvis, ma voix » (ou « apprends ma voix ») puis « oui ». Jarvis propose aussi lui-même, deux fois au plus, d'apprendre votre voix. Jamais en mode enfant ni invité.
+- **Les salutations sont mieux comprises** : « bon soir », « bon jour », « allo », « coucou », « hello », et « Jarvis, bonsoir » ou « Jarvis, bonne nuit » dits d'une traite. Jarvis répond lui-même, sans Claude.
+- **Application introuvable** : « ouvre l'application… » ou « ouvre le jeu… » avec un nom que Jarvis ne trouve pas sur le PC : il le dit lui-même, au lieu de passer la demande à Claude.
+- « Écris un message à ton créateur » est compris même quand la reconnaissance vocale écrit « écri » ou « écrit ».
+- Les rapports (si vous les avez acceptés) mesurent maintenant la reconnaissance des voix : des nombres seulement, jamais votre voix ni son empreinte (détail dans docs/confidentialite.md). Le classement des demandes dans les statistiques est plus juste.
 
 ## Nouveau en 1.72
 
@@ -768,6 +776,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.73 | Mise à jour forcée : « ma voix » et proposition d'apprendre sa voix, mesures anonymes de la reconnaissance des voix ; salutations et « bonne nuit » mieux compris ; application introuvable dite par Jarvis. |
 | 1.72 | Mise à jour forcée : écrire directement au créateur (« envoie un message à ton créateur », onglet Assistance) ; annonces signées ; alerte micro ; les nouvelles installations commencent en 1.72. |
 | 1.71 | Mise à jour forcée : mémoire plus fiable (oublier, corriger) ; « et demain ? » ; thème Graphite en option ; réglages par familles et au clavier ; installateur « Étape N sur M » ; les nouvelles installations commencent en 1.71. |
 | 1.70 | Conversation vocale (bêta, réservée à Claude Pro) ; Jarvis comprend plus de choses sans Claude ; fautes corrigées pour Wikipédia ; micro ou casque changé repéré en une seconde. |

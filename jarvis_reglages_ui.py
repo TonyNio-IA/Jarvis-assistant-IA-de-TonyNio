@@ -2359,6 +2359,9 @@ def _construire():
         """Tout en bas de l'onglet Assistance : la conversation avec le créateur, et une zone pour lui écrire."""
         import jarvis_chat
         section("Discuter avec le créateur")
+        tk.Label(page, text="Ne pas spammer, sinon vous serez bloqué et vous ne pourrez plus communiquer.", bg=PANNEAU,
+                 fg="#ff1a1a", font=("Segoe UI Semibold", 10), wraplength=px(520), justify="left").pack(
+            anchor="w", padx=22, pady=(0, 4))
         if not jarvis_chat.actif():
             tk.Label(page, text="Pas disponible en mode enfant ni en mode invité.", bg=PANNEAU, fg=DISCRET, font=POLICE,
                      wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
@@ -2434,6 +2437,7 @@ def _construire():
                         etat.config(text={"envoye": "Message envoyé. La réponse s'affichera ici.",
                                           "attente": "Pas d'Internet : le message partira tout seul plus tard.",
                                           "trop": "Trop de messages aujourd'hui. Réessayez demain.",
+                                          "bloque": "Vous avez été bloqué : vos messages ne sont plus transmis.",
                                           "vide": "Le message est vide."}.get(resultat, "L'envoi n'a pas marché. Réessayez plus tard."))
                         remplir()
                     except tk.TclError:

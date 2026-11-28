@@ -31,6 +31,9 @@ _VERBES_QUE_TU = {"ouvre": "ouvre", "ouvres": "ouvre", "lance": "lance", "lances
                   "fasse": "fais", "fasses": "fais", "éteigne": "éteins", "éteignes": "éteins", "allume": "allume"}
 
 _REGLES = [
+    # salutations : « bon soir », « bon jour » -> bonsoir, bonjour ; « allo », « alo », « hello », « coucou » -> salut
+    (re.compile(r"^(\W*(?:jarvis\W+)?)bon[\s-]+(soir|jour)((?:\W+jarvis)?\W*)$"), r"\1bon\2\3"),
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:allo|alo|allô|alô|hello|hallo|coucou|hey)((?:\W+jarvis)?\W*)$"), r"\1salut\2"),
     # « c est », « cest » tapés vite
     (re.compile(r"\bc\s?est\b"), "c'est"),
     # « je voudrais que tu ouvre YouTube » (indicatif ou subjonctif, avec ou sans « s ») : l'ordre direct

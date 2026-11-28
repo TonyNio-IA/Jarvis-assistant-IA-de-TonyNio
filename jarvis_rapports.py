@@ -11,7 +11,8 @@ Ce que Jarvis envoie, et quand (le détail est dans docs/confidentialite.md) :
     les erreurs, les fonctions utilisées, les temps de réponse, les faux réveils, les demandes refaites ou
     annulées, les demandes confiées à Claude, la qualité du micro, les réglages jamais faits, les assistants de
     secours branchés (nom du service seulement), les appareils
-    associés (sans leur nom), le matériel du PC et les ateliers des enfants abandonnés (nom et étape seulement).
+    associés (sans leur nom), le matériel du PC, les ateliers des enfants abandonnés (nom et étape seulement)
+    et des mesures de la reconnaissance des voix (des nombres seulement : jamais la voix ni l'empreinte).
   - Rapport complet (seulement si l'utilisateur l'a choisi) : le rapport technique + les conversations.
   - « Signaler un problème », « Proposer une amélioration », le questionnaire : quand l'utilisateur les envoie.
 Les textes sont nettoyés avant l'envoi : prénoms des profils, ville, adresses mail, numéros de téléphone,
@@ -54,7 +55,7 @@ DELAI_NOUVEL_ESSAI = 3600           # un envoi qui a échoué (pas de réseau...
 DELAI_APRES_REFUS = 24 * 3600       # le dépôt a répondu « non » : pas avant le lendemain
 # Combien d'événements récents on garde par sorte : une sorte très bavarde (faux réveils, réponses) ne chasse plus les autres
 PLAFONDS = {"reponse": 1200, "conversation": 600, "demande_claude": 200, "faux_reveil": 200, "incompris": 200,
-            "erreur": 300, "refaite": 100, "annulation": 100, "atelier": 100, "appareil_non_gere": 100}
+            "erreur": 300, "refaite": 100, "annulation": 100, "atelier": 100, "appareil_non_gere": 100, "voix": 400}
 PLAFOND_DEFAUT = 200
 
 NIVEAUX = {"aucun": "Rien", "technique": "Technique", "complet": "Complet"}      # (noms courts : liste des réglages)
@@ -363,12 +364,12 @@ def _lire_journal(ignores=None):
 
 # Catégories des demandes (statistiques d'usage) : le premier mot-clé trouvé décide
 CATEGORIES = [
-    ("minuteur", r"minuteur|chrono|compte à rebours"), ("rappel", r"rappelle|rappel\b|réveil|alarme"),
+    ("minuteur", r"minuteur|chrono|compte à rebours"), ("rappel", r"rappelle|rappel\b|réveil\b(?![- ]toi)|alarme"),
     ("météo", r"météo|temps fera|pleuvoir|pluie|neige|vigilance|température dehors"),
     ("heure et date", r"quelle heure|quel jour|quelle date|heure est-il"),
     ("calcul et conversion", r"combien font|calcule|convertis|fois \d|plus \d|racine"),
-    ("musique", r"musique|chanson|spotify|playlist|deezer"), ("son", r"\bson\b|volume|monte le|baisse le|muet"),
-    ("télé", r"télé|tele\b|chaîne|apple tv|netflix|freebox|player"), ("ps5", r"ps5|playstation|console"),
+    ("musique", r"musique|chanson|spotify|playlist|deezer"), ("son", r"\b(?:le|mon|ton) son\b|volume|monte le|baisse le|muet"),
+    ("télé", r"télé|tele\b|cha[iî]ne\b(?!.*youtube)|apple tv|netflix|freebox|player"), ("ps5", r"ps5|playstation|console"),
     ("internet et wifi", r"internet|wi-?fi|appel|répondeur|box"),
     ("navigateur", r"cherche|recherche|youtube|amazon|google|ouvre le site|clique|avance|recule"),
     ("applications", r"ouvre|ferme|lance|démarre|bloc-notes|calculatrice|explorateur"),
@@ -769,6 +770,7 @@ def _reglages():
         pass
     return {"prenom": bool(jarvis_config.PRENOM), "ville": _existe("ville.txt"),
             "claude": _claude_installe(), "profils": _compte_json("profils.json"), "voix_apprises": voix,
+            "modele_voix": _existe("vosk-model-spk-0.4"),
             "mode_nuit_auto": bool(jarvis_config.HEURES_NUIT), "point_du_jour": bool(jarvis_config.SUJETS),
             "couleurs_choisies": _existe("apparence.json"), "reglages_modifies": _existe("preferences.json"),
             "assistants": _assistants_branches()}
@@ -960,6 +962,38 @@ def _mediane(valeurs):
     return round(statistics.median(valeurs), 2) if valeurs else None
 
 
+def _bilan_voix(evenements):
+    """« Apprends ma voix » et la reconnaissance des voix : des nombres seulement (jamais une voix, une empreinte
+    ni un prénom). Sert à savoir si la fonction est découverte, si l'apprentissage marche et si la voix est bien reconnue."""
+    if not evenements:
+        return {}
+    par = collections.defaultdict(list)
+    for e in evenements:
+        par[e.get("quoi")].append(e)
+    nombres = lambda liste, cle: [e.get(cle) for e in liste if isinstance(e.get(cle), (int, float))]
+    debuts, fins, ident = par["apprentissage_debut"], par["apprentissage_fin"], par["identification"]
+    verif, seule = par["verification"], par["mesure_seule"]
+    return {
+        "compteurs": {k: len(v) for k, v in par.items() if v},
+        "astuces_dites": len(par["astuce"]),
+        "apprentissages": {"commences": len(debuts), "depuis_astuce": sum(1 for e in debuts if e.get("depuis_astuce")),
+                           "deja_apprise": sum(1 for e in debuts if e.get("deja_apprise")),
+                           "resultats": dict(collections.Counter(e.get("resultat") for e in fins)),
+                           "phrases_retenues": nombres(fins, "phrases")[-20:], "essais": nombres(fins, "essais")[-20:]},
+        "reconnaissance": {"resultats": dict(collections.Counter(e.get("resultat") for e in ident)),
+                           "distance_mediane": _mediane(nombres(ident, "distance")),
+                           "marge_mediane": _mediane(nombres(ident, "marge")),
+                           "changements_de_profil": len(par["changement_profil"]),
+                           "changements_confirmes": len(par["changement_confirme"]), "corrections": len(par["correction"]),
+                           "echantillons_auto": len(par["echantillon_auto"])},
+        "verifications": {"nombre": len(verif), "justes": sum(1 for e in verif if e.get("juste")),
+                          "confondues": sum(1 for e in verif if e.get("confondue")),
+                          "distances": nombres(verif, "distance")[-30:], "marges": nombres(verif, "marge")[-30:]},
+        "une_seule_voix": {"mesures": len(seule), "reconnue": sum(1 for e in seule if e.get("reconnue")),
+                           "distances": nombres(seule, "distance")[-40:]},
+    }
+
+
 def _grouper_erreurs(liste, maximum=40):
     """Les erreurs identiques (même source, type, message, endroit, version) sont regroupées avec un compteur :
     une même erreur répétée 40 fois ne cache plus les autres, et le rapport reste léger."""
@@ -1024,6 +1058,7 @@ def construire_rapport():
         "erreurs": _erreurs_a_plat(groupes_erreurs),
         "erreurs_groupees": groupes_erreurs,
         "ateliers": [{k: e.get(k) for k in ("nom", "fin", "questions", "etoiles")} for e in par_genre["atelier"][-60:]],
+        "voix": _bilan_voix(par_genre["voix"]),
         # appareils demandés que Jarvis ne pilote pas encore : leur type et le nombre de demandes, rien d'autre
         "appareils_non_geres": dict(collections.Counter(str(e.get("quoi")) for e in par_genre["appareil_non_gere"])),
     }

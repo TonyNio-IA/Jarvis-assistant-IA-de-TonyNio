@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.72**
+**Français : [README.md](README.md)** · **Current version: 1.73**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -48,6 +48,13 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.73
+
+- **Easier voice learning**: say "Jarvis, ma voix" (or "apprends ma voix") then "oui"; Jarvis also offers it itself, twice at most. Never in child or guest mode.
+- **Greetings are better understood** ("bon soir", "allo", "coucou", "Jarvis, bonsoir" said in one go…), answered by Jarvis itself.
+- **Unknown application**: Jarvis says it cannot find it instead of passing the request to Claude.
+- Reports (if accepted) now measure voice recognition: numbers only, never your voice or its fingerprint.
 
 ## New in 1.72
 
