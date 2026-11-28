@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.70**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.71**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -41,6 +41,16 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.71
+
+- **Mémoire plus fiable.** « Oublie… » et « corrige… » retirent ou remplacent vraiment le souvenir, ainsi que les échanges qui en parlaient (chiffres compris). Si le fichier ne peut pas être écrit, Jarvis le dit et rien n'est perdu. Claude est prévenu qu'un souvenir n'est plus valable, et un souvenir n'est jamais pris pour une consigne. Rien de nouveau n'est enregistré, rien n'est envoyé ailleurs.
+- **Jarvis suit la conversation** : « et demain ? » juste après la météo ou la date (pendant 3 minutes, en mémoire vive seulement). « Mets un rappel », « un minuteur » ou « une alarme » sans durée : Jarvis demande la durée. Un minuteur qu'on vient de poser peut être corrigé (« non, 10 minutes »). Sans Claude, une météo injoignable donne une phrase claire.
+- **Corrigé** : « ferme-toi » fermait la fenêtre « Trois petites questions » au lieu de mettre Jarvis en veille.
+- **Nouveau thème « Graphite »** (en option : le thème par défaut ne change pas) : graphite et bleu nuit, accent cyan. Réglages, Apparence, ou « mets le thème graphite ».
+- **Fenêtre principale** : en cas de souci, le titre dit pourquoi (« Pas de micro », « Problème avec Claude », « sans réseau »).
+- **Réglages** rangés par familles (Audio et voix, Assistants, Personnes, Mémoire et confidentialité, Apparence et système, Aide), utilisables au clavier (Tab, flèches, Entrée).
+- **Installation et mises à jour** : la fenêtre dit « Étape 2 sur 3 », la barre avance quand une étape est finie, et une erreur explique quoi faire. Désinstallation au thème et au clavier.
 
 ## Nouveau en 1.70
 
@@ -706,7 +716,7 @@ Facultatif : avec une clé de l'API officielle de Météo-France (portail-api.me
 | `jarvis_tts.py` | La voix Windows de secours |
 | `jarvis_config.py` | La lecture des réglages personnels (`config.json`) |
 | `config.exemple.json` | Le modèle de réglages personnels à copier |
-| `installation-stable.txt` | Une ligne : la version sur laquelle démarre une nouvelle installation, actuellement la 1.65 (les mises à jour vont toujours vers la dernière version) |
+| `installation-stable.txt` | Une ligne : la version sur laquelle démarre une nouvelle installation, actuellement la 1.71 (les mises à jour vont toujours vers la dernière version) |
 | `installateur/` | L'installateur : `Installer-Jarvis.bat` fait tout le travail ; `lanceur.cs` est le petit programme `.exe` qui porte l'icône du réacteur et lance ce `.bat` ; `Lisez-moi-si-Windows-bloque.txt` est l'aide en cas de blocage par Windows |
 | `requirements.txt` | Les modules Python nécessaires |
 | `LICENSE.md` | La licence (PolyForm Strict 1.0.0) |
@@ -743,6 +753,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.71 | Mise à jour forcée : mémoire plus fiable (oublier, corriger) ; « et demain ? » ; thème Graphite en option ; réglages par familles et au clavier ; installateur « Étape N sur M » ; les nouvelles installations commencent en 1.71. |
 | 1.70 | Conversation vocale (bêta, réservée à Claude Pro) ; Jarvis comprend plus de choses sans Claude ; fautes corrigées pour Wikipédia ; micro ou casque changé repéré en une seconde. |
 | 1.69 | Mise à jour forcée : mises à jour signées (manifeste signé, chaque fichier vérifié avant d'arrêter Jarvis) ; un refus des rapports n'est plus jamais réactivé ; essais publics lancés par GitHub à chaque envoi. |
 | 1.68 | Limite de Claude : Jarvis propose de brancher un assistant gratuit ; « lors / los » compris comme « lance » ; PC modeste prévenu dès l'installation ; le rapport dit si le micro capte du son et si « Jarvis » est reconnu (compteurs). Apporte à tous les nouveautés de la 1.67. |

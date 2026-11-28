@@ -147,6 +147,8 @@ def activer(ident):
         jarvis_memoire.FICHIER = memoire
         jarvis_memoire._donnees = None
         jarvis_memoire._non_transmis.clear()
+        jarvis_memoire._retires.clear()
+        jarvis_memoire._retires_recents.clear()
     jarvis_commandes.FICHIER_NOTES = notes
     # Profil enfant : le mode enfant s'active tout seul, et revient à son état d'avant en quittant le profil
     enfant = ident is not None and bool(profils[ident].get("enfant"))

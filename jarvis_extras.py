@@ -543,8 +543,9 @@ PALETTES = {
     "forêt": ("#3ddc84", "#a3e635", "#14b8a6"),
     "aurore": ("#3ddc84", "#00b4d8", "#9d4dff"),        # les mêmes que sur la tablette
     "galaxie": ("#5b6cff", "#c77dff", "#ff5fb7"),
+    "graphite": ("#22d3ee", "#38bdf8", "#8ab4ff"),      # 1.71 : sobre, graphite et cyan (au choix)
 }
-_COULEUR = re.compile(r"\b(vice city|iron man|oc[ée]an|for[êe]t|aurore|galaxie|bleu|bleue|vert|verte|rouge|violet|violette|orange)\b")
+_COULEUR = re.compile(r"\b(vice city|iron man|oc[ée]an|for[êe]t|aurore|galaxie|graphite|bleu|bleue|vert|verte|rouge|violet|violette|orange)\b")
 
 
 def _reacteur():
@@ -590,12 +591,12 @@ def choisir_couleur(texte):
 def commande_couleur(t):
     # « mets les couleurs Aurore », « prends le thème Galaxie » : sans ce test, la phrase partait en musique
     if not re.search(r"\br[ée]acteur\b|\b(tes|ta) couleurs?\b|\b(?:couleurs?|th[èe]me) (?:vice city|iron man|oc[ée]an|"
-                     r"for[êe]t|aurore|galaxie)\b", t) or not re.search(
+                     r"for[êe]t|aurore|galaxie|graphite)\b", t) or not re.search(
             r"\b(mets|met|remets|remet|change|passe|repasse|choisis|prends|reprends|reviens|retourne|"
             r"je veux|je pr[ée]f[eè]re|en)\b", t):        # « remets les couleurs Vice City » aussi
         return None
     if re.search(r"\bquelles? couleurs?\b.*\b(possibles?|disponibles?|existe)", t):
-        return ("Je peux prendre les thèmes Vice City, Iron Man, Océan, Forêt, Aurore ou Galaxie, "
+        return ("Je peux prendre les thèmes Vice City, Iron Man, Océan, Forêt, Aurore, Galaxie ou Graphite, "
                 "ou les couleurs bleu, vert, rouge, violet ou orange.")
     nom = choisir_couleur(t)
     if not nom:

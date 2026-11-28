@@ -449,11 +449,18 @@ def _commande_meteo(t, brut):
     if not ville and not _conseil_ville_donne and not os.path.exists(FICHIER_VILLE):
         _conseil_ville_donne = True
         conseil = " Pour avoir la météo de chez toi, dis : Jarvis, ma ville est, suivi de son nom."
-    d = _json("https://api.open-meteo.com/v1/forecast?"
-              f"latitude={lat}&longitude={lon}"
-              "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m"
-              "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-              "&timezone=auto&forecast_days=3")
+    try:
+        d = _json("https://api.open-meteo.com/v1/forecast?"
+                  f"latitude={lat}&longitude={lon}"
+                  "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m"
+                  "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+                  "&timezone=auto&forecast_days=3")
+    except Exception as erreur:
+        print("Météo injoignable :", type(erreur).__name__, erreur)
+        if jarvis_comprendre._sans_aide():   # personne d'autre pour répondre : Jarvis le dit clairement
+            return ("Je n'arrive pas à joindre le service météo : Internet ne répond pas, ou le service est en panne. "
+                    "Réessaie dans un moment.")
+        raise                                # sinon, comme avant : la demande part à Claude ou à l'assistant
     q = d["daily"]
     mini, maxi = _arrondi(q["temperature_2m_min"][jour]), _arrondi(q["temperature_2m_max"][jour])
     pluie = q["precipitation_probability_max"][jour]
@@ -742,10 +749,44 @@ def _commande_minuteur(t, annoncer):
         message = "Rappel : " + m.group(1).strip() + "."
     else:
         message = f"Le minuteur de {_duree_parlee(duree)} est terminé."
-    _ajouter_rappel(time.time() + duree, message, nom)
+    quand = time.time() + duree
+    _ajouter_rappel(quand, message, nom)
+    _dernier_minuteur.update(quand=quand, message=message, nom=nom, duree=duree, pose=time.time())
     if nom:
         return f"C'est parti, minuteur {nom} pour {_duree_parlee(duree)}."
     return f"C'est noté, je te préviens dans {_duree_parlee(duree)}."
+
+
+_dernier_minuteur = {"pose": 0.0}     # mémoire vive : le minuteur qu'on vient de mettre (pour « non, 10 minutes »)
+DUREE_CORRECTION = 120
+_CORRECTION = re.compile(r"^\W*(?:jarvis\W+)?(?:non|pardon|oups|euh|en fait|plut[ôo]t|je me suis tromp[ée])\b", re.I)
+
+
+def _commande_correction_minuteur(t):
+    """« non, je voulais dire 10 minutes », juste après « mets un minuteur de 5 minutes » : le minuteur est remplacé
+    (l'ancien est retiré, jamais deux minuteurs). Seulement dans les deux minutes, et s'il y a une nouvelle durée."""
+    if time.time() - _dernier_minuteur.get("pose", 0) > DUREE_CORRECTION or not _CORRECTION.match(t):
+        return None
+    if re.search(r"\b(?:rappel|alarme|r[ée]veil|r[ée]veille)\b|\b[àa]\s+\d", t):
+        return None
+    duree = _duree(t)
+    if duree is None or duree > 24 * 3600 or duree == _dernier_minuteur.get("duree"):
+        return None
+    with _verrou_rappels:
+        rappels = _lire_rappels()
+        garde = [r for r in rappels if not (abs(r.get("quand", 0) - _dernier_minuteur["quand"]) < 0.01
+                                           and r.get("message") == _dernier_minuteur["message"])]
+        if len(garde) == len(rappels):
+            return None                           # il a déjà sonné ou a été annulé : rien à corriger
+        _ecrire_rappels(garde)
+    ancienne, nom = _dernier_minuteur["duree"], _dernier_minuteur.get("nom")
+    message = _dernier_minuteur["message"]
+    if message.startswith("Le minuteur de "):
+        message = f"Le minuteur de {_duree_parlee(duree)} est terminé."
+    quand = time.time() + duree
+    _ajouter_rappel(quand, message, nom)
+    _dernier_minuteur.update(quand=quand, message=message, duree=duree, pose=time.time())
+    return f"D'accord, je corrige : je te préviens dans {_duree_parlee(duree)}, au lieu de {_duree_parlee(ancienne)}."
 
 
 _MOTS_VIDES_MINUTEUR = {"de", "d", "pour", "les", "le", "la", "l", "des", "du", "un", "une", "mets", "mettre", "met",
@@ -2227,6 +2268,18 @@ def _informations_ensemble(t, brut):
 
 
 def commande_instantanee(textes, annoncer=None):
+    """Comme _commande_instantanee, avec le suivi de la conversation : « et demain ? » juste après la date ou la
+    météo devient la demande complète (voir jarvis_comprendre.suivi)."""
+    textes = jarvis_comprendre.suivi(textes, _propre) or textes
+    reponse = _commande_instantanee(textes, annoncer)
+    try:
+        jarvis_comprendre.noter_sujet(textes, reponse, _propre)
+    except Exception as erreur:
+        print("Suivi de la conversation :", erreur)
+    return reponse
+
+
+def _commande_instantanee(textes, annoncer=None):
     """
     textes   : les retranscriptions de la demande (Whisper et Vosk).
     annoncer : fonction appelée plus tard avec un texte à dire (minuteurs).
@@ -2357,6 +2410,7 @@ def commande_instantanee(textes, annoncer=None):
                              lambda: jarvis_web.commande_lire_page(t),
                              lambda: jarvis_web.commande_recherche(t),
                              lambda: jarvis_pratique.commande_chrono(t),
+                             lambda: _commande_correction_minuteur(t),
                              lambda: _commande_minuteurs_nommes(t),
                              lambda: _commande_rappel(t),
                              lambda: _commande_minuteur(t, annoncer),

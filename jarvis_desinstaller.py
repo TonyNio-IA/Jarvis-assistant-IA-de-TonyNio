@@ -44,6 +44,21 @@ CLAUDE_EXE = os.path.expanduser(r"~\.local\bin\claude.exe")
 
 FOND, PANNEAU, PANNEAU2 = "#05090e", "#0b121b", "#111b27"
 TEXTE, DISCRET, ALERTE = "#d7e3f4", "#7d8ca3", "#ff5d6c"
+CONTINUER = "#8fb8ff"
+_ORIGINE = {"FOND": FOND, "PANNEAU": PANNEAU, "PANNEAU2": PANNEAU2, "TEXTE": TEXTE, "DISCRET": DISCRET,
+            "CONTINUER": CONTINUER}
+_GRAPHITE = {"FOND": "#0b0f14", "PANNEAU": "#121821", "PANNEAU2": "#18212c", "TEXTE": "#e6edf5", "DISCRET": "#9aa8b8",
+             "CONTINUER": "#22d3ee"}
+
+
+def _poser_theme():
+    """Thème Graphite choisi : ses couleurs ; sinon, les couleurs d'origine de ces fenêtres."""
+    try:
+        import jarvis_reglages_ui
+        graphite = jarvis_reglages_ui._nom_theme() == "graphite"
+    except Exception:
+        graphite = False
+    globals().update(_GRAPHITE if graphite else _ORIGINE)
 POLICE = ("Segoe UI", 10)
 
 
@@ -483,6 +498,7 @@ def ouvrir(parent=None):
     import tkinter as tk
     from tkinter import messagebox
 
+    _poser_theme()
     autonome = parent is None
     racine = tk.Tk() if autonome else parent
     if autonome:
@@ -564,10 +580,14 @@ def ouvrir(parent=None):
         return e
 
     def bouton(parent_b, libelle, action, couleur=None):
+        # au clavier aussi : Tab y va (contour visible), Entrée ou Espace l'actionne
         b = tk.Label(parent_b, text=libelle, bg=couleur or "#1b2838", fg="#0b0f14" if couleur else TEXTE,
-                     font=("Segoe UI Semibold", 10), padx=16, pady=7, cursor="hand2")
+                     font=("Segoe UI Semibold", 10), padx=16, pady=7, cursor="hand2", takefocus=1,
+                     highlightthickness=2, highlightbackground=PANNEAU, highlightcolor=TEXTE)
         b.actif = True
         b.bind("<Button-1>", lambda e: action() if b.actif else None)
+        b.bind("<Return>", lambda e: action() if b.actif else None)
+        b.bind("<space>", lambda e: action() if b.actif else None)
         return b
 
     def fermer(f):
@@ -609,7 +629,7 @@ def ouvrir(parent=None):
             f.grab_release()
             f.destroy()
             derniere()
-        bouton(bas, "Continuer", suite, couleur="#8fb8ff").pack(side="right", padx=4)
+        bouton(bas, "Continuer", suite, couleur=CONTINUER).pack(side="right", padx=4)
         bouton(bas, "Annuler", lambda: fermer(f)).pack(side="right", padx=4)
         f.protocol("WM_DELETE_WINDOW", lambda: fermer(f))
         placer(f)

@@ -771,6 +771,10 @@ class Affichage:
         self._micro_coupe = bool(getattr(jarvis_claude, "micro_coupe", False)) and e in ("veille", "pause")
         if self._micro_coupe:
             titre = "Micro coupé"
+        elif e == "erreur" and getattr(jarvis_claude, "raison_erreur", ""):
+            titre = jarvis_claude.raison_erreur          # « Pas de micro » plutôt qu'« Erreur »
+        elif e in ("veille", "pause") and self._sans_reseau(t):
+            titre += " · sans réseau"
         self.couleur = _melange(self.couleur, cible, 1 - math.exp(-dt * 4))
         base = self.couleur
         if e == "erreur":
@@ -1385,6 +1389,18 @@ class Affichage:
             except Exception:
                 self._tablettes_liste = getattr(self, "_tablettes_liste", [])
         return self._tablettes_liste
+
+    def _sans_reseau(self, t):
+        """Vrai si Windows n'a aucune connexion réseau (question posée à Windows toutes les 15 s, rien n'est envoyé)."""
+        if t - getattr(self, "_reseau_vu", -99.0) > 15:
+            self._reseau_vu = t
+            try:
+                import ctypes
+                drapeaux = ctypes.c_ulong(0)
+                self._hors_reseau = not ctypes.windll.wininet.InternetGetConnectedState(ctypes.byref(drapeaux), 0)
+            except Exception:
+                self._hors_reseau = False                  # dans le doute, on n'affiche rien
+        return getattr(self, "_hors_reseau", False)
 
     def _panneau(self, surf, teinte, blanc, eclat, titre, cx, dt=0.05):
         src, s = self.src, self.s

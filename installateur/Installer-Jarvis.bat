@@ -505,8 +505,11 @@ function Fenetre-Choix($version, $dossier, $sansClaude, $claudeInstalle) {
     return '0'
 }
 
-function Fenetre-Progression($titre) {
+function Fenetre-Progression($titre, $etapes = 0) {
     if ($FEN -or -not (Fenetre-Possible ($AUTO -and $env:JARVIS_FENETRE_MAJ -eq '1'))) { return }   # mise à jour lancée par Jarvis : la fenêtre montre l'avancée
+    # $etapes : le vrai nombre d'étapes de ce chemin (la barre et « Étape N sur M » ne promettent rien de faux)
+    if ($etapes -gt 0) { $script:NB_ETAPES = $etapes }
+    $script:ETAPE = 0
     $f = Nouvelle-Fenetre 'Installer Jarvis' 600 478
     $f.ControlBox = $false                      # pas de croix pendant l'installation : elle s'arrêterait au milieu
     $f.TopMost = $false                         # le navigateur (connexion à Claude) doit pouvoir passer devant
@@ -583,8 +586,9 @@ function Fenetre-Ligne($texte, $important = $false) {
 function Fenetre-Etape($texte) {
     $script:ETAPE++
     try {
-        Fenetre-Barre ([Math]::Min($ETAPE, $NB_ETAPES))
-        $FEN.Etape.Text = $texte
+        # la barre compte les étapes FINIES : au début de l'étape 1, elle est vide
+        Fenetre-Barre ([Math]::Min($ETAPE - 1, $NB_ETAPES))
+        $FEN.Etape.Text = $(if ($ETAPE -le $NB_ETAPES) { "Étape $ETAPE sur $NB_ETAPES · $texte" } else { $texte })
     } catch {}
     Pomper
 }
@@ -615,7 +619,8 @@ function Fenetre-Erreur($message) {
         if ($FEN) { $FEN.Form.Hide() }
         Console-Visible $true                   # la console montre aussi l'erreur, et attend une touche pour se fermer
         [void][Windows.Forms.MessageBox]::Show(("L'installation s'est arrêtée :`n`n" + $message +
-            "`n`nTu peux relancer l'installateur : il reprendra sans rien casser.`nJournal : $JOURNAL"),
+            "`n`nQue faire :`n  1. Vérifie que le PC est connecté à Internet.`n  2. Relance l'installateur : il reprendra sans rien casser." +
+            "`n  3. Si ça recommence, le journal explique ce qui s'est passé :`n     $JOURNAL"),
             'Installer Jarvis', 'OK', 'Warning')
     } catch {}
     $script:FEN = $null
@@ -1540,7 +1545,8 @@ function Installer($dossierExistant) {
         if (-not (OuiNon "Lancer l'installation ?" $true 'JARVIS_OK')) { Dire "  Installation annulée : rien n'a été installé."; return }
     }
     New-Item -ItemType Directory -Path $TEMP -Force | Out-Null
-    Fenetre-Progression $(if ($maj) { 'Mise à jour de Jarvis' } else { 'Installation de Jarvis' })
+    # étapes de la fenêtre : Python, Jarvis, (Claude), Raccourcis ; « terminée » vient après
+    Fenetre-Progression $(if ($maj) { 'Mise à jour de Jarvis' } else { 'Installation de Jarvis' }) $(if ($avecClaude -and -not $maj) { 4 } else { 3 })
     $pret = Preparer-Programme $dossier          # téléchargé et vérifié AVANT d'arrêter Jarvis : un refus ne casse rien
     Arreter-Jarvis
 
@@ -1733,7 +1739,7 @@ try {
         if ($choix -eq '1') { Installer $existant }
         elseif ($choix -eq '2') { Desinstaller $existant }
         elseif ($choix -eq '3' -and $sansClaude) {
-            Fenetre-Progression 'Ajout de Claude'
+            Fenetre-Progression 'Ajout de Claude' 1
             Ajouter-Claude $existant
             if ($FEN) { Fenetre-Fin 'Terminé !'; $script:FERMER = $true }
         }

@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.70**
+**Français : [README.md](README.md)** · **Current version: 1.71**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -42,6 +42,15 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Santé** (health): a one-click check of the microphone, speaker, speech recognition, Claude, connection and disk.
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.71
+
+- **More reliable memory**: "forget…" and "correct…" really remove or replace the memory and the exchanges that mentioned it; a failed write is reported and nothing is lost; Claude is told when a memory is no longer valid, and a memory is never treated as an instruction. Nothing new is recorded or sent anywhere.
+- **Follow-ups**: "and tomorrow?" right after the weather or the date (3 minutes, in memory only); a reminder, timer or alarm without a duration makes Jarvis ask for it; a timer just set can be corrected.
+- **Fixed**: "close yourself" closed the "Three quick questions" window.
+- **New optional "Graphite" theme** (the default theme is unchanged).
+- **Main window** says why something is wrong (no microphone, Claude problem, offline). **Settings** grouped by family and usable with the keyboard.
+- **Install and updates**: "Step 2 of 3", a progress bar that moves when a step is done, and errors that say what to do.
 
 ## New in 1.70
 

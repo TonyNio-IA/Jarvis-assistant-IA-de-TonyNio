@@ -14,6 +14,18 @@ import jarvis_rapports
 
 FOND, PANNEAU, PANNEAU2 = "#05090e", "#0b121b", "#111b27"
 TEXTE, DISCRET = "#d7e3f4", "#7d8ca3"
+_ORIGINE = {"FOND": FOND, "PANNEAU": PANNEAU, "PANNEAU2": PANNEAU2, "TEXTE": TEXTE, "DISCRET": DISCRET}
+_GRAPHITE = {"FOND": "#0b0f14", "PANNEAU": "#121821", "PANNEAU2": "#18212c", "TEXTE": "#e6edf5", "DISCRET": "#9aa8b8"}
+
+
+def _poser_theme():
+    """Thème Graphite choisi : ces fenêtres prennent ses couleurs ; sinon, leurs couleurs d'origine."""
+    try:
+        import jarvis_reglages_ui
+        graphite = jarvis_reglages_ui._nom_theme() == "graphite"
+    except Exception:
+        graphite = False
+    globals().update(_GRAPHITE if graphite else _ORIGINE)
 POLICE = ("Segoe UI", 10)
 PAGE_INFO = "https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/blob/main/docs/confidentialite.md"
 
@@ -106,6 +118,7 @@ def _classe_corps():
 
 def _fenetre(titre, largeur, hauteur):
     import tkinter as tk
+    _poser_theme()
     r = tk.Tk()
     r.title(titre)
     r.configure(bg=FOND)

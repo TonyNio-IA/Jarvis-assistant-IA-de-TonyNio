@@ -357,6 +357,47 @@ def _ouvrir_assistants():
                "J'ouvre mes réglages, onglet Assistants. Dans « Gratuits », choisissez Gemini ou Groq et suivez les étapes.")
 
 
+# ---------------------------------------------------------------- 3. suivi de la conversation (mémoire vive)
+# Le dernier sujet traité par Jarvis lui-même (date, météo), quelques minutes : « et demain ? » s'y rapporte.
+# Rien n'est écrit sur le disque.
+DUREE_SUIVI = 180
+_sujet = {"nom": None, "quand": 0.0}
+_SUIVI = re.compile(r"^\W*(?:jarvis\W+)?(?:et\s+)?(?:pour\s+)?(demain|apr[èe]s[- ]demain|aujourd'hui|hier)\s*\W*$", re.I)
+_SUJET_METEO = re.compile(r"\b(?:m[ée]t[ée]o|quel temps|temps qu'il fait|temps fait)\b", re.I)
+_SUJET_DATE = re.compile(r"\b(?:quel jour|quelle date|la date|on est le combien|nous sommes le combien)\b", re.I)
+
+
+def noter_sujet(textes, reponse, propre):
+    """Appelé après une réponse de Jarvis lui-même : retient le sujet (date ou météo) pour un « et demain ? »."""
+    if not reponse:
+        return
+    t = " ".join(propre(x) for x in textes if x)
+    nom = "meteo" if _SUJET_METEO.search(t) else "date" if _SUJET_DATE.search(t) else None
+    if nom:
+        _sujet.update(nom=nom, quand=time.time())
+    elif not _SUIVI.match(t):
+        _sujet.update(nom=None)              # on a parlé d'autre chose : « et demain ? » ne s'y rapporte plus
+
+
+def suivi(textes, propre):
+    """« et demain ? » juste après la date ou la météo : la demande complète, ou None."""
+    if not _sujet["nom"] or time.time() - _sujet["quand"] > DUREE_SUIVI:
+        return None
+    for x in textes:
+        m = _SUIVI.match(propre(x)) if x else None
+        if m:
+            jour = m.group(1).lower().replace("après demain", "après-demain").replace("apres", "après")
+            if _sujet["nom"] == "meteo":
+                return ["quel temps fait-il " + ("" if jour == "aujourd'hui" else jour)] if jour != "hier" else None
+            return ["quelle est la date " + ("d'aujourd'hui" if jour == "aujourd'hui" else
+                                             "d'hier" if jour == "hier" else "de " + jour)]
+    return None
+
+
+_DEMANDE_SEULE = re.compile(r"^\W*(?:jarvis\W+)?(?:mets|met|ajoute|cr[ée]e|fais|programme|lance|r[èe]gle)(?:-moi)?\s+"
+                            r"(?:un |une )?(rappel|minuteur|alarme|r[ée]veil|compte [àa] rebours)\s*\W*$", re.I)
+
+
 def repondre(textes, propre, demander_confirmation=None):
     """Une réponse de Jarvis lui-même, ou None. textes : les retranscriptions ; propre : la fonction _propre."""
     versions = [propre(x) for x in textes if x and x.strip()]
@@ -364,6 +405,12 @@ def repondre(textes, propre, demander_confirmation=None):
         return None
     sans_aide = _sans_aide()
     for t in versions:
+        m = _DEMANDE_SEULE.match(t)
+        if m:                                 # il manque ce qui change l'action : une question courte
+            if m.group(1).startswith(("minuteur", "compte")):
+                return "Pour combien de temps ? Dis par exemple : mets un minuteur de 10 minutes."
+            return ("D'accord : quand, et pour quoi ? Dis par exemple : rappelle-moi d'appeler Marc dans 10 minutes, "
+                    "ou réveille-moi à 7 heures.")
         r = _probleme(t)
         if r:
             return r

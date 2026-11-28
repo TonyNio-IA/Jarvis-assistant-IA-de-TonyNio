@@ -93,7 +93,7 @@ def rapport(nom, *args, **kwargs):
     except Exception as erreur_rapport:
         print("(Rapports :", nom, type(erreur_rapport).__name__, ")")
 
-VERSION = "1.70"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.71"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -405,8 +405,12 @@ def sous_titre(texte, en_direct=False, reponse=False):
 derniere_activite = time.time()   # dernier moment où Jarvis n'était pas en veille (mise à jour forcée : 1 min de calme)
 
 
-def etat(nom):
-    global derniere_activite
+raison_erreur = ""            # ce que le réacteur écrit à la place de « Erreur », quand on sait laquelle
+
+
+def etat(nom, raison=""):
+    global derniere_activite, raison_erreur
+    raison_erreur = raison if nom == "erreur" else ""
     if nom != "veille":
         derniere_activite = time.time()
     try:
@@ -2199,7 +2203,7 @@ def raconter(message, demande, recognizer):
     reponse, erreur = resultat.get("r", ("", False))
     if erreur and not lu:
         print("Claude :", reponse)
-        etat("erreur")
+        etat("erreur", "Problème avec Claude")
         interrompu = parler(reponse)
     print("Claude (histoire lue au fur et à mesure) :", len(tout.split()), "mots")
     derniere_reponse = jarvis_voix.sans_balises_voix(re.sub(r"[*_#`>]", "", (tout[:_DEBUT_BALISE.search(tout).start()]
@@ -2578,7 +2582,7 @@ def _retablir_micro():
             return bloc
     print(f"Aucun micro détecté après {MICRO_ESSAIS} essais : message affiché {MICRO_MESSAGE_DUREE} secondes ; "
           "la fenêtre de discussion reste utilisable.")
-    etat("erreur")
+    etat("erreur", "Pas de micro")
     sous_titre(MICRO_MESSAGE)
     debut = time.time()
     message = True
@@ -2619,7 +2623,7 @@ def attendre_micro(entre_temps=None):
         if echecs == MICRO_ESSAIS:
             print("Aucun micro trouvé : branche un micro, Jarvis démarrera tout seul (vérification toutes les 5 secondes).")
             rapport("ecoute", "sans_micro")
-            etat("erreur")
+            etat("erreur", "Pas de micro")
             sous_titre(MICRO_MESSAGE)
             message_a = time.time()
         elif message_a and time.time() - message_a >= MICRO_MESSAGE_DUREE:
@@ -2764,7 +2768,7 @@ def main():
             _dire_forcee("Une mise à jour importante de Jarvis vient d'arriver : je l'installe maintenant. "
                    "Je m'arrête quelques minutes, puis je redémarre tout seul." + jarvis_maj.avertissement_windows())
             print("Mise à jour forcée :", jarvis_maj.installer())
-            etat("erreur")
+            etat("erreur", "Mise à jour en cours")
         if not point_pret.empty():
             texte, erreur = point_pret.get()
             if erreur == "rappel":
@@ -2782,7 +2786,7 @@ def main():
             etat("erreur")
         if not demandes_ecrites.empty():
             traiter_ecrit(demandes_ecrites.get(), recognizer)
-            etat("erreur")                  # le réacteur reste en erreur tant qu'il n'y a pas de micro
+            etat("erreur", "Pas de micro")  # le réacteur reste en erreur tant qu'il n'y a pas de micro
 
     _sans_micro_traiter = hors_micro
     attendre_micro(hors_micro)

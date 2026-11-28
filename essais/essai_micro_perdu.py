@@ -14,7 +14,7 @@ def verif(nom, ok, detail=""):
 journal = []
 VRAI_RETABLIR = jc._retablir_micro          # remis en place après les faux de l'essai 5
 jc.sous_titre = lambda texte="", *a, **k: journal.append(("texte", texte))
-jc.etat = lambda nom: journal.append(("etat", nom))
+jc.etat = lambda nom, *raison: journal.append(("etat", nom))
 jc.time.sleep = lambda s: None
 jc.MICRO_MESSAGE_DUREE = 0.3          # 0,3 s au lieu de 2 minutes, pour l'essai
 jc.MICRO_ABANDON = 0.3                # 0,3 s au lieu de 10 minutes

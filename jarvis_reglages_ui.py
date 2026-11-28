@@ -45,7 +45,11 @@ NOMS_COULEURS = ("FOND", "PANNEAU", "PANNEAU2", "BORD", "SURVOL", "ASCENS", "OFF
 # La fenêtre prend la teinte du thème du réacteur (Vice City par défaut : violet doux)
 TEINTES = {"vice city": "#9d4dff", "bleu": "#2f9bff", "vert": "#2bff88", "rouge": "#ff3b3b", "violet": "#9d4dff",
            "orange": "#ff8c42", "iron man": "#ff3b2f", "océan": "#00b4d8", "forêt": "#3ddc84", "aurore": "#00b4d8",
-           "galaxie": "#7b5cff"}
+           "galaxie": "#7b5cff", "graphite": "#22d3ee"}
+# Thème Graphite : les couleurs exactes de la direction visuelle (fond graphite, un seul accent cyan), pas calculées
+GRAPHITE = {"FOND": "#0b0f14", "PANNEAU": "#121821", "PANNEAU2": "#18212c", "BORD": "#243142", "SURVOL": "#2c3b4f",
+            "ASCENS": "#3a4d66", "OFF": "#2a3646", "CREUX": "#1a2330", "ENCRE": "#0e141b", "ACCENT": "#22d3ee",
+            "TEXTE": "#e6edf5", "DISCRET": "#9aa8b8"}
 
 
 _CACHE_IMG = {}
@@ -102,6 +106,9 @@ def _couleurs_ui():
 def _poser_theme(nom):
     """Calcule les couleurs de la fenêtre à partir de la teinte du thème et les pose."""
     import colorsys
+    if nom == "graphite":
+        globals().update(GRAPHITE)
+        return
     tint = TEINTES.get(nom)
     if tint is None:
         try:
@@ -681,7 +688,8 @@ def _construire():
     entete.pack(fill="x")
     import jarvis_claude
     entete.create_text(px(28), px(28), text="J A R V I S", anchor="w", fill=TEXTE, font=("Segoe UI Light", 20))
-    entete.create_text(px(30), px(54), text="Réglages · version " + jarvis_claude.VERSION, anchor="w", fill=DISCRET, font=POLICE)
+    entete.create_text(px(30), px(54), text="Réglages · version " + jarvis_claude.VERSION + " · tout s'applique tout de suite, "
+                       "sauf mention « au prochain démarrage »", anchor="w", fill=DISCRET, font=POLICE)
 
     corps = tk.Frame(racine, bg=FOND)
     corps.pack(fill="both", expand=True, padx=16, pady=(4, 14))
@@ -2270,16 +2278,17 @@ def _construire():
         tk.Label(page, text="Cet onglet est en test : tes retours m'aident à l'améliorer.", bg=PANNEAU, fg=DISCRET,
                  font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
 
-    # Rangées par famille (un trait fin les sépare dans la liste) :
-    #   réacteur et voix | personnes et services | confidentialité | entretien | informations
-    pages = [("Apparence", page_apparence), ("Réacteur", page_reacteur), ("Son", page_son),
-             ("Conversation vocale bêta", page_conversation),
-             ("Profils", page_profils), ("Comptes", page_comptes), ("Assistants", ouvrir_assistants),
-             ("Alertes", page_alertes),
-             ("Rapports", page_rapports), ("Historique", page_historique),
+    # Rangées par usage (1.71), chaque famille avec son titre ; les noms des onglets ne changent pas
+    pages = [("Son", page_son), ("Conversation vocale bêta", page_conversation),
+             ("Assistants", ouvrir_assistants),
+             ("Profils", page_profils), ("Comptes", page_comptes),
+             ("Historique", page_historique), ("Rapports", page_rapports),
+             ("Apparence", page_apparence), ("Réacteur", page_reacteur), ("Alertes", page_alertes),
              ("Système", page_systeme), ("Santé", page_sante),
              ("Aide", page_aide), ("À propos", page_a_propos)]
-    DEBUTS_FAMILLE = ("Profils", "Rapports", "Système", "Aide")
+    FAMILLES = {"Son": "AUDIO ET VOIX", "Assistants": "ASSISTANTS", "Profils": "PERSONNES",
+                "Historique": "MÉMOIRE ET\nCONFIDENTIALITÉ", "Apparence": "APPARENCE\nET SYSTÈME", "Aide": "AIDE"}
+    DEBUTS_FAMILLE = tuple(FAMILLES)
     onglets = {}
 
     # une icône Windows (police Segoe MDL2 Assets) devant chaque rubrique
@@ -2368,8 +2377,13 @@ def _construire():
             toile.coords(fenetre_page, 0, 0)
     for nom, fonction in pages:
         if nom in DEBUTS_FAMILLE:
-            tk.Frame(menu, bg=BORD, height=1).pack(fill="x", padx=px(14), pady=(px(4), px(3)))
-        ligne_menu = tk.Canvas(menu, bg=FOND, width=px(142), height=px(40), highlightthickness=0, cursor="hand2")
+            if nom != pages[0][0]:
+                tk.Frame(menu, bg=BORD, height=1).pack(fill="x", padx=px(14), pady=(px(4), px(1)))
+            tk.Label(menu, text=FAMILLES[nom], bg=FOND, fg=DISCRET, font=("Segoe UI Semibold", 8), anchor="w",
+                     justify="left", wraplength=px(128)).pack(fill="x", padx=px(16), pady=(px(4), px(1)))
+        # au clavier : Tab ou Haut/Bas d'une rubrique à l'autre (contour de la couleur d'accent), Entrée ou Espace l'ouvre
+        ligne_menu = tk.Canvas(menu, bg=FOND, width=px(142), height=px(40), highlightthickness=2, cursor="hand2",
+                               takefocus=1, highlightbackground=FOND, highlightcolor=ACCENT)
         if nom == "Claude":
             ic = tk.Canvas(ligne_menu, width=px(24), height=px(24), bg=FOND, highlightthickness=0, cursor="hand2")
         else:
@@ -2398,6 +2412,11 @@ def _construire():
             w.bind("<Leave>", lambda e, n=nom: courant["nom"] != n and style_ligne(n, False, False))
         ligne_menu.pack(fill="x", pady=px(1))
         onglets[nom] = (ligne_menu, None, ic, lib)
+        ligne_menu.bind("<Return>", lambda e, n=nom, f=fonction: montrer(n, f))
+        ligne_menu.bind("<space>", lambda e, n=nom, f=fonction: montrer(n, f))
+        ligne_menu.bind("<FocusIn>", lambda e, n=nom: voir_onglet(n))
+        ligne_menu.bind("<Down>", lambda e: (e.widget.tk_focusNext().focus_set(), "break")[1])
+        ligne_menu.bind("<Up>", lambda e: (e.widget.tk_focusPrev().focus_set(), "break")[1])
 
     # --- Le thème du réacteur change : toute la fenêtre prend les nouvelles couleurs ---
     OPTIONS_COULEUR = ("bg", "fg", "highlightbackground", "highlightcolor", "activebackground", "activeforeground",

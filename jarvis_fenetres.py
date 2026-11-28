@@ -309,6 +309,8 @@ def trouver_nom(t, seuil=SEUIL):
 
 def commande(t):
     """t : la demande en minuscules. Renvoie la phrase à dire, ou None si ce n'est pas pour les fenêtres."""
+    if re.search(r"^\W*(?:jarvis\W+)?(?:ferme|fermes|éteins|eteins|éteint|quitte|arrête)[- ](?:toi|vous)\b", t):
+        return None          # « ferme-toi » parle de Jarvis (mise en veille), jamais d'une fenêtre (« Trois petites questions »)
     if re.search(_AUTRE_SUJET, t):
         return None
     if re.search(_BUREAU, t):
