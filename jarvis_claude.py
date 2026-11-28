@@ -51,6 +51,9 @@ from vosk import Model, KaldiRecognizer
 
 import jarvis_systeme
 import jarvis_voix
+import jarvis_comprendre
+import jarvis_conversation       # mode conversation vocale (essai, éteint par défaut, réservé à Claude Pro)
+jarvis_conversation.demarrer_verification()
 from jarvis_voix import speak, bip, preparer  # voix naturelle Henri (voix Windows en secours)
 import jarvis_config
 import jarvis_commandes
@@ -90,7 +93,7 @@ def rapport(nom, *args, **kwargs):
     except Exception as erreur_rapport:
         print("(Rapports :", nom, type(erreur_rapport).__name__, ")")
 
-VERSION = "1.69"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.70"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -861,6 +864,7 @@ def _preparer_plus_tard(phrases):
 def transcrire(octets, texte_vosk, bip_au_debut=False):
     """Retranscrit l'audio avec Whisper. En cas de souci, garde le texte de Vosk."""
     global duree_whisper, sons_perdus
+    jarvis_conversation.fin_de_parole[0] = time.time()
     if whisper is None or not octets or not texte_vosk:
         return texte_vosk
     _enregistrer_diagnostic(octets)
@@ -883,7 +887,7 @@ def transcrire(octets, texte_vosk, bip_au_debut=False):
             # Deux essais au plus quand la voix est peu claire (au lieu de six) : mesuré le 21/11 sur 24 vraies
             # demandes, le plus long passe de 12,7 s à 7,4 s, et 23 retranscriptions sur 24 restent identiques
             debut_calcul = time.time()
-            segments, _ = whisper.transcribe(audio, language="fr", beam_size=WHISPER_FAISCEAU,
+            segments, _ = whisper.transcribe(audio, language="fr", beam_size=jarvis_conversation.faisceau(WHISPER_FAISCEAU),
                                              initial_prompt=_vocabulaire(), temperature=WHISPER_TEMPERATURES)
             texte = " ".join(s.text for s in segments).strip()
             calcul = time.time() - debut_calcul
@@ -994,6 +998,7 @@ def ecouter_demande(recognizer, delai_debut, silence_fin=SILENCE_FIN, bip_au_deb
     """
     global sons_perdus
     sons_perdus = 0
+    silence_fin = jarvis_conversation.silence_fin(silence_fin)     # mode conversation : fin de phrase repérée plus vite
     morceaux = []
     octets = bytearray()
     debut = time.time()
@@ -1219,12 +1224,16 @@ def message_sans_claude():
     """Claude absent : explication complète une fois par heure, ensuite court."""
     if _une_fois_par_heure("sans_claude"):
         return SANS_CLAUDE
-    return "Cette demande a besoin de Claude, que je n'ai pas sur ce PC."
+    return SANS_CLAUDE_COURT
+
+
+SANS_CLAUDE_COURT = ("Je ne sais pas encore faire ça sans Claude. Dis « qu'est-ce que tu sais faire » pour la liste, "
+                     "ou « ouvre les assistants » pour brancher une IA gratuite.")
 
 
 # --- Secours (BÊTA) : un autre assistant, seulement si Claude est absent, déconnecté ou à sa limite -------------
 _CLAUDE_INDISPONIBLE = ("Claude a rencontré un problème avec cette demande.", "Je n'arrive pas à joindre Claude.",
-                        "Cette demande a besoin de Claude, que je n'ai pas sur ce PC.",
+                        "Cette demande a besoin de Claude, que je n'ai pas sur ce PC.", SANS_CLAUDE_COURT,
                         "Claude est toujours à sa limite d'utilisation, je ne peux pas répondre à cette demande.")
 LIMITE_PISTE_TU = ("Claude est toujours à sa limite d'utilisation. Pour continuer sans lui, dis : ouvre les assistants, "
                    "et branche un assistant gratuit.")
@@ -1317,7 +1326,7 @@ def rattrapage_local(demande):
     return None
 
 
-def demander_avec_secours(message, demande, longue=False):
+def demander_avec_secours(message, demande, longue=False, morceau=None):
     """Claude d'abord, toujours. Si Claude est indisponible (absent, pas relié, à sa limite) ET que l'utilisateur a
     branché un autre assistant (onglet « Assistants », avec son accord), la question seule (sans les notes internes de
     Jarvis) part vers cet assistant : il sert aussi d'assistant unique pour ceux qui n'ont pas Claude du tout.
@@ -1333,7 +1342,7 @@ def demander_avec_secours(message, demande, longue=False):
                 return dit, False
     except Exception as erreur_essai:
         print("Essai assistants :", erreur_essai)
-    reponse, erreur = claude.demander(message)
+    reponse, erreur = claude.demander(message, morceau=morceau)
     if not erreur or not claude_indisponible(reponse):
         return reponse, erreur
     if not longue:
@@ -1695,12 +1704,24 @@ def _nom_dit_par_jarvis():
     return _suivi_morceau["nom"] or time.time() - _suivi_morceau["fin_nom"] < ECHO_NOM_S
 
 
+INTERRUPTION_RETARD_MAX = 5     # blocs de 0,1 s : si le micro a plus de retard, le son le plus ancien est sauté
+INTERRUPTION_BLOCS_PAR_APPEL = 4   # au plus 0,4 s de son examinées à chaque appel : la lecture n'attend jamais
+
+
 def interruption():
-    """Vrai si l'on a dit « stop », ou « Jarvis » pour enchaîner sur une autre demande, pendant que Jarvis parle."""
+    """Vrai si l'on a dit « stop », ou « Jarvis » pour enchaîner sur une autre demande, pendant que Jarvis parle.
+    Le PC très occupé (Whisper, Claude) ne doit pas retarder la voix : le retard du micro est borné, et chaque
+    appel examine au plus quelques blocs (le reste au prochain appel, 30 ms plus tard)."""
     global coupe_par_jarvis
     if rec_stop is None:
         return False
-    while True:
+    try:
+        trop = audio_queue.qsize() - INTERRUPTION_RETARD_MAX
+        for _ in range(max(0, trop)):
+            audio_queue.get_nowait()
+    except queue.Empty:
+        pass
+    for _ in range(INTERRUPTION_BLOCS_PAR_APPEL):
         try:
             data = audio_queue.get_nowait()
         except queue.Empty:
@@ -1720,6 +1741,10 @@ def interruption():
                 print("Interruption : « Jarvis » (nouvelle demande)")
                 coupe_par_jarvis = True
                 return True
+        if jarvis_conversation.actif() and jarvis_conversation.coupure_par_la_voix(data, entendu, jarvis_voix.morceau_en_cours):
+            print("Interruption : la voix (mode conversation)")
+            coupe_par_jarvis = True
+            return True
         if rec_stop.AcceptWaveform(data):
             texte = json.loads(rec_stop.Result()).get("text", "")
             if texte and texte in MOTS_STOP:
@@ -1730,6 +1755,21 @@ def interruption():
                     print("Interruption :", texte)
                     return True
                 print("(« " + texte + " » cru entendu, non confirmé : je continue.)")
+
+
+def preparer_parole(texte=""):
+    """Ce que parler() fait avant de dire quelque chose : mêmes remises à zéro (utilisé par le mode conversation,
+    qui dit la réponse phrase par phrase)."""
+    global coupe_par_jarvis, _jarvis_dans_texte
+    if rec_stop is not None:
+        rec_stop.Reset()
+    if rec_coupure is not None:
+        rec_coupure.Reset()
+    _stop_libre[0] = 0.0
+    vider_audio()
+    coupe_par_jarvis = False
+    _jarvis_dans_texte = "jarvis" in (texte or "").lower()
+    jarvis_conversation.preparer_coupure()
 
 
 def parler(texte, toujours=False):
@@ -1751,6 +1791,8 @@ def parler(texte, toujours=False):
 
 def preparer_ecoute(recognizer):
     recognizer.Reset()
+    if jarvis_conversation.coupe_par_voix:         # on t'a laissé la parole : surtout ne pas perdre le début de ta phrase
+        return
     time.sleep(0.3)
     vider_audio()
 
@@ -1907,13 +1949,33 @@ def traiter(demande, recognizer):
     if histoire:
         return raconter(note + demande, demande, recognizer)
 
+    # Mode conversation : la réponse est dite pendant que Claude l'écrit (voir jarvis_conversation.Flux)
+    flux = None
+    if (jarvis_conversation.utilisable(sys.modules[__name__]) and not histoire
+            and not jarvis_enfant.actif() and not jarvis_extras.invite()):
+        flux = jarvis_conversation.Flux(sys.modules[__name__], prefixe=avec_salutation(bonjour_profil),
+                                        patience=phrase_patience(minuscules))
+        if jarvis_conversation.est_salutation(demande):
+            flux._sans_hesitation = True          # « Bonjour Jarvis » : pas de « Alors… » avant « Bonjour ! »
+
     def travail():
-        resultat["r"] = demander_avec_secours(note + demande, demande)
+        try:
+            resultat["r"] = demander_avec_secours(note + demande, demande, morceau=flux.recevoir if flux else None)
+        finally:
+            if flux:
+                flux.terminer()
 
     fil = threading.Thread(target=travail, daemon=True)
     fil.start()
-    fil.join(DELAI_AVANT_PATIENCE)
-    if fil.is_alive() and not histoire:
+    if flux:
+        if flux.attendre():                    # coupé en pleine réponse : la suite est abandonnée
+            jarvis_conversation.abandonner_generation(sys.modules[__name__], fil, flux, demande)
+            preparer_ecoute(recognizer)
+            return True
+        fil.join()
+    else:
+        fil.join(DELAI_AVANT_PATIENCE)
+    if not flux and fil.is_alive() and not histoire:
         # les phrases d'attente peuvent maintenant être coupées : « Jarvis » (nouvelle demande) ou « stop »
         coupe = parler(phrase_patience(minuscules))
         for suite in PATIENCE_SUITE:
@@ -1948,11 +2010,15 @@ def traiter(demande, recognizer):
     derniere_reponse = reponse
     etat("erreur" if erreur else "reponse")
     if not erreur:
-        if time.time() - debut_traitement > DUREE_TACHE_LONGUE:
+        if time.time() - debut_traitement > DUREE_TACHE_LONGUE and not (flux and flux.a_parle):
             jarvis_voix.son_fini()                 # une longue tâche est finie : petit son avant la réponse
         reponse_seule = reponse
         reponse = avec_salutation(bonjour_profil + reponse)
-    interrompu = parler(reponse)
+    if flux and flux.a_parle and not erreur:           # déjà dite, au fur et à mesure
+        print(f"(Durées : première parole {flux.premier_son:.1f} s après la demande ; {flux.detail()})")
+        interrompu = False
+    else:
+        interrompu = parler(reponse)
     if not erreur:
         interrompu = _poser_question_accueil(reponse_seule, interrompu)
     preparer_ecoute(recognizer)
@@ -2221,11 +2287,25 @@ def conversation(demande, recognizer):
             demande = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE)
             continue
         essais_courts = 0
-        if traiter(demande, recognizer):
+        resultat = traiter(demande, recognizer)
+        if not resultat and jarvis_comprendre.prendre_veille():      # « au revoir », « ferme-toi »
+            preparer_ecoute(recognizer)
+            break
+        if resultat:
             if coupe_par_jarvis:       # coupé par « Jarvis » : on abandonne la réponse et on écoute la suivante
-                bip(attendre=False)
+                par_la_voix = jarvis_conversation.coupe_par_voix       # coupé en parlant, sans « Jarvis » ni bip
+                if not par_la_voix:
+                    bip(attendre=False)
                 etat("ecoute")
-                demande = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE, bip_au_debut=True)
+                if par_la_voix:
+                    jarvis_conversation.rejouer_debut(audio_queue)
+                demande = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE, bip_au_debut=not par_la_voix)
+                jarvis_conversation.coupe_par_voix = False
+                if (par_la_voix and demande
+                        and jarvis_conversation.est_residu_d_echo([demande] + list(derniers_textes or []))):
+                    print("(Écho de Jarvis ignoré, ce n'était pas une demande. Entendu :", demande[:80], ")")
+                    etat("ecoute")
+                    demande = ecouter_demande(recognizer, jarvis_conversation.delai_suite(DELAI_SUITE))
                 continue
             break                      # interrompu par « stop » : retour en veille
         # Une nouvelle version trouvée sur GitHub au démarrage : annoncée une fois, après une réponse
@@ -2238,6 +2318,7 @@ def conversation(demande, recognizer):
         # Après une question (éteindre le PC ? une question de quiz ?), Jarvis attend plus longtemps la réponse
         delai = (DELAI_ECOUTE_DEMANDE if jarvis_commandes.confirmation_en_attente()
                  or (derniere_reponse or "").rstrip().endswith("?") else DELAI_SUITE)
+        delai = jarvis_conversation.delai_suite(delai)        # mode conversation : la conversation reste ouverte plus longtemps
         # Si le PC joue du son (vidéo, musique), Jarvis ne guette pas de suite : il prendrait ce son
         # pour une demande. Il écoute quand même s'il vient de poser une question.
         attend_reponse = (jarvis_commandes.confirmation_en_attente()
@@ -2307,12 +2388,93 @@ def _surveiller_ecoute(pas=60):
                 pass
 
 
+def _peripheriques_audio():
+    """Les noms des micros et des sorties son que Windows voit EN CE MOMENT (lu directement dans Windows :
+    contrairement à PortAudio, cette liste suit les branchements sans rien relancer)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _Entree(ctypes.Structure):
+        _fields_ = [("wMid", wintypes.WORD), ("wPid", wintypes.WORD), ("vDriverVersion", wintypes.UINT),
+                    ("szPname", ctypes.c_wchar * 32), ("dwFormats", wintypes.DWORD), ("wChannels", wintypes.WORD),
+                    ("wReserved1", wintypes.WORD)]
+
+    class _Sortie(ctypes.Structure):
+        _fields_ = _Entree._fields_ + [("dwSupport", wintypes.DWORD)]
+    winmm = ctypes.windll.winmm
+    entrees, sorties = [], []
+    for i in range(winmm.waveInGetNumDevs()):
+        c = _Entree()
+        if winmm.waveInGetDevCapsW(i, ctypes.byref(c), ctypes.sizeof(c)) == 0:
+            entrees.append(c.szPname)
+    for i in range(winmm.waveOutGetNumDevs()):
+        c = _Sortie()
+        if winmm.waveOutGetDevCapsW(i, ctypes.byref(c), ctypes.sizeof(c)) == 0:
+            sorties.append(c.szPname)
+    return tuple(entrees), tuple(sorties)
+
+
+_audio_vu = {"liste": None, "quand": 0.0, "revoir": 0.0}
+
+
+def _peripheriques_changes():
+    """Vrai (une fois) quand un micro, un casque ou un haut-parleur vient d'être branché ou débranché.
+    Regardé au plus une fois par seconde ; vrai aussi 3 s après un changement (Windows met parfois un instant
+    à choisir le nouvel appareil par défaut)."""
+    maintenant = time.time()
+    if maintenant - _audio_vu["quand"] < 1.0:
+        return False
+    _audio_vu["quand"] = maintenant
+    try:
+        liste = _peripheriques_audio()
+    except Exception:
+        return False
+    ancienne, _audio_vu["liste"] = _audio_vu["liste"], liste
+    if ancienne is not None and liste != ancienne:
+        _audio_vu["revoir"] = maintenant + 3
+        return True
+    if _audio_vu["revoir"] and maintenant >= _audio_vu["revoir"]:
+        _audio_vu["revoir"] = 0.0
+        return True
+    return False
+
+
+def _changer_de_micro():
+    """Un appareil audio a été branché ou débranché : le micro est rouvert sur l'appareil par défaut de Windows."""
+    micro = _micro_actif
+    if micro is None:
+        return None
+    print("(Micro : un appareil audio a été branché ou débranché, je passe sur le micro par défaut de Windows.)")
+    bloc = micro.rouvrir(True, 3)
+    if bloc is not None:
+        try:
+            print("(Micro utilisé :", sd.query_devices(kind="input")["name"], ")")
+        except Exception:
+            pass
+    return bloc
+
+
 def _prochain_bloc(file_audio, debut, deja_recu):
     """Attend le prochain bloc de son du micro. Renvoie (bloc, True), ou (None, False) si le micro n'a encore rien envoyé
     depuis le lancement (Windows peut être occupé : on attend jusqu'à MICRO_MUET_DEMARRAGE secondes).
-    Lève RuntimeError si le micro se tait en cours de route (débranché), ou si rien n'est jamais arrivé dans ce délai."""
+    Lève RuntimeError si le micro se tait en cours de route (débranché), ou si rien n'est jamais arrivé dans ce délai.
+    Un micro ou un casque branché ou débranché est vu en une seconde : le micro est aussitôt rouvert."""
+    if deja_recu and _peripheriques_changes():
+        bloc = _changer_de_micro()
+        if bloc is not None:
+            return bloc, True
+    fin = time.time() + MICRO_MUET
     try:
-        return file_audio.get(timeout=MICRO_MUET), True
+        while True:
+            try:
+                return file_audio.get(timeout=1.0), True
+            except queue.Empty:
+                if deja_recu and _peripheriques_changes():
+                    bloc = _changer_de_micro()
+                    if bloc is not None:
+                        return bloc, True
+                if time.time() >= fin:
+                    raise
     except queue.Empty:
         if not deja_recu and time.time() - debut < MICRO_MUET_DEMARRAGE:
             if not _prochain_bloc.attente_dite:
@@ -2391,6 +2553,8 @@ def _patienter(secondes):
     """Attend sans rien bloquer : pendant ce temps la fenêtre de discussion, les rappels et les alertes sont traités,
     pour que Jarvis reste utilisable même quand aucun micro n'est branché."""
     for _ in range(max(1, int(secondes / 0.3))):
+        if _peripheriques_changes():
+            return                      # un appareil vient d'être branché : on essaie tout de suite
         if _sans_micro_traiter is not None:
             try:
                 _sans_micro_traiter()
@@ -2465,6 +2629,8 @@ def attendre_micro(entre_temps=None):
             time.sleep(5)
         else:                   # pendant l'attente : la fenêtre de discussion, les rappels et les alertes fonctionnent
             for _ in range(17):
+                if _peripheriques_changes():
+                    break               # un micro vient d'être branché : on regarde tout de suite
                 try:
                     entre_temps()
                 except Exception as erreur:
@@ -2800,6 +2966,9 @@ def main():
                 rapport("ecoute", "phrase")                    # un compteur, jamais les mots
 
                 demande = chercher_reveil(resultat, audio_phrase)
+                if demande is None and jarvis_conversation.sans_nom(phrase, son_pc_rapide, _bavardage):
+                    print("(Mode conversation : demande entendue sans « Jarvis ».)")
+                    demande = phrase
                 if demande is None:
                     continue
                 rapport("ecoute", "jarvis")

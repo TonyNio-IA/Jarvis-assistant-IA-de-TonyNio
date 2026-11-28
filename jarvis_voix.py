@@ -34,6 +34,7 @@ except Exception:
 VOIXS = {"henri": "fr-FR-HenriNeural", "denise": "fr-FR-DeniseNeural"}   # voix d'homme, voix de femme
 VITESSE_NORMALE = 12   # en pour cent : 0 = vitesse d'origine du service, 10 = un peu plus rapide
 VOIX = VOIXS["henri"]
+MOTEUR = "edge"          # toujours la voix en ligne (Henri, Denise) ; la voix locale Piper a été retirée le 28/11/2026 (licence GPL)
 VITESSE = f"+{VITESSE_NORMALE}%"
 FICHIER_REGLAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reglages_voix.json")   # reste sur ce PC
 try:
@@ -56,9 +57,11 @@ def _enregistrer_reglages():
         print("Réglages de la voix non enregistrés :", erreur)
 
 
-def regler_voix(voix=None, vitesse=None):
+def regler_voix(voix=None, vitesse=None, moteur=None):   # moteur : ignoré (ancienne voix Piper)
     """Change la voix (« henri » ou « denise ») et/ou la vitesse (en pour cent), et les garde pour la prochaine fois."""
     global VOIX, VITESSE
+    if voix == "piper_f":                 # ancien réglage de la voix Piper, retirée : sa voix de secours
+        voix = "denise"
     if voix:
         VOIX = VOIXS[voix]
     if vitesse is not None:
@@ -125,6 +128,7 @@ DOSSIER_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache_
 TAILLE_MORCEAU = 220   # longueur (en caractères) des morceaux d'une longue réponse
 
 niveau = 0.0        # volume de la voix à cet instant (0 à 1), lu par le réacteur
+historique_niveau = __import__("collections").deque(maxlen=400)   # (instant, niveau joué) : pour reconnaître l'écho de Jarvis
 spectre = None      # spectre de la voix à cet instant (16 bandes de 0 à 1, graves d'abord), lu par le réacteur
 NB_BANDES = 16
 
@@ -242,6 +246,7 @@ def _jouer_echantillons(echantillons, freq=FREQ, interruption=None):
                 break
             instant = int(ecoule / 0.03)
             niveau = float(enveloppe[min(len(enveloppe) - 1, instant)])
+            historique_niveau.append((time.time(), niveau))
             if spectres is not None:
                 spectre = spectres[min(len(spectres) - 1, instant)]
             if interruption is not None and interruption():
@@ -253,6 +258,7 @@ def _jouer_echantillons(echantillons, freq=FREQ, interruption=None):
     finally:
         niveau = 0.0
         spectre = None
+        historique_niveau.append((time.time(), 0.0))
 
 
 def _son_pour(texte, varier=False, voix=None):
@@ -272,7 +278,7 @@ def _son_pour(texte, varier=False, voix=None):
 def preparer(phrases):
     """Prépare à l'avance les phrases fréquentes. Elles sont gardées sur le disque
     (dossier cache_voix) : aux démarrages suivants, plus besoin d'Internet pour elles."""
-    if av is None:
+    if av is None or MOTEUR != "edge":      # le cache du disque est celui de la voix en ligne
         return
     os.makedirs(DOSSIER_CACHE, exist_ok=True)
     for texte in phrases:
@@ -399,7 +405,7 @@ def speak(texte, interruption=None, toujours=False):
     if av is None or sd is None:
         voix_windows(texte)
         return False
-    if texte in _cache and not voix_enfant_active():   # les phrases préparées sont dans la voix habituelle
+    if texte in _cache and not voix_enfant_active() and MOTEUR == "edge":   # les phrases préparées sont dans la voix habituelle
         try:
             _morceau(texte)
             return _jouer_echantillons(_cache[texte], interruption=interruption)

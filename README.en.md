@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.69**
+**Français : [README.md](README.md)** · **Current version: 1.70**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -42,6 +42,15 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Santé** (health): a one-click check of the microphone, speaker, speech recognition, Claude, connection and disk.
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.70
+
+- **Voice conversation (beta)**, a new Settings tab, off by default. When on, Jarvis speaks its answer while Claude is still writing it, and you can interrupt simply by talking (no "stop" or "Jarvis" needed). The conversation stays open for a while after each answer (10 to 120 seconds). Options: speakers or headset (with speakers, Jarvis recognises the echo of its own voice), short filler words when an answer takes time, answer without "Jarvis". **Requires a Claude Pro subscription (or higher)** with Claude installed and connected to Jarvis: Jarvis checks it, and without it the mode cannot be turned on.
+- **Jarvis understands more on its own, without Claude**: simple sums said in other ways, small word problems, YouTube channel requests, "go to Google", desktop folders, "repeat after me", "goodbye" (standby), birth date, formal/informal address; and, when no assistant is connected, small talk and "how do you say … in English" (opens Google Translate).
+- **Wikipedia**: typos and recognition mistakes are corrected using Wikipedia's suggestion.
+- **Microphone or headset swapped**: detected within a second.
+- **Cleaner interruption** of long answers.
+- **Technical report**: full microphone name, and the names of connected backup assistants (service name only, never a key). The reports window and the privacy page say so.
 
 ## New in 1.69
 

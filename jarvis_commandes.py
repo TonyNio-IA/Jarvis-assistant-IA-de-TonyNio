@@ -74,6 +74,7 @@ import jarvis_pratique
 import jarvis_savoir
 import jarvis_eventail
 import jarvis_rappels_windows
+import jarvis_comprendre
 import jarvis_reglages
 import jarvis_web
 import urllib.parse
@@ -161,6 +162,7 @@ APPLICATIONS = [
     (r"documents?", os.path.join(DOSSIER_PERSO, "Documents"), "tes documents"),
     (r"images?|photos?", os.path.join(DOSSIER_PERSO, "Pictures"), "tes images"),
     (r"explorateur|mes fichiers|fichiers", "explorer", "l'explorateur de fichiers"),
+    (r"bureau", None, "ton bureau"),                      # chemin lu dans Windows au moment de l'ouvrir
     (r"youtube", "https://www.youtube.com", "YouTube"),
 ]
 
@@ -1067,6 +1069,16 @@ def _commande_fermer_absent(t):
     return None
 
 
+def _dossier_bureau():
+    try:
+        tampon = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, tampon) == 0 and tampon.value:
+            return tampon.value
+    except Exception:
+        pass
+    return os.path.join(DOSSIER_PERSO, "Desktop")
+
+
 def _commande_ouvrir(t):
     m = re.search(r"\b(ouvre|ouvrir|ouvres|lance|lancer|lances|démarre|démarrer)\b(.*)", t)
     if not m:
@@ -1101,6 +1113,8 @@ def _commande_ouvrir(t):
                 continue
             if cible == NAVIGATEUR or cible in jarvis_web.NAVIGATEURS:
                 return _ouvrir_navigateur(cible, nom)
+            if cible is None:                             # le Bureau : là où Windows le range (parfois dans OneDrive)
+                cible = _dossier_bureau()
             os.startfile(cible)
             return f"J'ouvre {nom}."
     # Sinon, une application du menu Démarrer qui porte ce nom
@@ -1921,7 +1935,8 @@ def _propre(brut):
     # écran », « mais un rappel à 14 h ») : on le rétablit, sauf devant « oui », « non »...
     t = re.sub(r"^(\W*(?:jarvis\W+)?)(?:mais|m'est)\s+(?!oui\b|non\b|si\b|pourquoi\b|comment\b|qu|je\b|tu\b|il\b|c')",
                r"\1mets ", t)
-    return jarvis_corrections.corriger(t)         # erreurs habituelles de la reconnaissance vocale
+    t = jarvis_corrections.corriger(t)            # erreurs habituelles de la reconnaissance vocale
+    return jarvis_comprendre.normaliser(t)         # « un plus un ça fait quoi », « ouvre une YouTube », « éteint toi »...
 
 
 _ACTIONS = (r"(?:ouvre|ouvres|ferme|fermes|lance|quitte|mets|cherche|recherche|trouve|monte|baisse|coupe|"
@@ -2217,6 +2232,9 @@ def commande_instantanee(textes, annoncer=None):
     annoncer : fonction appelée plus tard avec un texte à dire (minuteurs).
     Renvoie la réponse à dire, ou None si la demande doit aller à Claude.
     """
+    repete = jarvis_comprendre.perroquet(textes)          # juste après « répète après moi »
+    if repete:
+        return repete
     if not confirmation_en_attente() and any(deux_demandes(_propre(b)) for b in textes if b):
         return None
     if not confirmation_en_attente():
@@ -2375,6 +2393,13 @@ def commande_instantanee(textes, annoncer=None):
         except Exception as erreur:
             print("Commande instantanée impossible :", erreur)
             return None
+    # demandes de tous les jours que Jarvis traite lui-même (et, sans Claude ni assistant, la conversation simple)
+    try:
+        reponse = jarvis_comprendre.repondre(textes, _propre, demander_confirmation)
+        if reponse:
+            return reponse
+    except Exception as erreur:
+        print("Compréhension élargie impossible :", erreur)
     # une commande connue à un mot près (« monte le sang ») : « Tu voulais dire : monte le son ? », faite sur « oui »
     if not confirmation_en_attente():
         try:

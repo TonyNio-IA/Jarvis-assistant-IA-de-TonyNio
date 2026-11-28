@@ -9,7 +9,8 @@ Ce que Jarvis envoie, et quand (le détail est dans docs/confidentialite.md) :
     installations et les utilisateurs actifs. Rien d'autre.
   - Rapport technique (activé par défaut, l'utilisateur peut le couper ou choisir « Complet ») : toutes les heures s'il y a du nouveau, les phrases mal comprises,
     les erreurs, les fonctions utilisées, les temps de réponse, les faux réveils, les demandes refaites ou
-    annulées, les demandes confiées à Claude, la qualité du micro, les réglages jamais faits, les appareils
+    annulées, les demandes confiées à Claude, la qualité du micro, les réglages jamais faits, les assistants de
+    secours branchés (nom du service seulement), les appareils
     associés (sans leur nom), le matériel du PC et les ateliers des enfants abandonnés (nom et étape seulement).
   - Rapport complet (seulement si l'utilisateur l'a choisi) : le rapport technique + les conversations.
   - « Signaler un problème », « Proposer une amélioration », le questionnaire : quand l'utilisateur les envoie.
@@ -590,6 +591,21 @@ def _version_jarvis():
         return "?"
 
 
+def _nom_complet_micro(sd):
+    """Le nom du micro par défaut en entier : Windows coupe les anciens noms à 31 lettres (« Réseau de microphones
+    (Realtek( ») ; le même micro vu par WASAPI porte son nom complet."""
+    court = sd.query_devices(kind="input")["name"]
+    try:
+        wasapi = next(i for i, h in enumerate(sd.query_hostapis()) if "WASAPI" in h["name"])
+        for d in sd.query_devices():
+            if (d["hostapi"] == wasapi and d["max_input_channels"] > 0 and len(d["name"]) > len(court)
+                    and d["name"].startswith(court)):
+                return d["name"]
+    except Exception:
+        pass
+    return court
+
+
 def _materiel():
     m = {"windows": _windows(), "python": platform.python_version()}
     try:
@@ -615,7 +631,7 @@ def _materiel():
         pass
     try:
         import sounddevice as sd
-        m["micro"] = anonymiser(sd.query_devices(kind="input")["name"], 80)
+        m["micro"] = anonymiser(_nom_complet_micro(sd), 80)
     except Exception:
         pass
     try:                                            # cœurs et fils de calcul (pour comprendre les lenteurs)
@@ -730,7 +746,17 @@ def _reglages():
     return {"prenom": bool(jarvis_config.PRENOM), "ville": _existe("ville.txt"),
             "claude": _claude_installe(), "profils": _compte_json("profils.json"), "voix_apprises": voix,
             "mode_nuit_auto": bool(jarvis_config.HEURES_NUIT), "point_du_jour": bool(jarvis_config.SUJETS),
-            "couleurs_choisies": _existe("apparence.json"), "reglages_modifies": _existe("preferences.json")}
+            "couleurs_choisies": _existe("apparence.json"), "reglages_modifies": _existe("preferences.json"),
+            "assistants": _assistants_branches()}
+
+
+def _assistants_branches():
+    """Les assistants de secours branchés (le nom du service seulement : « gemini », « ollama »...), jamais une clé."""
+    try:
+        import jarvis_assistants
+        return sorted({str(c.get("fournisseur") or "?") for c in jarvis_assistants.charger().get("comptes", [])})
+    except Exception:
+        return []
 
 
 def _appareils():

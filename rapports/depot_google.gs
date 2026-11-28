@@ -145,6 +145,12 @@ function signal(id, d) {
       if (m.portable === true) morceaux.push('portable');
       if (m.portable === false) morceaux.push('fixe');
       if (morceaux.length) f.getRange(ligne, 9).setValue(morceaux.join(', ').slice(0, 300));
+      // Depuis le 28/11/2026 : le micro (envoyé seulement par les rapports technique ou complet) en colonne J.
+      // Le compteur horaire n'envoie pas de micro : la colonne garde alors la dernière valeur connue.
+      if (m.micro) {
+        if (f.getRange(1, 10).getValue() === '') f.getRange(1, 10).setValue("Micro (d'après les rapports)");
+        f.getRange(ligne, 10).setValue(String(m.micro).replace(/[\r\n\t]/g, ' ').slice(0, 100));
+      }
     }
   } finally {
     verrou.releaseLock();

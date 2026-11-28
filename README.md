@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.69**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.70**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -41,6 +41,15 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.70
+
+- **Conversation vocale (bêta)**, nouvel onglet des Réglages, éteint par défaut. Allumé, Jarvis dit sa réponse pendant que Claude l'écrit, et tu peux lui couper la parole simplement en parlant, sans dire « stop » ni « Jarvis ». La conversation reste ouverte un moment après chaque réponse (de 10 à 120 secondes). Réglages : haut-parleurs ou casque (avec des haut-parleurs, Jarvis reconnaît l'écho de sa propre voix pour ne pas se couper lui-même), petits mots d'attente (« Alors… ») quand la réponse tarde, répondre même sans « Jarvis ». **Réservé à l'abonnement Claude Pro (ou supérieur)**, avec Claude installé et connecté à Jarvis : Jarvis le vérifie, et sans cet abonnement le mode ne peut pas être allumé.
+- **Jarvis comprend plus de choses seul, sans Claude** : petits calculs dits autrement (« un plus un ça fait quoi », « trois au carré », « combien font 7 et 5 »), petits problèmes (« j'ai 10 euros et j'achète un truc à 3 euros »), « ouvre une YouTube », « ouvre YouTube sur la chaîne de… », « entre sur Google », « ouvre les dossiers du bureau », « chante la chanson… », « répète après moi », « au revoir » et « ferme-toi » (Jarvis se met en veille), « je suis né le… », « vouvoie-moi » / « tutoie-moi ». Sans aucun assistant branché, Jarvis répond aussi aux petites phrases de conversation (« non », « t'es nul », « j'ai faim », phrase coupée) et à « comment on dit … en anglais » (il ouvre Google Traduction), au lieu de dire qu'il faut Claude.
+- **Wikipédia** : une faute de frappe ou de reconnaissance (« un troue noire ») est corrigée grâce à la suggestion de Wikipédia.
+- **Micro ou casque changé** : Jarvis repère en une seconde un micro ou un casque branché ou débranché, et rouvre le micro choisi par Windows.
+- **Coupure plus nette** : quand tu interromps une longue réponse, Jarvis s'arrête tout de suite, sans finir de lire ce qu'il avait préparé.
+- **Rapport technique** : le nom du micro arrive en entier (Windows coupe certains noms), et les assistants de secours branchés y figurent (le nom du service seulement, jamais une clé). La fenêtre des rapports et la page de confidentialité le précisent.
 
 ## Nouveau en 1.69
 
@@ -718,6 +727,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.70 | Conversation vocale (bêta, réservée à Claude Pro) ; Jarvis comprend plus de choses sans Claude ; fautes corrigées pour Wikipédia ; micro ou casque changé repéré en une seconde. |
 | 1.69 | Mise à jour forcée : mises à jour signées (manifeste signé, chaque fichier vérifié avant d'arrêter Jarvis) ; un refus des rapports n'est plus jamais réactivé ; essais publics lancés par GitHub à chaque envoi. |
 | 1.68 | Limite de Claude : Jarvis propose de brancher un assistant gratuit ; « lors / los » compris comme « lance » ; PC modeste prévenu dès l'installation ; le rapport dit si le micro capte du son et si « Jarvis » est reconnu (compteurs). Apporte à tous les nouveautés de la 1.67. |
 | 1.67 | Pré-version (testeurs) : empreinte SHA-256 vérifiée et retour à la version d'avant si la nouvelle ne démarre pas ; Jarvis figé relancé ; mémoire rangée par catégorie et par sujet ; enchaîner sans redire « Jarvis » (3 à 20 s). |

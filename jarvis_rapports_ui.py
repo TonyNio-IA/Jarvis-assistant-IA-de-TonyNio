@@ -21,7 +21,7 @@ EXPLICATION = ("Jarvis est fait par une seule personne, sur son temps libre. Pou
                "l'améliorer pour tout le monde, Jarvis peut lui envoyer un rapport toutes les heures, quand il y a du nouveau.")
 DETAIL = ("Rapport technique : les phrases mal comprises, les erreurs, les fonctions utilisées, les temps de réponse, "
           "les faux réveils, les demandes refaites ou annulées, les demandes confiées à Claude, la qualité du micro (son capté ou non, nombre de fois où « Jarvis » a été reconnu : des compteurs, jamais vos paroles), "
-          "le matériel du PC, les réglages jamais faits, les appareils associés (sans leur nom), le type des appareils "
+          "le matériel du PC, les réglages jamais faits, les assistants de secours branchés (le nom du service seulement), les appareils associés (sans leur nom), le type des appareils "
           "que Jarvis ne sait pas encore piloter et les ateliers des enfants arrêtés (nom de l'atelier et étape "
           "seulement).\n\n"
           "Rapport complet : la même chose, plus vos conversations avec Jarvis.\n\n"

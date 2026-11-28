@@ -20,6 +20,7 @@
   "essai_rapports_tablette.py",
   "essai_reglages_persistance.py",
   "essai_reponses_locales.py",
+  "essai_savoir.py",
   "essai_tablette_112.py",
   "essai_tablette_m4a.py"
  ]

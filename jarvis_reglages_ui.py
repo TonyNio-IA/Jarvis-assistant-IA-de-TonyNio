@@ -182,6 +182,11 @@ REGLAGES = [
     ("volume_bip", "Son", "Volume du bip de réveil", "nombre", "jarvis_voix", "VOLUME_BIP", (0.05, 1.0, 0.05, "")),
     ("volume_fin", "Son", "Son de fin d'écoute (part du bip)", "nombre", "jarvis_voix", "VOLUME_FIN_ECOUTE", (0.0, 1.5, 0.05, "")),
     ("delai_suite", "Son", "Enchaîner sans redire « Jarvis » pendant", "nombre", "jarvis_claude", "DELAI_SUITE", (3, 20, 1, "s")),
+    ("conversation", "Conversation vocale bêta", "Mode conversation vocale (essai)", "bool", "jarvis_conversation", "ACTIF", None),
+    ("conv_hesitation", "Conversation vocale bêta", "Conversation : petits mots d'attente (« Alors… »)", "bool", "jarvis_conversation", "HESITATION", None),
+    ("conv_casque", "Conversation vocale bêta", "Conversation : j'écoute avec", "choix", "jarvis_conversation", "CASQUE", [("des haut-parleurs", False), ("un casque", True)]),
+    ("conv_session", "Conversation vocale bêta", "Conversation : rester à l'écoute pendant", "nombre", "jarvis_conversation", "SESSION", (10, 120, 5, "s")),
+    ("conv_sans_nom", "Conversation vocale bêta", "Conversation : répondre même sans « Jarvis »", "bool", "jarvis_conversation", "SANS_NOM", None),
     ("deux_voix", "Profils", "Histoires à deux voix", "bool", "jarvis_enfant", "DEUX_VOIX", None),
     ("variation", "Son", "Voix légèrement variée d'une phrase à l'autre", "bool", "jarvis_voix", "VARIATION_VOIX", None),
     ("francais", "Profils", "Vidéos des enfants : en français seulement", "bool", "jarvis_enfant", "FRANCAIS_SEULEMENT", None),
@@ -192,6 +197,13 @@ JAUGES_POSSIBLES = (("CPU", "Processeur"), ("RAM", "Mémoire"), ("GPU", "Carte g
 
 # Une courte phrase grise sous les réglages qui ne s'expliquent pas tout seuls
 AIDES = {
+    "conversation": "Mode en essai (bêta). Jarvis dit sa réponse pendant que Claude l'écrit, et tu peux lui couper la parole "
+                    "en parlant, sans dire « stop » ni « Jarvis ». Éteint, Jarvis fonctionne comme avant.",
+    "conv_casque": "Avec des haut-parleurs, Jarvis ne prend jamais sa propre voix pour la tienne (la coupure est un peu "
+                   "moins immédiate). Avec un casque, ta voix seule suffit.",
+    "conv_session": "Après chaque réponse, la conversation reste ouverte ce temps-là : tu continues sans redire « Jarvis ».",
+    "conv_sans_nom": "Jarvis répond aussi aux phrases dites sans « Jarvis » (pas quand le PC joue du son). "
+                     "À éviter s'il y a du bruit de fond ou de la télé.",
     "cycle": "Plus le nombre est petit, plus les couleurs défilent vite.",
     "discret": "Quand Jarvis est au repos, le réacteur se réduit pour moins gêner sur le Bureau.",
     "delai_discret": "Temps de repos avant que le réacteur se réduise. À droite du curseur : il ne se réduit jamais.",
@@ -1182,6 +1194,55 @@ def _construire():
                             "« sensible » : il répond plus facilement.", bg=PANNEAU, fg=DISCRET, font=POLICE,
                  wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=6)
         remise_page("Son", ("micro", "reveil"), page_son)
+
+    def page_conversation():
+        vider()
+        cadre_titre = tk.Frame(page, bg=PANNEAU)
+        cadre_titre.pack(anchor="w", padx=22, pady=(18, 0))
+        for morceau, couleur in (("Conversation vocale (", TEXTE), ("bêta", "#ff1a1a"), (")", TEXTE)):
+            tk.Label(cadre_titre, text=morceau, bg=PANNEAU, fg=couleur, font=("Segoe UI Semibold", 15)).pack(side="left")
+        tk.Label(page, text="Parler à Jarvis comme à une personne. Mode en essai (bêta).", bg=PANNEAU, fg=DISCRET, font=POLICE,
+                 wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(2, 8))
+        tk.Label(page, text="Allumé, Jarvis dit sa réponse pendant que Claude l'écrit, et tu peux lui couper la parole "
+                            "simplement en parlant. Éteint, Jarvis fonctionne exactement comme avant.",
+                 bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(0, 8))
+        tk.Label(page, text="Pour utiliser cette fonctionnalité, il faut au minimum un abonnement Claude Pro, avec Claude "
+                            "installé et connecté à Jarvis sur ce PC.",
+                 bg=PANNEAU, fg="#ff1a1a", font=("Segoe UI Semibold", 11), wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(0, 8))
+        section("Mode conversation")
+        jconv = _module("jarvis_conversation")
+        if jconv is not None and not getattr(jconv, "AUTORISE", False):
+            tk.Label(page, text="Sur ce PC, aucun abonnement Claude Pro n'est détecté : ce mode ne peut pas être allumé.",
+                     bg=PANNEAU, fg="#ff1a1a", font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(0, 8))
+
+        def bascule_conversation(v):
+            if v and jconv is not None and not jconv.abonnement_pro(force=True):
+                from tkinter import messagebox as _mb
+                _mb.showinfo("Jarvis", "Le mode conversation vocale est réservé à l'abonnement Claude Pro (ou supérieur), "
+                                       "avec Claude installé et connecté à Jarvis sur ce PC. Sans lui, il ne "
+                                       "fonctionnerait pas correctement : il reste éteint.", parent=racine)
+                regler("conversation", False)
+                racine.after(50, page_conversation)
+                return
+            regler("conversation", bool(v))
+
+        r0 = next(x for x in REGLAGES if x[0] == "conversation")
+        cadre0 = ligne()
+        tk.Label(cadre0, text=r0[2], bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
+        interrupteur(cadre0, bool(valeur("conversation")) and bool(getattr(jconv, "AUTORISE", False)),
+                     bascule_conversation).pack(side="right", padx=12)
+        for c in ("conv_hesitation", "conv_casque", "conv_session", "conv_sans_nom"):
+            r = next(x for x in REGLAGES if x[0] == c)
+            reglage(c, r[2], r[3], r[6], "Conversation vocale bêta")
+        try:
+            import jarvis_claude
+            if getattr(jarvis_claude, "micro_coupe", False):
+                tk.Label(page, text="Le micro de Jarvis est coupé en ce moment : il n'écoute rien. Dis « Jarvis, rallume ton micro » "
+                                    "ou utilise le menu du réacteur.", bg=PANNEAU, fg="#ffa53a", font=POLICE,
+                         wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
+        except Exception:
+            pass
+        remise_page("Conversation vocale bêta", (), page_conversation)
 
     def page_alertes():
         vider()
@@ -2212,6 +2273,7 @@ def _construire():
     # Rangées par famille (un trait fin les sépare dans la liste) :
     #   réacteur et voix | personnes et services | confidentialité | entretien | informations
     pages = [("Apparence", page_apparence), ("Réacteur", page_reacteur), ("Son", page_son),
+             ("Conversation vocale bêta", page_conversation),
              ("Profils", page_profils), ("Comptes", page_comptes), ("Assistants", ouvrir_assistants),
              ("Alertes", page_alertes),
              ("Rapports", page_rapports), ("Historique", page_historique),
@@ -2223,7 +2285,7 @@ def _construire():
     # une icône Windows (police Segoe MDL2 Assets) devant chaque rubrique
     icones = {"Apparence": "", "Son": "", "Alertes": "", "Profils": "", "Aide": "",
               "Historique": "", "Santé": "", "Système": "", "À propos": "", "Rapports": "\ue939",
-              "Comptes": "\ue715", "Claude": "\ue8bd", "Assistants": "\ue774"}
+              "Comptes": "\ue715", "Claude": "\ue8bd", "Assistants": "\ue774", "Conversation vocale bêta": "\ue720"}
 
     icones["Réacteur"] = ""
 
@@ -2267,6 +2329,8 @@ def _construire():
             ligne_menu.tag_lower("pilule")
         ic.configure(bg=fond)
         lib.configure(bg=fond, fg=TEXTE if actif else DISCRET)
+        if getattr(lib, "_pastille", None) is not None:       # le « (bêta) » rouge suit le fond de la ligne
+            lib._pastille.configure(bg=fond)
         if n == "Claude":
             dessin_claude(ic, fond)
         else:
@@ -2310,9 +2374,24 @@ def _construire():
             ic = tk.Canvas(ligne_menu, width=px(24), height=px(24), bg=FOND, highlightthickness=0, cursor="hand2")
         else:
             ic = tk.Label(ligne_menu, text=icones.get(nom, ""), bg=FOND, fg=DISCRET, font=("Segoe MDL2 Assets", 12), width=2)
-        lib = tk.Label(ligne_menu, text=nom, anchor="w", bg=FOND, fg=DISCRET, font=("Segoe UI", 11), width=11)
+        if nom == "Conversation vocale bêta":      # « Conversation vocale » sur deux lignes, « (bêta) » en rouge vif
+            lib = tk.Label(ligne_menu, text="Conversation\nvocale", anchor="w", justify="left", bg=FOND, fg=DISCRET,
+                           font=("Segoe UI", 9), width=11)
+            hauteur_nom = px(34)
+            pastille_beta = tk.Label(ligne_menu, text="(bêta)", bg=FOND, fg="#ff1a1a", font=("Segoe UI Semibold", 8))
+            ligne_menu.create_window(px(52) + px(44), px(20) + px(8), window=pastille_beta, anchor="w")
+            lib._pastille = pastille_beta
+            pastille_beta.bind("<Button-1>", lambda e, n=nom, f=fonction: montrer(n, f))
+        elif len(nom) > 14:            # un nom long passe sur deux lignes, plus petit
+            premier, _, reste = nom.partition(" ")
+            lib = tk.Label(ligne_menu, text=premier + "\n" + reste, anchor="w", justify="left", bg=FOND, fg=DISCRET,
+                           font=("Segoe UI", 9), width=11)
+            hauteur_nom = px(34)
+        else:
+            lib = tk.Label(ligne_menu, text=nom, anchor="w", bg=FOND, fg=DISCRET, font=("Segoe UI", 11), width=11)
+            hauteur_nom = px(24)
         ligne_menu.create_window(px(30), px(20), window=ic)
-        ligne_menu.create_window(px(52), px(20), window=lib, anchor="w", width=px(80), height=px(24))
+        ligne_menu.create_window(px(52), px(20), window=lib, anchor="w", width=px(80), height=hauteur_nom)
         for w in (ligne_menu, ic, lib):
             w.bind("<Button-1>", lambda e, n=nom, f=fonction: montrer(n, f))
             w.bind("<Enter>", lambda e, n=nom: courant["nom"] != n and style_ligne(n, False, True))

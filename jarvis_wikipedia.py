@@ -83,8 +83,37 @@ def _resume(extrait):
     return resultat
 
 
-def chercher(s):
-    """(titre, résumé) du meilleur article pour ce sujet, ou None."""
+def _suggestion(s):
+    """L'orthographe que Wikipédia propose (« troue noire » -> « trou noir »), ou None."""
+    parametres = {"action": "query", "format": "json", "list": "search", "srsearch": s, "srinfo": "suggestion",
+                  "srprop": "", "srlimit": "1"}
+    requete = urllib.request.Request(ADRESSE + "?" + urllib.parse.urlencode(parametres), headers={"User-Agent": AGENT})
+    with urllib.request.urlopen(requete, timeout=DELAI) as r:
+        donnees = json.load(r)
+    proposee = ((donnees.get("query") or {}).get("searchinfo") or {}).get("suggestion")
+    return proposee if proposee and _simple(proposee) != _simple(s) else None
+
+
+def chercher(s, deja_corrige=False):
+    """(titre, résumé) du meilleur article pour ce sujet, ou None. Une faute de frappe est corrigée une fois
+    grâce à la suggestion de Wikipédia."""
+    trouve = _chercher(s)
+    if trouve or deja_corrige:
+        return trouve
+    proposee = _suggestion(s)
+    if proposee:
+        trouve = chercher(proposee, True)
+        if trouve:
+            return trouve
+    # fautes de frappe courantes : l'article en trop, un « e » ou un « s » en trop à la fin (« un troue noire »)
+    autre = _ARTICLE.sub("", s)
+    autre = " ".join(re.sub(r"(?<=\w{3})(?:es|e|s)$", "", m) if len(m) > 3 else m for m in autre.split())
+    if _simple(autre) != _simple(s):
+        return chercher(autre, True)
+    return None
+
+
+def _chercher(s):
     parametres = {"action": "query", "format": "json", "generator": "search", "gsrsearch": s, "gsrlimit": "1",
                   "gsrnamespace": "0", "prop": "extracts|pageprops", "exintro": "1", "explaintext": "1",
                   "exsentences": "4", "redirects": "1", "ppprop": "disambiguation"}
@@ -111,6 +140,8 @@ def chercher(s):
 
 def repondre(brut):
     """La phrase à dire, ou None (pas une question de ce genre, rien trouvé, pas d'Internet)."""
+    brut = re.sub(r"\bc\s?est\b", "c'est", str(brut or ""), flags=re.I)          # « c est quoi », « cest quoi » (tapé vite)
+    brut = re.sub(r"\bqu\s?est[- ]ce\b", "qu'est-ce", brut, flags=re.I)
     s = sujet(brut)
     if not s:
         return None
