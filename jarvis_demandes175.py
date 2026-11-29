@@ -1,0 +1,726 @@
+# -*- coding: utf-8 -*-
+"""
+JARVIS 1.75 - demandes vues dans les rapports des utilisateurs (29/11/2026) qui partaient vers Claude alors que
+Jarvis peut répondre seul. Chaque réponse est honnête : ce que Jarvis ne peut pas faire, il le dit.
+
+  mots de passe  refusés (« retiens mon mot de passe », « envoie mon code PIN »...) : jamais gardés, jamais envoyés
+  QR / Android   « redonne le QR code », « comment je t'installe sur mon téléphone », « tu es sur le Play Store ? »
+  messagerie     « ouvre ma boîte mail » -> l'application de courrier par défaut de Windows
+  webcam         « ma webcam est-elle utilisée ? », « est-ce qu'on me filme ? » (lecture du registre Windows)
+  nouveautés     « quoi de neuf dans cette version ? »
+  Windows        « Windows est-il à jour ? » (ouvre la page : Jarvis ne peut pas le vérifier lui-même)
+  configuration  « ma configuration est-elle assez bonne pour toi ? »
+  réglages       « change d'assistant », « ouvre tes réglages »
+  accès          « comment te donner accès à l'ordinateur », « tu peux gérer la domotique ? »
+  plein écran    « mets-toi en plein écran » : parle de la fenêtre de Jarvis, pas de celle d'en face
+  Google Doc     « ouvre une page Google Doc pour dicter »
+  acquittements  « d'accord », « ok », « merci »... : jamais envoyés à Claude
+  normaliser()   variantes de reconnaissance vocale (calculs, « qui s'appelle », « mourir » = m'ouvrir...)
+"""
+import os
+import re
+import unicodedata
+
+import jarvis_config
+
+
+def _simple(t):
+    t = unicodedata.normalize("NFD", str(t or "").lower().replace("’", "'"))
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    return re.sub(r"\s+", " ", t).strip(" .!?,;:")
+
+
+def _vous():
+    try:
+        import jarvis_personnalite
+        return bool(jarvis_personnalite.vouvoiement())
+    except Exception:
+        return False
+
+
+def _tv(tu, vous):
+    return vous if _vous() else tu
+
+
+def _reglages(page=None):
+    try:
+        import jarvis_demandes
+        return jarvis_demandes._ouvrir_reglages(page)
+    except Exception as erreur:
+        print("Réglages (1.75) :", erreur)
+        return False
+
+
+# ---------- normalisation des phrases mal entendues ----------
+
+_DEBUT_INUTILE = re.compile(r"^\W*(?:(?:ok|okay|bon|alors|ben|euh|eh bien|dis|dis donc|voila|bah)\b[\s,.!]*)+(?=\w)")
+
+
+def normaliser(t):
+    """Corrige les erreurs habituelles de la reconnaissance vocale avant le tri des commandes."""
+    if not t:
+        return t
+    # « combien ça fait / font / fond / fais » : calculs
+    t = re.sub(r"\b(?:combien|comment|combine|combiens) (?:ca )?(?:fait|fais|font|fond|fon)\b", "combien font", t)
+    t = re.sub(r"\b(?:combien|comment) (?:ca|ça) (?:fait|fais|font|fond)\b", "combien font", t)
+    # « 2 a plus 3 », « 2 appus 3 », « 2 aplus 3 » = 2 plus 3
+    t = re.sub(r"(?<=\d) (?:a plus|à plus|appus|aplus|a plu|à plu) (?=\d)", " plus ", t)
+    # « mémoire / mais moi / mes moi » entendus à la place de « mets-moi »
+    t = re.sub(r"^(\W*(?:jarvis\W+)?)(?:mais moi|mes moi|memoire|mémoire)\s+(?=(?:la|le|les|un|une|ma|mon|mes|du|de la|l')\b)",
+               r"\1mets-moi ", t)
+    # « ouvre le dossier qui s'appelle X » -> « ouvre le dossier X »
+    t = re.sub(r"\b((?:dossier|fichier|document|pdf|dossiers|fichiers))\s+(?:qui s'appelle|qui s'appel|nomme|nommé|appelé|appele|"
+               r"intitulé|intitule|qui se nomme|qui porte le nom(?: de)?)\s+", r"\1 ", t)
+    # « peux-tu mourir » = « peux-tu m'ouvrir »
+    t = re.sub(r"\b(peux[- ]tu|tu peux|pourrais[- ]tu|est[- ]ce que tu peux)\s+mourir\b", r"\1 m'ouvrir", t)
+    # « ok / bon / alors » au début d'une vraie demande
+    suite = _DEBUT_INUTILE.sub("", t)
+    if suite and suite != t and len(suite.split()) >= 2:
+        t = suite
+    return t
+
+
+# ---------- mots de passe et codes secrets : jamais gardés, jamais envoyés ----------
+
+_SECRET = (r"(?:mots? de passe|mdp|password|passe word|code secret|code pin|code puk|code confidentiel|"
+           r"code de (?:ma )?carte|numero de (?:ma )?carte|carte bancaire|carte bleue|iban|rib|cryptogramme|"
+           r"code de securite|code d'acces|identifiant et mot de passe)")
+_VERBE_SECRET = (r"(?:retiens|retenir|retient|memorise|memoriser|souviens|souvenir|note|noter|enregistre|enregistrer|garde|"
+                 r"garder|sauvegarde|sauvegarder|stocke|stocker|envoie|envoyer|donne|donner|dis|dire|lis|lire|montre|"
+                 r"montrer|affiche|afficher|rappelle|rappeler|mets|metre|saisis|tape|ecris|ecrire|dicte|copie|colle)")
+_PAS_SECRET = re.compile(r"\b(?:gestionnaire|oublie|reinitialis|reset|change|changer|modifier|wifi|wi-fi|box|freebox|"
+                         r"voir si|verifier|solide|securise|fort|robuste|genere|generer|creer un|invente)\b")
+
+
+def secrets(s):
+    if not re.search(_SECRET, s) or _PAS_SECRET.search(s):
+        return None
+    if re.search(r"\b" + _VERBE_SECRET + r"\b", s) or re.search(r"\bmon (?:mot de passe|mdp|code (?:secret|pin)) (?:est|c'est)\b", s):
+        return _tv("Je ne retiens pas les mots de passe, les codes secrets ni les numéros de carte, et je ne les envoie "
+                   "à personne : c'est trop risqué. Utilise un gestionnaire de mots de passe ; je peux t'ouvrir "
+                   "celui de ton navigateur si tu veux.",
+                   "Je ne retiens pas les mots de passe, les codes secrets ni les numéros de carte, et je ne les envoie "
+                   "à personne : c'est trop risqué. Utilisez un gestionnaire de mots de passe ; je peux vous ouvrir "
+                   "celui de votre navigateur si vous voulez.")
+    return None
+
+
+# ---------- QR code et installation sur Android ----------
+
+_QR = re.compile(r"\b(?:qr|q r|cu r|cuir|keur|kir|ki ar|qu'erre) ?(?:code|codes|cod)\b|\bcuir code\b|\bqr\b")
+_INSTALL = re.compile(r"\b(?:installe|installer|telecharge|telecharger|mets|met|metre|ai)\b.{0,25}\b(?:sur|dans)\b.{0,15}"
+                      r"\b(?:telephone|portable|mobile|tablette|android|smartphone)\b"
+                      r"|\b(?:play store|google play|playstore)\b"
+                      r"|\b(?:ou|comment) (?:je )?(?:te )?(?:telecharge|telecharger|installe|installer)\b.{0,30}\b(?:android|telephone|portable|tablette)\b"
+                      r"|\b(?:appli|application) (?:jarvis|mobile|android)\b"
+                      r"|\bjarvis (?:sur|pour) (?:android|telephone|mon telephone|mon portable|tablette)\b")
+_QUESTION_INSTALL = re.compile(r"\b(?:comment|ou|est[- ]ce que|tu es|es[- ]tu|existe|disponible)\b")
+
+
+def android(s):
+    if re.search(r"\b(?:telecommande|tele|television|chaine|netflix|youtube)\b", s):
+        return None
+    if _QR.search(s) and re.search(r"\b(?:redonne|remontre|affiche|donne|montre|refais|reaffiche|ou est|ou sont|le|ce|un)\b", s):
+        try:
+            import jarvis_tablette
+            r = jarvis_tablette.commande("montre le qr code de la tablette")
+            if r:
+                return r
+        except Exception as erreur:
+            print("QR (1.75) :", erreur)
+        return None
+    if _INSTALL.search(s) and (_QUESTION_INSTALL.search(s) or re.search(r"\b(?:appli|application|jarvis (?:sur|pour))\b", s)):
+        return _tv("Sur un téléphone ou une tablette, Jarvis n'est pas dans le Play Store : on l'ouvre dans le navigateur, "
+                   "depuis ton PC. Dis-moi « active la tablette » : j'affiche un QR code, tu le vises avec l'appareil photo "
+                   "du téléphone, et tu peux ajouter Jarvis à l'écran d'accueil.",
+                   "Sur un téléphone ou une tablette, Jarvis n'est pas dans le Play Store : on l'ouvre dans le navigateur, "
+                   "depuis votre PC. Dites-moi « active la tablette » : j'affiche un QR code, vous le visez avec l'appareil "
+                   "photo du téléphone, et vous pouvez ajouter Jarvis à l'écran d'accueil.")
+    return None
+
+
+# ---------- messagerie ----------
+
+_MESSAGERIE = re.compile(r"\b(?:ouvre|ouvrir|lance|affiche|montre)(?:-moi| moi)? (?:mes |ma |la |le |les )?"
+                         r"(?:boites? (?:de )?(?:mails?|e-?mails?|courriels?|reception|aux lettres)|boites? mails?|messagerie|courrier|courriers|"
+                         r"mails|emails|e-mails|boite de reception)\b")
+
+
+_CHOIX_MAIL = re.compile(r"\b(?:ma messagerie|mes mails?|mes courriers?|ma boite mail|ma boite de reception)\b.{0,25}\b(?:c'est|est|sur|avec)\b.{0,12}\b(gmail|outlook)\b|"
+                         r"\bj'utilise (gmail|outlook)\b|\b(?:mets|utilise|prends|garde|choisis) (gmail|outlook)\b.{0,30}\b(?:mails?|messagerie|courriers?|defaut)\b")
+_URL_MAIL = {"gmail": "https://mail.google.com/", "outlook": "https://outlook.live.com/mail/"}
+
+
+def _fichier_mail():
+    import os
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "messagerie_choisie.txt")
+
+
+def messagerie(s):
+    import os
+    m = _CHOIX_MAIL.search(s)
+    if m:
+        choix = next(g for g in m.groups() if g)
+        try:
+            open(_fichier_mail(), "w").write(choix)
+        except Exception as erreur:
+            print("Messagerie choisie (1.75) :", erreur)
+            return None
+        return f"C'est noté : quand tu me demandes d'ouvrir ta messagerie, j'ouvre {choix.capitalize()} dans le navigateur."
+    if not _MESSAGERIE.search(s):
+        return None
+    try:
+        if os.path.exists(_fichier_mail()):
+            choix = open(_fichier_mail()).read().strip()
+            if choix in _URL_MAIL:
+                os.startfile(_URL_MAIL[choix])
+                return f"J'ouvre {choix.capitalize()}."
+    except Exception as erreur:
+        print("Messagerie mémorisée (1.75) :", erreur)
+    try:
+        os.startfile("mailto:")
+        return _tv("J'ouvre ton application de courrier par défaut. Pour ouvrir ta messagerie dans le navigateur "
+                   "(Outlook, Gmail), dis-moi « ouvre Gmail » ou « ouvre Outlook sur le navigateur ».",
+                   "J'ouvre votre application de courrier par défaut. Pour ouvrir votre messagerie dans le navigateur "
+                   "(Outlook, Gmail), dites « ouvre Gmail » ou « ouvre Outlook sur le navigateur ».")
+    except Exception as erreur:
+        print("Messagerie (1.75) :", erreur)
+        return "Je n'arrive pas à ouvrir l'application de courrier. Dis-moi « ouvre Gmail » ou « ouvre Outlook sur le navigateur »."
+
+
+# ---------- webcam ----------
+
+_WEBCAM = re.compile(r"\b(?:webcam|camera|cam)\b.{0,40}\b(?:activee?|branchee?|utilisee?|allumee?|en marche|marche|ouverte?|"
+                     r"demarree?|active)\b"
+                     r"|\bquelle (?:application|appli|programme) (?:utilise|se sert|a acces)\b.{0,20}\b(?:webcam|camera)\b"
+                     r"|\best[- ]ce qu'(?:on|il y a quelqu'un) (?:me )?(?:filme|regarde|espionne)\b"
+                     r"|\b(?:on|quelqu'un) me (?:filme|regarde|espionne)\b"
+                     r"|\bmon ordi(?:nateur)? (?:me )?(?:filme|espionne)\b")
+
+
+def _webcam_etat():
+    import winreg
+    base = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam"
+    utilisees = []
+    for sous in ("", r"\NonPackaged"):
+        try:
+            cle = winreg.OpenKey(winreg.HKEY_CURRENT_USER, base + sous)
+        except OSError:
+            continue
+        i = 0
+        while True:
+            try:
+                nom = winreg.EnumKey(cle, i)
+            except OSError:
+                break
+            i += 1
+            if nom == "NonPackaged":
+                continue
+            try:
+                k = winreg.OpenKey(cle, nom)
+                debut = winreg.QueryValueEx(k, "LastUsedTimeStart")[0]
+                fin = winreg.QueryValueEx(k, "LastUsedTimeStop")[0]
+            except OSError:
+                continue
+            if debut and not fin:
+                joli = nom.replace("#", "\\").split("\\")[-1]
+                utilisees.append(joli.split("_")[0] if sous == "" else joli)
+    return utilisees
+
+
+def webcam(s):
+    if not _WEBCAM.search(s):
+        return None
+    try:
+        utilisees = _webcam_etat()
+    except Exception as erreur:
+        print("Webcam (1.75) :", erreur)
+        return "Je n'arrive pas à lire l'état de la webcam. Tu peux le voir dans Paramètres, Confidentialité, Caméra."
+    if utilisees:
+        return "Oui, la webcam est utilisée en ce moment par : " + ", ".join(sorted(set(utilisees))) + "."
+    return ("Non, d'après Windows, aucune application n'utilise la webcam en ce moment. "
+            "Windows garde la liste dans Paramètres, Confidentialité, Caméra.")
+
+
+# ---------- nouveautés ----------
+
+_NOUVEAUTES = re.compile(r"\b(?:quoi de neuf|qu'est[- ]ce qui a change|qu'est[- ]ce qui change|qu'est[- ]ce que (?:tu sais|tu peux) faire de plus|"
+                         r"nouveautes?|qu'apporte|qu'est[- ]ce qu'apporte|a quoi sert la (?:mise a jour|version)|"
+                         r"quoi de nouveau|qu'est[- ]ce qu'il y a de nouveau)\b")
+
+
+def nouveautes(s):
+    if not _NOUVEAUTES.search(s) or re.search(r"\b(?:actualite|info|journal|jeu|film|serie|iphone|windows|youtube)\b", s):
+        return None
+    try:
+        import jarvis_claude
+        version = jarvis_claude.VERSION
+    except Exception:
+        version = "?"
+    return _tv(f"Je suis en version {version}. Le détail de chaque version est sur la page des publications de Jarvis ; "
+               "je peux aussi ouvrir mes réglages, où il y a la page « À propos » avec le lien.",
+               f"Je suis en version {version}. Le détail de chaque version est sur la page des publications de Jarvis ; "
+               "je peux aussi ouvrir mes réglages, où il y a la page « À propos » avec le lien.")
+
+
+# ---------- Windows à jour ? ----------
+
+_WIN_A_JOUR = re.compile(r"\bwindows (?:est[- ]il|est[- ]ce qu'il est|est) (?:bien )?a jour\b|\b(?:mon pc|l'ordinateur|l'ordi) est[- ]il a jour\b"
+                         r"|\best[- ]ce que windows est a jour\b|\bwindows a[- ]t[- ]il (?:des|une) mises? a jour\b")
+
+
+def windows_a_jour(s):
+    if not _WIN_A_JOUR.search(s):
+        return None
+    try:
+        os.startfile("ms-settings:windowsupdate")
+    except Exception as erreur:
+        print("Windows Update (1.75) :", erreur)
+    return _tv("Je ne peux pas le vérifier moi-même, mais j'ouvre la page Windows Update : elle indique « Vous êtes à jour » "
+               "ou propose les mises à jour à installer.",
+               "Je ne peux pas le vérifier moi-même, mais j'ouvre la page Windows Update : elle indique « Vous êtes à jour » "
+               "ou propose les mises à jour à installer.")
+
+
+# ---------- ma configuration est-elle assez bonne ? ----------
+
+_CONFIG_OK = re.compile(r"\b(?:ma configuration|mon pc|mon ordi|mon ordinateur|ma machine|mon materiel)\b.{0,40}\b(?:assez|suffisamment|"
+                        r"suffit|suffisant|compatible|puissant|bon|bien|convient|tient|tiens|ok)\b.{0,25}\b(?:pour toi|pour jarvis|pour te faire|pour te faire tourner|"
+                        r"pour que tu|pour que jarvis)\b"
+                        r"|\b(?:est[- ]ce que )?(?:tu|jarvis) (?:peux|peut|va) (?:tourner|marcher|fonctionner) (?:sur|avec) (?:mon|ma)\b")
+
+
+def configuration_suffisante(s):
+    if not _CONFIG_OK.search(s):
+        return None
+    try:
+        import jarvis_sante_pc
+        m = jarvis_sante_pc._materiel()
+        ram = float(m.get("memoire_go") or 0)
+        coeurs = int(m.get("coeurs") or 0)
+        libre = float(m.get("disque_libre_go") or 0)
+        resume = jarvis_sante_pc._config_courte(m)
+    except Exception as erreur:
+        print("Configuration (1.75) :", erreur)
+        return "Je n'arrive pas à lire ta configuration pour le moment."
+    manques = []
+    if ram and ram < 4:
+        manques.append("la mémoire est juste (4 Go ou plus, c'est mieux)")
+    if coeurs and coeurs < 2:
+        manques.append("le processeur a peu de cœurs")
+    if libre and libre < 2:
+        manques.append("il reste peu de place sur le disque")
+    if manques:
+        return f"Ta configuration : {resume}. Je peux tourner, mais " + ", ".join(manques) + "."
+    return (f"Oui. Ta configuration : {resume}. Elle est largement suffisante pour moi (Jarvis a besoin d'un PC Windows 10 ou 11 "
+            "avec quelques Go de mémoire).")
+
+
+# ---------- assistants et réglages ----------
+
+_ASSISTANTS = re.compile(r"\b(?:change|changer|ajoute|ajouter|retire|retirer|enleve|enlever|supprime|branche|brancher|connecte|"
+                         r"connecter|choisis|choisir|mets|passe)\b.{0,20}\b(?:d'|de |un |l'|les |ton |tes |mon |mes )?assistants?\b"
+                         r"|\bquels? assistants?\b.{0,25}\b(?:disponibles?|possibles?|utiliser|brancher)\b")
+_REGLAGES = re.compile(r"\b(?:ouvre|ouvrir|affiche|montre|va dans|vas dans|acces a)\b.{0,12}\b(?:ton|tes|le|les) "
+                       r"(?:parametrage|parametres|reglages?|options)\b"
+                       r"|\b(?:ton|tes) (?:parametrage|reglages?|options)\b.{0,15}\b(?:ou|comment|stp|s'il te plait)\b")
+
+
+def reglages(s):
+    if _ASSISTANTS.search(s):
+        _reglages()
+        return _tv("J'ouvre mes réglages : tu y choisis, ajoutes ou retires les assistants (Claude, ChatGPT, Gemini...).",
+                   "J'ouvre mes réglages : vous y choisissez, ajoutez ou retirez les assistants (Claude, ChatGPT, Gemini...).")
+    if _REGLAGES.search(s):
+        _reglages()
+        return "J'ouvre mes réglages."
+    return None
+
+
+# ---------- accès à l'ordinateur / à la domotique ----------
+
+_ACCES = re.compile(r"\bcomment (?:te |je te )?(?:donner|donne|accorder|permettre|autoriser)\b.{0,25}\b(?:acces|le controle|la main|"
+                    r"droit|droits)\b.{0,20}\b(?:ordinateur|ordi|pc)\b"
+                    r"|\btu (?:peux|sais|peut) (?:gerer|controler|piloter|commander)\b.{0,25}\b(?:ordinateur|ordi|pc|domotique|maison)\b"
+                    r"|\b(?:peux|peut)[- ]tu (?:gerer|controler|piloter|commander)\b.{0,25}\b(?:ordinateur|ordi|pc|domotique|maison)\b")
+
+
+def acces(s):
+    if not _ACCES.search(s):
+        return None
+    try:
+        import jarvis_permissions
+        niveaux = jarvis_permissions.tous_les_niveaux()
+        noms = {"suppression": "supprimer des fichiers", "systeme": "régler le système", "securite": "toucher à la sécurité",
+                "envoi": "envoyer des messages", "installation": "installer des programmes"}
+        mots = {"confirmer": "après ta confirmation", "interdit": "jamais", "libre": "librement", "autorise": "librement"}
+        lignes = [f"{noms.get(k, k)} : {mots.get(v, v)}" for k, v in niveaux.items()]
+    except Exception as erreur:
+        print("Permissions (1.75) :", erreur)
+        lignes = []
+    base = _tv("Je gère déjà l'ordinateur (ouvrir, fermer, régler le volume, la luminosité...) ; pour les actions sensibles, "
+               "tu décides.", "Je gère déjà l'ordinateur ; pour les actions sensibles, vous décidez.")
+    if lignes:
+        base += " Mes droits actuels : " + " ; ".join(lignes) + "."
+    return base + " Pour les changer, dis « ouvre tes réglages »."
+
+
+# ---------- plein écran : la fenêtre de Jarvis, pas celle d'en face ----------
+
+_PLEIN_ECRAN = re.compile(r"\b(?:mets|met|passe|mettre)[- ]toi\b.{0,15}\b(?:plein ecran|ouverture totale|en grand|tout l'ecran)\b"
+                          r"|\b(?:maximise|agrandis|agrandir)[- ]toi\b|\btoi\b.{0,10}\b(?:en plein ecran|en grand)\b")
+
+
+def plein_ecran(s):
+    if not _PLEIN_ECRAN.search(s):
+        return None
+    return _tv("Je n'ai pas de mode plein écran : ma fenêtre reste compacte pour ne pas gêner. Dis « sois plus grand » "
+               "pour agrandir mon interface, ou « sois moins grand » pour la réduire.",
+               "Je n'ai pas de mode plein écran : ma fenêtre reste compacte pour ne pas gêner. Dites « sois plus grand » "
+               "pour agrandir mon interface, ou « sois moins grand » pour la réduire.")
+
+
+# ---------- Google Doc pour dicter ----------
+
+_GOOGLE_DOC = re.compile(r"\b(?:ouvre|ouvrir|cree|creer|lance|nouvelle|nouveau)\b.{0,25}\b(?:google doc|google docs|gougle doc|docs? google|"
+                         r"page google|document google)\b")
+
+
+def google_doc(s):
+    if not _GOOGLE_DOC.search(s):
+        return None
+    try:
+        import webbrowser
+        webbrowser.open("https://docs.new")
+        return _tv("J'ouvre un nouveau document Google Docs. Clique dedans, puis dicte avec Windows + H.",
+                   "J'ouvre un nouveau document Google Docs. Cliquez dedans, puis dictez avec Windows + H.")
+    except Exception as erreur:
+        print("Google Docs (1.75) :", erreur)
+        return None
+
+
+# ---------- acquittements ----------
+
+_MERCI = re.compile(r"^\W*(?:jarvis\W+)?(?:merci|merci beaucoup|merci bien|un grand merci|merci jarvis|super merci|ok merci|d'accord merci|"
+                    r"c'est gentil|thanks|thank you)\W*$")
+_OK = re.compile(r"^\W*(?:jarvis\W+)?(?:d'accord|ok|okay|oke|okey|tres bien|parfait|c'est bon|c'est parfait|pas de souci|pas de probleme|"
+                 r"super|genial|top|nickel|impec|bien recu|recu|entendu|compris|je vois|ah d'accord|ok d'accord|ok tres bien|"
+                 r"ah ok|ok parfait|ok super|oui oui|bien|cool)\W*$")
+_FRAGMENT = re.compile(r"^\W*(?:ca|ça|esque|est-ce que|je vois rien|jarvis ca|jarvis ed|jarvis|euh|heu|hum|hmm|bah|ben|ah|oh|mh|mm)\W*$")
+
+
+_SORTIR_VEILLE = re.compile(r"(?:sortir|reveiller|reveille|eveiller|reactiver|activer).{0,30}(?:veille)|"
+                            r"(?:veille).{0,40}(?:bonjour|sortir|reveill|eveill)|"
+                            r"(?:comment|est ce que|peux|pourras|pourrais|faut).{0,40}(?:te|le|vous) (?:reveiller|sortir de la veille)")
+_SOUHAIT_FIN = re.compile(r"(?:^|[.!,]\s*|\bpasserai\w*\s+|\bmerci\s+|\bok\s+)bonne (soiree|journee|nuit|fin de journee|fin de soiree)"
+                          r"(?:\s+jarvis)?\W*$")
+
+
+def veille_et_souhaits(s):
+    if _SORTIR_VEILLE.search(s) and len(s) < 140:
+        return "Pour me réveiller, dis simplement « Jarvis » ou « Bonjour Jarvis »."
+    m = _SOUHAIT_FIN.search(s)
+    if m and len(s) < 80:
+        mot = {"soiree": "soirée", "journee": "journée", "nuit": "nuit", "fin de journee": "fin de journée",
+               "fin de soiree": "fin de soirée"}[m.group(1)]
+        return f"Bonne {mot} à toi aussi."
+    return None
+
+
+# ---------- ouvrir un dossier / fichier par son nom (vraie recherche sur le disque) ----------
+_OUVRIR_NOM = re.compile(r"^\W*(?:jarvis\W+)?(?:ouvre|ouvrir|affiche|montre|trouve|cherche|lance|va chercher|sors)(?:-moi| moi)?\s+"
+                         r"(?:(?:le|la|les|l'|mon|ma|mes|un|une)\s*)?(dossier|repertoire|fichier|document|doc|pdf|photo|image|video|facture|"
+                         r"devis|contrat|cv|courrier|lettre|tableau|musique)?\s*(?:qui s'appelle|nomme|intitule|de|du|des|d')?\s*(.+?)\W*$")
+_PAS_NOMS = {"chrome", "google", "youtube", "netflix", "spotify", "outlook", "gmail", "word", "excel", "paint", "calculatrice", "bloc notes",
+             "explorateur", "parametres", "navigateur", "internet", "edge", "firefox", "steam", "discord", "teams", "zoom", "whatsapp",
+             "la television", "la tele", "tele", "ecran", "volume", "jarvis", "mes mails", "mes mail", "ma boite mail", "l'agenda"}
+
+
+def _norm_nom(x):
+    import unicodedata
+    x = unicodedata.normalize("NFD", x.lower())
+    x = "".join(c for c in x if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^a-z0-9]+", " ", x).strip()
+
+
+def _racines():
+    import os
+    base = os.path.expanduser("~")
+    noms = ("Desktop", "Bureau", "Documents", "Downloads", "Téléchargements", "Music", "Musique", "Pictures", "Images", "Videos", "Vidéos")
+    sortie = []
+    for n in noms:
+        for p in (os.path.join(base, n), os.path.join(base, "OneDrive", n), os.path.join(base, "OneDrive", "Documents")):
+            if os.path.isdir(p) and p not in sortie:
+                sortie.append(p)
+    return sortie
+
+
+def chercher_par_nom(mots, genre=None, limite_s=8.0, profondeur=5):
+    """Cherche dans les dossiers habituels. Renvoie [(score, chemin, est_dossier)] triés (meilleur en premier)."""
+    import os
+    import time
+    import difflib
+    debut = time.time()
+    cible = _norm_nom(mots)
+    morceaux = [m for m in cible.split() if m not in ("de", "du", "des", "la", "le", "les", "l", "d")]
+    if not morceaux:
+        return []
+    trouves = []
+    for racine in _racines():
+        niveau0 = racine.rstrip("\\/").count(os.sep)
+        for dossier, sous, fichiers in os.walk(racine):
+            if time.time() - debut > limite_s:
+                break
+            if dossier.count(os.sep) - niveau0 >= profondeur:
+                sous[:] = []
+            sous[:] = [d for d in sous if not d.startswith(".") and d.lower() not in ("node_modules", "__pycache__", "appdata")]
+            candidats = [(d, True) for d in sous] + ([] if genre == "dossier" else [(f, False) for f in fichiers])
+            if genre in ("fichier", "document", "doc", "pdf", "facture", "devis", "contrat", "cv", "courrier", "lettre", "tableau"):
+                candidats = [(f, False) for f in fichiers]
+            for nom, est_dossier in candidats:
+                n = _norm_nom(os.path.splitext(nom)[0] if not est_dossier else nom)
+                if not n:
+                    continue
+                present = sum(1 for m in morceaux if m in n)
+                if present == len(morceaux):
+                    score = 2.0 + (0.2 if cible == n else 0) - 0.001 * len(n)
+                else:
+                    r = difflib.SequenceMatcher(None, cible, n).ratio()
+                    score = r * 0.9 if (r >= 0.72 or present >= max(1, len(morceaux) - 1) and len(morceaux) > 1) else 0
+                if score:
+                    trouves.append((score, os.path.join(dossier, nom), est_dossier))
+    trouves.sort(key=lambda x: (-x[0], len(x[1])))
+    return trouves[:8]
+
+
+def ouvrir_par_nom(s):
+    m = _OUVRIR_NOM.match(s)
+    if not m:
+        return None
+    genre, nom = m.group(1), (m.group(2) or "").strip()
+    if not nom or nom in _PAS_NOMS or any(nom.startswith(p + " ") for p in ("sur ", "la ")):
+        return None
+    _GENRES_NOMS = ("facture", "devis", "contrat", "cv", "courrier", "lettre", "tableau")
+    if not genre and nom in _GENRES_NOMS:
+        genre = nom
+    if not genre:
+        return None              # sans « dossier / fichier / facture… » : une application ou autre chose, pas ma recherche
+    if genre is None and nom in _PAS_NOMS:
+        return None
+    import os
+    recherche = nom
+    if genre in _GENRES_NOMS and genre not in nom.split():
+        recherche = f"{genre} {nom}"          # « facture Coralie » : le mot « facture » fait partie du nom du fichier
+    res = chercher_par_nom(recherche, genre)
+    if not res:
+        return f"Je n'ai rien trouvé qui ressemble à « {nom} » dans tes dossiers habituels (Bureau, Documents, Téléchargements, Images, Musique, Vidéos)."
+    meilleur = res[0]
+    chemin = meilleur[1]
+    nom_aff = os.path.basename(chemin)
+    exact = meilleur[0] >= 1.5
+    try:
+        os.startfile(chemin)
+    except Exception:
+        return f"J'ai trouvé « {nom_aff} », mais je n'arrive pas à l'ouvrir."
+    if exact:
+        autres = len([r for r in res if r[0] >= 1.5]) - 1
+        return f"J'ouvre « {nom_aff} »." + (f" J'ai trouvé {autres} autre{'s' if autres > 1 else ''} résultat{'s' if autres > 1 else ''} du même genre." if autres > 0 else "")
+    return f"Je n'ai pas trouvé exactement « {nom} ». J'ouvre le plus proche : « {nom_aff} »."
+
+
+# ---------- blagues (pour les enfants, de papa…) et « pourquoi tu es lent » : réponses locales ----------
+_BLAGUE_ENFANT = re.compile(r"\b(?:blague|histoire drole|plaisanterie|vanne|devinette)s?\b.{0,40}\b(?:enfants?|petits?|fils|fille|garcons?|"
+                            r"gamins?|papa|mome|moi|rigoler)\b|\b(?:fais|faire).{0,12}(?:rire|rigoler).{0,25}\b(?:fils|fille|enfants?|petits?|gamins?)\b|"
+                            r"\bblague (?:drole|marrante|rigolote|sympa)\b")
+_LENT = re.compile(r"\b(?:pourquoi|comment ca se fait|pourquoi donc).{0,25}\b(?:lent|lente|long|longue|si lent|trop lent|mets? (?:autant|si|tant) de temps|"
+                   r"mets? du temps|prends? (?:autant|si|tant) de temps|prends? du temps|tardes?|rame|ramer)\b|"
+                   r"\btu (?:es|est|etais) (?:vraiment |trop |tres |super )?(?:lent|lente|long)\b|\bt'es (?:vraiment |trop )?lent\b|"
+                   r"\btu (?:mets|prends) (?:beaucoup |trop |vraiment )?(?:de )?temps\b")
+
+
+def blague_et_lenteur(s):
+    if _BLAGUE_ENFANT.search(s) and len(s) < 120:
+        try:
+            import jarvis_local
+            return jarvis_local._piocher("blague", jarvis_local._BLAGUES)
+        except Exception as erreur:
+            print("Blague locale (1.75) :", erreur)
+            return None
+    if _LENT.search(s) and len(s) < 120 and not re.search(r"\b(?:pc|ordinateur|ordi|windows|internet|wifi|connexion|box|telephone|tele|application|appli|site|navigateur|chrome)\b", s):
+        return ("Ce que je fais sur ton PC (heure, volume, ouvrir une application…) est presque instantané. Quand ta demande passe par "
+                "Claude, il faut compter une dizaine de secondes, parfois plus si son service est chargé.")
+    return None
+
+
+_NE_PLUS_DIRE = re.compile(r"\b(?:ne (?:me )?(?:le )?(?:repete|redis|dis) plus|ne plus me le (?:dire|repeter)|arrete de (?:me )?(?:le )?(?:repeter|redire)|"
+                           r"je (?:le )?sais deja)\b")
+_REDIRE_TOUT = re.compile(r"\b(?:redis|repete)[- ]moi (?:tout|les explications|pourquoi claude)|\bremets? les explications\b")
+
+
+def silence_claude(s):
+    import os
+    flag = os.path.join(os.path.dirname(os.path.abspath(__file__)), "silence_claude.flag")
+    if _NE_PLUS_DIRE.search(s) and len(s) < 80:
+        try:
+            open(flag, "w").write("1")
+        except Exception as erreur:
+            print("Silence Claude (1.75) :", erreur)
+            return None
+        return "D'accord, je serai plus bref quand Claude n'est pas disponible. Dis « répète-moi tout » pour retrouver les explications."
+    if _REDIRE_TOUT.search(s):
+        try:
+            if os.path.exists(flag):
+                os.remove(flag)
+        except Exception:
+            return None
+        return "C'est remis : je réexpliquerai quand Claude n'est pas disponible."
+    return None
+
+
+# ---------- alerte douce « disque presque plein » (une seule fois par semaine) ----------
+_dernier_controle_disque = [0.0]
+
+
+def alerte_disque(seuil_pct=8, seuil_go=10):
+    """(identifiant, texte) si le disque système est presque plein, sinon None. Vérifié au plus une fois par heure."""
+    import time
+    import shutil
+    import os
+    if time.time() - _dernier_controle_disque[0] < 3600:
+        return None
+    _dernier_controle_disque[0] = time.time()
+    u = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
+    libre_go = u.free / 1e9
+    if u.free / u.total * 100 >= seuil_pct and libre_go >= seuil_go:
+        return None
+    semaine = time.strftime("%G-S%V")
+    return ("disque-" + semaine, f"Ton disque est presque plein : il reste {libre_go:.0f} Go. Si tu veux, dis « libère de la place » "
+            "et je te propose un petit nettoyage, sans rien supprimer sans ton accord.")
+
+
+_PLACE = re.compile(r"\b(?:libere|liberer|faire de la place|fais de la place|nettoie|nettoyer|vide|vider)\b.{0,30}\b(?:place|espace|disque|stockage)\b|"
+                    r"\b(?:disque|stockage)\b.{0,25}\b(?:plein|sature|presque plein)\b|\bplus de place\b.{0,20}\b(?:disque|pc|ordinateur)\b")
+
+
+def liberer_place(s):
+    if not _PLACE.search(s) or len(s) > 100:
+        return None
+    import os
+    import shutil
+    try:
+        u = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
+        reste = f"Il te reste {u.free / 1e9:.0f} Go libres sur {u.total / 1e9:.0f} Go. "
+    except Exception:
+        reste = ""
+    try:
+        os.startfile("ms-settings:storagesense")
+    except Exception as erreur:
+        print("Stockage (1.75) :", erreur)
+        return reste + "Je n'arrive pas à ouvrir le stockage de Windows."
+    return reste + "J'ouvre le stockage de Windows : tu y vois ce qui prend de la place et tu choisis ce que tu nettoies. Je ne supprime rien sans toi."
+
+
+# ---------- installer un programme avec winget (toujours avec confirmation) ----------
+_INSTALLER = re.compile(r"^\W*(?:jarvis\W+)?(?:peux[- ]tu |tu peux )?(?:installe|installer|telecharge|telecharger)(?:-moi| moi)?\s+"
+                        r"(?:le logiciel |le programme |l'application |l'appli |le |la |les |l')?(.{2,40}?)(?: sur (?:mon )?(?:pc|ordinateur|ordi))?\W*$")
+_PAS_INSTALLER = re.compile(r"\b(?:ia|ollama|claude|assistant|mise a jour|jarvis|gratuite|windows|pilote|pilotes)\b")
+_OUI = re.compile(r"^\W*(?:jarvis\W+)?(?:oui|ok|d'accord|vas-y|vas y|go|confirme|c'est bon|oui vas-y|oui vas y|oui installe)\W*$")
+_NON = re.compile(r"^\W*(?:jarvis\W+)?(?:non|annule|laisse tomber|stop|finalement non)\W*$")
+_installation = {"id": None, "nom": None, "quand": 0.0}
+
+
+def _winget(args, delai=40):
+    import subprocess
+    return subprocess.run(["winget"] + args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=delai, creationflags=0x08000000)
+
+
+def _premier_resultat(nom):
+    sortie = _winget(["search", nom, "--source", "winget", "--accept-source-agreements"]).stdout.splitlines()
+    for i, ligne in enumerate(sortie):
+        if ligne.startswith("---") and i > 0:
+            entete = sortie[i - 1]
+            debut_id = entete.find("Id") if "Id" in entete else entete.find("ID")
+            debut_ver = entete.find("Version")
+            if debut_id < 0 or debut_ver < 0:
+                return None
+            for suite in sortie[i + 1:]:
+                if len(suite) > debut_ver and suite[debut_id:debut_ver].strip():
+                    return suite[:debut_id].strip(), suite[debut_id:debut_ver].strip()
+    return None
+
+
+def installer_programme(s):
+    import time
+    import threading
+    if _installation["id"] and time.time() - _installation["quand"] < 90:
+        if _OUI.match(s):
+            ident, nom = _installation["id"], _installation["nom"]
+            _installation["id"] = None
+            try:
+                import jarvis_permissions
+                if jarvis_permissions.niveau("installation") == "interdit":
+                    return "Les installations sont interdites dans mes permissions, je ne le fais pas."
+            except Exception:
+                pass
+
+            def travail():
+                try:
+                    r = _winget(["install", "--id", ident, "-e", "--silent", "--accept-package-agreements",
+                                 "--accept-source-agreements"], delai=900)
+                    print(f"Installation winget {ident} : code {r.returncode}")
+                except Exception as erreur:
+                    print("Installation winget (1.75) :", erreur)
+            threading.Thread(target=travail, daemon=True).start()
+            return f"J'installe {nom}. Ça peut prendre quelques minutes ; je ne te dérange plus avec ça."
+        if _NON.match(s):
+            _installation["id"] = None
+            return "D'accord, je n'installe rien."
+    m = _INSTALLER.match(s)
+    if not m or _PAS_INSTALLER.search(s):
+        return None
+    nom = m.group(1).strip()
+    try:
+        import jarvis_permissions
+        if jarvis_permissions.niveau("installation") == "interdit":
+            return "Les installations sont interdites dans mes permissions."
+        trouve = _premier_resultat(nom)
+    except FileNotFoundError:
+        return "Je ne trouve pas winget sur ce PC, je ne peux pas installer de programme tout seul."
+    except Exception as erreur:
+        print("Recherche winget (1.75) :", erreur)
+        return "Je n'arrive pas à interroger winget pour l'instant."
+    if not trouve:
+        return f"Je n'ai rien trouvé qui s'appelle « {nom} » dans le catalogue de Windows."
+    _installation.update(id=trouve[1], nom=trouve[0], quand=time.time())
+    return f"J'ai trouvé « {trouve[0]} ». Je l'installe avec winget, le gestionnaire officiel de Windows ? Dis oui pour confirmer, non pour annuler."
+
+
+def acquittements(s):
+    if _MERCI.match(s):
+        return "Avec plaisir."
+    if _OK.match(s):
+        return "Très bien."
+    if _FRAGMENT.match(s) and s != "jarvis":
+        return "Je n'ai pas bien compris : tu peux répéter ?"
+    return None
+
+
+_ORDRE = (installer_programme, secrets, android, messagerie, webcam, nouveautes, windows_a_jour, configuration_suffisante, reglages, acces,
+          plein_ecran, google_doc, veille_et_souhaits, ouvrir_par_nom, blague_et_lenteur, silence_claude, liberer_place, acquittements)
+
+
+def commande(t, brut=None):
+    """Renvoie la réponse à dire, ou None si la demande n'est pas de celles-ci."""
+    s = _simple(t)
+    if not s:
+        return None
+    for f in _ORDRE:
+        try:
+            r = f(s)
+        except Exception as erreur:
+            print(f"Demandes 1.75 ({f.__name__}) :", erreur)
+            r = None
+        if r:
+            return r
+    return None

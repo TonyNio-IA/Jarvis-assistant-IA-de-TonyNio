@@ -34,11 +34,50 @@ function doPost(e) {
     if (doublon(id, genre, d, brut)) { signal(id, d); return reponse({ok: true, doublon: true}); }
     var dossier = sousDossier(SOUS_DOSSIERS[genre]);
     var date = Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd_HH-mm-ss');
-    dossier.createFile(date + '_' + id + '.json', JSON.stringify(d, null, 1), 'application/json');
+    if (genre === 'rapport') ajouterRapport(dossier, id, d);   // 1.75 : un seul fichier par PC, complété à chaque rapport
+    else dossier.createFile(date + '_' + id + '.json', JSON.stringify(d, null, 1), 'application/json');
     signal(id, d);
     return reponse({ok: true});
   } catch (err) {
     return reponse({ok: false, raison: String(err).slice(0, 120)});
+  }
+}
+
+/**
+ * Un seul fichier « <numéro du PC>.json » par PC dans le dossier Rapports : chaque nouveau rapport s'ajoute à la suite,
+ * dans la liste « rapports » (chaque entrée garde son heure de réception : « recu », « recu_ms »).
+ * Au-delà de TAILLE_MAX_FICHIER, le fichier plein est mis de côté (renommé « date_numéro.json », toujours lisible) et un
+ * nouveau fichier est commencé. Les entrées de plus de 12 mois sont retirées. Les anciens fichiers « date_numéro.json »
+ * (un par rapport) restent valables : tout ce qui lit les rapports comprend les deux formes.
+ */
+var TAILLE_MAX_FICHIER = 1.5 * 1024 * 1024;
+function ajouterRapport(dossier, id, d) {
+  var verrou = LockService.getScriptLock();
+  verrou.waitLock(20000);
+  try {
+    var maintenant = new Date();
+    var entree = JSON.parse(JSON.stringify(d));
+    entree.recu = Utilities.formatDate(maintenant, 'Europe/Paris', "yyyy-MM-dd'T'HH:mm:ss");
+    entree.recu_ms = maintenant.getTime();
+    var nom = id + '.json';
+    var it = dossier.getFilesByName(nom);
+    if (it.hasNext()) {
+      var f = it.next();
+      var contenu = null;
+      try { contenu = JSON.parse(f.getBlob().getDataAsString()); } catch (e) { contenu = null; }
+      if (contenu && contenu.rapports instanceof Array && f.getSize() < TAILLE_MAX_FICHIER) {
+        var limite = Date.now() - CONSERVATION_JOURS * 86400000;
+        contenu.rapports = contenu.rapports.filter(function (r) { return !r.recu_ms || r.recu_ms >= limite; });
+        contenu.rapports.push(entree);
+        f.setContent(JSON.stringify(contenu));
+        return;
+      }
+      // plein (ou illisible) : mis de côté sans rien perdre, puis un nouveau fichier est commencé
+      f.setName(Utilities.formatDate(maintenant, 'Europe/Paris', 'yyyy-MM-dd_HH-mm-ss') + '_' + id + '.json');
+    }
+    dossier.createFile(nom, JSON.stringify({id: id, genre: 'rapports_pc', rapports: [entree]}), 'application/json');
+  } finally {
+    verrou.releaseLock();
   }
 }
 
@@ -414,7 +453,7 @@ function nettoyer() {
     var fichiers = dossiers.next().getFiles();
     while (fichiers.hasNext()) {
       var x = fichiers.next();
-      if (x.getDateCreated() < limite) x.setTrashed(true);
+      if (x.getLastUpdated() < limite) x.setTrashed(true);   // (1.75 : un fichier de PC complété récemment n'est pas effacé)
     }
   }
 }
@@ -446,8 +485,18 @@ function fichiersDepuis(nomDossier, depuis) {
   var res = [], it = sousDossier(nomDossier).getFiles();
   while (it.hasNext()) {
     var f = it.next();
-    if (f.getDateCreated() < depuis) continue;
-    try { res.push({nom: f.getName(), date: f.getDateCreated(), d: JSON.parse(f.getBlob().getDataAsString())}); } catch (e) {}
+    if (f.getLastUpdated() < depuis) continue;
+    try {
+      var contenu = JSON.parse(f.getBlob().getDataAsString());
+      if (contenu && contenu.rapports instanceof Array) {          // 1.75 : un fichier par PC, plusieurs rapports dedans
+        contenu.rapports.forEach(function (e) {
+          var quand = new Date(e.recu_ms || f.getDateCreated());
+          if (quand >= depuis) res.push({nom: f.getName(), date: quand, d: e});
+        });
+      } else if (f.getDateCreated() >= depuis) {
+        res.push({nom: f.getName(), date: f.getDateCreated(), d: contenu});
+      }
+    } catch (e) {}
   }
   res.sort(function (a, b) { return a.date - b.date; });
   return res;

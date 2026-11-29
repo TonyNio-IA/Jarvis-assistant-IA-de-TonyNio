@@ -36,7 +36,8 @@ DETAIL = ("Rapport technique : les phrases mal comprises, les erreurs, les fonct
           "le matériel du PC, les réglages jamais faits, les assistants de secours branchés (le nom du service seulement), les appareils associés (sans leur nom), le type des appareils "
           "que Jarvis ne sait pas encore piloter et les ateliers des enfants arrêtés (nom de l'atelier et étape "
           "seulement).\n\n"
-          "Rapport complet : la même chose, plus vos conversations avec Jarvis. Le contenu de vos mails et de votre "
+          "Dans le rapport technique, pour les demandes confiées à Claude ou qui finissent en erreur, la phrase et la réponse sont jointes (nettoyées ; jamais en profil enfant ni en mode invité).\n\n"
+          "Rapport complet : la même chose, plus toutes vos conversations avec Jarvis. Le contenu de vos mails et de votre "
           "agenda n'y figure jamais : une réponse qui les lit est remplacée par une mention neutre.\n\n"
           "Avant l'envoi, les textes sont nettoyés : prénoms des profils, ville, adresses mail, numéros de téléphone et "
           "codes sont remplacés. Aucune voix n'est envoyée. Les rapports sont gardés 12 mois, puis effacés.\n\n"
@@ -219,7 +220,7 @@ def _accord():
     cadre = tk.Frame(r, bg=FOND)
     cadre.pack(fill="x", padx=20, pady=(12, 4))
     for valeur, libelle, sous in (("technique", "Rapport technique (conseillé)",
-                                   "Erreurs, phrases mal comprises, statistiques. Sans vos conversations."),
+                                   "Erreurs, phrases mal comprises, statistiques, et pour les demandes confiées à Claude ou en erreur : la phrase et la réponse. Pas le reste de vos conversations."),
                                   ("complet", "Rapport complet", "La même chose, plus vos conversations avec Jarvis.")):
         ligne = tk.Frame(cadre, bg=PANNEAU2, highlightthickness=1, highlightbackground="#1b2838")
         ligne.pack(fill="x", pady=3)
@@ -261,6 +262,7 @@ def _accord():
     r.protocol("WM_DELETE_WINDOW", fermer)
     if jarvis_rapports.valeur("niveau") == "aucun":            # le rappel unique, deux semaines après un refus
         jarvis_rapports.regler("rappel_fait", True)
+        jarvis_rapports.regler("rappel_175", True)       # le rappel de la 1.75 n'est montré qu'une fois
     r.mainloop()
 
 

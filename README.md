@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.73**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.75**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -48,6 +48,20 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.75
+
+- **Mise à jour forcée** : les PC déjà installés passent d'eux-mêmes en 1.75 (au démarrage de Jarvis, ou après un moment de calme si Jarvis est déjà ouvert). Elle regroupe aussi la 1.74, qui n'était réservée qu'aux testeurs.
+- **Permissions à plusieurs niveaux** : cinq familles d'actions (suppression, système, sécurité, envoi, installation), chacune en « libre », « demande-moi avant » ou « interdit » (« interdis les installations »). Après un refus, « oui, j'autorise » vaut trois minutes. Historique des actions et retour en arrière (« qu'est-ce que tu viens de faire ? », « annule »).
+- **Mémoire plus fine** (recherche de texte en local), **conversation plus naturelle**, **missions en autonomie** (plan lu, votre « oui », étapes en arrière-plan, compte rendu), **voix mieux préparée**, **modules activables**.
+- **Ouvrir un dossier ou un fichier par son nom** : « ouvre-moi facture Coralie », « ouvre le dossier factures 2026 ». Jarvis cherche vraiment dans le Bureau, les Documents, les Téléchargements, les Images, la Musique, les Vidéos et OneDrive, sans tenir compte des accents ni des majuscules, et ouvre le plus proche si le nom est approximatif.
+- **Installer un programme** : « installe VLC ». Jarvis le cherche dans le catalogue officiel de Windows (winget), vous demande de confirmer, et respecte vos permissions.
+- **Disque presque plein** : une alerte douce, une fois par semaine au plus ; « libère de la place » ouvre le stockage de Windows, sans rien supprimer.
+- **Messagerie** : « ma messagerie, c'est Gmail » (ou Outlook) : Jarvis s'en souvient pour « ouvre mes mails ».
+- **Moins bavard quand Claude n'est pas disponible** : dites « ne me le répète plus » ; « répète-moi tout » remet les explications.
+- Jarvis répond lui-même, sans Claude, à plus de demandes vues dans les rapports : sortir de la veille, « bonne soirée », « pourquoi tu es lent », blagues pour les enfants, webcam, Windows Update, nouveautés, réglages, Google Docs.
+- **Rapports** : un seul fichier par PC, complété à chaque envoi ; envoi plus rapide. Ceux qui étaient sur « Rien sans l'avoir choisi » passent en « Technique » (modifiable dans les Réglages, onglet Rapports) ; ceux qui avaient choisi « Rien » le restent, avec un seul rappel à la première ouverture ; « Complet » ne change pas.
+- **Testeurs** : la pré-version arrive d'elle-même dès qu'elle est publiée, sans avoir à cliquer sur « Vérifier les mises à jour ».
 
 ## Nouveau en 1.74 (pré-version, pour les testeurs)
 
@@ -789,6 +803,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.75 | Mise à jour forcée : permissions à plusieurs niveaux, mémoire, missions, modules (1.74) ; ouvrir un dossier ou un fichier par son nom ; installer un programme avec confirmation ; alerte disque plein ; rapports en un seul fichier par PC. |
 | 1.74 | Pré-version (testeurs) : permissions à plusieurs niveaux et historique des actions ; mémoire avec recherche de texte ; conversation plus naturelle ; missions en autonomie ; voix mieux préparée ; modules activables. |
 | 1.73 | Mise à jour forcée : « ma voix » et proposition d'apprendre sa voix, mesures anonymes de la reconnaissance des voix ; salutations et « bonne nuit » mieux compris ; application introuvable dite par Jarvis. |
 | 1.72 | Mise à jour forcée : écrire directement au créateur (« envoie un message à ton créateur », onglet Assistance) ; annonces signées ; alerte micro ; les nouvelles installations commencent en 1.72. |

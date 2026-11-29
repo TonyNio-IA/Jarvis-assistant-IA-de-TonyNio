@@ -239,7 +239,8 @@ def verifier():
                 and _nombres(version) != _nombres(signature_refusee())):
             titre = str(derniere.get("name") or "").split(":", 1)[-1].strip()
             disponible = (version, titre)
-            forcee = MARQUE_FORCEE in str(derniere.get("body") or "") or _forcee_entre(version_actuelle(), version)
+            forcee = (MARQUE_FORCEE in str(derniere.get("body") or "") or _forcee_entre(version_actuelle(), version)
+                      or bool(testeur and derniere.get("prerelease")))   # 1.75 : un testeur volontaire reçoit la pré-version d'office, sans rien demander
         else:
             disponible = None
             forcee = False

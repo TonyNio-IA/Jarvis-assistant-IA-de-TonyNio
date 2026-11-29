@@ -93,7 +93,7 @@ def rapport(nom, *args, **kwargs):
     except Exception as erreur_rapport:
         print("(Rapports :", nom, type(erreur_rapport).__name__, ")")
 
-VERSION = "1.74"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.75"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -1364,8 +1364,13 @@ def _etat_du_message(reponse):
 
 def message_sans_claude():
     """Claude absent : explication complète une fois par heure, ensuite court."""
+    try:
+        if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "silence_claude.flag")):
+            return "Je ne peux pas faire ça sans Claude."          # l'utilisateur a demandé de ne plus répéter l'explication
+    except Exception:
+        pass
     if _une_fois_par_heure("sans_claude"):
-        return SANS_CLAUDE
+        return SANS_CLAUDE + " Si tu ne veux plus entendre cette explication, dis « ne me le répète plus »."
     return SANS_CLAUDE_COURT
 
 
@@ -1496,7 +1501,25 @@ def demander_avec_secours(message, demande, longue=False, morceau=None):
                 return dit, False
     except Exception as erreur_essai:
         print("Essai assistants :", erreur_essai)
-    reponse, erreur = claude.demander(message, morceau=morceau)
+    sauter = None
+    try:                                   # 1.75 : compte déjà connu comme inutilisable (vérifié il y a moins de 5 min) :
+        etat_connu = _compte.get("etat") if time.time() - (_compte.get("quand") or 0) < 300 else ""
+        if etat_connu in ("absent", "deconnecte", "sans_abonnement"):   # on ne perd pas de temps à interroger Claude
+            texte_etat = message_limite(etat_connu) if etat_connu != "absent" else ""
+            if texte_etat and claude_indisponible(texte_etat):
+                sauter = texte_etat
+            elif etat_connu == "absent":
+                sauter = message_sans_claude()
+                if not claude_indisponible(sauter):
+                    sauter = None
+    except Exception as erreur_saut:
+        print("Saut de Claude :", erreur_saut)
+        sauter = None
+    if sauter:
+        reponse, erreur = sauter, True
+        print("Claude sauté : compte inutilisable (", etat_connu, ")")
+    else:
+        reponse, erreur = claude.demander(message, morceau=morceau)
     if not erreur or not claude_indisponible(reponse):
         return reponse, erreur
     if not longue:
@@ -1944,9 +1967,10 @@ def suivre_musique():
 
 coupe_par_jarvis = False      # vrai si Jarvis vient d'être coupé par « Jarvis » (et non par « stop »)
 _jarvis_dans_texte = False    # Jarvis prononce lui-même son nom : on ignore alors « jarvis » (écho du haut-parleur)
-_MOT_STOP_LIBRE = re.compile(r"\b(?:stop|stoppe|arr[êe]te|tais[- ]toi|tait toi|tais toi|t'es toi|tes toi|chut)\b")
+_MOT_STOP_LIBRE = re.compile(r"\b(?:stop|stoppe|arr[êe]te|arr[êe]tes|tais[- ]toi|tait toi|tais toi|t'es toi|tes toi|chut|"
+                             r"[ée]tat[- ]toi|[ée]tais[- ]toi|[ée]t[ée][- ]toi|taisez[- ]vous)\b")
 # « tais-toi » est souvent écrit « t'es toi », « tes toi », « tait-toi » par la reconnaissance (rapports 1.73)
-_STOP_SEUL = re.compile(r"\W*(?:jarvis\W+)?(?:stop|stoppe|arr[eê]te(?:[- ]toi)?|arr[eê]te de parler|tais[- ]toi|tait[- ]toi|t'es[- ]toi|tes[- ]toi|tais[- ]vous|taisez[- ]vous|silence|chut|ça suffit|ca suffit|tu peux te taire|mets[- ]toi en veille|met[- ]toi en veille|retourne en veille)\W*", re.I)
+_STOP_SEUL = re.compile(r"\W*(?:jarvis\W+)?(?:stop|stoppe|arr[eê]te(?:[- ]toi)?|arr[eê]te de parler|tais[- ]toi|tait[- ]toi|t'es[- ]toi|tes[- ]toi|tais[- ]vous|taisez[- ]vous|silence|chut|ça suffit|ca suffit|arr[eê]tes[- ]toi|[ée]tat[- ]toi|[ée]tais[- ]toi|[ée]t[ée][- ]toi|est [àa] toi|est un toit|et tant[ôo]t|c'est bon,? j'ai compris|j'ai compris|tu peux te taire|mets[- ]toi en veille|met[- ]toi en veille|retourne en veille)\W*", re.I)
 # « attends », « une seconde » : Jarvis attend la suite au lieu de répondre à « attends »
 _ATTENDS_SEUL = re.compile(r"\W*(?:jarvis\W+)?(?:euh\W+)?(?:attends?|attendez|patiente|patientez|une seconde|deux secondes|une minute|un instant|un moment|minute)(?:\W+(?:une seconde|deux secondes|un instant|un peu|jarvis))?\W*", re.I)
 _stop_libre = [0.0]           # dernier moment où la reconnaissance complète a entendu un mot d'arrêt

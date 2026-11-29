@@ -46,12 +46,12 @@ if os.environ.get("JARVIS_JOURNAL_ESSAI"):                   # essais automatiqu
     DEPOT = "http://0.0.0.0:1/essai"                         # ... et rien ne part vers le vrai dépôt pendant un essai
 CONTACT = "https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/issues"
 INTERVALLE_SIGNAL = 3600            # compteur anonyme : toutes les heures
-INTERVALLE_RAPPORT = 3600           # rapport technique : toutes les heures, s'il y a du nouveau
+INTERVALLE_RAPPORT = 900            # rapport technique : tous les quarts d'heure, s'il y a du nouveau (1.75 ; avant : 1 heure)
 ESSAIS = 3                          # un envoi qui échoue est retenté 3 fois, puis abandonné
 JOURS_QUESTIONNAIRE = 7
 JOURS_RAPPEL = 14                   # un seul rappel, deux semaines après un « non merci »
 MAX_EVENEMENTS = 3000
-DELAI_NOUVEL_ESSAI = 3600           # un envoi qui a échoué (pas de réseau...) est retenté une heure plus tard
+DELAI_NOUVEL_ESSAI = 900            # un envoi qui a échoué (pas de réseau...) est retenté un quart d'heure plus tard
 DELAI_APRES_REFUS = 24 * 3600       # le dépôt a répondu « non » : pas avant le lendemain
 # Combien d'événements récents on garde par sorte : une sorte très bavarde (faux réveils, réponses) ne chasse plus les autres
 PLAFONDS = {"reponse": 1200, "conversation": 600, "demande_claude": 200, "faux_reveil": 200, "incompris": 200,
@@ -118,6 +118,17 @@ def _lire():
             # un PC qui arrive d'une version plus ancienne garde maintenant « Rien ». Seul le repère est posé.
             _donnees["bascule_165"] = True
             change = True
+        if not _donnees.get("bascule_175"):
+            # 1.75 : « Rien » qui n'a jamais été choisi par la personne (ancien réglage d'office, aucun refus enregistré)
+            # passe à « Technique », sans fenêtre (décision du créateur, 29/11/2026). Un refus choisi (choisi_le, refuse_le)
+            # reste « Rien » : on ne réactive jamais un refus. « Complet » n'est pas touché.
+            _donnees["bascule_175"] = True
+            if (_donnees.get("niveau") == "aucun" and not _donnees.get("choisi_le") and not _donnees.get("refuse_le")):
+                _donnees["niveau"] = "technique"          # sans fenêtre : la personne décoche dans les réglages si elle veut
+            change = True
+        if _donnees.get("niveau") == "technique" and not _donnees.get("accord_reponses"):
+            _donnees["accord_reponses"] = True      # 1.75 : le niveau Technique comprend les réponses (dit dans les réglages)
+            change = True
         _donnees.setdefault("compteur", True)
         _donnees.setdefault("testeur", False)
         if "premier_lancement" not in _donnees:
@@ -163,6 +174,8 @@ def choisir_niveau(n):
         d["choisi_le"] = time.time()
         d.pop("par_defaut", None)
         d["bascule_165"] = True             # un choix fait par l'utilisateur n'est jamais rebasculé
+        if n in ("technique", "complet"):
+            d["accord_reponses"] = True     # 1.75 : a vu que les réponses aux demandes confiées à Claude ou en erreur partent
         if n == "aucun":
             d.setdefault("refuse_le", time.time())
         _ecrire()
@@ -177,6 +190,10 @@ def a_demander():
     d = _lire()
     if d.get("niveau") is None or d.get("par_defaut"):       # réglé d'office : à confirmer une fois
         return True
+    # 1.75 : plus de fenêtre pour les réponses jointes au rapport technique (décision du créateur) : le texte des réglages
+    # et de la fenêtre d'accord le dit, et chacun peut passer à « Rien » dans les réglages
+    if (d.get("niveau") == "aucun" and not d.get("rappel_175") and (d.get("refuse_le") or d.get("choisi_le"))):
+        return True       # 1.75 : un seul rappel, à la première ouverture, pour ceux qui avaient choisi « Rien »
     if (d.get("niveau") == "aucun" and not d.get("rappel_fait") and d.get("refuse_le")
             and time.time() - d["refuse_le"] > JOURS_RAPPEL * 86400):
         return True
@@ -254,9 +271,18 @@ def _motif_lieu(lieu):
     return re.compile(r"(?<!\w)" + r"[\s\-'’]*".join(mots) + r"(?!\w)", re.I)
 
 
+_SECRET = re.compile(r"\b(mots? de passe|mdp|password|code secret|code pin|code de carte|code bancaire|iban)\b\s*(?:est|:|=|c'est)?\s*\S+(?:\s+\S+)?", re.I)
+_AROBASE = re.compile(r"\b[\w.+-]+\s+(?:arobase|arobas|arrobase)\s+\S+(?:\s+point\s+\w+)?", re.I)
+_EPELE = re.compile(r"\b(?:[A-Za-z][\s-]){4,}[A-Za-z]\b")
+_REP_ERREUR = re.compile(r"n'arrive pas|pas pu |pas disponible|limite|probl[eè]me|erreur|n'ai pas (?:Claude|trouv)|je ne trouve pas", re.I)
+
+
 def anonymiser(texte, longueur=300):
     """Le texte, sans rien qui permette de reconnaître ou de situer la personne."""
     t = str(texte or "")
+    t = _SECRET.sub(r"\1 : [secret]", t)                      # mot de passe, code : jamais dans un rapport
+    t = _AROBASE.sub("[mail]", t)                              # adresse dite « machin arobase ... point fr »
+    t = _EPELE.sub("[épelé]", t)                               # adresse ou nom épelé lettre par lettre
     t = re.sub(r"[\w.+-]+@[\w-]+(\.[\w-]+)+", "[mail]", t)
     t = re.sub(r"https?://\S+", "[lien]", t)
     t = re.sub(r"[A-Za-z]:\\[^\s\"']*", "[dossier]", t)
@@ -314,7 +340,8 @@ def noter(genre, **infos):
     """Ajoute un événement au journal local, seulement si l'utilisateur a accepté les rapports."""
     if niveau() == "aucun" or _invite():
         return
-    if genre == "conversation" and niveau() != "complet":
+    if genre == "conversation" and niveau() != "complet" and not (
+            niveau() == "technique" and infos.get("restreinte") and valeur("accord_reponses")):
         return
     infos["genre"] = genre
     infos["t"] = round(time.time())
@@ -454,7 +481,22 @@ def conversation(texte_demande, texte_reponse, par="", autre=""):
     """Un échange (niveau « Complet » seulement) : ce que Jarvis a compris, sa réponse, qui a répondu (« local » ou « claude »)
     et, si Whisper et Vosk n'ont pas entendu la même chose, l'autre version : c'est ce qui permet d'améliorer la compréhension.
     Un mail ou l'agenda : ni leur contenu, ni la réponse ne partent."""
-    prive = bool(_SUJET_PRIVE.search(str(texte_demande or "")) or _SUJET_PRIVE.search(str(autre or ""))
+    niv = niveau()
+    restreinte = False
+    if niv != "complet":                    # 1.75 : en « Technique », seulement ce qui part chez Claude ou finit en erreur
+        if niv != "technique" or not valeur("accord_reponses"):
+            return
+        try:
+            import jarvis_enfant
+            if jarvis_enfant.actif():
+                return
+        except Exception:
+            pass
+        if par != "claude" and not _REP_ERREUR.search(str(texte_reponse or "")):
+            return
+        restreinte = True
+    prive = bool(_SECRET.search(str(texte_demande or "")) or _SECRET.search(str(texte_reponse or "")) or
+                 _SUJET_PRIVE.search(str(texte_demande or "")) or _SUJET_PRIVE.search(str(autre or ""))
                  or _REPONSE_PRIVEE.search(str(texte_reponse or "")) or _SUJET_PRIVE.search(str(texte_reponse or "")))
     if prive:
         texte_demande, autre = sans_contenu_prive(texte_demande), sans_contenu_prive(autre)
@@ -464,6 +506,8 @@ def conversation(texte_demande, texte_reponse, par="", autre=""):
         infos["par"] = par
     if autre and str(autre).strip().lower() != str(texte_demande).strip().lower():
         infos["autre"] = anonymiser(autre, 400)
+    if restreinte:
+        infos["restreinte"] = True
     noter("conversation", **infos)
 
 
@@ -899,6 +943,14 @@ def _prevenir_micro():
             jarvis_annonces.signaler_local(*alerte)
     except Exception:
         pass
+    try:                                           # 1.75 : disque presque plein (douce, une fois par semaine)
+        import jarvis_demandes175
+        import jarvis_annonces
+        disque = jarvis_demandes175.alerte_disque()
+        if disque:
+            jarvis_annonces.signaler_local(*disque)
+    except Exception:
+        pass
 
 
 def _suivre_micro():
@@ -1122,9 +1174,15 @@ def construire_rapport():
     rapport["versions"] = dict(collections.Counter(e.get("version") for e in ev if e.get("version")))
     if ignores:
         rapport["evenements_ignores"] = ignores           # trop nombreux : seuls les plus récents de leur sorte sont là
-    if niveau() == "complet":
+    if niveau() in ("complet", "technique"):
+        conv = par_genre["conversation"]
+        if niveau() != "complet":
+            conv = [e for e in conv if e.get("restreinte")]
         rapport["conversations"] = [{k: e.get(k) for k in ("t", "demande", "reponse", "par", "autre") if e.get(k) is not None}
-                                    for e in par_genre["conversation"][-400:]]
+                                    for e in conv[-400:]]
+        # Le dépôt refuse tout envoi de plus de 400 Ko : on garde une marge et on retire d'abord les plus anciennes conversations.
+        while rapport["conversations"] and len(json.dumps(rapport, ensure_ascii=False).encode("utf-8")) > 300 * 1024:
+            del rapport["conversations"][:max(1, len(rapport["conversations"]) // 5)]
     return rapport, len(ev)
 
 

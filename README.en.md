@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.73**
+**Français : [README.md](README.md)** · **Current version: 1.75**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -50,6 +50,18 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.75
+
+- **Forced update**: installed PCs move to 1.75 by themselves. It also includes 1.74, which was for testers only.
+- **Multi-level permissions** (deletion, system, security, sending, installation: free / ask me first / forbidden), history of actions and undo; finer local memory; more natural conversation; autonomous missions; better prepared speech; activable modules.
+- **Open a folder or file by name** ("ouvre-moi facture Coralie"): a real search in your usual folders, accents and capitals ignored, closest match opened.
+- **Install a program** ("installe VLC") through winget, always after your confirmation and within your permissions.
+- **Disk almost full**: a gentle alert once a week at most; "libère de la place" opens Windows storage, nothing is deleted.
+- **Mail**: "ma messagerie, c'est Gmail" is remembered. **Quieter without Claude**: say "ne me le répète plus".
+- More requests answered locally (wake-up, good evening, why slow, jokes for children, webcam, Windows Update, settings).
+- **Reports**: one file per PC, completed at each send. "None" never chosen becomes "Technical" (changeable in Settings); those who chose "None" keep it with one reminder; "Full" unchanged.
+- **Testers** receive the pre-release by themselves as soon as it is published.
 
 ## New in 1.74 (pre-release, for testers)
 

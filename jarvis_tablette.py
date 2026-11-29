@@ -2365,7 +2365,7 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
  <h2>Rapports envoy&eacute;s par Jarvis</h2>
  <p class="petit">C'est un r&eacute;glage du PC de la maison. Les noms, villes, adresses mail et num&eacute;ros sont remplac&eacute;s avant l'envoi ; aucune voix n'est envoy&eacute;e.</p>
  <button class="ligne" type="button" id="n_aucun"><span class="lib">Rien : aucun rapport</span></button>
- <button class="ligne" type="button" id="n_technique"><span class="lib">Technique : erreurs, temps de r&eacute;ponse, qualit&eacute; du micro</span></button>
+ <button class="ligne" type="button" id="n_technique"><span class="lib">Technique : erreurs, temps de r&eacute;ponse, qualit&eacute; du micro, r&eacute;ponses aux demandes confi&eacute;es &agrave; Claude</span></button>
  <button class="ligne" type="button" id="n_complet"><span class="lib">Complet : la m&ecirc;me chose, plus les conversations</span></button>
  <p class="petit" id="etat_partage"></p>
  <button class="ligne sobre" type="button" id="b_partage_retour">Retour</button>

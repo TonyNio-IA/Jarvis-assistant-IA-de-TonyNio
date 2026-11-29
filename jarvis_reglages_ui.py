@@ -1661,8 +1661,8 @@ def _construire():
         cles = list(jarvis_rapports.NIVEAUX)
         choix(cadre, jarvis_rapports.NIVEAUX[jarvis_rapports.niveau()], noms,
               lambda n: jarvis_rapports.choisir_niveau(cles[noms.index(n)])).pack(side="right", padx=12, pady=4)
-        _texte_souple(tk.Label(cadre, text="Rapport toutes les heures, s'il y a du nouveau (technique : sans les "
-                                           "conversations ; complet : avec)",
+        _texte_souple(tk.Label(cadre, text="Rapport toutes les heures, s'il y a du nouveau (technique : avec les réponses "
+                                           "aux demandes confiées à Claude ou en erreur ; complet : toutes les conversations)",
                                wraplength=px(330), justify="left", anchor="w", bg=PANNEAU2, fg=TEXTE, font=POLICE))
         cadre = ligne()
         interrupteur(cadre, jarvis_rapports.valeur("compteur", True),

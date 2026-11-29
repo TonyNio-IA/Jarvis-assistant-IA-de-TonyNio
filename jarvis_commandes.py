@@ -2008,7 +2008,12 @@ def _propre(brut):
     t = re.sub(r"^(\W*(?:jarvis\W+)?)(?:mais|m'est)\s+(?!oui\b|non\b|si\b|pourquoi\b|comment\b|qu|je\b|tu\b|il\b|c')",
                r"\1mets ", t)
     t = jarvis_corrections.corriger(t)            # erreurs habituelles de la reconnaissance vocale
-    return jarvis_comprendre.normaliser(t)         # « un plus un ça fait quoi », « ouvre une YouTube », « éteint toi »...
+    t = jarvis_comprendre.normaliser(t)            # « un plus un ça fait quoi », « ouvre une YouTube », « éteint toi »...
+    try:
+        t = __import__("jarvis_demandes175").normaliser(t)   # 1.75 : « combien fond », « qui s'appelle », « mourir »...
+    except Exception as erreur:
+        print("Normalisation (1.75) :", erreur)
+    return t
 
 
 _ACTIONS = (r"(?:ouvre|ouvres|ferme|fermes|lance|quitte|mets|cherche|recherche|trouve|monte|baisse|coupe|"
@@ -2487,9 +2492,10 @@ def _commande_instantanee(textes, annoncer=None):
                            or __import__("jarvis_permissions").commande(t, demander_confirmation)
                            or __import__("jarvis_modules").commande(t, demander_confirmation)
                            or __import__("jarvis_mission").commande(t, demander_confirmation)
-                           or __import__("jarvis_demandes").commande(t))
+                           or __import__("jarvis_demandes").commande(t)
+                           or __import__("jarvis_demandes175").commande(t, brut))
             except Exception as erreur:
-                print("Demandes (1.74) :", erreur)
+                print("Demandes (1.74/1.75) :", erreur)
                 reponse = None
             if reponse:
                 return reponse
