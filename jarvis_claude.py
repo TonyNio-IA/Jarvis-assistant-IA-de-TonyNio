@@ -1274,7 +1274,9 @@ class ClaudeContinu:
 SANS_CLAUDE = ("Pour cette demande, j'ai besoin de Claude, qui n'est pas installé sur ce PC. "
                "Je réponds quand même aux commandes immédiates : l'heure, la météo, les minuteurs, les fenêtres, l'ouverture des applications. "
                "Pour ajouter Claude, ouvre mes Réglages, onglet Assistants, et clique sur Installer Claude, puis sur Connecter mon compte. "
-               "Tu peux aussi utiliser un autre assistant, comme Gemini, Mistral ou ChatGPT : onglet Assistants, c'est expliqué pas à pas.")
+               "Tu peux aussi utiliser un autre assistant, comme Gemini, Mistral ou ChatGPT : onglet Assistants, c'est expliqué pas à pas. "
+               "Si tu ne veux plus entendre cette explication, dis « ne me le répète plus ».")
+SANS_CLAUDE_SILENCE = "Je ne peux pas faire ça sans Claude."
 _derniers_messages = {}
 
 
@@ -1366,11 +1368,11 @@ def message_sans_claude():
     """Claude absent : explication complète une fois par heure, ensuite court."""
     try:
         if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "silence_claude.flag")):
-            return "Je ne peux pas faire ça sans Claude."          # l'utilisateur a demandé de ne plus répéter l'explication
+            return SANS_CLAUDE_SILENCE          # l'utilisateur a demandé de ne plus répéter l'explication
     except Exception:
         pass
     if _une_fois_par_heure("sans_claude"):
-        return SANS_CLAUDE + " Si tu ne veux plus entendre cette explication, dis « ne me le répète plus »."
+        return SANS_CLAUDE
     return SANS_CLAUDE_COURT
 
 
@@ -1448,7 +1450,7 @@ def proposer_un_assistant(reponse):
 def claude_indisponible(reponse):
     """Vrai si la réponse est l'un des messages « Claude n'est pas là / pas relié / à sa limite »."""
     r = str(reponse or "")
-    return r in _CLAUDE_INDISPONIBLE or r == SANS_CLAUDE or _limite(r)
+    return r in _CLAUDE_INDISPONIBLE or r == SANS_CLAUDE or r == SANS_CLAUDE_SILENCE or _limite(r)
 
 
 _OUI_SEUL = re.compile(r"^\W*(?:oui|ouais|non|ok|okay|d'accord|si|vas-y|c'est ça)\W*$", re.I)

@@ -943,14 +943,6 @@ def _prevenir_micro():
             jarvis_annonces.signaler_local(*alerte)
     except Exception:
         pass
-    try:                                           # 1.75 : disque presque plein (douce, une fois par semaine)
-        import jarvis_demandes175
-        import jarvis_annonces
-        disque = jarvis_demandes175.alerte_disque()
-        if disque:
-            jarvis_annonces.signaler_local(*disque)
-    except Exception:
-        pass
 
 
 def _suivre_micro():

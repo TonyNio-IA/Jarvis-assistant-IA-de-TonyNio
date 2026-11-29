@@ -57,7 +57,7 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Multi-level permissions** (deletion, system, security, sending, installation: free / ask me first / forbidden), history of actions and undo; finer local memory; more natural conversation; autonomous missions; better prepared speech; activable modules.
 - **Open a folder or file by name** ("ouvre-moi facture Coralie"): a real search in your usual folders, accents and capitals ignored, closest match opened.
 - **Install a program** ("installe VLC") through winget, always after your confirmation and within your permissions.
-- **Disk almost full**: a gentle alert once a week at most; "libère de la place" opens Windows storage, nothing is deleted.
+- **Free up space**: "libère de la place" opens Windows storage and says how much is left; nothing is deleted without you.
 - **Mail**: "ma messagerie, c'est Gmail" is remembered. **Quieter without Claude**: say "ne me le répète plus".
 - More requests answered locally (wake-up, good evening, why slow, jokes for children, webcam, Windows Update, settings).
 - **Reports**: one file per PC, completed at each send. "None" never chosen becomes "Technical" (changeable in Settings); those who chose "None" keep it with one reminder; "Full" unchanged.

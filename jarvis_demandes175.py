@@ -53,7 +53,7 @@ def _reglages(page=None):
 
 # ---------- normalisation des phrases mal entendues ----------
 
-_DEBUT_INUTILE = re.compile(r"^\W*(?:(?:ok|okay|bon|alors|ben|euh|eh bien|dis|dis donc|voila|bah)\b[\s,.!]*)+(?=\w)")
+_DEBUT_INUTILE = re.compile(r"^\W*(?:(?:ok|okay|bon|alors|ben|euh|eh bien|voila|bah)\b[\s,.!]*)+(?=\w)")
 
 
 def normaliser(t):
@@ -577,33 +577,12 @@ def silence_claude(s):
     return None
 
 
-# ---------- alerte douce « disque presque plein » (une seule fois par semaine) ----------
-_dernier_controle_disque = [0.0]
-
-
-def alerte_disque(seuil_pct=8, seuil_go=10):
-    """(identifiant, texte) si le disque système est presque plein, sinon None. Vérifié au plus une fois par heure."""
-    import time
-    import shutil
-    import os
-    if time.time() - _dernier_controle_disque[0] < 3600:
-        return None
-    _dernier_controle_disque[0] = time.time()
-    u = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
-    libre_go = u.free / 1e9
-    if u.free / u.total * 100 >= seuil_pct and libre_go >= seuil_go:
-        return None
-    semaine = time.strftime("%G-S%V")
-    return ("disque-" + semaine, f"Ton disque est presque plein : il reste {libre_go:.0f} Go. Si tu veux, dis « libère de la place » "
-            "et je te propose un petit nettoyage, sans rien supprimer sans ton accord.")
-
-
 _PLACE = re.compile(r"\b(?:libere|liberer|faire de la place|fais de la place|nettoie|nettoyer|vide|vider)\b.{0,30}\b(?:place|espace|disque|stockage)\b|"
                     r"\b(?:disque|stockage)\b.{0,25}\b(?:plein|sature|presque plein)\b|\bplus de place\b.{0,20}\b(?:disque|pc|ordinateur)\b")
 
 
 def liberer_place(s):
-    if not _PLACE.search(s) or len(s) > 100:
+    if not _PLACE.search(s) or len(s) > 100 or re.search(r"\b(?:previen\w*|prevenir|averti\w*|alerte\w*|notifi\w*|rappel\w*|parle|dis)\b.*\bplus\b|\b(?:ne|arrete)\b.*\b(?:previen\w*|prevenir|averti\w*)\b|\b(?:remets|recommence)\b", s):
         return None
     import os
     import shutil

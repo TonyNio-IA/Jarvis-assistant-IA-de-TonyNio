@@ -56,7 +56,7 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mémoire plus fine** (recherche de texte en local), **conversation plus naturelle**, **missions en autonomie** (plan lu, votre « oui », étapes en arrière-plan, compte rendu), **voix mieux préparée**, **modules activables**.
 - **Ouvrir un dossier ou un fichier par son nom** : « ouvre-moi facture Coralie », « ouvre le dossier factures 2026 ». Jarvis cherche vraiment dans le Bureau, les Documents, les Téléchargements, les Images, la Musique, les Vidéos et OneDrive, sans tenir compte des accents ni des majuscules, et ouvre le plus proche si le nom est approximatif.
 - **Installer un programme** : « installe VLC ». Jarvis le cherche dans le catalogue officiel de Windows (winget), vous demande de confirmer, et respecte vos permissions.
-- **Disque presque plein** : une alerte douce, une fois par semaine au plus ; « libère de la place » ouvre le stockage de Windows, sans rien supprimer.
+- **Libérer de la place** : « libère de la place » ou « mon disque est plein » ouvre le stockage de Windows et dit combien il reste ; rien n'est supprimé sans vous.
 - **Messagerie** : « ma messagerie, c'est Gmail » (ou Outlook) : Jarvis s'en souvient pour « ouvre mes mails ».
 - **Moins bavard quand Claude n'est pas disponible** : dites « ne me le répète plus » ; « répète-moi tout » remet les explications.
 - Jarvis répond lui-même, sans Claude, à plus de demandes vues dans les rapports : sortir de la veille, « bonne soirée », « pourquoi tu es lent », blagues pour les enfants, webcam, Windows Update, nouveautés, réglages, Google Docs.
@@ -803,7 +803,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
-| 1.75 | Mise à jour forcée : permissions à plusieurs niveaux, mémoire, missions, modules (1.74) ; ouvrir un dossier ou un fichier par son nom ; installer un programme avec confirmation ; alerte disque plein ; rapports en un seul fichier par PC. |
+| 1.75 | Mise à jour forcée : permissions à plusieurs niveaux, mémoire, missions, modules (1.74) ; ouvrir un dossier ou un fichier par son nom ; installer un programme avec confirmation ; libérer de la place ; rapports en un seul fichier par PC. |
 | 1.74 | Pré-version (testeurs) : permissions à plusieurs niveaux et historique des actions ; mémoire avec recherche de texte ; conversation plus naturelle ; missions en autonomie ; voix mieux préparée ; modules activables. |
 | 1.73 | Mise à jour forcée : « ma voix » et proposition d'apprendre sa voix, mesures anonymes de la reconnaissance des voix ; salutations et « bonne nuit » mieux compris ; application introuvable dite par Jarvis. |
 | 1.72 | Mise à jour forcée : écrire directement au créateur (« envoie un message à ton créateur », onglet Assistance) ; annonces signées ; alerte micro ; les nouvelles installations commencent en 1.72. |
