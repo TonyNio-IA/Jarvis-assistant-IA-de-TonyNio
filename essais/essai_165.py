@@ -69,7 +69,7 @@ for ancien, plus, attendu in (("complet", {}, "complet"), ("aucun", {}, "aucun")
         r.choisir_niveau("aucun")
         r._donnees = None
         verifier("remis sur « Rien » dans les Réglages : gardé", r.niveau() == "aucun")
-verifier("rapport toutes les heures", r.INTERVALLE_RAPPORT == 3600 and r.DELAI_NOUVEL_ESSAI == 3600)
+verifier("rapport toutes les heures", r.INTERVALLE_RAPPORT == 900 and r.DELAI_NOUVEL_ESSAI == 900)     # 1.75 : plus rapide sur le Drive
 envois.clear()
 r._donnees = None
 with open(r.FICHIER, "w", encoding="utf-8") as f:

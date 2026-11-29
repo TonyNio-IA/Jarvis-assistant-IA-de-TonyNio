@@ -3,6 +3,11 @@
 import datetime, os, re, sys, tempfile
 sys.path.insert(0, r"C:\Jarvis")
 os.chdir(r"C:\Jarvis")
+import jarvis_infos as _ji, shutil as _sh   # jamais le vrai infos.json (son cache est réécrit quand il est périmé)
+_copie = os.path.join(tempfile.mkdtemp(), "infos.json")
+if os.path.exists(_ji.FICHIER):
+    _sh.copy(_ji.FICHIER, _copie)
+_ji.FICHIER = _copie
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:

@@ -51,7 +51,8 @@ print("--- 1. Mise à jour : le réglage déjà choisi est gardé")
 vieux = time.time() - 30 * 86400
 cas = [
     ("PC en 1.64 qui avait refusé (« Rien »)", {"id": "a" * 32, "niveau": "aucun", "refuse_le": vieux}, "aucun"),
-    ("PC en 1.47 qui avait refusé, sans date", {"id": "a" * 32, "niveau": "aucun"}, "aucun"),
+    # 1.75 (décision du créateur, 29/11/2026) : « Rien » jamais choisi (aucune date de refus) passe en « Technique »
+    ("PC en 1.47 sur « Rien » sans aucune date de choix", {"id": "a" * 32, "niveau": "aucun"}, "technique"),
     ("refus après la 1.65", {"id": "a" * 32, "niveau": "aucun", "bascule_165": True, "refuse_le": vieux}, "aucun"),
     ("refus et rappel déjà fait", {"id": "a" * 32, "niveau": "aucun", "refuse_le": vieux, "rappel_fait": True}, "aucun"),
     ("« Complet » choisi", {"id": "a" * 32, "niveau": "complet"}, "complet"),
@@ -138,7 +139,7 @@ verifie("refus repris : le fichier n'est pas modifié du tout", d == {"niveau": 
 print("--- 5. Le code ne contient plus de bascule vers « Technique »")
 source = open(os.path.join(RACINE, "jarvis_rapports.py"), encoding="utf-8").read()
 verifie("plus de passage de « Rien » à « Technique » au démarrage",
-        'passé de « Rien » à « Technique »' not in source and source.count('_donnees["niveau"] = "technique"') == 1)
+        'passé de « Rien » à « Technique »' not in source and source.count('_donnees["niveau"] = "technique"') == 2)       # 1.75 : une seconde, pour « Rien » jamais choisi
 
 print()
 print(f"RÉSULTAT : {bons} bons, {rates} ratés")

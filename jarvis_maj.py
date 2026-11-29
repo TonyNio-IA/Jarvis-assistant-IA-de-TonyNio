@@ -809,6 +809,9 @@ def nouveautes_de(version, notes=None):
 PHRASES_DE_VERSION = {
     "1.72": ("Bonne nouvelle : le créateur de Jarvis répond maintenant en direct. Dis : Jarvis, envoie un message à ton "
              "créateur. Tu peux aussi lui écrire dans les réglages, onglet Assistance."),
+    # Phrase choisie par TonyNio pour la 1.75 (29/11/2026), à dire exactement ainsi après « Mise à jour terminée... »
+    "1.75": ("Les nouveautés : Anglais, assistance dans les réglages, tu peux parler à mon créateur "
+             "et mémoire plus fine."),
 }
 
 
