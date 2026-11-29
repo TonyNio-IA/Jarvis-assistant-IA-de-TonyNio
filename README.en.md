@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.76**
+**Français : [README.md](README.md)** · **Current version: 1.77**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -50,6 +50,14 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.77
+
+- **Optional Claude Console API key**: say "configure ma clé API"; the key is tested before being kept, stays on this PC, is never spoken or reported. If it fails, Jarvis falls back to your subscription for 30 minutes. Without a key nothing changes.
+- **Better understanding** (from usage reports): creating more profiles, "repasse sur mon profil", leaving a message to a profile, "dans mes documents ouvre lettre de motivation", "affiche mes rendez-vous", "what can I improve on my PC", "installe VLC".
+- **Windows updates**: "est-ce que mon PC est à jour ?" opens Windows Update; a game update summary no longer gets "Je suis à jour".
+- **Claude Code without Git Bash**: the safety check no longer crashes.
+- **Reports** ("Full"): spoken answers are logged when Claude fails; hidden mail/agenda answers keep a failure flag.
 
 ## New in 1.76
 

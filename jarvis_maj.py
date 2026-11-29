@@ -878,9 +878,23 @@ _CHERCHE = re.compile(r"\b(?:cherche|recherche|vérifie|verifie|regarde)\b.*\bmi
 _VERSION = re.compile(r"\b(?:quelle|c'est quoi|tu es en quelle|t'es en quelle)\b.*\bversion\b")
 
 
+# Rapport du 29/11/2026 : « fais-moi un résumé de la dernière mise à jour de League of Legends » et « il y a eu deux mises
+# à jour, vérifie tes sources » recevaient « Je suis à jour : version 1.76 ». Une phrase qui parle d'un jeu, d'un résumé,
+# d'une mise à jour d'autre chose que Jarvis n'est PAS une demande de mise à jour de Jarvis (elle part vers Claude).
+_AUTRE_MAJ = re.compile(
+    r"\b(?:r[ée]sum\w*|raconte\w*|explique\w*|parle\w*|patch\w*|jeux?|league|legends?|legendre|gta|jeta|fortnite|"
+    r"minecraft|valorant|steam|playstation|ps5|xbox|nintendo|fifa|android|iphone|ios|nouveaut\w*|changements?|sorti\w*|"
+    r"sources?)\b|\bil y a eu\b|\bmises? [àa] jour (?:de|du|des|d['’])\s*(?!jarvis\b|windows\b|toi\b|ton\b|ta\b)\w+")
+_MAJ_DE_JARVIS = re.compile(r"\b(?:jarvis|toi[- ]m[êe]me|ton application|ta version|tes programmes)\b")
+_MAJ_SANS_AMBIGUITE = re.compile(r"\b(?:mets|met|mette|mettes|metz|mettez)[- ]+(?:toi|toit|tois)\s+[àa]\s+jour\b"
+                                 r"|\bmettons(?:[- ]nous)?\s+[àa]\s+jour\s*$")
+
+
 def commande(t, demander_confirmation):
     """Renvoie la phrase à dire, ou None. demander_confirmation(action) prépare l'attente d'un « oui »."""
     t = t.replace("’", "'")
+    if (_AUTRE_MAJ.search(t) and not _MAJ_DE_JARVIS.search(t) and not _MAJ_SANS_AMBIGUITE.search(t)):
+        return None
     if _METS_A_JOUR.search(t):
         try:
             trouve = verifier()

@@ -578,6 +578,8 @@ _ACCELERER = re.compile(
     r"\b(?:plus rapide|plus vite|plus fluide|plus performant|accelerer|accelere[rz]?|booster|booste[rz]?|optimiser|"
     r"optimise[rz]?|ameliorer? (?:les )?performances?|ameliorer (?:mon|le) " + _PC + r"|gagner en (?:vitesse|performance)|"
     r"(?:que|quoi) (?:dois[- ]je|je dois|faut[- ]il|il faut) (?:changer|ameliorer|faire)|qu'est-ce que je dois changer|"
+    r"qu'est[- ]ce que (?:je )?(?:peux|pourrais|pourrait) (?:ameliorer|changer|upgrader|optimiser|accelerer)|"
+    r"(?:que|quoi) (?:peux|pourrais)[- ]je (?:ameliorer|changer|upgrader|optimiser|accelerer)|comment (?:puis[- ]je|je peux) (?:ameliorer|optimiser|accelerer)|"
     r"qu'est ce que je dois changer|liberer? (?:de la )?(?:ram|memoire)|"
     r"augmenter (?:ma |la )?(?:ram|memoire)(?: disponible| libre| vive)?|plus de (?:ram|memoire) (?:disponible|libre))\b")
 _FAIBLE = re.compile(r"\b(?:composant|piece|element|point|maillon)s? (?:le |la )?(?:plus )?faibles?\b|\bpoint faible\b|"

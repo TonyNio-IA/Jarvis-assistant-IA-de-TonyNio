@@ -220,6 +220,14 @@ _CHANGER = re.compile(r"\b(?:passe|passer|repasse|repasser|repas|reviens|retourn
 _CEST = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:non|mais non|ah|euh|eh|oui|attends)\W+(?:jarvis\W+)?)?"
                    r"(?:(?:bonjour|salut|coucou|bonsoir)\W+(?:jarvis\W+)?)?"
                    r"(?:c'est moi|moi c'est|c'est|c'é|cet|ces|ses|je suis|ici)\s*(?P<nom>[\w\-']+(?: [\w\-]+){0,2})\W*$")
+# 1.77 (rapports du 29/11/2026) : « Jarvis, c'est Catia. Normalement je dis Jarvis, c'est Catia mais plus fort ! » :
+# le prénom connu après « Jarvis, c'est » suffit, même entouré de quelques mots de la personne qui insiste.
+_CEST_ENTOURE = re.compile(r"^\W*(?:(?:[\w']+\W+){0,8}?)jarvis\W+c'est\s+(?P<nom>[\w\-']+)"
+                           r"(?:\W+(?:mais\W+|et\W+)?(?:plus (?:fort|doucement|lentement|vite)|s'il (?:te|vous) pla[iî]t|merci))?\W*$")
+# « peux-tu créer d'autres profils ? », « on peut ajouter un autre profil ? », « combien de profils je peux avoir ? »
+_QUESTION_PROFILS = re.compile(r"\b(?:peux|peut|pouvez|puis|pourrais|pourriez)\b.*\b(?:cr[ée]+r?|ajouter|faire|avoir|mettre)\b.*"
+                               r"\b(?:d'autres|plusieurs|plus de|un autre|une autre|autres|nouveaux?) profils?\b"
+                               r"|\bcombien de profils\b|\bautant de profils\b")
 _SUPPRIMER = re.compile(r"\b(?:su+p+rime[rs]?|efface|effacer|enl[eè]ve|retire)\b.*?\bprofil\b"
                         r"\s+(?:de |d'|pour )?(?P<nom>[\w\- ]+)")
 
@@ -258,6 +266,15 @@ def commande(t, demander_confirmation):
             enfant = " enfant" if _lire()[ident].get("enfant") else ""
             return (f"Le profil{enfant} de {prenom} est créé, avec sa propre mémoire. "
                     f"Pour l'utiliser, dis : Jarvis, c'est {prenom}.")
+        if _QUESTION_PROFILS.search(t) and not re.search(r"\bpour\s+\w", t):
+            return ("Oui, tu peux en créer autant que tu veux, un par personne, chacun avec sa propre mémoire. "
+                    "Dis par exemple : crée un profil pour Marie. Et pour un enfant : crée un profil enfant pour Léo.")
+        if (re.search(r"\bmon (?:propre )?profil\b", t) and not _CREER.search(t)
+                and not re.search(r"\b(?:quel|quels|quelle|c'est quoi|combien|liste)\b", t)):
+            noms = [n for n in _noms() if n]
+            exemple = noms[0] if noms else "Marie"
+            return (f"Je ne sais pas qui parle. Dis-moi qui tu es : Jarvis, c'est suivi de ton prénom, par exemple Jarvis, c'est {exemple}. "
+                    "Pour le profil principal, dis : passe sur le profil principal.")
         if re.search(r"\b(quels?|liste|combien|montre|dis-moi)\b.*\bprofils\b|\bprofils\b.*\b(existent|disponibles)\b", t):
             noms = _noms()
             if len(noms) <= 1:
@@ -282,7 +299,7 @@ def commande(t, demander_confirmation):
     if re.search(r"^\W*(?:jarvis\W+)?(?:qui suis[- ]je|tu sais qui je suis|à qui (?:tu parles|parles[- ]tu)|"
                  r"tu parles à qui|c'est qui qui te parle)\W*$", t):
         return _qui()
-    m = _CEST.match(t)
+    m = _CEST.match(t) or _CEST_ENTOURE.match(t)
     if m:                                            # « c'est Marie » : seulement pour un prénom connu
         ident = _trouver(m.group("nom"))
         if ident is not None:

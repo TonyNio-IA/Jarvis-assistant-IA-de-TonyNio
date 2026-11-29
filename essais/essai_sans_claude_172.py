@@ -1,0 +1,89 @@
+"""1.72 : Jarvis sans Claude (causette, problèmes, raison des assistants, secours). Sans réseau sauf la recherche."""
+import os, sys, time, json, tempfile
+sys.path.insert(0, r"C:\Jarvis")
+ok = ko = 0
+
+
+def verifie(nom, cond, detail=""):
+    global ok, ko
+    if cond:
+        ok += 1
+    else:
+        ko += 1
+        print("ÉCHEC :", nom, detail)
+
+
+import jarvis_comprendre as c
+c._sans_aide = lambda: True
+c._vous = lambda: False
+propre = lambda x: c.normaliser(x) if hasattr(c, "normaliser") else x.lower()
+for phrase, attendu in [
+    ("est-ce que tu as des émotions", "émotions"), ("as-tu des sentiments", "émotions"),
+    ("je voudrais que tu aies des émotions", "émotions"), ("es-tu content", "émotions"), ("es-tu un robot", "programme"),
+    ("qui t'a créé", "TonyNio"), ("merci jarvis", "plaisir"),
+    ("j'ai 3 pommes j'en ai mangé 2 combien il m'en reste", "il en reste 1"),
+    ("Paul a 5 billes il en perd 2 combien lui en reste-t-il", "il en reste 3"),
+    ("j'ai 10 bonbons j'en ai fait tomber 4 combien il m'en reste", "il en reste 6"),
+]:
+    r = c.repondre([phrase], propre)
+    verifie(phrase, r and attendu.lower() in r.lower(), repr(r))
+for phrase in ["je suis content", "quelle heure est-il", "ouvre chrome"]:
+    r = c.repondre([phrase], propre)
+    verifie("pas de causette : " + phrase, not r or "émotions" not in r, repr(r))
+
+# --- raison des assistants (fichier de réglages isolé)
+import jarvis_assistants as a
+dossier = tempfile.mkdtemp()
+a.FICHIER = os.path.join(dossier, "assistants.json")
+verifie("aucun compte : pas de raison", a.pourquoi_indisponible() == "")
+d = {"consentement": True, "comptes": [
+    {"id": "1", "fournisseur": "gemini", "cle": "x", "actif": True, "pause_jusqua": time.time() + 600,
+     "derniere_erreur": "La limite d'utilisation est atteinte (ou le crédit est épuisé)."},
+    {"id": "2", "fournisseur": "groq", "cle": "x", "actif": False, "pause_jusqua": 0,
+     "derniere_erreur": "La clé est refusée (fausse, expirée ou sans droit)."},
+    {"id": "3", "fournisseur": "mistral", "cle": "x", "actif": True, "pause_jusqua": time.time() + 200,
+     "derniere_erreur": "Impossible de joindre le service"}]}
+json.dump(d, open(a.FICHIER, "w", encoding="utf-8"))
+r = a.pourquoi_indisponible()
+print("Raison :", r)
+verifie("raison gemini limite", "Gemini a atteint sa limite" in r and "10 minutes" in r, r)
+verifie("raison groq clé", "désactivé, sa clé a été refusée" in r, r)
+verifie("raison mistral", "ne répondait pas" in r, r)
+verifie("rien de secret", "x" not in r.replace("ex", "").replace("xi", ""), r)
+verifie("reprendre", a.reprendre_pauses() == 2 and a.pourquoi_indisponible() == "")
+
+# --- pause courte à la première limite, longue si ça revient
+d = {"consentement": True, "comptes": [{"id": "1", "fournisseur": "groq", "cle": a.chiffrer_cle("gsk_test"), "modele": "m",
+                                         "actif": True, "pause_jusqua": 0}]}
+json.dump(d, open(a.FICHIER, "w", encoding="utf-8"))
+a.journaliser = lambda *x, **y: None
+a._poser = lambda *x, **y: (_ for _ in ()).throw(a.Erreur("quota", "La limite d'utilisation est atteinte."))
+a.demander("quelle est la capitale du Pérou")
+p1 = a.compte("1")["pause_jusqua"] - time.time()
+verifie("1re limite : pause courte", 0 < p1 <= a.PAUSE_QUOTA_COURTE_S + 2, p1)
+a.modifier_compte("1", pause_jusqua=0)
+a.oublier()
+a.demander("quelle est la capitale du Chili")
+p2 = a.compte("1")["pause_jusqua"] - time.time()
+verifie("2e limite : une heure", p2 > 3000, p2)
+a._poser = lambda *x, **y: (_ for _ in ()).throw(a.Erreur("modele", "Adresse ou modèle introuvable."))
+a.modifier_compte("1", pause_jusqua=0)
+a.oublier()
+a.demander("quelle est la capitale de Cuba")
+verifie("modèle introuvable : on en choisira un autre", a.compte("1")["modele"] == "")
+
+# --- secours de jarvis_claude : assistants bloqués -> recherche, sinon la raison
+import jarvis_claude as jc
+jc.claude.demander = lambda m, morceau=None: ("Cette demande a besoin de Claude, que je n'ai pas sur ce PC.", True)
+jc.jarvis_personnalite.vouvoiement = lambda: False
+d = {"consentement": True, "comptes": [{"id": "1", "fournisseur": "gemini", "cle": "x", "actif": True,
+                                        "pause_jusqua": time.time() + 600, "derniere_erreur": "La limite d'utilisation est atteinte."}]}
+json.dump(d, open(a.FICHIER, "w", encoding="utf-8"))
+r, e = jc.demander_avec_secours("quelle est la capitale de l'Australie", "quelle est la capitale de l'Australie")
+verifie("secours : recherche", "Canberra" in (r or ""), r)
+r, e = jc.demander_avec_secours("raconte-moi ta journée en détail", "raconte-moi ta journée en détail")
+print("Secours sans réponse :", r)
+verifie("secours : raison", "Tes assistants ne peuvent pas répondre" in (r or ""), r)
+verifie("plus jamais « besoin de Claude » muet", "besoin de Claude" not in (r or ""), r)
+print(f"{ok} réussis, {ko} échecs")
+sys.exit(1 if ko else 0)

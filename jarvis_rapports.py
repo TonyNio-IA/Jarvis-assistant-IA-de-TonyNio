@@ -306,6 +306,10 @@ _EPELE = re.compile(r"\b(?:[A-Za-z][\s-]){4,}[A-Za-z]\b")
 _REP_ERREUR = re.compile(r"n'arrive pas|pas pu |pas disponible|limite|probl[eè]me|erreur|n'ai pas (?:Claude|trouv)|je ne trouve pas", re.I)
 
 
+_REP_ECHEC = re.compile(r"pas possible|je ne peux pas|n'arrive pas|pas pu |pas acc[èe]s|n'ai pas acc[èe]s|pas de moyen|"
+                        r"impossible|je ne sais pas|pas compris|n'ai pas compris|pas connect|pas reli", re.I)
+
+
 def anonymiser(texte, longueur=300):
     """Le texte, sans rien qui permette de reconnaître ou de situer la personne."""
     t = str(texte or "")
@@ -532,6 +536,8 @@ def conversation(texte_demande, texte_reponse, par="", autre=""):
         texte_demande, autre = sans_contenu_prive(texte_demande), sans_contenu_prive(autre)
     infos = {"demande": anonymiser(texte_demande, 400),
              "reponse": REPONSE_CACHEE if prive else anonymiser(texte_reponse, 600)}
+    if prive and _REP_ECHEC.search(str(texte_reponse or "")):
+        infos["echec"] = True       # 1.77 : la réponse reste cachée, mais on sait que Jarvis n'a pas su faire
     if par in ("local", "claude"):
         infos["par"] = par
     if autre and str(autre).strip().lower() != str(texte_demande).strip().lower():

@@ -187,7 +187,12 @@ def commande_consulter(t):
     prochain = re.search(r"^\W*(?:jarvis\W+)?(?:c'est quoi|quel est|quels sont|dis[- ]moi|donne[- ]moi)?\s*"
                          r"(?:mon|mes|le|les|notre|nos)?\s*prochains? (?:rendez[- ]vous|rdv)\W*$", t, re.I)
     if not prochain and not re.search(r"\b(qu'est-ce qu(?:'on|e j'ai|e tu as|e nous avons)|quel est le programme|quels sont les rendez-vous|"
-                     r"calendrier|agenda|on a quoi|j'ai quoi|qu'y a-t-il)\b", t):
+                     r"calendrier|agenda|on a quoi|j'ai quoi|qu'y a-t-il)\b"
+                     # 1.77 (rapports du 29/11/2026) : « tu peux m'afficher mes rendez-vous », « ai-je des rendez-vous »
+                     r"|\b(?:affich\w*|montr\w*|donn\w*|lis|lire|list\w*|regard\w*|consult\w*)(?:-moi|-nous| moi)?\s+"
+                     r"(?:tous |toutes )?(?:mes|mon|nos|notre|les|le)\s+(?:rendez[- ]vous|rdv|programme)\b"
+                     r"|\bquels sont (?:mes|nos) (?:rendez[- ]vous|rdv)\b"
+                     r"|\b(?:ai[- ]je|avons[- ]nous|y a-t-il|est-ce que j'ai|est-ce qu'on a)\s+(?:des |un |d')?(?:rendez[- ]vous|rdv)\b", t):
         return None
     if re.search(r"\b(fait|fais|faire)\b", t):
         return None                                  # « qu'est-ce qu'on a fait aujourd'hui » : le résumé
@@ -342,7 +347,13 @@ def evenements_du_jour(decalage=0):
 
 _MESSAGE = re.compile(r"^\W*(?:jarvis\W+)?(?:dis|dites|r[ée]p[eè]te)[- ](?:à|a) (?P<nom>[\w\-]+(?: [\w\-]+)?) (?:que |qu')(?P<texte>.+)$"
                       r"|^\W*(?:jarvis\W+)?(?:laisse|transmets|donne)(?:-lui)? un message (?:à|a|pour) (?P<nom2>[\w\-]+)\s*:?\s*"
-                      r"(?:pour (?:lui )?dire (?:que |qu')?)?(?P<texte2>.+)$")
+                      r"(?:pour (?:lui )?dire (?:que |qu')?)?(?P<texte2>.+)$"
+                      # 1.77 (rapports du 29/11/2026) : « que tu entendras Léa, dis-lui que elle aille... »
+                      r"|^\W*(?:jarvis\W+)?(?:(?:quand|d[èe]s que|lorsque|si|que)\s+)?tu (?:entendras|entends|verras|vois|croiseras)\s+"
+                      r"(?P<nom3>[\w\-]+)\W+(?:dis|dit|dites)[- ]lui\s+(?:que |qu')?(?P<texte3>.+)$"
+                      # « le message à Léa de surveiller les patates », « laissez un message Léa de... »
+                      r"|^\W*(?:jarvis\W+)?(?:(?:la|le|un|ce|laisse|laissez|laisser)\s+)+message\s+(?:(?:à|a|pour)\s+)?"
+                      r"(?P<nom4>[\w\-]+)\s+(?:de |d'|que |qu')(?P<texte4>.+)$")
 
 
 def commande_message(t, moi=None):
@@ -351,14 +362,17 @@ def commande_message(t, moi=None):
     m = _MESSAGE.match(t.replace("’", "'"))
     if not m:
         return None
-    nom, texte = (m.group("nom"), m.group("texte")) if m.group("nom") else (m.group("nom2"), m.group("texte2"))
+    for n_, t_ in (("nom", "texte"), ("nom2", "texte2"), ("nom3", "texte3"), ("nom4", "texte4")):
+        if m.group(n_):
+            nom, texte = m.group(n_), m.group(t_)
+            break
     moi_id = (jarvis_profils.actif() or "") if moi is None else moi
     ident = moi_id if re.fullmatch(r"(?:je|j|moi|j'ai)", (nom or "").strip().lower()) else _qui(nom)
     if ident is None:
         return None                          # « dis à Google que... » : pas un membre du foyer
     if ident == moi_id:
         return "C'est toi ! Je ne peux pas te laisser un message à toi-même. Pour t'en souvenir, demande-moi un rappel."
-    texte = texte.strip(" .!?")
+    texte = texte.strip(" .!?,;:")
     if not texte:
         return None
     de = (jarvis_profils.prenom_actif() or "") if moi is None else _prenom(moi)

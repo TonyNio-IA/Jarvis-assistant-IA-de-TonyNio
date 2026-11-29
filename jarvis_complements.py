@@ -9,6 +9,7 @@
   - « envoie ton rapport » : le rapport (si la personne a accepté les rapports) ;
   - « réessaie les assistants » : les assistants mis en pause après une limite repartent.
 Chaque fonction renvoie la phrase à dire, ou None. Ne lève jamais d'erreur."""
+import difflib
 import os
 import re
 import threading
@@ -52,11 +53,15 @@ def meteo(t, brut, commande_meteo):
 # ------------------------------------------------------------------ Windows
 _WINDOWS_UPDATE = re.compile(r"\bwindows update\b|\bmises? (?:à|a) jour (?:de |du |sur )?(?:windows|l'ordinateur|l'ordi|mon pc|du pc)\b|"
                              r"\b(?:mets|mettre|met|fais|faire) (?:à|a) jour (?:windows|l'ordinateur|mon pc|le pc)\b|"
-                             r"\b(?:mets|met) (?:windows|mon pc|le pc|l'ordinateur) (?:à|a) jour\b")
+                             r"\b(?:mets|met) (?:windows|mon pc|le pc|l'ordinateur) (?:à|a) jour\b|"
+                             r"\b(?:mon|le|ce) (?:pc|ordinateur|ordi|windows) (?:est|est-il|est il|serait|est-ce qu'il est) (?:bien |vraiment |totalement )?(?:à|a) jour\b|"
+                             r"\bwindows (?:est|est-il|est il) (?:bien )?(?:à|a) jour\b|"
+                             r"\bmises? (?:à|a) jour (?:(?:à|a) (?:faire|installer)|disponibles?|en attente)\b.{0,15}\b(?:mon|le|ce) (?:pc|ordinateur|ordi)\b")
 
 
 def windows_update(t):
-    if not _WINDOWS_UPDATE.search(t) or re.search(r"\bjarvis\b.*\bjour\b.*\bjarvis\b", t):
+    if (not _WINDOWS_UPDATE.search(t) or re.search(r"\bjarvis\b.*\bjour\b.*\bjarvis\b", t)
+            or re.search(r"\bjour\b.*\b(?:jarvis|toi)\b", t)):
         return None
     os.startfile("ms-settings:windowsupdate")
     return _tu("J'ouvre Windows Update. Clique sur « Rechercher des mises à jour » ; Windows peut demander de redémarrer le PC.",
@@ -117,9 +122,43 @@ def _dossiers():
     return sortie
 
 
-def trouver_fichiers(termes, extensions=(), limite_s=4.0):
+_DOCUMENTS = (".pdf", ".doc", ".docx", ".odt", ".rtf", ".xls", ".xlsx", ".ods", ".csv", ".ppt", ".pptx", ".odp", ".txt")
+_LIEUX = (("documents", re.compile(r"\b(?:dans|sur|depuis|de) (?:mes |mon |le |les |ma |la )?(?:documents?|docs)\b")),
+          ("bureau", re.compile(r"\b(?:dans|sur|depuis|de) (?:mon |le |ce |l')?(?:bureau|desktop)\b")),
+          ("telechargements", re.compile(r"\b(?:dans|sur|depuis|de) (?:mes |les |le |mon )?(?:t[ée]l[ée]chargements?|downloads?)\b")))
+_NOMS_LIEU = {"documents": ("documents", "document"), "bureau": ("desktop", "bureau"),
+              "telechargements": ("downloads", "telechargements")}
+_OUVRIR_FICHIER = re.compile(r"^\W*(?:jarvis\W+)?(?:[\w']+\W+){0,3}?(?:(?:peux|pourrais|veux)[- ]tu\W+)?(?:(?:s'il (?:te|vous) pla[iî]t\W+))?"
+                             r"(?:ouvre|ouvrir|ouvres|affiche|lance|trouve|retrouve)(?:-moi| moi)?\s+"
+                             r"(?:le |la |l'|mon |ma |un |une |mes )?"
+                             r"(?:(?P<genre>fichier|document|doc|pdf|word|excel|tableur|tableau excel|présentation powerpoint|powerpoint)[\s,]+)?"
+                             r"(?:pdf |word |excel )?(?:qui s'appelle |nommé |appelé |intitulé |de |du |des |d')?(?P<nom>.+?)\W*$")
+
+
+def _dossiers_du_lieu(lieu):
+    tous = _dossiers()
+    if not lieu:
+        return tous
+    voulus = _NOMS_LIEU[lieu]
+    choisis = [d for d in tous if os.path.basename(d).lower() in voulus or os.path.basename(d).lower().startswith("onedrive")]
+    return choisis or tous
+
+
+def _correspond(termes, simple, flou):
+    if not flou:
+        return all(m in simple for m in termes)
+    mots = [x for x in re.split(r"[^a-z0-9]+", simple) if x]
+    for m in termes:
+        if m in simple:
+            continue
+        if len(m) < 4 or not any(difflib.SequenceMatcher(None, m, w).ratio() >= 0.75 for w in mots):
+            return False
+    return True
+
+
+def trouver_fichiers(termes, extensions=(), limite_s=4.0, dossiers=None, flou=False):
     trouves, fin = [], time.time() + limite_s
-    for racine in _dossiers():
+    for racine in (dossiers if dossiers is not None else _dossiers()):
         for dossier, sous, fichiers in os.walk(racine):
             sous[:] = [s for s in sous if not s.startswith((".", "$")) and s.lower() not in ("appdata", "node_modules")]
             for f in fichiers:
@@ -127,7 +166,7 @@ def trouver_fichiers(termes, extensions=(), limite_s=4.0):
                 if extensions and ext.lower() not in extensions:
                     continue
                 simple = _simple(base).replace("_", " ").replace("-", " ")
-                if all(m in simple for m in termes):
+                if _correspond(termes, simple, flou):
                     chemin = os.path.join(dossier, f)
                     try:
                         trouves.append((os.path.getmtime(chemin), chemin))
@@ -142,19 +181,41 @@ def trouver_fichiers(termes, extensions=(), limite_s=4.0):
 
 
 def ouvrir_fichier(t):
-    m = _FICHIER.match(t)
+    """« ouvre le fichier lettre de motivation », mais aussi « dans mes documents ouvre lettre de motivation »,
+    « ouvre lettre motivation » (1.77, rapports du 29/11/2026 : Jarvis cherchait une application)."""
+    lieu = None
+    sans_lieu = t
+    for nom_lieu, motif in _LIEUX:
+        if motif.search(sans_lieu):
+            lieu = lieu or nom_lieu
+            sans_lieu = motif.sub(" ", sans_lieu)
+    sans_lieu = re.sub(r"\s{2,}", " ", sans_lieu).strip()
+    if re.search(r"\b(?:comment|pourquoi|quand|où|qu'est-ce que|est-ce que|combien)\b", sans_lieu):
+        return None                          # une question, pas l'ordre d'ouvrir un fichier
+    m = _OUVRIR_FICHIER.match(sans_lieu) or _FICHIER.match(sans_lieu)
     if not m:
         return None
     genre = m.group("genre")
     termes = [x for x in re.split(r"[\s'’]+", _simple(m.group("nom"))) if x and x not in _VIDES]
     if not termes or len(termes) > 8:
         return None
-    trouves = trouver_fichiers(termes, _EXTENSIONS.get(genre, ()))
+    if not genre and not lieu and len(termes) < 2:
+        return None                          # « ouvre chrome » : une application, pas un fichier
+    extensions = _EXTENSIONS.get(genre, ()) if genre else _DOCUMENTS
+    dossiers = _dossiers_du_lieu(lieu)
+    trouves = trouver_fichiers(termes, extensions, dossiers=dossiers)
+    if not trouves:
+        trouves = trouver_fichiers(termes, extensions, dossiers=dossiers, flou=True)   # « l'être motivation »
     nom = " ".join(termes)
     if not trouves:
-        return _tu(f"Je n'ai trouvé aucun fichier « {nom} » sur ton Bureau, dans tes Documents, tes Téléchargements ou OneDrive. "
+        if not genre and not lieu:
+            return None                      # rien de tel : c'est peut-être une application
+        ou = {"documents": "dans tes Documents", "bureau": "sur ton Bureau",
+              "telechargements": "dans tes Téléchargements"}.get(lieu, "sur ton Bureau, dans tes Documents, tes Téléchargements ou OneDrive")
+        ou_v = ou.replace("tes ", "vos ").replace("ton ", "votre ")
+        return _tu(f"Je n'ai trouvé aucun fichier « {nom} » {ou}. "
                    "Redis-moi son nom, ou dis : cherche le fichier, suivi d'un mot de son nom.",
-                   f"Je n'ai trouvé aucun fichier « {nom} » sur votre Bureau, dans vos Documents, vos Téléchargements ou OneDrive. "
+                   f"Je n'ai trouvé aucun fichier « {nom} » {ou_v}. "
                    "Redites-moi son nom, ou dites : cherche le fichier, suivi d'un mot de son nom.")
     os.startfile(trouves[0])
     titre = os.path.splitext(os.path.basename(trouves[0]))[0]

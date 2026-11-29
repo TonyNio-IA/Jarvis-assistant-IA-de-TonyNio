@@ -93,7 +93,7 @@ def rapport(nom, *args, **kwargs):
     except Exception as erreur_rapport:
         print("(Rapports :", nom, type(erreur_rapport).__name__, ")")
 
-VERSION = "1.76"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.77"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -134,6 +134,53 @@ MODELE_POINT_DU_JOUR = "sonnet"   # "opus" = plus puissant, mais consomme nettem
 # seulement les outils dont il a besoin (environ 4 fois moins de texte envoyé à chaque question).
 # --setting-sources : on ne relit pas les réglages et plugins de l'utilisateur (centaines de Mo chez certains) :
 # ~6 s de démarrage en moins à chaque lancement de Claude Code (mesuré le 29/11/2026). Le garde-fou passe par --settings.
+FICHIER_CLE_API = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cle_api.txt")
+
+
+_RETRY_SANS_CLE = "\x00retry_sans_cle"      # signal interne : refaire la demande avec l'abonnement
+_CLE_HS_JUSQUA = 0                           # la cle est mise de cote jusqu'a cet instant
+_ERREUR_CLE = re.compile(r"credit balance|api[ _-]?key|authentication|permission_error|\b40[12]\b|billing|"
+                         r"insufficient|rate[ _-]?limit|\b429\b|overloaded", re.I)
+
+
+def _cle_du_fichier():
+    """La cle de cle_api.txt (ligne sk-ant-...), ou "" si le fichier est absent, vide ou sans cle."""
+    try:
+        if os.path.exists(FICHIER_CLE_API):
+            with open(FICHIER_CLE_API, encoding="utf-8-sig") as f:
+                for ligne in f:
+                    ligne = ligne.strip()
+                    if ligne.startswith("sk-ant-") and " " not in ligne:
+                        return ligne
+    except Exception:
+        pass
+    return ""
+
+
+def _env_claude():
+    """Environnement du sous-processus Claude : si cle_api.txt contient une cle de la Console (sk-ant-...),
+    Claude facture l'API (credit Max) ; sinon, ou si la cle vient d'echouer, forfait Max comme avant."""
+    env = os.environ.copy()
+    if "ANTHROPIC_API_KEY" not in env and time.time() >= _CLE_HS_JUSQUA:
+        cle = _cle_du_fichier()
+        if cle:
+            env["ANTHROPIC_API_KEY"] = cle
+    return env
+
+
+def _cle_en_cause(texte):
+    """Vrai (et la cle est mise de cote 30 minutes) si une erreur de Claude vient de la cle API : refusee,
+    credit epuise, limite de l'API... Jarvis repasse alors sur l'abonnement Claude."""
+    global _CLE_HS_JUSQUA
+    if "ANTHROPIC_API_KEY" in os.environ or time.time() < _CLE_HS_JUSQUA or not _cle_du_fichier():
+        return False
+    if not _ERREUR_CLE.search(texte or ""):
+        return False
+    _CLE_HS_JUSQUA = time.time() + 1800
+    print("Cle API refusee ou epuisee : retour sur l'abonnement Claude pendant 30 minutes.")
+    return True
+
+
 OPTIONS_LEGERES = ["--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "project,local"]
 
 
@@ -145,8 +192,11 @@ def _reglages_garde():
     if python.lower().endswith("/python.exe") and os.path.exists(python[:-len("python.exe")] + "pythonw.exe"):
         python = python[:-len("python.exe")] + "pythonw.exe"      # pythonw : jamais de fenêtre noire qui clignote
     garde = os.path.join(DOSSIER_JARVIS, "jarvis_garde_jeux.py").replace("\\", "/")
+    # Forme directe (command + args) : aucun shell, donc rien qui dépende de Git Bash. L'ancienne forme « "python" "script" » échouait
+    # sur les PC sans Git Bash (PowerShell affichait les guillemets au lieu de lancer le programme) et Claude Code bloquait alors
+    # toutes les commandes PowerShell de Claude. Vérifié pour de vrai le 29/11/2026 (tests/essai_hook_exec_177.py).
     return json.dumps({"hooks": {"PreToolUse": [{"matcher": "PowerShell|Bash",
-                                                  "hooks": [{"type": "command", "command": f'"{python}" "{garde}"',
+                                                  "hooks": [{"type": "command", "command": python, "args": [garde],
                                                              "timeout": 20}]}]}})
 OUTILS = "PowerShell,WebSearch,WebFetch,Read"        # agir sur le PC, chercher sur le web, lire un fichier
 OUTILS_POINT_DU_JOUR = "WebSearch,WebFetch"
@@ -295,7 +345,7 @@ VOCABULAIRE = ("Demandes à l'assistant vocal Jarvis : mets de la musique, mets 
                "Active le mode nuit, désactive le mode nuit, parle plus vite, parle à vitesse normale, "
                "prends une voix de femme, reprends la voix d'Henri, active le Bluetooth, ajoute à la liste, "
                "lis-moi la liste, fais défiler, remonte, reviens en arrière, avance de 30 secondes, résume la page, "
-               "active le mode enfant, raconte-moi une histoire. "
+               "active le mode enfant, raconte-moi une histoire, configure ma clé API, retire ma clé API. "
                "Jarvis, " + (jarvis_config.PRENOM + ", " if jarvis_config.PRENOM else "")
                + jarvis_commandes.VILLE_DEFAUT[0] + ", "
                + (jarvis_commandes.LIEUX_CONNUS + ", " if jarvis_commandes.LIEUX_CONNUS else "")
@@ -1181,7 +1231,7 @@ class ClaudeContinu:
              "--append-system-prompt", self._consignes(),
              "--permission-mode", MODE_PERMISSIONS, "--model", MODELE,
              *OPTIONS_LEGERES, "--settings", _reglages_garde(), "--tools", self.outils or OUTILS],
-            cwd=DOSSIER_JARVIS, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            cwd=DOSSIER_JARVIS, env=_env_claude(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
             bufsize=1, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         threading.Thread(target=self._lire, args=(self.proc.stdout, self.sorties),
@@ -1211,6 +1261,12 @@ class ClaudeContinu:
         self.proc = None
 
     def demander(self, texte, delai=DELAI_MAX_CLAUDE, morceau=None):
+        r = self._demander_une_fois(texte, delai, morceau)
+        if r[0] == _RETRY_SANS_CLE:                # la cle API a echoue : on refait avec l'abonnement
+            r = self._demander_une_fois(texte, delai, morceau)
+        return r
+
+    def _demander_une_fois(self, texte, delai=DELAI_MAX_CLAUDE, morceau=None):
         """Renvoie (réponse, erreur). morceau : fonction appelée avec chaque bout de texte dès que Claude
         l'écrit (longues histoires : Jarvis commence à lire sans attendre la fin)."""
         with self.verrou:
@@ -1273,6 +1329,9 @@ class ClaudeContinu:
                 reponse = str(donnees.get("result") or "").strip()
                 if donnees.get("is_error") or not reponse:
                     print("Claude (erreur) :", ligne[:500])
+                    if _cle_en_cause(ligne):
+                        self.arreter()
+                        return _RETRY_SANS_CLE, True
                     etat = etat_compte_claude()
                     if etat in ("deconnecte", "sans_abonnement") or "limit" in ligne.lower():
                         return message_limite(etat), True
@@ -1652,6 +1711,13 @@ def _tuer(proc):
 
 
 def demander_a_claude(demande, consignes=CONSIGNES, delai=DELAI_MAX_CLAUDE):
+    r = _demander_a_claude_une_fois(demande, consignes, delai)
+    if r[0] == _RETRY_SANS_CLE:
+        r = _demander_a_claude_une_fois(demande, consignes, delai)
+    return r
+
+
+def _demander_a_claude_une_fois(demande, consignes=CONSIGNES, delai=DELAI_MAX_CLAUDE):
     """Demande ponctuelle (programme lancé pour une seule question), utilisée pour
     le point du jour, qui a ses propres consignes et le modèle le plus puissant.
     Renvoie (réponse, erreur)."""
@@ -1672,6 +1738,7 @@ def demander_a_claude(demande, consignes=CONSIGNES, delai=DELAI_MAX_CLAUDE):
         proc = proc_ponctuel = subprocess.Popen(
             commande,
             cwd=DOSSIER_JARVIS,
+            env=_env_claude(),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -1696,6 +1763,8 @@ def demander_a_claude(demande, consignes=CONSIGNES, delai=DELAI_MAX_CLAUDE):
     except Exception:
         donnees = None
     if not donnees:
+        if _cle_en_cause((erreurs or "") + sortie):
+            return _RETRY_SANS_CLE, True
         print("Claude (erreurs) :", (erreurs or "").strip() or sortie)
         if "limit" in ((erreurs or "") + sortie).lower():
             return proposer_un_assistant(message_limite()), True
@@ -1703,6 +1772,8 @@ def demander_a_claude(demande, consignes=CONSIGNES, delai=DELAI_MAX_CLAUDE):
     reponse = str(donnees.get("result") or "").strip()
     if donnees.get("is_error") or not reponse:
         print("Claude (erreur) :", sortie[:500])
+        if _cle_en_cause(sortie):
+            return _RETRY_SANS_CLE, True
         return "Claude a rencontré un problème avec cette demande.", True
     return re.sub(r"[*_#`>]", "", reponse), False
 
@@ -1711,6 +1782,13 @@ proc_mission = None           # programme Claude de l'étape de mission en cours
 
 
 def demander_mission(demande, consignes, delai=DELAI_MAX_CLAUDE, outils=None):
+    r = _demander_mission_une_fois(demande, consignes, delai, outils)
+    if r[0] == _RETRY_SANS_CLE:
+        r = _demander_mission_une_fois(demande, consignes, delai, outils)
+    return r
+
+
+def _demander_mission_une_fois(demande, consignes, delai=DELAI_MAX_CLAUDE, outils=None):
     """Une étape de mission (jarvis_mission.py) : Claude avec les outils habituels de Jarvis ET le garde-fou des permissions
     (le même --settings que la conversation), arrêtable par arreter_mission(). Renvoie (réponse, erreur)."""
     global proc_mission
@@ -1728,7 +1806,7 @@ def demander_mission(demande, consignes, delai=DELAI_MAX_CLAUDE, outils=None):
     proc = None
     try:
         proc = proc_mission = subprocess.Popen(
-            commande, cwd=DOSSIER_JARVIS, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            commande, cwd=DOSSIER_JARVIS, env=_env_claude(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         sortie, erreurs = proc.communicate(timeout=delai)
     except subprocess.TimeoutExpired:
@@ -1745,6 +1823,8 @@ def demander_mission(demande, consignes, delai=DELAI_MAX_CLAUDE, outils=None):
     except Exception:
         donnees = None
     if not donnees:
+        if _cle_en_cause((erreurs or "") + sortie):
+            return _RETRY_SANS_CLE, True
         print("Claude (mission, erreurs) :", (erreurs or "").strip() or sortie)
         if "limit" in ((erreurs or "") + sortie).lower():
             return "Tu as atteint la limite d'utilisation de Claude pour le moment.", True
@@ -1752,6 +1832,8 @@ def demander_mission(demande, consignes, delai=DELAI_MAX_CLAUDE, outils=None):
     reponse = str(donnees.get("result") or "").strip()
     if donnees.get("is_error") or not reponse:
         print("Claude (mission, erreur) :", sortie[:500])
+        if _cle_en_cause(sortie):
+            return _RETRY_SANS_CLE, True
         return "Claude a rencontré un problème avec cette étape.", True
     return re.sub(r"[*_#`>]", "", reponse), False
 
@@ -2403,6 +2485,12 @@ def traiter(demande, recognizer):
             etape=f"whisper {whisper_ici:.1f} s, claude {time.time() - debut_traitement:.1f} s")
     if erreur:
         rapport("erreur", "claude", texte=str(reponse))
+        try:        # 1.77 : la réponse dite est notée dans le rapport complet (jamais dans la mémoire), sinon on ne sait pas ce qui a été répondu
+            import jarvis_rapports
+            if not jarvis_enfant.actif() and not jarvis_memoire._invite():
+                jarvis_rapports.conversation(derniers_textes[0] if derniers_textes else demande, str(reponse), "claude", demande)
+        except Exception as erreur_note:
+            print("Rapport (réponse en erreur) :", erreur_note)
     if not erreur:
         reponse = jarvis_enfant.appliquer(reponse)              # résumé de l'histoire gardé pour la suite
         reponse = jarvis_extras.appliquer_recette(reponse)     # étapes de la recette gardées pour « étape suivante »

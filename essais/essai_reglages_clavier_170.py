@@ -1,0 +1,83 @@
+# -*- coding: utf-8 -*-
+"""Lot UI 3 : ouvre les Réglages (copie isolée, comme essai_onglet_conversation), puis SANS clic ni frappe réelle
+(événements envoyés à la fenêtre de l'essai seulement) : chaque rubrique prend le focus au clavier, Entrée ouvre la
+rubrique, Bas passe à la suivante ; les 14 onglets sont tous là, avec les mêmes noms ; titres de familles présents."""
+import os, sys, tempfile, threading, time
+sys.stdout.reconfigure(encoding="utf-8")
+os.environ["JARVIS_JOURNAL_ESSAI"] = os.path.join(tempfile.mkdtemp(prefix="reglages_clavier_"), "journal.jsonl")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import jarvis_reglages_ui as ui
+BONS, RATES = [], []
+res = {}
+
+
+def verifier(nom, cond, detail=""):
+    (BONS if cond else RATES).append(nom)
+    print(("  ok   " if cond else "  NON  "), nom, ("| " + str(detail)) if detail and not cond else "")
+
+
+NOMS = ["Son", "Conversation vocale bêta", "Assistants", "Profils", "Comptes", "Historique", "Rapports", "Apparence",
+        "Réacteur", "Alertes", "Système", "Santé", "Aide", "À propos"]
+vrai_tk = ui.tk.Tk if hasattr(ui, "tk") else None
+import tkinter
+_init = tkinter.Tk.__init__
+
+
+def init(self, *a, **k):
+    _init(self, *a, **k)
+    res["racine"] = self
+tkinter.Tk.__init__ = init
+ui._fenetre["page"] = "Apparence"
+ui.ouvrir()
+for _ in range(80):
+    time.sleep(0.1)
+    if "racine" in res and ui._fenetre.get("ouverte"):
+        break
+time.sleep(2.0)
+r = res.get("racine")
+fait = threading.Event()
+
+
+def essai():
+    try:
+        tous = []
+
+        def parcourir(w):
+            for c in w.winfo_children():
+                tous.append(c)
+                parcourir(c)
+        parcourir(r)
+        lignes = [w for w in tous if isinstance(w, tkinter.Canvas) and str(w.cget("takefocus")) == "1"]
+        res["n_lignes"] = len(lignes)
+        textes = [str(w.cget("text")) for w in tous if isinstance(w, tkinter.Label)]
+        res["familles"] = [t for t in ("AUDIO ET VOIX", "ASSISTANTS", "PERSONNES", "MÉMOIRE ET\nCONFIDENTIALITÉ",
+                                       "APPARENCE\nET SYSTÈME", "AIDE") if t in textes]
+        lignes[0].focus_force()
+        r.update()
+        res["focus0"] = r.focus_get() is lignes[0]
+        lignes[0].event_generate("<Down>")
+        r.update()
+        res["bas"] = r.focus_get() is lignes[1]
+        lignes[1].event_generate("<Return>")
+        r.update()
+        res["contour"] = str(lignes[1].cget("highlightthickness")) != "0"
+    except Exception as e:
+        res["erreur"] = repr(e)
+    finally:
+        fait.set()
+
+
+r.after(0, essai)
+fait.wait(15)
+verifier("aucune erreur", "erreur" not in res, res.get("erreur"))
+verifier("15 rubriques atteignables au clavier (dont Assistance, 1.72)", res.get("n_lignes") == 15, res.get("n_lignes"))
+verifier("les 6 titres de familles sont affichés", len(res.get("familles", [])) == 6, res.get("familles"))
+verifier("une rubrique prend le focus", res.get("focus0"))
+verifier("Bas passe à la rubrique suivante", res.get("bas"))
+verifier("contour visible au focus", res.get("contour"))
+src = open(ui.__file__, encoding="utf-8").read()
+verifier("les 14 noms d'onglets sont inchangés (commandes à la voix)", all(f'("{n}", ' in src for n in NOMS))
+verifier("la page d'ouverture reste Apparence", 'montrer(depart if depart in dict(pages) else "Apparence"' in src)
+print(f"\n{len(BONS)} réussis, {len(RATES)} ratés.")
+sys.stdout.flush()
+os._exit(1 if RATES else 0)

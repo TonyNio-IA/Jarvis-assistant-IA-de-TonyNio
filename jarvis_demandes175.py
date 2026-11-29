@@ -683,7 +683,22 @@ def liberer_place(s):
 
 
 # ---------- installer un programme avec winget (toujours avec confirmation) ----------
-_INSTALLER = re.compile(r"^\W*(?:jarvis\W+)?(?:peux[- ]tu |tu peux )?(?:installe|installer|telecharge|telecharger)(?:-moi| moi)?\s+"
+_LETTRES = {"a": "a", "ah": "a", "be": "b", "ce": "c", "se": "c", "sait": "c", "ses": "c", "de": "d", "e": "e", "ef": "f", "ge": "g",
+            "ache": "h", "hache": "h", "ji": "j", "ka": "k", "elle": "l", "el": "l", "aile": "l", "emme": "m", "em": "m", "enne": "n",
+            "en": "n", "o": "o", "pe": "p", "ku": "q", "cu": "q", "erre": "r", "er": "r", "esse": "s", "te": "t", "u": "u",
+            "ve": "v", "vais": "v", "vi": "v", "vé": "v", "iks": "x", "ix": "x", "zed": "z"}
+
+
+def _lettres_dites(nom):
+    """« vais elle sait » (VLC entendu lettre par lettre) -> « vlc » ; sinon le nom tel quel."""
+    import unicodedata
+    mots = [unicodedata.normalize("NFKD", m).encode("ascii", "ignore").decode() for m in nom.lower().split()]
+    if 2 <= len(mots) <= 4 and all(m in _LETTRES for m in mots):
+        return "".join(_LETTRES[m] for m in mots)
+    return nom
+
+
+_INSTALLER = re.compile(r"^\W*(?:jarvis\W+)?(?:peux[- ]tu |tu peux )?(?:installe|installer|installes|install|telecharge|telecharger)(?:-moi| moi)?\s+"
                         r"(?:le logiciel |le programme |l'application |l'appli |le |la |les |l')?(.{2,40}?)(?: sur (?:mon )?(?:pc|ordinateur|ordi))?\W*$")
 _PAS_INSTALLER = re.compile(r"\b(?:ia|ollama|claude|assistant|mise a jour|jarvis|gratuite|windows|pilote|pilotes)\b")
 _OUI = re.compile(r"^\W*(?:jarvis\W+)?(?:oui|ok|d'accord|vas-y|vas y|go|confirme|c'est bon|oui vas-y|oui vas y|oui installe)\W*$")
@@ -766,7 +781,7 @@ def installer_programme(s):
     m = _INSTALLER.match(s)
     if not m or _PAS_INSTALLER.search(s):
         return None
-    nom = m.group(1).strip()
+    nom = _lettres_dites(m.group(1).strip())
     try:
         import jarvis_permissions
         if jarvis_permissions.niveau("installation") == "interdit":

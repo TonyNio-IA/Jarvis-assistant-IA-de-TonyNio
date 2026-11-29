@@ -2566,6 +2566,7 @@ def _commande_instantanee(textes, annoncer=None):
                              lambda: __import__("jarvis_disque").commande(t),   # avant les rappels (« préviens-moi »)
                              lambda: __import__("jarvis_ia_locale").commande(t),  # « installe une IA gratuite sur mon PC »
                              lambda: __import__("jarvis_logiciels").commande(t, demander_confirmation, annoncer),  # « installe VLC », « épelle chat » (1.76)
+                             lambda: __import__("jarvis_cle_api").commande(t, demander_confirmation, annoncer),  # « configure ma clé API » (1.77)
                              lambda: _commande_reglage_micro(t, annoncer),
                              lambda: commande_micro(t),
                              lambda: commande_choix_micro(t),

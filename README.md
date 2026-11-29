@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.76**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.77**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -48,6 +48,15 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.77
+
+- **Clé API de la Console Claude, facultative** : si vous en avez une (le forfait Max donne un crédit mensuel), dites « configure ma clé API » : une petite fenêtre la teste avant de la garder, sur ce PC seulement (jamais dite à voix haute, jamais envoyée dans un rapport). Si elle échoue, Jarvis repasse tout seul sur l'abonnement pendant 30 minutes. Sans clé, rien ne change. « Retire ma clé API » et « est-ce que ma clé API marche ? » existent aussi.
+- **Mieux compris** (demandes vues dans les rapports) : « peux-tu créer d'autres profils ? », « repasse sur mon profil », « Jarvis, c'est Léa… mais plus fort » ; laisser un message à un profil (« que tu entendras Léa, dis-lui que… ») ; « dans mes documents ouvre lettre de motivation » (le mot « fichier » n'est plus obligatoire, un mot mal compris est toléré) ; « tu peux m'afficher mes rendez-vous » ; « qu'est-ce que je peux améliorer sur mon PC ? » ; « installe VLC » (même dit lettre par lettre).
+- **Mises à jour de Windows** : « est-ce que mon PC est à jour ? » et « y a-t-il des mises à jour à faire sur mon PC ? » ouvrent Windows Update (avant, Jarvis répondait qu'il était lui-même à jour).
+- **Mise à jour d'un jeu** : « fais-moi un résumé de la dernière mise à jour de League of Legends » ne déclenche plus « Je suis à jour : version… » (cela ne concerne que Jarvis).
+- **Claude Code sur un PC sans Git Bash** : le contrôle de sécurité ne plante plus, et Jarvis dit la vraie raison quand une action échoue.
+- **Rapports** (niveau « Complet ») : quand Claude échoue, la réponse dite est notée ; une réponse masquée (mail, agenda) garde un repère « échec » sans montrer son contenu.
 
 ## Nouveau en 1.76
 
@@ -819,6 +828,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.77 | Clé API facultative de la Console Claude ; profils, messages entre profils, rendez-vous, ouvrir un fichier dans un dossier, Windows Update (« mon PC est à jour ? »), installer VLC mieux compris ; mise à jour d'un jeu ≠ mise à jour de Jarvis ; Claude Code sans Git Bash. |
 | 1.76 | Mise à jour forcée : rapports « Complet » par défaut, « répète plus lentement », vitesse de la voix, « épelle », « est-ce que Claude est ouvert / installé ? », choix entre plusieurs fichiers, permissions plus précises, notes de mise à jour des jeux, Claude plus rapide à démarrer. |
 | 1.75 | Mise à jour forcée : permissions à plusieurs niveaux, mémoire, missions, modules (1.74) ; ouvrir un dossier ou un fichier par son nom ; installer un programme avec confirmation ; libérer de la place ; rapports en un seul fichier par PC. |
 | 1.74 | Pré-version (testeurs) : permissions à plusieurs niveaux et historique des actions ; mémoire avec recherche de texte ; conversation plus naturelle ; missions en autonomie ; voix mieux préparée ; modules activables. |
