@@ -812,6 +812,9 @@ PHRASES_DE_VERSION = {
     # Phrase choisie par TonyNio pour la 1.75 (29/11/2026), à dire exactement ainsi après « Mise à jour terminée... »
     "1.75": ("Les nouveautés : Onglet, assistance dans les réglages, tu peux parler à mon créateur "
              "et mémoire plus fine."),
+    # Phrase choisie par TonyNio pour la 1.76 (29/11/2026), dite après « Mise à jour terminée : je suis maintenant en version 1.76. »
+    "1.76": ("Je règle ma vitesse de voix, je réponds plus vite, et je te demande ton accord. "
+             "Vous l'avez demandé, on l'a fait."),
 }
 
 

@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.75**
+**Français : [README.md](README.md)** · **Current version: 1.76**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -50,6 +50,16 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.76
+
+- **Forced update.** **Reports**: "Technical" and never-chosen PCs move to "Full" at first launch (window after 24 h); "None" is never changed (one window and one spoken message). The anonymous counter adds crashes and microphone detected.
+- **New commands**: "répète plus lentement", "épelle chat", "est-ce que Claude est ouvert / installé ?", speech speed ("tu vas trop vite", "ralentis").
+- **Install a program (winget)**: the proposed program must really have the requested name; always after your "yes".
+- **Several matching files**: Jarvis reads 2 or 3 candidates and waits for "un", "deux", "trois". Files that look personal are never opened without a "yes".
+- **Finer permissions**: "oui, j'autorise" only covers the action just refused, for three minutes. Child and guest modes refuse it.
+- **Games**: "quoi de neuf dans la dernière mise à jour de <jeu>" answered without Claude when it is unavailable.
+- **Faster Claude**: about 6 seconds faster start; no more false "security" excuses.
 
 ## New in 1.75
 

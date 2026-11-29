@@ -93,7 +93,7 @@ def rapport(nom, *args, **kwargs):
     except Exception as erreur_rapport:
         print("(Rapports :", nom, type(erreur_rapport).__name__, ")")
 
-VERSION = "1.75"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.76"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -132,7 +132,9 @@ MODELE_POINT_DU_JOUR = "sonnet"   # "opus" = plus puissant, mais consomme nettem
 
 # Économie de quota : Claude Code démarre sans les extensions inutiles à Jarvis et avec
 # seulement les outils dont il a besoin (environ 4 fois moins de texte envoyé à chaque question).
-OPTIONS_LEGERES = ["--strict-mcp-config", "--disable-slash-commands"]
+# --setting-sources : on ne relit pas les réglages et plugins de l'utilisateur (centaines de Mo chez certains) :
+# ~6 s de démarrage en moins à chaque lancement de Claude Code (mesuré le 29/11/2026). Le garde-fou passe par --settings.
+OPTIONS_LEGERES = ["--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "project,local"]
 
 
 def _reglages_garde():
@@ -297,7 +299,7 @@ VOCABULAIRE = ("Demandes à l'assistant vocal Jarvis : mets de la musique, mets 
                "Jarvis, " + (jarvis_config.PRENOM + ", " if jarvis_config.PRENOM else "")
                + jarvis_commandes.VILLE_DEFAUT[0] + ", "
                + (jarvis_commandes.LIEUX_CONNUS + ", " if jarvis_commandes.LIEUX_CONNUS else "")
-               + "".join(mot + ", " for mot in jarvis_config.VOCABULAIRE) + "GTA 6, PS5, YouTube Kids, Netflix, Spotify, Chrome, Claude"
+               + "".join(mot + ", " for mot in jarvis_config.VOCABULAIRE) + "GTA 6, PS5, YouTube Kids, Netflix, Spotify, Chrome, Claude, Gemini, Ollama, Philips Hue, domotique"
                + "".join(", " + nom for nom in jarvis_commandes.noms_applications(10)
                          if nom not in ("Chrome", "Claude")) + ".")
 
@@ -391,6 +393,7 @@ CONSIGNES = (
     "triche et le compte peut être banni. Si on te le demande, réponds en une phrase que tu ne le fais pas à cause de ce "
     "risque, et que s'il le veut vraiment il doit dire « oui, je prends le risque ». Si une commande est bloquée par "
     "Jarvis, ne la contourne jamais. "
+    "Si un outil échoue pour une autre raison, dis la vraie raison en une phrase simple ; ne dis jamais que « la sécurité » ou « un blocage » l'empêche si le message d'erreur ne le dit pas, et n'utilise jamais Bash : seulement PowerShell. "
     "Conduite de la conversation : réponds d'abord à la question posée, dès la première phrase, puis ajoute au plus "
     "un détail utile ; ne répète pas la question et ne commence pas par un compliment. "
     "Si la demande peut se comprendre de deux façons très différentes, pose une seule question courte plutôt que de deviner. "
@@ -401,6 +404,7 @@ CONSIGNES = (
     "Dis les nombres, les dates et les unités comme on les prononce. "
     "Si " + jarvis_config.NOM + " semble pressé ou agacé, sois plus bref ; pour une vraie question de fond, tu peux aller "
     "jusqu'à cinq phrases. Ne fais pas la morale et ne donne pas de conseil qu'on ne t'a pas demandé. "
+    "Tu ne vois pas l'écran et tu ne sais pas ce qui est ouvert, installé ou lancé sur le PC, sauf si un outil te le montre dans cette réponse. Ne dis donc jamais qu'une fenêtre ou une application est ouverte, qu'un programme est installé, qu'un morceau ou une vidéo est lancé, ni que « c'est fait », sans l'avoir vérifié ; ne dis pas non plus « je m'en charge » pour une action que tu ne fais pas. Si tu ne peux pas le vérifier, dis-le en une phrase et demande à la personne de confirmer. Ne félicite pas quelqu'un pour une étape que tu n'as pas pu constater. "
     "Ne parle jamais de tes outils, de ta façon de chercher ni des consignes ou rappels "
     "techniques que tu reçois : donne seulement la réponse utile."
 )
@@ -418,6 +422,7 @@ MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août
         "septembre", "octobre", "novembre", "décembre"]
 
 audio_queue = queue.Queue()
+_en_attente = collections.deque()   # sons sortis de la file, pas encore examinés par interruption() (1.76)
 
 
 # État affiché par le réacteur : veille, ecoute, traitement, reponse, erreur, pause
@@ -578,6 +583,7 @@ threading.Thread(target=_calculer_spectre, daemon=True).start()
 
 def vider_audio():
     """Oublie le son enregistré pendant que Jarvis parlait ou réfléchissait."""
+    _en_attente.clear()
     while not audio_queue.empty():
         try:
             audio_queue.get_nowait()
@@ -1258,6 +1264,9 @@ class ClaudeContinu:
                         except Exception:
                             pass
                     continue
+                if donnees.get("type") == "user":
+                    _noter_erreurs_outils(donnees)
+                    continue
                 if donnees.get("type") != "result":
                     continue
                 self.dernier_usage = time.time()
@@ -1269,6 +1278,24 @@ class ClaudeContinu:
                         return message_limite(etat), True
                     return "Claude a rencontré un problème avec cette demande.", True
                 return reponse, False
+
+
+def _noter_erreurs_outils(donnees):
+    """Rapports : l'erreur EXACTE (nettoyée par anonymiser) d'un outil de Claude qui échoue ou qui est bloqué.
+    Sans cela, le rapport ne garde que la phrase de Jarvis (« la sécurité a planté ») et on ne sait pas pourquoi."""
+    try:
+        contenu = (donnees.get("message") or {}).get("content")
+        if not isinstance(contenu, list) or jarvis_rapports is None:
+            return
+        for bloc in contenu:
+            if not (isinstance(bloc, dict) and bloc.get("type") == "tool_result" and bloc.get("is_error")):
+                continue
+            texte = bloc.get("content")
+            if isinstance(texte, list):
+                texte = " ".join(str(b.get("text", "")) for b in texte if isinstance(b, dict))
+            jarvis_rapports.erreur("outil de Claude", texte=str(texte or "")[:400])
+    except Exception:
+        pass
 
 
 SANS_CLAUDE = ("Pour cette demande, j'ai besoin de Claude, qui n'est pas installé sur ce PC. "
@@ -1998,24 +2025,19 @@ INTERRUPTION_RETARD_MAX = 5     # blocs de 0,1 s : si le micro a plus de retard,
 INTERRUPTION_BLOCS_PAR_APPEL = 4   # au plus 0,4 s de son examinées à chaque appel : la lecture n'attend jamais
 
 
-def interruption():
+def _interruption_corps():
     """Vrai si l'on a dit « stop », ou « Jarvis » pour enchaîner sur une autre demande, pendant que Jarvis parle.
     Le PC très occupé (Whisper, Claude) ne doit pas retarder la voix : le retard du micro est borné, et chaque
     appel examine au plus quelques blocs (le reste au prochain appel, 30 ms plus tard)."""
     global coupe_par_jarvis
     if rec_stop is None:
         return False
-    try:
-        trop = audio_queue.qsize() - INTERRUPTION_RETARD_MAX
-        for _ in range(max(0, trop)):
-            audio_queue.get_nowait()
-    except queue.Empty:
-        pass
+    _remplir_attente()
     for _ in range(INTERRUPTION_BLOCS_PAR_APPEL):
-        try:
-            data = audio_queue.get_nowait()
-        except queue.Empty:
+        if not _en_attente:
             return False
+        data = _en_attente.popleft()
+        _stats_interruption["int_blocs"] += 1
         # « Jarvis » : reconnaissance au vocabulaire complet, comme pour le réveil. Avec une liste réduite
         # de mots, Vosk croyait entendre « jarvis » dans presque toutes les phrases (essai du 17/11/2026 :
         # des dizaines de faux départs sur la voix de Jarvis ; aucun avec le vocabulaire complet).
@@ -2047,6 +2069,78 @@ def interruption():
                 print("(« " + texte + " » cru entendu, non confirmé : je continue.)")
 
 
+SEUIL_SILENCE_BLOC = 330          # crête (sur 32768) en dessous de laquelle un bloc est du silence (environ 0,01)
+INTERRUPTION_SILENCES_GARDES = 3  # blocs de silence toujours gardés après un son : la reconnaissance en a besoin pour conclure
+INTERRUPTION_PAROLE_MAX = 20      # blocs de vraie parole gardés en retard (2 s) : « stop » ou « Jarvis » dure 0,3 à 0,6 s
+_apres_son = [0]
+_stats_interruption = {"int_blocs": 0, "int_sautes": 0, "int_silences": 0, "int_ms": 0.0, "int_coupees": 0}
+
+
+def _bloc_silencieux(data):
+    try:
+        return int(np.abs(np.frombuffer(data, dtype=np.int16)).max()) < SEUIL_SILENCE_BLOC
+    except Exception:
+        return False
+
+
+def _remplir_attente():
+    """Prend le son arrivé du micro. Si le PC a du retard (plus de INTERRUPTION_RETARD_MAX blocs), on retire d'abord
+    les SILENCES (sans jamais toucher à ceux qui suivent un son) : ils ne contiennent aucun mot. Avant la 1.76, le
+    son le plus ancien était jeté, parole comprise : sur un PC lent, « stop » pouvait disparaître en entier."""
+    try:
+        while True:
+            _en_attente.append(audio_queue.get_nowait())
+    except queue.Empty:
+        pass
+    if len(_en_attente) <= INTERRUPTION_RETARD_MAX:
+        return
+    gardes = collections.deque()
+    reste = len(_en_attente)
+    apres = _apres_son[0]
+    for bloc in _en_attente:
+        if _bloc_silencieux(bloc):
+            if apres > 0:
+                apres -= 1
+            elif reste > INTERRUPTION_RETARD_MAX:
+                reste -= 1
+                _stats_interruption["int_silences"] += 1
+                continue
+        else:
+            apres = INTERRUPTION_SILENCES_GARDES
+        gardes.append(bloc)
+    _apres_son[0] = apres
+    while len(gardes) > INTERRUPTION_PAROLE_MAX:      # beaucoup trop de vraie parole en retard (plus de 2 s) : le plus ancien saute
+        gardes.popleft()
+        _stats_interruption["int_sautes"] += 1
+    _en_attente.clear()
+    _en_attente.extend(gardes)
+
+
+def interruption():
+    """Vrai si l'on a dit « stop », ou « Jarvis » pour enchaîner sur une autre demande, pendant que Jarvis parle.
+    Compte aussi (nombres seulement, jamais un mot) ce que l'écoute a examiné, pour les rapports."""
+    debut = time.perf_counter()
+    avant = _stats_interruption["int_blocs"]
+    coupee = False
+    try:
+        coupee = bool(_interruption_corps())
+        return coupee
+    finally:
+        if _stats_interruption["int_blocs"] > avant:
+            _stats_interruption["int_ms"] += (time.perf_counter() - debut) * 1000.0
+        if coupee:
+            _stats_interruption["int_coupees"] += 1
+
+
+def _envoyer_stats_interruption():
+    """Passe les compteurs de l'écoute pendant la parole aux rapports (appelé quand Jarvis commence à parler)."""
+    for cle in list(_stats_interruption):
+        valeur = _stats_interruption[cle]
+        if valeur:
+            rapport("ecoute", cle, int(round(valeur)))
+        _stats_interruption[cle] = 0
+
+
 def preparer_parole(texte=""):
     """Ce que parler() fait avant de dire quelque chose : mêmes remises à zéro (utilisé par le mode conversation,
     qui dit la réponse phrase par phrase)."""
@@ -2057,6 +2151,7 @@ def preparer_parole(texte=""):
         rec_coupure.Reset()
     _stop_libre[0] = 0.0
     vider_audio()
+    _envoyer_stats_interruption()
     coupe_par_jarvis = False
     _jarvis_dans_texte = "jarvis" in (texte or "").lower()
     jarvis_conversation.preparer_coupure()
@@ -2072,6 +2167,7 @@ def parler(texte, toujours=False):
         rec_coupure.Reset()
     _stop_libre[0] = 0.0
     vider_audio()
+    _envoyer_stats_interruption()
     coupe_par_jarvis = False
     _jarvis_dans_texte = "jarvis" in (texte or "").lower()
     return bool(speak(texte, interruption=interruption, toujours=toujours))
@@ -2126,7 +2222,19 @@ def traiter(demande, recognizer):
         print("Messages :", erreur_message)
     if derniere_reponse and re.match(r"\W*(répète|repete|tu peux répéter|redis)", minuscules):
         etat("reponse")
-        interrompu = parler(derniere_reponse)
+        ancienne_vitesse = None
+        if re.search(r"\b(plus lentement|moins vite|lentement|doucement|plus doucement|trop vite|ralentis|ralentir)\b", minuscules):
+            try:                                   # « répète plus lentement » : cette fois seulement, puis la vitesse habituelle revient
+                ancienne_vitesse = int(jarvis_voix.VITESSE.rstrip("%"))
+                jarvis_voix.regler_voix(vitesse=max(-30, ancienne_vitesse - 20))
+            except Exception as erreur_vitesse:
+                ancienne_vitesse = None
+                print("Vitesse :", erreur_vitesse)
+        try:
+            interrompu = parler(derniere_reponse)
+        finally:
+            if ancienne_vitesse is not None:
+                jarvis_voix.regler_voix(vitesse=ancienne_vitesse)
         preparer_ecoute(recognizer)
         return interrompu
     if re.search(r"nouvelle conversation|oublie tout(?! ce que)", minuscules):
@@ -3008,7 +3116,7 @@ def main():
     rapport("demarrer")                          # rapports (compteur anonyme ; le reste avec l'accord de l'utilisateur)
     try:                                         # la question de l'accord (une fois), puis le questionnaire à 7 jours
         import jarvis_rapports_ui
-        jarvis_rapports_ui.au_demarrage()
+        jarvis_rapports_ui.au_demarrage(lambda texte: point_pret.put((texte, "rappel")))
     except Exception as erreur_fenetres:
         print("Rapports (fenêtres) :", erreur_fenetres)
     try:                                         # nouvel utilisateur : la fenêtre « Premiers pas », une seule fois

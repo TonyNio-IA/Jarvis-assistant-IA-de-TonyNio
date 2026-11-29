@@ -62,7 +62,7 @@ with open(r.FICHIER, "w", encoding="utf-8") as f:
 r._numero_du_pc = lambda: "cd" * 16
 verifier(r.valeur("id") == "cd" * 16, "mise à jour : le numéro du PC remplace l'ancien numéro au hasard")
 verifier(r._lire().get("ancien_id") == "1" * 32, "l'ancien numéro est gardé sur le PC (jamais envoyé)")
-verifier(r.valeur("niveau") == "technique", "les autres réglages sont conservés")
+verifier(r.valeur("niveau") == "complet", "les autres réglages sont conservés")   # 1.76 : Technique -> Complet
 with open(r.FICHIER, encoding="utf-8") as f:
     verifier(json.load(f)["id"] == "cd" * 16, "le numéro est bien enregistré")
 

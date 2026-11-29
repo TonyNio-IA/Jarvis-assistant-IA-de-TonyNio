@@ -52,11 +52,11 @@ vieux = time.time() - 30 * 86400
 cas = [
     ("PC en 1.64 qui avait refusé (« Rien »)", {"id": "a" * 32, "niveau": "aucun", "refuse_le": vieux}, "aucun"),
     # 1.75 (décision du créateur, 29/11/2026) : « Rien » jamais choisi (aucune date de refus) passe en « Technique »
-    ("PC en 1.47 sur « Rien » sans aucune date de choix", {"id": "a" * 32, "niveau": "aucun"}, "technique"),
+    ("PC en 1.47 sur « Rien » sans aucune date de choix", {"id": "a" * 32, "niveau": "aucun"}, "complet"),   # 1.76 : jamais choisi -> Complet
     ("refus après la 1.65", {"id": "a" * 32, "niveau": "aucun", "bascule_165": True, "refuse_le": vieux}, "aucun"),
     ("refus et rappel déjà fait", {"id": "a" * 32, "niveau": "aucun", "refuse_le": vieux, "rappel_fait": True}, "aucun"),
     ("« Complet » choisi", {"id": "a" * 32, "niveau": "complet"}, "complet"),
-    ("« Technique » choisi", {"id": "a" * 32, "niveau": "technique", "choisi_le": vieux}, "technique"),
+    ("« Technique » choisi", {"id": "a" * 32, "niveau": "technique", "choisi_le": vieux}, "complet"),   # 1.76 : Technique -> Complet
 ]
 for nom, contenu, attendu in cas:
     d = depart(contenu)

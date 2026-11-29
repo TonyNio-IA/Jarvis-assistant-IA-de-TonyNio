@@ -131,17 +131,54 @@ def classer(commande):
     return [c for c, v in CATEGORIES.items() if v["motif"].search(commande)]
 
 
+def _restreint():
+    """Mode enfant ou invité : personne ne peut autoriser une action protégée ni assouplir une permission."""
+    try:
+        import jarvis_enfant
+        import jarvis_extras
+        return bool(jarvis_enfant.actif() or jarvis_extras.invite())
+    except Exception:
+        return False
+
+
+def _verbes(commande):
+    """Pour chaque famille touchée, les programmes concernés (« winget », « pip », « remove-item »...) :
+    ce que « oui, j'autorise » couvre, et rien d'autre."""
+    commande = str(commande or "")
+    sortie = {}
+    for c, v in CATEGORIES.items():
+        mots = set()
+        for m in v["motif"].finditer(commande):
+            premier = re.match(r"[\[\w.\-]+", m.group(0).strip().lower())
+            if premier:
+                mots.add(re.sub(r"\.exe$", "", premier.group(0)))
+        if mots:
+            sortie[c] = sorted(mots)
+    return sortie
+
+
 # ---------- autorisations de trois minutes ----------
 
 
-def autoriser(categorie, secondes=AUTORISATION_S):
+def autoriser(categorie, secondes=AUTORISATION_S, verbes=None):
+    """Autorise une famille pendant trois minutes. Avec « verbes » : seulement pour ces programmes (l'action refusée)."""
     d = _lire()
-    d.setdefault("autorisations", {})[categorie] = time.time() + secondes
+    fin = time.time() + secondes
+    d.setdefault("autorisations", {})[categorie] = {"jusqua": fin, "verbes": sorted(verbes)} if verbes else fin
     _ecrire(d)
 
 
-def autorise(categorie):
-    return float((_lire().get("autorisations") or {}).get(categorie, 0) or 0) > time.time()
+def autorise(categorie, verbes=None):
+    a = (_lire().get("autorisations") or {}).get(categorie, 0)
+    if isinstance(a, dict):
+        if float(a.get("jusqua", 0) or 0) <= time.time():
+            return False
+        permis = set(a.get("verbes") or [])
+        return (not verbes) or (not permis) or set(verbes) <= permis
+    try:
+        return float(a or 0) > time.time()
+    except (TypeError, ValueError):
+        return False
 
 
 def retirer_autorisations():
@@ -150,9 +187,9 @@ def retirer_autorisations():
     _ecrire(d)
 
 
-def _noter_refus(categorie):
+def _noter_refus(categorie, verbes=None):
     d = _lire()
-    d["dernier_refus"] = {"categorie": categorie, "ts": time.time()}
+    d["dernier_refus"] = {"categorie": categorie, "ts": time.time(), "verbes": list(verbes or [])}
     _ecrire(d)
 
 
@@ -295,6 +332,7 @@ def decision(commande):
     familles = classer(commande)
     if not familles:
         return None
+    verbes = _verbes(commande)
     for ordre in ("interdit", "confirmer"):
         for f in familles:
             if niveau(f) != ordre:
@@ -305,8 +343,12 @@ def decision(commande):
                 return (f"Bloqué par Jarvis : l'utilisateur a interdit {nom} (permissions). Ne le fais pas et n'essaie pas "
                         f"autrement. Dis-lui en une phrase que c'est interdit dans ses permissions ; s'il veut le permettre, "
                         f"il doit dire : « mets {CATEGORIES[f]['court']} en confirmation ».")
-            if not autorise(f):
-                _noter_refus(f)
+            if _restreint():
+                noter("claude", f, commande, "bloque")
+                return (f"Bloqué par Jarvis : le mode enfant ou invité est actif, et personne ne peut y autoriser {nom}. "
+                        f"Ne le fais pas et n'essaie pas autrement. Dis simplement que ce n'est pas possible pour l'instant.")
+            if not autorise(f, verbes.get(f)):
+                _noter_refus(f, verbes.get(f))
                 noter("claude", f, commande, "bloque")
                 return (f"Jarvis demande d'abord l'accord de l'utilisateur pour {nom}. N'exécute pas cette commande pour "
                         f"l'instant. Dis-lui en une ou deux phrases, sans lire de code, ce que tu veux faire et pourquoi, et "
@@ -357,7 +399,9 @@ def commande(t, demander_confirmation=None):
         f = refus_recent()
         if not f:
             return None
-        autoriser(f)
+        if _restreint():
+            return "En mode enfant ou invité, je ne peux pas accepter cette autorisation."
+        autoriser(f, verbes=(_lire().get("dernier_refus") or {}).get("verbes") or None)
         noter("local", f, "autorisation de trois minutes", "autorise")
         return _tv(f"C'est noté : tu m'autorises {CATEGORIES[f]['court']} pendant trois minutes. Redemande-moi ce que tu voulais.",
                    f"C'est noté : vous m'autorisez {CATEGORIES[f]['court']} pendant trois minutes. Redemandez-moi ce que vous vouliez.")
@@ -405,6 +449,8 @@ def commande(t, demander_confirmation=None):
                    f"C'est déjà ainsi : {CATEGORIES[f]['court']} sont déjà « {nouveau.replace('confirmer', 'avec votre accord')} ».")
     affaiblit = NIVEAUX.index(nouveau) < NIVEAUX.index(actuel)          # libre < confirmer < interdit : on enlève une protection
     if affaiblit:
+        if _restreint():
+            return "En mode enfant ou invité, je ne change pas mes permissions."
         if demander_confirmation is None:
             return None                       # sans moyen de confirmer, on n'enlève jamais une protection
         demander_confirmation(lambda: _appliquer(f, nouveau))
@@ -418,6 +464,8 @@ def commande(t, demander_confirmation=None):
 
 
 def _appliquer(f, nouveau):
+    if _restreint() and NIVEAUX.index(nouveau) < NIVEAUX.index(niveau(f)):
+        return "En mode enfant ou invité, je ne change pas mes permissions."
     regler(f, nouveau)
     noter("local", f, f"niveau de {CATEGORIES[f]['court']} : {nouveau}", "reglage")
     court = CATEGORIES[f]["court"]

@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.75**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.76**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -48,6 +48,22 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.76
+
+- **Rapports : « Complet » par défaut** : au premier lancement de la 1.76, les PC sur « Technique » (choisi ou non) et ceux qui n'avaient jamais choisi passent en « Complet » ; la fenêtre des rapports s'ouvre 24 h plus tard pour que chacun puisse changer. **« Rien » reste « Rien »** (jamais modifié, aucune donnée envoyée à part le compteur anonyme) : quelques secondes après le redémarrage, la fenêtre s'ouvre une seule fois et Jarvis explique à voix haute que sans information de sa part il ne peut pas évoluer, en proposant au moins « Technique » ou « Complet ». Le compteur anonyme ajoute deux indicateurs : nombre de plantages et micro détecté (oui/non).
+- **Nouvelles commandes** : « répète plus lentement » (une seule fois, puis la vitesse habituelle revient), « épelle chat » (Jarvis dit les lettres), « est-ce que Claude est ouvert ? » (aussi Chrome, Spotify, Discord…).
+- **Installation d'un logiciel (winget)** : le programme proposé doit vraiment porter le nom demandé (« installe notepad plus plus », « installe 7 zip » fonctionnent ; une demande sans rapport ne propose plus le premier résultat venu). Toujours après un « oui ».
+- **Reconnaissance vocale** : Whisper connaît mieux « Gemini », « Ollama », « Philips Hue » et « domotique ».
+- **Jarvis ne dit plus à tort que « la sécurité » bloque** : si un outil échoue pour une autre raison, il dit la vraie raison, et n'utilise que PowerShell.
+- **Plusieurs fichiers possibles** : « ouvre la facture Coralie » : si plusieurs fichiers conviennent, ou si le nom n'est pas exact, Jarvis lit 2 ou 3 candidats (« 1, … dans Documents ; 2, … dans Téléchargements ») et attend « un », « deux », « trois » (ou « le dernier »), « oui » ou « non ». Un fichier au nom évoquant le personnel (mots de passe, banque, impôts, identité…) n'est jamais ouvert sans « oui ».
+- **Permissions plus précises** : « oui, j'autorise » ne vaut plus que pour l'action qui vient d'être refusée (même programme : winget, pip, remove-item…), pendant trois minutes. Une autre action demande un nouvel accord.
+- **Mode enfant et mode invité** : « oui, j'autorise » est refusé, aucune autorisation donnée avant ne compte, et on ne peut plus assouplir les permissions. Activer le mode invité retire les autorisations en cours.
+- **Jeux** : « quoi de neuf dans la dernière mise à jour de <jeu> » : résumé des dernières notes de mise à jour quand Claude n'est pas disponible (pages officielles ou annonces Steam ; si la page n'est pas lisible, Jarvis propose de l'ouvrir).
+- **Pour les développeurs** : contrôle d'une version déjà publiée (signature, empreintes, notes, inventaire) : tests\verifier_release_publiee.py ; actions GitHub des essais épinglées par empreinte.
+- **Voix : vitesse** : « ralentis », « ralentir la vitesse de ta voix », « tu vas trop vite », « tu parles trop lentement », « diminue / augmente la vitesse » : Jarvis règle lui-même sa vitesse. « Répète, tu vas trop vite » répète plus lentement.
+- **« Est-ce que Claude (Spotify, VLC…) est installé ? »** : Jarvis répond lui-même, d'après le menu Démarrer.
+- **Réponses de Claude plus rapides** : Claude Code démarre environ 6 secondes plus vite (Jarvis n'en relit plus les réglages et plugins de l'utilisateur) ; le garde-fou reste actif.
 
 ## Nouveau en 1.75
 
@@ -803,6 +819,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.76 | Mise à jour forcée : rapports « Complet » par défaut, « répète plus lentement », vitesse de la voix, « épelle », « est-ce que Claude est ouvert / installé ? », choix entre plusieurs fichiers, permissions plus précises, notes de mise à jour des jeux, Claude plus rapide à démarrer. |
 | 1.75 | Mise à jour forcée : permissions à plusieurs niveaux, mémoire, missions, modules (1.74) ; ouvrir un dossier ou un fichier par son nom ; installer un programme avec confirmation ; libérer de la place ; rapports en un seul fichier par PC. |
 | 1.74 | Pré-version (testeurs) : permissions à plusieurs niveaux et historique des actions ; mémoire avec recherche de texte ; conversation plus naturelle ; missions en autonomie ; voix mieux préparée ; modules activables. |
 | 1.73 | Mise à jour forcée : « ma voix » et proposition d'apprendre sa voix, mesures anonymes de la reconnaissance des voix ; salutations et « bonne nuit » mieux compris ; application introuvable dite par Jarvis. |

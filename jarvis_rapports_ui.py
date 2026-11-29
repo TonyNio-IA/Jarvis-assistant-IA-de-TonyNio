@@ -37,12 +37,12 @@ DETAIL = ("Rapport technique : les phrases mal comprises, les erreurs, les fonct
           "que Jarvis ne sait pas encore piloter et les ateliers des enfants arrêtés (nom de l'atelier et étape "
           "seulement).\n\n"
           "Dans le rapport technique, pour les demandes confiées à Claude ou qui finissent en erreur, la phrase et la réponse sont jointes (nettoyées ; jamais en profil enfant ni en mode invité).\n\n"
-          "Rapport complet : la même chose, plus toutes vos conversations avec Jarvis. Le contenu de vos mails et de votre "
+          "Rapport complet : la même chose, plus toutes vos conversations avec Jarvis (depuis la 1.76, c'est le niveau de départ, sauf pour ceux qui ont choisi « Rien »). Le contenu de vos mails et de votre "
           "agenda n'y figure jamais : une réponse qui les lit est remplacée par une mention neutre.\n\n"
           "Avant l'envoi, les textes sont nettoyés : prénoms des profils, ville, adresses mail, numéros de téléphone et "
           "codes sont remplacés. Aucune voix n'est envoyée. Les rapports sont gardés 12 mois, puis effacés.\n\n"
           "Dans tous les cas, un compteur anonyme (un numéro propre à ce PC, sans lien avec vous, la version de Jarvis et de Windows, et le "
-          "type de matériel : processeur, mémoire, carte graphique, portable ou fixe) sert à "
+          "type de matériel : processeur, mémoire, carte graphique, portable ou fixe, et depuis la 1.76 deux indicateurs sans texte : le nombre de plantages et si un micro est branché, oui ou non) sert à "
           "compter les utilisateurs ; il se coupe dans les réglages.\n\n"
           "Jarvis peut aussi recevoir des annonces ou des réponses du créateur (Réglages, onglet « Assistance »). "
           "Il ne fait que les lire : rien n'est envoyé, et l'interrupteur s'y trouve.\n\n"
@@ -216,7 +216,16 @@ def _accord():
     _titre(r, "Aider à améliorer Jarvis ?", accent)
     tk.Label(r, text=EXPLICATION, bg=FOND, fg=TEXTE, font=("Segoe UI", 11), wraplength=int(550 * sc),
              justify="left").pack(anchor="w", padx=24)
-    choix = tk.StringVar(r, value="technique")
+    pre_complet = bool(jarvis_rapports.valeur("complet_defaut_le"))      # 1.76 : « Complet » est le choix de départ
+    if pre_complet:
+        jarvis_rapports.regler("complet_vu", True)                      # la fenêtre a été montrée : « Complet » devient effectif
+        tk.Label(r, text="Depuis cette mise à jour, « Rapport complet » est le choix de départ. Vous pouvez le changer ici, et à tout moment dans les réglages.", bg=FOND, fg=accent, font=("Segoe UI Semibold", 10), wraplength=int(550 * sc),
+                 justify="left").pack(anchor="w", padx=24, pady=(8, 0))
+    if jarvis_rapports.valeur("rappel_176_le") and jarvis_rapports.valeur("niveau") == "aucun":
+        jarvis_rapports.regler("rappel_176_fait", True)                  # rappel unique : ton choix « Rien » reste valable
+        pre_complet = True
+        tk.Label(r, text="Votre choix actuel est « Rien » et il est respecté : rien ne change si vous fermez cette fenêtre. Mais sans aucune information de votre part, Jarvis ne pourra pas évoluer : choisissez au moins « Rapport technique », ou « Rapport complet » pour nous aider davantage.", bg=FOND, fg=accent, font=("Segoe UI Semibold", 10), wraplength=int(550 * sc), justify="left").pack(anchor="w", padx=24, pady=(8, 0))
+    choix = tk.StringVar(r, value="complet" if pre_complet else "technique")
     cadre = tk.Frame(r, bg=FOND)
     cadre.pack(fill="x", padx=20, pady=(12, 4))
     for valeur, libelle, sous in (("technique", "Rapport technique (conseillé)",
@@ -238,7 +247,7 @@ def _accord():
             r.geometry(f"{int(600 * sc)}x{int(560 * sc)}")
         else:
             detail.configure(text=DETAIL)
-            r.geometry(f"{int(600 * sc)}x{int(820 * sc)}")
+            r.geometry(f"{int(600 * sc)}x{int(880 * sc)}")
     lien.bind("<Button-1>", lambda e: montrer())
     lien.pack(anchor="w", padx=24, pady=(8, 0))
     detail.pack(anchor="w", padx=24)
@@ -412,14 +421,24 @@ def ouvrir_page_info():
     webbrowser.open(PAGE_INFO)
 
 
-def au_demarrage():
+def au_demarrage(dire=None):
     """Une minute après le démarrage : l'accord s'il n'a pas encore été donné (ou le rappel unique),
-    sinon le questionnaire au bout d'une semaine."""
+    sinon le questionnaire au bout d'une semaine. 1.76 : pour ceux qui ont choisi « Rien », la fenêtre s'ouvre
+    quelques secondes après le redémarrage et Jarvis le dit à voix haute (dire), une seule fois."""
     def fil():
         import time
-        time.sleep(60)
+        rappel_rien = bool(jarvis_rapports.valeur("rappel_176_le") and not jarvis_rapports.valeur("rappel_176_fait")
+                           and jarvis_rapports.valeur("niveau") == "aucun")
+        time.sleep(8 if rappel_rien else 60)
         try:
             if jarvis_rapports.a_demander():
+                if rappel_rien and dire is not None:
+                    try:
+                        dire("Tu as choisi de ne rien envoyer, et c'est respecté. Mais sans aucune information de ta part, "
+                             "Jarvis ne pourra pas évoluer. Je t'ouvre la fenêtre des rapports : choisis au moins "
+                             "le rapport technique, ou le rapport complet pour m'aider davantage.")
+                    except Exception:
+                        pass
                 ouvrir_accord()
             elif jarvis_rapports.questionnaire_a_proposer():
                 ouvrir_questionnaire()

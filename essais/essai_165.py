@@ -56,7 +56,7 @@ verifier("nouveau PC : « Technique » par défaut", r.niveau() == "technique")
 verifier("nouveau PC : la fenêtre d'accord reste montrée une fois", r.a_demander())
 r.choisir_niveau("complet")
 verifier("choix « Complet » : plus de fenêtre", not r.a_demander() and r.niveau() == "complet")
-for ancien, plus, attendu in (("complet", {}, "complet"), ("aucun", {}, "aucun"), ("technique", {}, "technique"),
+for ancien, plus, attendu in (("complet", {}, "complet"), ("aucun", {}, "aucun"), ("technique", {}, "complet"),          # 1.76 : « Technique » passe à « Complet » au premier lancement
                               (None, {}, "technique"), ("aucun", {"bascule_165": True}, "aucun")):
     with open(r.FICHIER, "w", encoding="utf-8") as f:
         json.dump(dict({"id": "0" * 32, "niveau": ancien, "refuse_le": 1}, **plus), f)

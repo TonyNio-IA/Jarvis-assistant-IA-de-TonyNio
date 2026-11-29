@@ -493,6 +493,93 @@ def chercher_par_nom(mots, genre=None, limite_s=8.0, profondeur=5):
     return trouves[:8]
 
 
+# ---------- plusieurs fichiers possibles : Jarvis propose 2 ou 3 candidats au lieu d'ouvrir le premier ----------
+_choix_fichier = {"liste": [], "nom": "", "quand": 0.0}
+_DELAI_CHOIX = 60            # secondes pour répondre « un », « deux », « oui » ou « non »
+_SENSIBLE = re.compile(r"\b(?:mot de passe|mots de passe|motdepasse|password|passwords|mdp|identifiants?|rib|iban|banque|bancaire|impots?|"
+                       r"imposition|passeport|identite|carte vitale|secu|securite sociale|code pin|cle privee|coffre|medical|ordonnance)\b")
+_NON_CHOIX = re.compile(r"^(?:jarvis )?(?:non|nan|annule|annuler|laisse tomber|laisse|aucun|aucune|rien|stop|pas la peine|"
+                        r"ne l'ouvre pas|n'ouvre rien|oublie|merci non)$")
+_OUI_CHOIX = re.compile(r"^(?:jarvis )?(?:oui|ok|d'accord|vas-y|vas y|go|c'est bon|confirme|ouvre|ouvre le|oui ouvre|oui vas-y|oui vas y)$")
+_RANGS = {"un": 1, "1": 1, "une": 1, "premier": 1, "premiere": 1, "le premier": 1, "la premiere": 1, "celui du haut": 1,
+          "deux": 2, "2": 2, "deuxieme": 2, "second": 2, "seconde": 2, "le deuxieme": 2, "le second": 2, "la deuxieme": 2,
+          "trois": 3, "3": 3, "troisieme": 3, "le troisieme": 3, "la troisieme": 3,
+          "dernier": 99, "derniere": 99, "le dernier": 99, "la derniere": 99}
+
+
+def _sensible(chemin):
+    import os
+    return bool(_SENSIBLE.search(_norm_nom(os.path.splitext(os.path.basename(chemin))[0])))
+
+
+def _lieu(chemin):
+    import os
+    return os.path.basename(os.path.dirname(chemin)) or "ton disque"
+
+
+def _ouvrir_chemin(chemin):
+    import os
+    nom_aff = os.path.basename(chemin)
+    try:
+        os.startfile(chemin)
+    except Exception:
+        return f"J'ai trouvé « {nom_aff} », mais je n'arrive pas à l'ouvrir."
+    return f"J'ouvre « {nom_aff} »."
+
+
+def _proposer(nom, candidats, exact):
+    """Mémorise les candidats (60 s) et pose la question, sans rien ouvrir."""
+    import os
+    import time
+    _choix_fichier.update(liste=[c[1] for c in candidats], nom=nom, quand=time.time())
+    if len(candidats) == 1:
+        c = candidats[0][1]
+        base = os.path.basename(c)
+        if _sensible(c):
+            return f"« {base} » (dans {_lieu(c)}) a l'air personnel. Je l'ouvre ? Dis oui ou non."
+        if not exact:
+            return f"Je n'ai pas trouvé exactement « {nom} ». Le plus proche est « {base} », dans {_lieu(c)}. Je l'ouvre ? Dis oui ou non."
+        return f"J'ai trouvé « {base} », dans {_lieu(c)}. Je l'ouvre ? Dis oui ou non."
+    morceaux = " ; ".join(f"{i}, « {os.path.basename(c[1])} » dans {_lieu(c[1])}" for i, c in enumerate(candidats, 1))
+    fin = "un, deux ou trois" if len(candidats) == 3 else "un ou deux"
+    if exact:
+        debut = f"J'ai trouvé {len(candidats)} résultats"
+    else:
+        debut = f"Je n'ai pas trouvé exactement « {nom} ». Les plus proches sont"
+    return f"{debut} : {morceaux}. Dis {fin}, ou non pour annuler."
+
+
+def choix_fichier(s):
+    """Réponse à la question posée par _proposer : « un », « le deuxième », « oui », « non »."""
+    import time
+    liste = _choix_fichier["liste"]
+    if not liste:
+        return None
+    if time.time() - _choix_fichier["quand"] > _DELAI_CHOIX:
+        _choix_fichier["liste"] = []
+        return None
+    if _NON_CHOIX.match(s):
+        _choix_fichier["liste"] = []
+        return "D'accord, je n'ouvre rien."
+    mots = re.sub(r"^(?:jarvis )?(?:le |la |numero |n )?(?:numero )?", "", s).strip()
+    rang = _RANGS.get(s) or _RANGS.get(mots)
+    if rang is None and _OUI_CHOIX.match(s):
+        if len(liste) == 1:
+            rang = 1
+        else:
+            return "Lequel ? Dis un, deux ou trois, ou non pour annuler."
+    if rang is None:
+        return None
+    if rang == 99:
+        rang = len(liste)
+    if rang > len(liste):
+        return f"Il n'y a que {len(liste)} résultat{'s' if len(liste) > 1 else ''}. Dis un{', deux' if len(liste) > 1 else ''} ou non."
+    chemin = liste[rang - 1]
+    _choix_fichier["liste"] = []
+    return _ouvrir_chemin(chemin)
+
+
+
 def ouvrir_par_nom(s):
     m = _OUVRIR_NOM.match(s)
     if not m:
@@ -514,18 +601,14 @@ def ouvrir_par_nom(s):
     res = chercher_par_nom(recherche, genre)
     if not res:
         return f"Je n'ai rien trouvé qui ressemble à « {nom} » dans tes dossiers habituels (Bureau, Documents, Téléchargements, Images, Musique, Vidéos)."
-    meilleur = res[0]
-    chemin = meilleur[1]
-    nom_aff = os.path.basename(chemin)
-    exact = meilleur[0] >= 1.5
-    try:
-        os.startfile(chemin)
-    except Exception:
-        return f"J'ai trouvé « {nom_aff} », mais je n'arrive pas à l'ouvrir."
-    if exact:
-        autres = len([r for r in res if r[0] >= 1.5]) - 1
-        return f"J'ouvre « {nom_aff} »." + (f" J'ai trouvé {autres} autre{'s' if autres > 1 else ''} résultat{'s' if autres > 1 else ''} du même genre." if autres > 0 else "")
-    return f"Je n'ai pas trouvé exactement « {nom} ». J'ouvre le plus proche : « {nom_aff} »."
+    _choix_fichier["liste"] = []
+    exact = res[0][0] >= 1.5
+    candidats = [r for r in res if r[0] >= 1.5][:3] if exact else res[:3]
+    # un seul résultat au nom identique et pas personnel : on ouvre tout de suite (comportement d'avant)
+    parfait = exact and res[0][0] >= 2.19 and (len(res) == 1 or res[1][0] < 2.19)
+    if (parfait or (exact and len(candidats) == 1)) and not _sensible(res[0][1]):
+        return _ouvrir_chemin(res[0][1])
+    return _proposer(nom, candidats, exact)
 
 
 # ---------- blagues (pour les enfants, de papa…) et « pourquoi tu es lent » : réponses locales ----------
@@ -623,10 +706,35 @@ def _premier_resultat(nom):
             debut_ver = entete.find("Version")
             if debut_id < 0 or debut_ver < 0:
                 return None
+            premier = None
             for suite in sortie[i + 1:]:
                 if len(suite) > debut_ver and suite[debut_id:debut_ver].strip():
-                    return suite[:debut_id].strip(), suite[debut_id:debut_ver].strip()
+                    ligne_trouvee = (suite[:debut_id].strip(), suite[debut_id:debut_ver].strip())
+                    if premier is None:
+                        premier = ligne_trouvee
+                    if _ressemble(nom, ligne_trouvee):          # 1.76 : le premier qui porte vraiment ce nom
+                        return ligne_trouvee
+            return premier
     return None
+
+
+def _compact(texte):
+    import unicodedata
+    texte = unicodedata.normalize("NFKD", texte.lower().replace("plus plus", "++")).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9+]", "", texte)
+
+
+def _ressemble(demande, trouve):
+    """Le programme trouvé par winget porte-t-il bien le nom demandé ? (« vlc » -> « VLC media player » oui ; 
+    « photoshop » -> « 3d-io Exr-IO » non)."""
+    import difflib
+    voulu = _compact(demande)
+    if len(voulu) < 2:
+        return False
+    nom, ident = _compact(trouve[0]), _compact(trouve[1])
+    mots = {_compact(m) for m in re.split(r"[\s.\-_/]+", trouve[0] + " " + trouve[1]) if m}     # « VLC media player » : « vlc » en fait partie
+    return (voulu == nom or voulu in mots or voulu == ident
+            or difflib.SequenceMatcher(None, voulu, nom).ratio() >= 0.8)
 
 
 def installer_programme(s):
@@ -663,12 +771,18 @@ def installer_programme(s):
         import jarvis_permissions
         if jarvis_permissions.niveau("installation") == "interdit":
             return "Les installations sont interdites dans mes permissions."
-        trouve = _premier_resultat(nom)
+        trouve = None
+        for variante in dict.fromkeys((nom, nom.replace(" plus plus", "++"), nom.replace(" ", "-"))):   # « notepad plus plus », « 7 zip »
+            trouve = _premier_resultat(variante)
+            if trouve and _ressemble(nom, trouve):
+                break
     except FileNotFoundError:
         return "Je ne trouve pas winget sur ce PC, je ne peux pas installer de programme tout seul."
     except Exception as erreur:
         print("Recherche winget (1.75) :", erreur)
         return "Je n'arrive pas à interroger winget pour l'instant."
+    if trouve and not _ressemble(nom, trouve):      # 1.76 : « Photoshop » ne doit pas installer le premier résultat venu
+        trouve = None
     if not trouve:
         return f"Je n'ai rien trouvé qui s'appelle « {nom} » dans le catalogue de Windows."
     _installation.update(id=trouve[1], nom=trouve[0], quand=time.time())
@@ -685,7 +799,7 @@ def acquittements(s):
     return None
 
 
-_ORDRE = (installer_programme, secrets, android, messagerie, webcam, nouveautes, windows_a_jour, configuration_suffisante, reglages, acces,
+_ORDRE = (choix_fichier, installer_programme, secrets, android, messagerie, webcam, nouveautes, windows_a_jour, configuration_suffisante, reglages, acces,
           plein_ecran, google_doc, veille_et_souhaits, ouvrir_par_nom, blague_et_lenteur, silence_claude, liberer_place, acquittements)
 
 

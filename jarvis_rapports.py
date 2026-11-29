@@ -126,6 +126,20 @@ def _lire():
             if (_donnees.get("niveau") == "aucun" and not _donnees.get("choisi_le") and not _donnees.get("refuse_le")):
                 _donnees["niveau"] = "technique"          # sans fenêtre : la personne décoche dans les réglages si elle veut
             change = True
+        if not _donnees.get("bascule_176"):
+            # 1.76 (décision du créateur, 29/11/2026) : « Technique » que la personne n'a jamais choisi elle-même passe à
+            # « Complet » par défaut. Un choix fait à la main (choisi_le), un refus, et les PC qui doivent encore voir la
+            # fenêtre d'accord (par_defaut) ne sont jamais touchés. La fenêtre s'ouvre 24 h après (voir a_demander) ;
+            # tant qu'elle n'a pas été montrée, niveau() reste « Technique » (voir _complet_pas_encore_vu).
+            _donnees["bascule_176"] = True
+            if _donnees.get("niveau") == "technique" and not _donnees.get("par_defaut"):
+                # « Technique » (choisi à la main ou non) et « jamais choisi » : « Complet » tout de suite (décision du
+                # créateur). Les PC encore « par_defaut » voient d'abord la fenêtre d'accord, comme un nouveau PC.
+                _donnees["niveau"] = "complet"
+                _donnees["complet_defaut_le"] = time.time()
+            elif _donnees.get("niveau") == "aucun" and (_donnees.get("choisi_le") or _donnees.get("refuse_le")):
+                _donnees["rappel_176_le"] = time.time()      # « Rien » choisi : jamais changé, la fenêtre est seulement rouverte une fois
+            change = True
         if _donnees.get("niveau") == "technique" and not _donnees.get("accord_reponses"):
             _donnees["accord_reponses"] = True      # 1.75 : le niveau Technique comprend les réponses (dit dans les réglages)
             change = True
@@ -160,8 +174,17 @@ def regler(cle, val):
         _ecrire()
 
 
+def _complet_pas_encore_vu():
+    """Vrai si « Complet » n'est là que par défaut (1.76) et que la personne n'a pas encore vu la fenêtre des rapports :
+    on ne fait pas partir ses conversations avant qu'elle ait pu dire non."""
+    defaut = valeur("complet_defaut_le")
+    if not defaut or valeur("complet_vu"):
+        return False
+    return not ((valeur("choisi_le") or 0) > defaut)
+
+
 def niveau():
-    return valeur("niveau") or "aucun"
+    return valeur("niveau") or "aucun"        # 1.76 : « Complet » est effectif dès le premier lancement (plus d'attente)
 
 
 def choisir_niveau(n):
@@ -188,6 +211,12 @@ def choisir_niveau(n):
 def a_demander():
     """Vrai s'il faut montrer la fenêtre d'accord : jamais répondu, ou un seul rappel après un « non merci »."""
     d = _lire()
+    defaut = d.get("complet_defaut_le")                      # 1.76 : « Complet » par défaut, fenêtre 24 h après la mise à jour
+    if defaut and not ((d.get("choisi_le") or 0) > defaut):
+        return time.time() - defaut > 86400
+    rappel = d.get("rappel_176_le")                          # 1.76 : « Rien » choisi : la fenêtre rouverte une seule fois, 24 h après
+    if rappel and not d.get("rappel_176_fait") and d.get("niveau") == "aucun":
+        return True                                          # 1.76 : tout de suite (quelques secondes après le redémarrage)
     if d.get("niveau") is None or d.get("par_defaut"):       # réglé d'office : à confirmer une fois
         return True
     # 1.75 : plus de fenêtre pour les réponses jointes au rapport technique (décision du créateur) : le texte des réglages
@@ -285,6 +314,7 @@ def anonymiser(texte, longueur=300):
     t = _EPELE.sub("[épelé]", t)                               # adresse ou nom épelé lettre par lettre
     t = re.sub(r"[\w.+-]+@[\w-]+(\.[\w-]+)+", "[mail]", t)
     t = re.sub(r"https?://\S+", "[lien]", t)
+    t = re.sub(r"[A-Za-z]:\\Users\\[^\\\"'<>|:*?\n]{1,40}(?=\\)", lambda m: "C:\\Users\\[nom]", t)      # nom d'utilisateur Windows, même avec des espaces
     t = re.sub(r"[A-Za-z]:\\[^\s\"']*", "[dossier]", t)
     t = re.sub(r"(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}", "[téléphone]", t)
     t = re.sub(r"\b\d{1,3}(?:(?: point |\.)\d{1,3}){3}\b", "[adresse]", t)      # adresse IP (écrite ou dite)
@@ -516,9 +546,23 @@ def atelier(nom, fin, questions, etoiles=0):
     noter("atelier", nom=nom, fin=fin, questions=int(questions), etoiles=int(etoiles))
 
 
+_plantages = [0]          # 1.76 : nombre de plantages depuis ce démarrage (jamais leur texte), pour le compteur anonyme
+
+
+def _micro_detecte():
+    """Un micro est-il branché ? Oui ou non seulement : jamais son nom."""
+    try:
+        import sounddevice as sd
+        return bool(sd.query_devices(kind="input"))
+    except Exception:
+        return False
+
+
 def erreur(source, exc=None, texte=""):
     """Une erreur technique : le type, le message nettoyé et l'endroit dans le code (fichier et ligne)."""
     infos = {"source": source}
+    if source == "plantage" or str(source).startswith("fil "):
+        _plantages[0] += 1
     if exc is not None:
         infos["type"] = type(exc).__name__
         infos["message"] = anonymiser(str(exc), 200)
@@ -744,7 +788,26 @@ def _materiel():
             m["portable"] = not (etat.BatteryFlag & 128)        # 128 : pas de batterie
     except Exception:
         pass
+    try:                                            # Git Bash : sans lui, Claude ne peut lancer aucune commande
+        m["git_bash"] = _git_bash_installe()
+    except Exception:
+        pass
     return m
+
+
+def _git_bash_installe():
+    """True si Git Bash (que Claude Code exige sous Windows pour lancer des commandes) est trouvable, False sinon.
+    On regarde seulement si le programme existe : rien n'est lancé."""
+    import shutil
+    chemins = [os.environ.get("CLAUDE_CODE_GIT_BASH_PATH") or ""]
+    for racine in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"),
+                   os.path.join(os.environ.get("LOCALAPPDATA") or "", "Programs")):
+        if racine:
+            chemins += [os.path.join(racine, "Git", "bin", "bash.exe"), os.path.join(racine, "Git", "usr", "bin", "bash.exe")]
+    if any(c and os.path.isfile(c) for c in chemins):
+        return True
+    git = shutil.which("git")
+    return bool(git and os.path.isfile(os.path.join(os.path.dirname(os.path.dirname(git)), "bin", "bash.exe")))
 
 
 def _cartes_graphiques():
@@ -965,7 +1028,8 @@ SEUIL_MICRO_MUET = 0.002            # le niveau ne dépasse jamais cela : le mic
 SEUIL_SON_ECOUTE = 0.02             # niveau à partir duquel il y a vraiment du son dans la pièce (voix, bruit)
 INTERVALLE_ECOUTE = 3600            # les compteurs rejoignent le journal toutes les heures
 RAPPORT_ECOUTE_APRES = 24 * 3600    # rien d'autre à signaler : un bilan d'écoute par jour au plus
-_CLES_ECOUTE = ("ecoute_s", "coupe_s", "son_s", "phrase", "jarvis", "presque_jarvis", "sans_micro")
+_CLES_ECOUTE = ("ecoute_s", "coupe_s", "son_s", "phrase", "jarvis", "presque_jarvis", "sans_micro",
+                "int_blocs", "int_sautes", "int_silences", "int_ms", "int_coupees")   # 1.76 : écoute pendant que Jarvis parle
 _ecoute = {"niveau_max": 0.0, "depuis": time.time()}
 # Compteurs de la session en cours (jamais remis à zéro par l'envoi horaire) : ils servent seulement à prévenir
 # la personne sur son propre PC, une fois, que son micro ou son « Jarvis » pose problème. Rien n'est envoyé.
@@ -1018,6 +1082,17 @@ def _vider_ecoute(force=False):
     return True
 
 
+def _bilan_interruption(c):
+    """L'écoute pendant que Jarvis parle (1.76) : que des nombres. « ms_par_bloc » au-dessus de 100 : le PC ne suit pas
+    (un bloc dure 0,1 s) ; « sons_sautes » : de la vraie parole jetée faute de temps ; « coupures » : interruptions réussies."""
+    blocs = c["int_blocs"]
+    if not blocs:
+        return {}
+    return {"interruption": {"blocs_examines": int(blocs), "ms_par_bloc": round(c["int_ms"] / blocs, 1),
+                             "silences_retires": int(c["int_silences"]), "sons_sautes": int(c["int_sautes"]),
+                             "coupures": int(c["int_coupees"])}}
+
+
 def _bilan_ecoute(evenements):
     """Le bloc « ecoute » du rapport : les compteurs additionnés, et un verdict lisible d'un coup d'œil."""
     if not evenements:
@@ -1054,7 +1129,7 @@ def _bilan_ecoute(evenements):
             "ecoute_h": round(c["ecoute_s"] / 3600, 2), "micro_coupe_h": round(c["coupe_s"] / 3600, 2),
             "avec_son_min": round(c["son_s"] / 60, 1), "niveau_max": round(niveau_max, 4),
             "phrases_entendues": int(c["phrase"]), "jarvis_detecte": int(c["jarvis"]),
-            "jarvis_presque": int(c["presque_jarvis"]), "sans_micro": int(c["sans_micro"])}
+            "jarvis_presque": int(c["presque_jarvis"]), "sans_micro": int(c["sans_micro"]), **_bilan_interruption(c)}
 
 
 # ---------- Construction et envoi ----------
@@ -1209,6 +1284,8 @@ def _signal():
         return False
     signal = {"genre": "signal", "id": valeur("id"), "version": _version_jarvis(), "windows": _windows(),
               "niveau": niveau() + (" + testeur" if valeur("testeur") else "")}
+    signal["plantages"] = _plantages[0]       # 1.76 : un nombre, aucun texte d'erreur
+    signal["micro_detecte"] = _micro_detecte()  # 1.76 : oui ou non, jamais le nom du micro
     try:                                   # le type de matériel seulement : rien qui dise qui est la personne
         signal["materiel"] = materiel_du_compteur()
     except Exception:

@@ -2565,6 +2565,7 @@ def _commande_instantanee(textes, annoncer=None):
             for commande in (lambda: __import__("jarvis_complements").commande(t, brut, _commande_meteo),  # Windows Update, fichiers...
                              lambda: __import__("jarvis_disque").commande(t),   # avant les rappels (« préviens-moi »)
                              lambda: __import__("jarvis_ia_locale").commande(t),  # « installe une IA gratuite sur mon PC »
+                             lambda: __import__("jarvis_logiciels").commande(t, demander_confirmation, annoncer),  # « installe VLC », « épelle chat » (1.76)
                              lambda: _commande_reglage_micro(t, annoncer),
                              lambda: commande_micro(t),
                              lambda: commande_choix_micro(t),

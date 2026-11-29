@@ -537,9 +537,13 @@ _PC = r"(?:pc|ordinateur|ordi|ordinateurs|machine|systeme|config|configuration|b
 _BILAN = re.compile(
     r"\b(?:bilan|diagnostic|check[- ]?up|etat de sante|sante|examen|analyse|scan|scanne|verification|controle|audit)\b"
     r".{0,40}\b" + _PC + r"\b"
-    r"|\b(?:analyse|examine|scanne|verifie|controle|inspecte|teste|diagnostique|ausculte)[sz]?\b.{0,12}\b(?:mon|le|ce|cet|l')\s?"
+    r"|\b(?:analyse|examine|scanne|verifie|controle|inspecte|teste|diagnostique|ausculte)(?:r|s|z)?\b.{0,12}\b(?:mon|ma|le|la|ce|cet|cette|l')\s?"
     + _PC + r"\b(?!.{0,30}\b(?:faible|lent|rapide|ram|memoire)\b)"
-    r"|\b(?:est-ce que|est ce que)?\s*(?:mon|le) " + _PC + r" (?:va bien|est en bonne sante|est en forme|tient le coup|a un probleme|a des problemes)\b"
+    r"|\b(?:est-ce que|est ce que)?\s*(?:mon|le) " + _PC + r" (?:va bien|est en bonne sante|est en forme|est en bon etat|est en bonne forme|tient le coup|a un probleme|a des problemes)\b"
+    r"|\b(?:mon|ma|le|la) " + _PC + r" (?:est|va)[- ](?:t[- ])?il (?:en )?(?:bonne sante|bon etat|bonne forme|forme|bien)\b"
+    r"|\b(?:quel est|donne[- ]moi|dis[- ]moi) (?:l'|le )?etat (?:general )?(?:de|du) (?:mon |ma |le |la |l')?" + _PC + r"\b"
+    r"|\btout va bien (?:sur|avec) (?:mon|ma|le|la) " + _PC + r"\b"
+    r"|\bfai(?:s|t|tes|re) (?:moi )?(?:le|un) point (?:sur|de) (?:mon |ma |le |la |l')?" + _PC + r"\b"
     r"|\bcomment (?:va|se porte) (?:mon|le) " + _PC + r"\b"
     r"|\b(?:mon|le) " + _PC + r" (?:va|est) (?:bien|mal)\b"
     r"|\bsante (?:de|du) (?:mon |le |l')?" + _PC + r"\b")
@@ -548,7 +552,7 @@ _GOURMAND = re.compile(
     r"quelle appli|quelles applis|qui|quoi)\b.{0,25}\b(?:rame|ramer|ralenti\w*|consomme|consomment|bouffe\w*|"
     r"prend|prennent|utilise|utilisent|occupe|occupent|mange\w*|charge|chargent|sollicite\w*|plombe\w*)\b"
     r"|\bpourquoi\b.{0,30}\b(?:rame|lent|lente|ralenti\w*|lag\w*|freeze\w*|bloque|saccade)\b"
-    r"|\b(?:mon|le) " + _PC + r" (?:rame|est lent|ralentit|lag\w*|freeze\w*|saccade|chauffe)\b"
+    r"|\b(?:mon|le) " + _PC + r" (?:rame|est (?:trop |vraiment |tres |si )?lent|ralentit|lag\w*|freeze\w*|saccade|chauffe)\b"
     r"|\b(?:programmes|applications|applis|processus)\b.{0,15}\b(?:gourmand\w*|lourd\w*|qui tournent|ouverts?)\b")
 _SUJET_PC = (r"\b(?:memoire|ram|processeur|cpu|puissance|energie|batterie|ressources|rame|ramer|ralenti\w*|lent|lente|"
              r"lag\w*|freeze\w*|saccade|chauffe|gourmand\w*|" + _PC + r")\b")
@@ -563,16 +567,21 @@ _JARVIS = re.compile(
     r"\b(?:tu|jarvis)\b.{0,20}\b(?:consommes?|prends|utilises?|occupes?|bouffes?|manges?|demandes?|pompes?)\b.{0,30}"
     r"\b(?:ram|memoire|cpu|processeur|puissance|energie|ressources)\b"
     r"|\b(?:ta|ton) (?:consommation|empreinte|utilisation)\b"
-    r"|\bcombien (?:de |d')?(?:ram|memoire|puissance|processeur|ressources|energie)\b.{0,15}\b(?:tu|jarvis)\b"
+    r"|\b(?:consommation|utilisation|empreinte)\b.{0,25}\b(?:de|du|par) jarvis\b"
+    r"|\bjarvis (?:consomme|prend|utilise|occupe|pompe)\b.{0,12}\b(?:beaucoup|trop|combien|peu)\b"
+    r"|\b(?:tu|jarvis) (?:consommes?|prends|utilises?|occupes?|pompes?)\b.{0,12}\b(?:beaucoup|trop|combien|peu)\b"
+    r"|\b(?:tu|jarvis) (?:ralentis|ralentit|alourdis|alourdit|surcharges?|plombes?)\b.{0,15}\b" + _PC + r"\b"
+    r"|\bes[- ]tu (?:gourmand|lourd|lent)\b"
+    r"|\bcombien (?:de |d')?(?:ram|memoire|puissance|processeur|cpu|ressources|energie)\b.{0,15}\b(?:tu|jarvis)\b"
     r"|\b(?:tu|jarvis) (?:es|est) (?:gourmand|lourd)\b|\best-ce que tu (?:es|consommes) (?:gourmand|beaucoup)\b")
 _ACCELERER = re.compile(
     r"\b(?:plus rapide|plus vite|plus fluide|plus performant|accelerer|accelere[rz]?|booster|booste[rz]?|optimiser|"
-    r"optimise[rz]?|ameliorer (?:les )?performances?|ameliorer (?:mon|le) " + _PC + r"|gagner en (?:vitesse|performance)|"
+    r"optimise[rz]?|ameliorer? (?:les )?performances?|ameliorer (?:mon|le) " + _PC + r"|gagner en (?:vitesse|performance)|"
     r"(?:que|quoi) (?:dois[- ]je|je dois|faut[- ]il|il faut) (?:changer|ameliorer|faire)|qu'est-ce que je dois changer|"
-    r"qu'est ce que je dois changer|liberer (?:de la )?(?:ram|memoire)|"
+    r"qu'est ce que je dois changer|liberer? (?:de la )?(?:ram|memoire)|"
     r"augmenter (?:ma |la )?(?:ram|memoire)(?: disponible| libre| vive)?|plus de (?:ram|memoire) (?:disponible|libre))\b")
 _FAIBLE = re.compile(r"\b(?:composant|piece|element|point|maillon)s? (?:le |la )?(?:plus )?faibles?\b|\bpoint faible\b|"
-                     r"\bgoulot\b|\bqu'est-ce qui (?:limite|bride)\b|\b(?:quoi|que) (?:upgrader|ameliorer en premier|changer en premier)\b")
+                     r"\bgoulot\b|\b(?:que|quoi) (?:dois[- ]je|je dois|faut[- ]il) (?:upgrader|ameliorer|changer) en premier\b|\bupgrader\b.{0,20}\ben premier\b|\bqu'est-ce qui (?:limite|bride)\b|\b(?:quoi|que) (?:upgrader|ameliorer en premier|changer en premier)\b")
 _CONFIG = re.compile(r"\b(?:acces|accede[sz]?)\b.{0,20}\b(?:ma |la |toute ma )?(?:configuration|config|materiel)\b"
                      r"|\b(?:quelle est|c'est quoi|donne[- ]moi|dis[- ]moi|connais[- ]tu|tu connais) (?:ma|la) (?:configuration|config)\b"
                      r"|\bma (?:configuration|config) (?:complete|de mon " + _PC + r")\b")
@@ -605,7 +614,7 @@ def commande(t):
         return configuration()
     if _ACCELERER.search(s) and re.search(_SUJET_PC, s):      # « parle plus vite » n'est pas pour le PC
         return accelerer(ram_seulement=bool(re.search(r"\b(?:ram|memoire)\b", s)) and not re.search(r"\b(?:rapide|vite)\b", s))
-    if _GOURMAND.search(s) and re.search(_RESSOURCE, s) and not re.search(r"\bpourquoi tu\b|\bpourquoi (?:est-ce que )?jarvis\b", s):
+    if _GOURMAND.search(s) and (re.search(_RESSOURCE, s) or re.search(r"\bconsomme\w*\b.{0,12}\ble plus\b|\bplombe\w*\b", s)) and not re.search(r"\bpourquoi tu\b|\bpourquoi (?:est-ce que )?jarvis\b", s):
         if re.search(_RAM, s) and not re.search(_CPU, s):
             return gourmands("ram")
         if re.search(_CPU, s) and not re.search(_RAM, s):

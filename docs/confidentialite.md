@@ -8,25 +8,26 @@ Jarvis est fait par une seule personne, sur son temps libre. Pour savoir ce qui 
 | --- | --- | --- |
 | Compteur anonyme | Au démarrage, puis toutes les heures | Non demandé, mais vous pouvez le couper (Réglages, rubrique « Rapports ») |
 | Rapport technique | Toutes les heures, s'il y a du nouveau (et juste après une installation ou une mise à jour) | Activé par défaut (y compris, une fois, lors du passage à la 1.65 pour ceux qui l'avaient coupé), vous pouvez le couper à tout moment (Réglages, rubrique « Rapports ») : ce choix est alors gardé |
-| Rapport complet | Toutes les heures, s'il y a du nouveau | Oui, seulement si vous le choisissez |
+| Rapport complet | Toutes les heures, s'il y a du nouveau | Depuis la 1.76, c'est le niveau de départ pour ceux qui étaient en « Technique » ou qui n'avaient jamais choisi : une fenêtre s'ouvre 24 heures après la mise à jour pour le changer (et vous pouvez le changer à tout moment dans les réglages). Ceux qui avaient choisi « Rien » restent en « Rien » : seule la fenêtre leur est montrée une fois |
 | « Signaler un problème », « Proposer une amélioration », questionnaire | Quand vous appuyez sur « Envoyer » | Oui, c'est vous qui envoyez |
 
 ## Le compteur anonyme
 
-Un numéro propre à votre PC (depuis la version 1.63 : l'empreinte, illisible et à sens unique, de l'identifiant que Windows garde pour la machine, jamais l'identifiant lui-même ; il reste le même si vous réinstallez Jarvis et il ne dit rien de vous), la version de Jarvis, la version de Windows, le niveau de rapport choisi et, depuis la version 1.50, le type de matériel : le processeur et son nombre de cœurs, la mémoire, la carte graphique, et si le PC est un portable ou un fixe. Il sert uniquement à compter les installations et les utilisateurs actifs, et à savoir sur quels PC Jarvis tourne (par exemple pour repérer les PC trop lents). Il ne contient ni phrase, ni erreur, ni rien de ce que vous faites avec Jarvis.
+Un numéro propre à votre PC (depuis la version 1.63 : l'empreinte, illisible et à sens unique, de l'identifiant que Windows garde pour la machine, jamais l'identifiant lui-même ; il reste le même si vous réinstallez Jarvis et il ne dit rien de vous), la version de Jarvis, la version de Windows, le niveau de rapport choisi et, depuis la version 1.50, le type de matériel : le processeur et son nombre de cœurs, la mémoire, la carte graphique, et si le PC est un portable ou un fixe. Il sert uniquement à compter les installations et les utilisateurs actifs, et à savoir sur quels PC Jarvis tourne (par exemple pour repérer les PC trop lents). Depuis la version 1.76, il contient aussi deux indicateurs sans aucun texte : le nombre de plantages de Jarvis depuis son démarrage, et si un micro est branché (oui ou non, jamais son nom). Il ne contient ni phrase, ni texte d'erreur, ni rien de ce que vous faites avec Jarvis.
 
 Si vous donnez vous-même un nom à votre PC (« Jarvis, nomme ce PC… »), ce nom est envoyé avec le compteur. Personne n'a besoin de le faire : cela sert surtout au créateur de Jarvis pour reconnaître ses propres PC d'essai. « Jarvis, oublie le nom de ce PC » l'enlève.
 
 ## Le rapport technique
 
 - les phrases que Jarvis n'a pas comprises ;
-- les erreurs et plantages (le type d'erreur et l'endroit dans le code) ;
+- les erreurs et plantages (le type d'erreur et l'endroit dans le code) et, depuis la version 1.76, le message d'erreur d'un outil de Claude qui échoue ou qui est bloqué (200 caractères au plus, passés dans le même nettoyage que le reste : ni nom, ni chemin personnel, ni adresse) ;
 - les fonctions utilisées (par grandes familles : météo, minuteurs, télé…) et les temps de réponse ;
 - les faux réveils (Jarvis se réveille alors qu'on ne l'appelait pas) ;
 - les demandes refaites juste après, ou annulées (« stop », « non, pas ça ») ;
-- les demandes que Jarvis a confiées à Claude, faute de savoir les faire seul ;
+- les demandes que Jarvis a confiées à Claude, faute de savoir les faire seul, ou qui ont fini en erreur : depuis la version 1.75, la phrase et la réponse (le reste de vos conversations n'est pas dans ce rapport) ;
 - le niveau du micro (bruit de fond) et le nom du micro ;
-- le matériel du PC (processeur et nombre de cœurs, mémoire, carte graphique, taille et place libre du disque, portable ou fixe, version de Windows, taille de l'écran, échelle d'affichage de Windows et nombre d'écrans) ;
+- quelques nombres sur l'écoute pendant que Jarvis parle (combien de morceaux de son examinés, combien de temps il faut pour les traiter, combien d'interruptions réussies), jamais un mot ni un son ;
+- le matériel du PC (processeur et nombre de cœurs, mémoire, carte graphique, taille et place libre du disque, portable ou fixe, présence de Git for Windows (oui ou non), version de Windows, taille de l'écran, échelle d'affichage de Windows et nombre d'écrans) ;
 - les réglages faits ou jamais faits (oui ou non : ville, Claude, profils…), jamais leur contenu ;
 - les assistants de secours branchés : le nom du service seulement (par exemple « gemini »), jamais une clé ni un compte ;
 - les appareils associés (combien de télés, Apple TV oui ou non…), jamais leur nom ni leurs identifiants ;
@@ -36,7 +37,7 @@ Si vous donnez vous-même un nom à votre PC (« Jarvis, nomme ce PC… »), ce 
 
 ## Le rapport complet
 
-Le rapport technique, plus vos conversations avec Jarvis : ce que vous avez demandé (comme Jarvis l'a compris, avec l'autre version entendue quand la reconnaissance vocale hésite), ce qu'il a répondu, et si la réponse est venue de Jarvis lui-même ou de Claude. Cela sert à améliorer la compréhension de Jarvis. Jamais pour un profil enfant ni en mode invité. Le contenu des mails et de l'agenda n'est jamais envoyé, même en rapport complet : une réponse qui les lit est remplacée par une mention neutre avant l'envoi.
+Le rapport technique, plus toutes vos conversations avec Jarvis. Depuis la 1.76, c'est le niveau de départ, sauf pour ceux qui ont choisi « Rien » : un choix « Rien » n'est jamais changé sans vous. Les conversations : ce que vous avez demandé (comme Jarvis l'a compris, avec l'autre version entendue quand la reconnaissance vocale hésite), ce qu'il a répondu, et si la réponse est venue de Jarvis lui-même ou de Claude. Cela sert à améliorer la compréhension de Jarvis. Jamais pour un profil enfant ni en mode invité. Le contenu des mails et de l'agenda n'est jamais envoyé, même en rapport complet : une réponse qui les lit est remplacée par une mention neutre avant l'envoi.
 
 ## Ce qui n'est jamais envoyé
 

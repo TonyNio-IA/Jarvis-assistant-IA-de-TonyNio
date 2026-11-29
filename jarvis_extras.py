@@ -474,6 +474,11 @@ def commande_invite(t):
         return "Le mode invité est activé." if _invite["actif"] else "Le mode invité n'est pas activé."
     _invite["actif"] = True
     redemarrer_claude = True
+    try:
+        import jarvis_permissions
+        jarvis_permissions.retirer_autorisations()     # le garde-fou de Claude est un autre processus : aucune autorisation ne doit rester
+    except Exception as erreur:
+        print("Mode invité (autorisations) :", erreur)
     return ("Mode invité activé : je ne donne accès ni aux mails, ni aux notes, ni à ma mémoire, "
             "et je n'enregistre rien de nos échanges. Dis désactive le mode invité pour revenir.")
 

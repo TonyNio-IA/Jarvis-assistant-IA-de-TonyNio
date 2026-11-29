@@ -1100,6 +1100,13 @@ def sans_claude(t, brut, demander_confirmation, ouvrir):
             return None
     except Exception:
         pass
+    try:                                    # « résumé de la dernière mise à jour du jeu X », « fais une recherche google »
+        import jarvis_notes_maj
+        reponse = jarvis_notes_maj.repondre(brut, demander_confirmation, ouvrir, _vous())
+        if reponse:
+            return reponse
+    except Exception as erreur:
+        print("Notes de mise à jour :", type(erreur).__name__, erreur)
     try:                                    # capitale, hauteur, qui a inventé, comment ça marche... : la phrase qui répond
         import jarvis_recherche
         reponse = jarvis_recherche.repondre(brut)

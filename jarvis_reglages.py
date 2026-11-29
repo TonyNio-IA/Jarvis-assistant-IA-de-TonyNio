@@ -114,18 +114,25 @@ def commande_voix(t):
                  r"reprends (?:ta|la) voix|ta voix normale|ancienne voix|henri)\b", t) and re.search(r"\b(voix|henri)\b", t):
         jarvis_voix.regler_voix(voix="henri")
         return "Je reprends la voix d'Henri."
-    if not re.search(r"\b(?:parle|parles|parler|lis|cause|débit|debit|voix)\b", t):
+    # « tu vas trop vite », « tu parles trop vite », « ralentis un peu » : pas besoin du mot « voix »
+    if not re.search(r"\b(?:parle|parles|parler|lis|cause|débit|debit|voix|vitesse|"
+                     r"(?:vas|va|parles?|vois|dis|lis)\s+(?:beaucoup |vraiment |un peu |bien |tellement )?(?:trop|très|si) (?:vite|lentement)|"
+                     r"ralenti\w*|accélér\w*|accelér\w*)\b", t):
         return None
     actuelle = int(jarvis_voix.VITESSE.rstrip("%"))
     if re.search(r"\b(?:vitesse normale|normalement|vitesse habituelle|comme avant)\b", t):
         jarvis_voix.regler_voix(vitesse=jarvis_voix.VITESSE_NORMALE)
         return "Je reprends ma vitesse normale."
-    if re.search(r"\b(?:plus vite|plus rapidement|accélère|accelere|moins lentement)\b", t):
+    # « tu parles trop lentement » = va plus vite ; « trop vite » = va plus lentement (traité plus bas)
+    if re.search(r"\b(?:plus vite|plus rapidement|accélère|accélères|accélérer|accelere|accelerer|augmente (?:la )?vitesse|"
+                 r"moins lentement|trop lentement|trop lent|pas assez vite)\b", t) and not re.search(r"\btrop vite\b", t):
         if actuelle >= 50:
             return "Je parle déjà le plus vite possible."
         jarvis_voix.regler_voix(vitesse=actuelle + PAS_VITESSE)
         return "D'accord, je parle plus vite."
-    if re.search(r"\b(?:plus lentement|moins vite|ralentis|plus doucement|lentement)\b", t):
+    if re.search(r"\b(?:plus lentement|moins vite|ralentis|ralentir|ralentissez|ralentisse|plus doucement|lentement|"
+                 r"trop vite|trop rapide(?:ment)?|diminue (?:la )?vitesse|baisse (?:la )?vitesse|"
+                 r"vas trop vite|va trop vite)\b", t):
         if actuelle <= -30:
             return "Je parle déjà le plus lentement possible."
         jarvis_voix.regler_voix(vitesse=actuelle - PAS_VITESSE)
