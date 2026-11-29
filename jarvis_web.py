@@ -479,6 +479,31 @@ _ORDINAL_SANS_CLIC = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:lance|lances|lancer|me
                                 r"(?:\s+(?:sur|en)\s+lecture|\s+s'il te pla[iî]t|\s+stp)?\W*$")
 
 
+def _refus_jeu():
+    """Un jeu est au premier plan : pas de clic (risque de bannissement), sauf autorisation après l'avertissement,
+    et jamais si une règle de l'utilisateur l'interdit (1.74)."""
+    try:
+        import jarvis_jeux
+        jeu = jarvis_jeux.jeu_actif()
+        if not jeu:
+            return None
+        import jarvis_regles
+        import jarvis_personnalite
+        vous = bool(jarvis_personnalite.vouvoiement())
+        regle = jarvis_regles.interdit_dans(jeu)
+        if regle:
+            jarvis_regles.noter_refus(regle)
+            return (f"{'Vous' if vous else 'Tu'} m'{'avez' if vous else 'as'} interdit : « {regle} ». Je ne clique pas. "
+                    f"Pour retirer cette règle, {'dites' if vous else 'dis'} : supprime cette interdiction.")
+        if jarvis_jeux.autorise():
+            return None
+        jarvis_jeux.noter_refus(jeu)
+        return jarvis_jeux.avertissement(jeu, vous)
+    except Exception as erreur:
+        print("Clic (jeu) :", erreur)
+        return None
+
+
 def commande_clic(t):
     o = _ORDINAL_SANS_CLIC.match(t.replace("’", "'").lower())
     if o and o.group("cible").split()[-2] in _ORDINAUX and navigateur_actif():
@@ -494,6 +519,9 @@ def commande_clic(t):
         return None
     if re.fullmatch(r"entrée|entree|la touche entrée|tout|ça|ca|ici", cible):
         return None
+    refus = _refus_jeu()
+    if refus:
+        return refus
     if not navigateur_actif() and not re.match(r"^\W*(?:jarvis\W+)?(?:clique|cliques|clic|clik|cliquer)\b", t):
         return None
     try:

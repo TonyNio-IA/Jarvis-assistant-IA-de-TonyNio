@@ -158,7 +158,7 @@ def faisceau(valeur):
     return min(valeur, FAISCEAU_CONVERSATION) if actif() else valeur
 
 
-_ABONNEMENTS = ("pro", "max", "team", "enterprise")      # « Pro ou supérieur »
+_ABONNEMENTS = ("pro", "max", "ultra", "team", "enterprise")      # « Pro ou supérieur »
 _derniere_verif = 0.0
 _verif_demarree = False
 

@@ -263,6 +263,11 @@ def _jouer_echantillons(echantillons, freq=FREQ, interruption=None):
 
 def _son_pour(texte, varier=False, voix=None):
     """Prépare le son d'un texte (génération en ligne + décodage)."""
+    try:                                   # liens, émojis, %, °C, numéros... dits comme on les prononce (affichage inchangé)
+        import jarvis_parole
+        texte = jarvis_parole.pour_la_voix(texte)
+    except Exception as erreur:
+        print("Préparation de la parole :", erreur)
     nom = hashlib.md5(texte.encode("utf-8")).hexdigest()[:12]
     fichier = os.path.join(tempfile.gettempdir(), f"jarvis_{nom}_{threading.get_ident()}.mp3")
     try:

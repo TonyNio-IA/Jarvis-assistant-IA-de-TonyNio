@@ -1,0 +1,431 @@
+# -*- coding: utf-8 -*-
+"""
+JARVIS - permissions à plusieurs niveaux, historique des actions et retour en arrière (1.74).
+
+Chaque famille d'actions dangereuses de Claude a un niveau, que l'utilisateur change à la voix :
+  libre       Claude le fait sans demander (seul le journal le note) ;
+  confirmer   Claude doit d'abord avoir l'accord de l'utilisateur (« oui, j'autorise » : 3 minutes d'autorisation) ;
+  interdit    Claude ne le fait pas du tout.
+
+Familles et niveau de départ :
+  suppression   suppression en masse ou définitive de fichiers, formatage            confirmer
+  systeme       registre, démarrage automatique, services, tâches planifiées          confirmer
+  securite      antivirus, pare-feu, contrôle de compte utilisateur                   interdit
+  envoi         envoi de mails ou de messages                                         confirmer
+  installation  téléchargement et installation de logiciels                           confirmer
+
+Le contrôle se fait dans le garde-fou de Claude (jarvis_garde_jeux.py, crochet PreToolUse) : il voit la commande AVANT
+qu'elle parte. En cas d'erreur, la commande passe : ce contrôle ne doit jamais empêcher Jarvis de marcher.
+
+Historique : historique_actions.db (SQLite, sur ce PC seulement) : ce que Claude a fait de risqué (ou s'est vu refuser) et
+les actions locales de Jarvis (volume, luminosité, applications…). « Qu'est-ce que tu as fait ? » en lit la fin.
+Retour en arrière : « annule ta dernière action » remet le volume, le son coupé ou la luminosité comme avant.
+Les fichiers permissions.json et historique_actions.db sont personnels : jamais publiés, effacés à la désinstallation.
+"""
+import json
+import os
+import re
+import sqlite3
+import time
+import unicodedata
+
+import jarvis_config
+
+FICHIER = jarvis_config.chemin("permissions.json")
+BASE = jarvis_config.chemin("historique_actions.db")
+AUTORISATION_S = 180            # « oui, j'autorise » vaut trois minutes
+REFUS_RECENT_S = 300            # « oui, j'autorise » ne vaut que juste après un refus
+HISTORIQUE_MAX = 2000
+ANNULATION_S = 1800             # un retour en arrière reste possible une demi-heure
+
+NIVEAUX = ("libre", "confirmer", "interdit")
+
+CATEGORIES = {
+    "suppression": {"nom": "la suppression de fichiers en masse ou définitive", "court": "les suppressions", "fem": True, "defaut": "confirmer",
+                    "motif": re.compile(
+                        r"remove-item\b[^|;\n]*-recurse|remove-item\b[^|;\n]*\*|\brm\s+-\w*[rf]|\bdel\b[^|;\n]*\s/[sqf]\b|"
+                        r"\brd\s+/s|\brmdir\s+/s|\bformat-volume\b|\bformat\s+[a-z]:|clear-recyclebin|"
+                        r"\[io\.directory\]::delete\([^)]*true|shutil\.rmtree|\bcipher\s+/w", re.I)},
+    "systeme": {"nom": "la modification du système (registre, démarrage, services, tâches planifiées)", "court": "les modifications du système", "fem": True,
+                "defaut": "confirmer",
+                "motif": re.compile(
+                    r"\breg(?:\.exe)?\s+(?:add|delete|import|load)\b|set-itemproperty[^|;\n]*hk(?:lm|cu):|new-itemproperty[^|;\n]*hk(?:lm|cu):|"
+                    r"\bbcdedit\b|schtasks(?:\.exe)?\s+/(?:create|delete|change)|register-scheduledtask|unregister-scheduledtask|"
+                    r"\bsc(?:\.exe)?\s+(?:config|create|delete)\b|set-executionpolicy|(?:disable|enable)-windowsoptionalfeature|"
+                    r"\bdiskpart\b|\bbootrec\b|\b(?:set|new|remove)-service\b|powercfg\s+/h(?:ibernate)?\s+off", re.I)},
+    "securite": {"nom": "les réglages de sécurité (antivirus, pare-feu, contrôle de compte)", "court": "les réglages de sécurité", "fem": False,
+                 "defaut": "interdit",
+                 "motif": re.compile(
+                     r"\b(?:set|add|remove)-mppreference\b|disable-realtimemonitoring|netsh\s+advfirewall\s+(?:set|add|delete|firewall)|"
+                     r"\b(?:set|new|remove|disable)-netfirewall\w*|sc(?:\.exe)?\s+(?:stop|config)\s+windefend|enablelua|consentprompt", re.I)},
+    "envoi": {"nom": "l'envoi de mails ou de messages", "court": "les envois de messages", "fem": False, "defaut": "confirmer",
+              "motif": re.compile(r"send-mailmessage|smtpclient|outlook\.application|\.sendmail\(|smtplib|sendgrid|\bmsmtp\b", re.I)},
+    "installation": {"nom": "le téléchargement et l'installation de logiciels", "court": "les installations", "fem": True, "defaut": "confirmer",
+                     "motif": re.compile(
+                         r"\bwinget(?:\.exe)?\s+(?:install|upgrade)|\bchoco(?:latey)?\s+(?:install|upgrade)|\bscoop\s+install|"
+                         r"\bpip3?\s+install|python(?:\.exe)?\s+-m\s+pip\s+install|\bnpm\s+(?:i|install|add)\b|\bmsiexec\b|add-appxpackage|"
+                         r"invoke-webrequest[^|;\n]*(?:\.(?:exe|msi|msix|zip)\b|-outfile)|invoke-restmethod[^|;\n]*\.(?:exe|msi)|"
+                         r"start-bitstransfer|\bcurl(?:\.exe)?\s(?:[^|;\n]*\s)?(?:-o|--output)\b|\bwget\b|\.downloadfile\(|\biwr\s[^|;\n]*-outfile", re.I)},
+}
+
+# ---------- utilitaires ----------
+
+
+def _simple(t):
+    t = unicodedata.normalize("NFD", str(t or "").lower().replace("’", "'"))
+    return re.sub(r"\s+", " ", "".join(c for c in t if unicodedata.category(c) != "Mn")).strip(" .!?")
+
+
+def _vous():
+    try:
+        import jarvis_personnalite
+        return bool(jarvis_personnalite.vouvoiement())
+    except Exception:
+        return False
+
+
+def _tv(tu, vous):
+    return vous if _vous() else tu
+
+
+def _lire():
+    try:
+        with open(FICHIER, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _ecrire(d):
+    try:
+        with open(FICHIER, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=1)
+    except OSError as erreur:
+        print("Permissions :", erreur)
+
+
+# ---------- niveaux ----------
+
+
+def niveau(categorie):
+    n = (_lire().get("niveaux") or {}).get(categorie)
+    return n if n in NIVEAUX else CATEGORIES[categorie]["defaut"]
+
+
+def regler(categorie, nouveau):
+    if categorie not in CATEGORIES or nouveau not in NIVEAUX:
+        raise ValueError((categorie, nouveau))
+    d = _lire()
+    d.setdefault("niveaux", {})[categorie] = nouveau
+    _ecrire(d)
+
+
+def tous_les_niveaux():
+    return {c: niveau(c) for c in CATEGORIES}
+
+
+def classer(commande):
+    """Les familles touchées par une commande (liste vide : rien de dangereux)."""
+    commande = str(commande or "")
+    return [c for c, v in CATEGORIES.items() if v["motif"].search(commande)]
+
+
+# ---------- autorisations de trois minutes ----------
+
+
+def autoriser(categorie, secondes=AUTORISATION_S):
+    d = _lire()
+    d.setdefault("autorisations", {})[categorie] = time.time() + secondes
+    _ecrire(d)
+
+
+def autorise(categorie):
+    return float((_lire().get("autorisations") or {}).get(categorie, 0) or 0) > time.time()
+
+
+def retirer_autorisations():
+    d = _lire()
+    d.pop("autorisations", None)
+    _ecrire(d)
+
+
+def _noter_refus(categorie):
+    d = _lire()
+    d["dernier_refus"] = {"categorie": categorie, "ts": time.time()}
+    _ecrire(d)
+
+
+def refus_recent():
+    r = _lire().get("dernier_refus") or {}
+    if r.get("categorie") in CATEGORIES and time.time() - float(r.get("ts", 0) or 0) < REFUS_RECENT_S:
+        return r["categorie"]
+    return None
+
+
+# ---------- historique ----------
+
+_SECRET = re.compile(r"(?i)\b(password|passwd|pwd|token|secret|apikey|api_key|key|cle|clé)\b(\s*[=:]\s*|\s+)\S+")
+
+
+def _propre(texte, longueur=160):
+    texte = _SECRET.sub(lambda m: m.group(1) + "=***", re.sub(r"\s+", " ", str(texte or "")).strip())
+    return texte[:longueur]
+
+
+def _base():
+    c = sqlite3.connect(BASE, timeout=5)
+    c.execute("CREATE TABLE IF NOT EXISTS actions (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, source TEXT, categorie TEXT, "
+              "resume TEXT, resultat TEXT)")
+    return c
+
+
+_historique_local = False      # vrai seulement dans le vrai Jarvis : les essais n'écrivent jamais dans l'historique réel
+
+
+def activer_historique():
+    global _historique_local
+    _historique_local = True
+
+
+def noter(source, categorie, resume, resultat="fait"):
+    """Une ligne d'historique. Ne lève jamais d'erreur : l'historique ne doit rien empêcher.
+    Les actions locales (source « local ») ne sont notées que si Jarvis a activé l'historique ; les refus de Claude
+    (source « claude », écrits par le garde-fou) le sont toujours."""
+    if source == "local" and not _historique_local:
+        return
+    try:
+        c = _base()
+        with c:
+            c.execute("INSERT INTO actions (ts, source, categorie, resume, resultat) VALUES (?,?,?,?,?)",
+                      (time.time(), source, categorie or "", _propre(resume), resultat))
+            c.execute("DELETE FROM actions WHERE id <= (SELECT MAX(id) FROM actions) - ?", (HISTORIQUE_MAX,))
+        c.close()
+    except Exception as erreur:
+        print("Historique :", erreur)
+
+
+def dernieres(n=5):
+    try:
+        c = _base()
+        lignes = c.execute("SELECT ts, source, categorie, resume, resultat FROM actions ORDER BY id DESC LIMIT ?", (int(n),)).fetchall()
+        c.close()
+        return lignes
+    except Exception as erreur:
+        print("Historique :", erreur)
+        return []
+
+
+def effacer_historique():
+    try:
+        c = _base()
+        with c:
+            c.execute("DELETE FROM actions")
+        c.close()
+    except Exception as erreur:
+        print("Historique :", erreur)
+
+
+_VERBES_ACTION = re.compile(r"\b(?:monte|baisse|augmente|diminue|coupe|remets?|active|desactive|allume|eteins?|ouvre|ferme|lance|quitte|"
+                            r"mets|met|passe|regle|change|supprime|efface|envoie|ecris|cree|installe|telecharge|redemarre|deplace|"
+                            r"renomme|copie|colle|bascule|lance|joue|arrete)\b")
+
+
+def est_action(texte):
+    """Vrai pour une demande qui agit (« monte le son ») et non pour une question (« quelle heure est-il »)."""
+    s = _simple(texte)
+    return bool(_VERBES_ACTION.search(s)) and not re.match(r"^(?:jarvis )?(?:quel|quelle|combien|est[- ]ce|qui|que|ou|quand|pourquoi)\b", s)
+
+
+def _quand(ts):
+    t = time.localtime(ts)
+    jour = time.strftime("%d/%m", t)
+    if time.strftime("%d/%m", time.localtime()) == jour:
+        return time.strftime("à %Hh%M", t)
+    return time.strftime("le %d/%m à %Hh%M", t)
+
+
+def resume_historique(n=5):
+    lignes = dernieres(n)
+    if not lignes:
+        return "Je n'ai encore rien noté : aucune action n'est dans mon historique."
+    parties = []
+    for ts, source, categorie, resume, resultat in reversed(lignes):
+        nom = CATEGORIES[categorie]["court"] if categorie in CATEGORIES else ""
+        if resultat == "bloque":
+            parties.append(f"{_quand(ts)}, j'ai refusé {nom or 'une action'}")
+        else:
+            parties.append(f"{_quand(ts)}, {resume or nom}")
+    return "Mes dernières actions : " + " ; ".join(parties) + "."
+
+
+# ---------- retour en arrière ----------
+
+_annulations = []          # [(heure, description, fonction)]
+
+
+def enregistrer_annulation(description, fonction):
+    """Garde de quoi défaire une action locale (volume, luminosité…). Dix au plus, une demi-heure."""
+    _annulations.append((time.time(), description, fonction))
+    del _annulations[:-10]
+
+
+def annuler_derniere():
+    """Défait la dernière action locale encore annulable. Renvoie la phrase à dire."""
+    while _annulations:
+        heure, description, fonction = _annulations.pop()
+        if time.time() - heure > ANNULATION_S:
+            _annulations.clear()
+            break
+        try:
+            fonction()
+        except Exception as erreur:
+            print("Retour en arrière :", erreur)
+            return "Je n'ai pas réussi à défaire : " + description + "."
+        noter("local", "", "annulé : " + description, "annule")
+        return "C'est défait : " + description + "."
+    return "Je n'ai rien à défaire : je ne garde que les réglages que je viens de changer (son, luminosité), pendant une demi-heure."
+
+
+# ---------- le contrôle (appelé par le garde-fou de Claude) ----------
+
+
+def decision(commande):
+    """None si la commande peut partir, sinon la raison du refus donnée à Claude."""
+    familles = classer(commande)
+    if not familles:
+        return None
+    for ordre in ("interdit", "confirmer"):
+        for f in familles:
+            if niveau(f) != ordre:
+                continue
+            nom = CATEGORIES[f]["nom"]
+            if ordre == "interdit":
+                noter("claude", f, commande, "bloque")
+                return (f"Bloqué par Jarvis : l'utilisateur a interdit {nom} (permissions). Ne le fais pas et n'essaie pas "
+                        f"autrement. Dis-lui en une phrase que c'est interdit dans ses permissions ; s'il veut le permettre, "
+                        f"il doit dire : « mets {CATEGORIES[f]['court']} en confirmation ».")
+            if not autorise(f):
+                _noter_refus(f)
+                noter("claude", f, commande, "bloque")
+                return (f"Jarvis demande d'abord l'accord de l'utilisateur pour {nom}. N'exécute pas cette commande pour "
+                        f"l'instant. Dis-lui en une ou deux phrases, sans lire de code, ce que tu veux faire et pourquoi, et "
+                        f"que s'il est d'accord il doit dire : « oui, j'autorise ». Puis arrête-toi et attends.")
+    for f in familles:
+        noter("claude", f, commande, "fait")
+    return None
+
+
+# ---------- les demandes à la voix ----------
+
+_NOMS = (
+    ("securite", r"securite|antivirus|pare[- ]?feu|defender|controle de compte"),
+    ("systeme", r"systeme|registre|demarrage automatique|services?|taches? planifiees?"),
+    ("suppression", r"suppressions?|supprimer|effacer|effacements?|nettoyages?|formatage"),
+    ("installation", r"installations?|installer|telechargements?|telecharger"),
+    ("envoi", r"envois?|envoyer|mails?|messages? (?:envoyes?)?"),
+)
+
+
+def _famille(s):
+    for cle, motif in _NOMS:
+        if re.search(r"\b(?:" + motif + r")\b", s):
+            return cle
+    return None
+
+
+def _liste():
+    parties = []
+    for c, n in tous_les_niveaux().items():
+        parties.append(f"{CATEGORIES[c]['court']} : " + {"libre": "libre", "confirmer": "avec ton accord", "interdit": "interdit"}[n])
+    texte = "Mes permissions : " + " ; ".join(parties) + "."
+    if _vous():
+        texte = texte.replace("ton accord", "votre accord")
+    return texte + _tv(" Pour en changer, dis par exemple « interdis les installations ».",
+                       " Pour en changer, dites par exemple « interdisez les installations ».")
+
+
+def commande(t, demander_confirmation=None):
+    """La réponse à dire, ou None si la phrase ne concerne pas les permissions."""
+    s = _simple(t)
+    s = re.sub(r"^(?:jarvis\W+)", "", s)
+    if not s or len(s.split()) > 25:
+        return None
+    # « oui, j'autorise » : juste après un refus de ma part
+    if re.match(r"^(?:oui\W+|ok\W+|d'accord\W+)?(?:je t'autorise|je vous autorise|j'autorise|autorise)(?: \w+){0,3}$", s) \
+            and not re.search(r"\b(?:les|des|la|le)\b", s):
+        f = refus_recent()
+        if not f:
+            return None
+        autoriser(f)
+        noter("local", f, "autorisation de trois minutes", "autorise")
+        return _tv(f"C'est noté : tu m'autorises {CATEGORIES[f]['court']} pendant trois minutes. Redemande-moi ce que tu voulais.",
+                   f"C'est noté : vous m'autorisez {CATEGORIES[f]['court']} pendant trois minutes. Redemandez-moi ce que vous vouliez.")
+    if re.search(r"\b(?:annule|defais|defaire|reviens en arriere sur)\b.{0,12}\b(?:ta derniere action|ce que tu (?:viens de|as) faire?|la derniere chose|ta derniere modification)\b", s) \
+            or re.match(r"^(?:annule|defais) (?:ta derniere action|la derniere action|tout ca)$", s):
+        return annuler_derniere()
+    if re.search(r"\b(?:qu'est[- ]ce que tu (?:as fait|viens de faire)|ce que tu (?:as fait|viens de faire)|ton historique|historique de tes actions|"
+                 r"tes (?:dernieres|derniers) (?:actions|actes)|journal de tes actions|quelles? actions as[- ]tu faites?)\b", s) \
+            and not re.search(r"\b(?:efface|supprime|vide)\b", s):
+        return resume_historique()
+    if re.search(r"\b(?:efface|supprime|vide|oublie)\b.{0,15}\b(?:ton historique|l'historique de tes actions|le journal de tes actions)\b", s):
+        if demander_confirmation is None:
+            return None
+        demander_confirmation(lambda: (effacer_historique(), "C'est effacé : mon historique d'actions est vide.")[1])
+        return _tv("Tu veux vraiment effacer tout mon historique d'actions ? Dis oui pour confirmer.",
+                   "Vous voulez vraiment effacer tout mon historique d'actions ? Dites oui pour confirmer.")
+    if re.search(r"\b(?:quelles? sont|montre|liste|dis[- ]moi|rappelle[- ]moi)\b.{0,25}\b(?:permissions?|autorisations?|droits?)\b", s) \
+            or re.search(r"\bce que tu (?:peux|as le droit de) faire sans (?:me )?demander\b", s):
+        return _liste()
+    # régler un niveau
+    f = _famille(s)
+    if not f:
+        return None
+    nouveau = None
+    if re.search(r"\bdemande[- ]moi\b.{0,10}\bavant\b|\bavant de\b.{0,20}\b(?:me )?(?:demander|prevenir)\b", s) or \
+            re.search(r"\b(?:mets|passe|regle|remets)\b.{0,40}\ben (?:confirmation|mode confirmation|demande)\b", s):
+        nouveau = "confirmer"
+    elif re.search(r"\b(?:interdis|interdit|defends)[- ]?(?:toi|moi)?\b.{0,30}", s) or \
+            re.search(r"\b(?:mets|passe|regle|remets)\b.{0,40}\ben (?:interdit|interdiction)\b", s) or \
+            re.search(r"\bne (?:fais|fait) plus (?:de |d')?\w+\b.{0,25}\bsans mon accord\b", s):
+        nouveau = "interdit"
+    elif re.search(r"\b(?:tu peux|tu as le droit de|autorise[- ]toi a?|je t'autorise a)\b.{0,40}\bsans (?:me )?(?:demander|confirmation|mon accord)\b", s) or \
+            re.search(r"\b(?:mets|passe|regle|remets)\b.{0,40}\ben libre\b", s):
+        nouveau = "libre"
+    if not nouveau:
+        return None
+    # « interdis les installations » est une règle de permission, pas une phrase sur autre chose
+    if not re.search(r"\b(?:permissions?|droits?|fichiers?|logiciels?|programmes?|applications?|mails?|messages?|systeme|registre|"
+                     r"antivirus|pare[- ]?feu|installations?|suppressions?|envois?|installer|supprimer|envoyer|telecharger|"
+                     r"telechargements?|effacer|defender|securite|services?)\b", s):
+        return None
+    actuel = niveau(f)
+    if actuel == nouveau:
+        return _tv(f"C'est déjà ainsi : {CATEGORIES[f]['court']} sont déjà « {nouveau.replace('confirmer', 'avec ton accord')} ».",
+                   f"C'est déjà ainsi : {CATEGORIES[f]['court']} sont déjà « {nouveau.replace('confirmer', 'avec votre accord')} ».")
+    affaiblit = NIVEAUX.index(nouveau) < NIVEAUX.index(actuel)          # libre < confirmer < interdit : on enlève une protection
+    if affaiblit:
+        if demander_confirmation is None:
+            return None                       # sans moyen de confirmer, on n'enlève jamais une protection
+        demander_confirmation(lambda: _appliquer(f, nouveau))
+        court = CATEGORIES[f]["court"]
+        if nouveau == "libre":
+            return _tv(f"Tu veux vraiment me permettre {court} sans te demander ? Dis oui pour confirmer.",
+                       f"Vous voulez vraiment me permettre {court} sans vous demander ? Dites oui pour confirmer.")
+        return _tv(f"Tu veux vraiment me permettre {court}, avec ton accord à chaque fois ? Dis oui pour confirmer.",
+                   f"Vous voulez vraiment me permettre {court}, avec votre accord à chaque fois ? Dites oui pour confirmer.")
+    return _appliquer(f, nouveau)
+
+
+def _appliquer(f, nouveau):
+    regler(f, nouveau)
+    noter("local", f, f"niveau de {CATEGORIES[f]['court']} : {nouveau}", "reglage")
+    court = CATEGORIES[f]["court"]
+    if nouveau == "libre":
+        return _tv(f"C'est noté : {court} sont libres, je ne te demanderai plus rien.",
+                   f"C'est noté : {court} sont libres, je ne vous demanderai plus rien.")
+    if nouveau == "confirmer":
+        return _tv(f"C'est noté : je te demanderai ton accord pour {court}.",
+                   f"C'est noté : je vous demanderai votre accord pour {court}.")
+    accord = "interdites" if CATEGORIES[f].get("fem") else "interdits"
+    return f"C'est noté : {court} sont {accord}, je ne les ferai pas."

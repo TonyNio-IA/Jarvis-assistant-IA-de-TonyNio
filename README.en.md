@@ -51,6 +51,14 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
 
+## New in 1.74 (pre-release, for testers)
+
+- **Multi-level permissions**: five families of actions (deletion, system, security, sending, installation), each "free", "ask me first" or "forbidden"; history of local actions and undo (volume, brightness).
+- **Finer memory**: local full-text search (SQLite) and an archive of your latest exchanges ("what did we say about…", "erase our conversations").
+- **More natural conversation**: answer first, one question when ambiguous, admits uncertainty.
+- **Autonomous missions** ("mission: …"): a 2 to 6 step plan read aloud, started only after your "oui", run in the background with permissions active, paused if an action is blocked, with a final report. Uses your Claude quota.
+- **Better prepared speech** (links, emojis, units, phone numbers) and **activable modules** ("quels modules j'ai ?", create your own).
+
 ## New in 1.73
 
 - **Easier voice learning**: say "Jarvis, ma voix" (or "apprends ma voix") then "oui"; Jarvis also offers it itself, twice at most. Never in child or guest mode.

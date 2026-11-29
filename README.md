@@ -49,6 +49,17 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
 
+## Nouveau en 1.74 (pré-version, pour les testeurs)
+
+- **Permissions à plusieurs niveaux** : cinq familles d'actions (suppression, système, sécurité, envoi, installation), chacune en « libre », « demande-moi avant » ou « interdit » (« interdis les installations », « demande-moi avant de supprimer »). Après un refus, « oui, j'autorise » vaut trois minutes. Enlever une protection demande une confirmation. Le garde-fou de Claude suit les mêmes règles.
+- **Historique et retour en arrière** : « qu'est-ce que tu viens de faire ? », « annule » (volume, luminosité).
+- **Mémoire plus fine** : recherche de texte dans la mémoire (SQLite, en local) et archive de vos derniers échanges : « de quoi on a parlé sur… », « quand a-t-on parlé de… », « efface nos conversations ».
+- **Conversation plus naturelle** : la réponse d'abord, une seule question si la demande est ambiguë, aveu quand Jarvis n'est pas sûr, chiffres dits comme on les prononce.
+- **Missions en autonomie** : « mission : … », « occupe-toi de… », « en autonomie, … ». Claude propose un plan de 2 à 6 étapes, Jarvis le lit et attend votre « oui » ; ensuite les étapes se font en arrière-plan, avec les permissions toujours actives, une pause si une action est bloquée, et un compte rendu à la fin (« où en est la mission ? », « arrête la mission »). Une mission utilise votre quota Claude.
+- **Voix mieux préparée** : liens, émojis, °C, km/h, %, €, numéros de téléphone sont dits comme on les prononce (l'affichage ne change pas).
+- **Modules activables** : « quels modules j'ai ? », « désactive le module mission » ; vos propres modules : « crée un module cuisine : quand je parle de recette, propose des plats rapides ». Les protections ne sont pas des modules et restent toujours actives.
+- Jarvis comprend aussi plus de demandes vues dans les rapports (musique, santé du PC, jeux, règles permanentes).
+
 ## Nouveau en 1.73
 
 - **Apprendre votre voix plus facilement** : dites « Jarvis, ma voix » (ou « apprends ma voix ») puis « oui ». Jarvis propose aussi lui-même, deux fois au plus, d'apprendre votre voix. Jamais en mode enfant ni invité.
@@ -778,6 +789,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.74 | Pré-version (testeurs) : permissions à plusieurs niveaux et historique des actions ; mémoire avec recherche de texte ; conversation plus naturelle ; missions en autonomie ; voix mieux préparée ; modules activables. |
 | 1.73 | Mise à jour forcée : « ma voix » et proposition d'apprendre sa voix, mesures anonymes de la reconnaissance des voix ; salutations et « bonne nuit » mieux compris ; application introuvable dite par Jarvis. |
 | 1.72 | Mise à jour forcée : écrire directement au créateur (« envoie un message à ton créateur », onglet Assistance) ; annonces signées ; alerte micro ; les nouvelles installations commencent en 1.72. |
 | 1.71 | Mise à jour forcée : mémoire plus fiable (oublier, corriger) ; « et demain ? » ; thème Graphite en option ; réglages par familles et au clavier ; installateur « Étape N sur M » ; les nouvelles installations commencent en 1.71. |

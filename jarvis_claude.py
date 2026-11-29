@@ -93,7 +93,7 @@ def rapport(nom, *args, **kwargs):
     except Exception as erreur_rapport:
         print("(Rapports :", nom, type(erreur_rapport).__name__, ")")
 
-VERSION = "1.73"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.74"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -133,6 +133,19 @@ MODELE_POINT_DU_JOUR = "sonnet"   # "opus" = plus puissant, mais consomme nettem
 # Économie de quota : Claude Code démarre sans les extensions inutiles à Jarvis et avec
 # seulement les outils dont il a besoin (environ 4 fois moins de texte envoyé à chaque question).
 OPTIONS_LEGERES = ["--strict-mcp-config", "--disable-slash-commands"]
+
+
+def _reglages_garde():
+    """--settings de Claude Code : le garde-fou jarvis_garde_jeux.py relit chaque commande PowerShell avant qu'elle parte
+    (pas de clic ni de touche dans un jeu, règles permanentes de l'utilisateur). Chemins avec « / » et entre guillemets :
+    la forme vérifiée sur Windows le 29/11/2026 (tests/essai_hook_claude.py)."""
+    python = sys.executable.replace("\\", "/")
+    if python.lower().endswith("/python.exe") and os.path.exists(python[:-len("python.exe")] + "pythonw.exe"):
+        python = python[:-len("python.exe")] + "pythonw.exe"      # pythonw : jamais de fenêtre noire qui clignote
+    garde = os.path.join(DOSSIER_JARVIS, "jarvis_garde_jeux.py").replace("\\", "/")
+    return json.dumps({"hooks": {"PreToolUse": [{"matcher": "PowerShell|Bash",
+                                                  "hooks": [{"type": "command", "command": f'"{python}" "{garde}"',
+                                                             "timeout": 20}]}]}})
 OUTILS = "PowerShell,WebSearch,WebFetch,Read"        # agir sur le PC, chercher sur le web, lire un fichier
 OUTILS_POINT_DU_JOUR = "WebSearch,WebFetch"
 POLITESSES = ("merci", "merci jarvis", "merci beaucoup", "non merci", "c est bon merci", "c est bon")
@@ -197,6 +210,33 @@ def _ecrire_mode_leger(**changements):
         pass
 
 
+MEMOIRE_PETIT_PC_GO = 7.0           # sous cette mémoire (en Go), mode léger automatique : un « 8 Go » en annonce 7,4 à 7,9
+
+
+def memoire_totale_go():
+    """La mémoire vive du PC en Go, ou None si Windows ne la donne pas."""
+    try:
+        import ctypes
+
+        class _Memoire(ctypes.Structure):
+            _fields_ = [("taille", ctypes.c_ulong), ("charge", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                        ("libre", ctypes.c_ulonglong), ("pf_total", ctypes.c_ulonglong), ("pf_libre", ctypes.c_ulonglong),
+                        ("v_total", ctypes.c_ulonglong), ("v_libre", ctypes.c_ulonglong), ("v_etendu", ctypes.c_ulonglong)]
+        m = _Memoire()
+        m.taille = ctypes.sizeof(m)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+            return None
+        return m.total / (1024 ** 3)
+    except Exception:
+        return None
+
+
+def petit_pc(go=None):
+    """Vrai pour un PC à très peu de mémoire (moins de 7 Go) : Whisper y est lent et le PC s'essouffle vite."""
+    go = memoire_totale_go() if go is None else go
+    return go is not None and 0 < go < MEMOIRE_PETIT_PC_GO
+
+
 def noter_duree_whisper(calcul):
     """Après chaque retranscription sur le PC : si ce PC est nettement lent, Jarvis passe en mode léger
     (sauf si l'utilisateur a choisi « jamais » dans les réglages)."""
@@ -232,6 +272,11 @@ try:                                    # décidé lors d'un lancement précéde
               + (" (choisi dans les réglages)" if _choix_leger == "toujours" else ""))
     elif _choix_leger == "jamais":
         print("Mode léger : désactivé dans les réglages.")
+    elif petit_pc():                    # moins de 7 Go de mémoire : mode léger sans attendre de mesures (1.74)
+        _appliquer_mode_leger()
+        _ecrire_mode_leger(actif=True, raison="memoire", depuis=time.strftime("%d/%m/%Y %H:%M"))
+        print(f"Mode léger (petit PC : {memoire_totale_go():.1f} Go de mémoire) : les commandes simples partent sans "
+              "attendre Whisper. Pour le retirer : « désactive le mode léger ».")
     else:                               # pas encore décidé : les mesures des lancements précédents comptent
         _durees_whisper.extend(float(m) for m in (_etat_leger.get("mesures") or [])[-3:]
                                if isinstance(m, (int, float)) and 0 < m < 600)
@@ -341,6 +386,21 @@ CONSIGNES = (
     "Si on te demande une anecdote, un fait étonnant ou « raconte-moi un truc », raconte une anecdote "
     "vraie et vérifiable, surprenante, en deux ou trois phrases, sur un sujet chaque fois différent "
     "(sciences, histoire, animaux, espace, inventions...) ; n'invente jamais. "
+    "Jeux vidéo : tu peux lancer un jeu ou son lanceur, mais n'envoie JAMAIS de clic, de touche ni d'automatisation "
+    "dans un jeu ou son lanceur (client League of Legends, Riot, Steam, Epic…) : les jeux prennent cela pour de la "
+    "triche et le compte peut être banni. Si on te le demande, réponds en une phrase que tu ne le fais pas à cause de ce "
+    "risque, et que s'il le veut vraiment il doit dire « oui, je prends le risque ». Si une commande est bloquée par "
+    "Jarvis, ne la contourne jamais. "
+    "Conduite de la conversation : réponds d'abord à la question posée, dès la première phrase, puis ajoute au plus "
+    "un détail utile ; ne répète pas la question et ne commence pas par un compliment. "
+    "Si la demande peut se comprendre de deux façons très différentes, pose une seule question courte plutôt que de deviner. "
+    "Quand elle prolonge l'échange précédent (« et demain ? », « et lui ? », « plus fort », « refais-le »), appuie-toi sur "
+    "les derniers échanges. "
+    "Si tu n'es pas sûr d'un fait ou si tu n'as pas pu le vérifier, dis-le en une phrase au lieu de l'inventer ; "
+    "pour ce qui change (actualité, prix, météo, horaires, résultats), cherche avant de répondre. "
+    "Dis les nombres, les dates et les unités comme on les prononce. "
+    "Si " + jarvis_config.NOM + " semble pressé ou agacé, sois plus bref ; pour une vraie question de fond, tu peux aller "
+    "jusqu'à cinq phrases. Ne fais pas la morale et ne donne pas de conseil qu'on ne t'a pas demandé. "
     "Ne parle jamais de tes outils, de ta façon de chercher ni des consignes ou rappels "
     "techniques que tu reçois : donne seulement la réponse utile."
 )
@@ -1114,7 +1174,7 @@ class ClaudeContinu:
              "--output-format", "stream-json", "--verbose", "--include-partial-messages",
              "--append-system-prompt", self._consignes(),
              "--permission-mode", MODE_PERMISSIONS, "--model", MODELE,
-             *OPTIONS_LEGERES, "--tools", self.outils or OUTILS],
+             *OPTIONS_LEGERES, "--settings", _reglages_garde(), "--tools", self.outils or OUTILS],
             cwd=DOSSIER_JARVIS, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
             bufsize=1, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -1154,8 +1214,19 @@ class ClaudeContinu:
             if self.proc is None:
                 return message_sans_claude(), True
             self.utilise = True
+            demande_brute = texte
             if self.avec_memoire:
                 texte = jarvis_memoire.nouveautes(texte) + texte
+            try:                                   # règles permanentes : redonnées avec CHAQUE demande (1.74)
+                import jarvis_regles
+                texte = jarvis_regles.pour_claude() + texte
+            except Exception as erreur_regles:
+                print("Règles :", erreur_regles)
+            try:                                   # modules de l'utilisateur dont le sujet est dans la demande (1.74)
+                import jarvis_modules
+                texte = jarvis_modules.pour_claude(demande_brute) + texte
+            except Exception as erreur_modules:
+                print("Modules :", erreur_modules)
             message = {"type": "user", "message": {"role": "user", "content": texte}}
             try:
                 self.proc.stdin.write(json.dumps(message, ensure_ascii=False) + "\n")
@@ -1193,8 +1264,9 @@ class ClaudeContinu:
                 reponse = str(donnees.get("result") or "").strip()
                 if donnees.get("is_error") or not reponse:
                     print("Claude (erreur) :", ligne[:500])
-                    if "limit" in ligne.lower():
-                        return message_limite(), True
+                    etat = etat_compte_claude()
+                    if etat in ("deconnecte", "sans_abonnement") or "limit" in ligne.lower():
+                        return message_limite(etat), True
                     return "Claude a rencontré un problème avec cette demande.", True
                 return reponse, False
 
@@ -1206,22 +1278,88 @@ SANS_CLAUDE = ("Pour cette demande, j'ai besoin de Claude, qui n'est pas install
 _derniers_messages = {}
 
 
-def _une_fois_par_heure(cle):
+def _une_fois_par_heure(cle, duree=3600):
     """True si ce message complet n'a pas été dit depuis une heure (sinon on donne la version courte)."""
     maintenant = time.time()
-    if maintenant - _derniers_messages.get(cle, 0) > 3600:
+    if maintenant - _derniers_messages.get(cle, 0) > duree:
         _derniers_messages[cle] = maintenant
         return True
     return False
 
 
-def message_limite():
-    """Limite d'utilisation de Claude atteinte : message complet une fois par heure, ensuite court."""
-    if _une_fois_par_heure("limite"):
-        return ("La limite d'utilisation de Claude est atteinte pour le moment. Je réponds quand "
-                "même tout de suite à l'heure, la météo, les minuteurs, la musique, les fenêtres et l'ouverture des "
-                "applications.")
-    return "Claude est toujours à sa limite d'utilisation, je ne peux pas répondre à cette demande."
+# --- Claude ne peut pas répondre à cause du COMPTE : la vraie raison, dite une seule fois ---------------------------
+# Rapports du 26 au 29/11/2026 (5 PC) : « limite atteinte » répété, et dit à tort juste après l'installation de Claude
+# (compte pas encore relié, ou compte gratuit : Claude Code demande un abonnement, voir code.claude.com/docs/en/setup).
+ABONNEMENTS_CLAUDE = ("pro", "max", "ultra", "team", "enterprise")
+REDIRE_COMPTE_S = 6 * 3600        # le message complet n'est redit qu'après 6 heures
+_compte = {"quand": 0.0, "etat": ""}
+_proposition = {"action": None, "fin": 0.0}     # ce que fera un « oui » tardif (demande écrite : 20 s ne suffisent pas)
+_MSG_COMPTE = {     # état : (complet tu, complet vous, court tu, court vous)
+    "limite": (
+        "Claude a atteint sa limite d'utilisation : elle se remet à zéro toute seule. Pour continuer tout de suite, "
+        "je peux te montrer comment brancher un assistant gratuit : dis oui.",
+        "Claude a atteint sa limite d'utilisation : elle se remet à zéro toute seule. Pour continuer tout de suite, "
+        "je peux vous montrer comment brancher un assistant gratuit : dites oui.",
+        "Claude est encore à sa limite.", "Claude est encore à sa limite."),
+    "deconnecte": (
+        "Claude est installé, mais pas encore relié à ton compte. Dis oui, et j'ouvre mes réglages pour le connecter.",
+        "Claude est installé, mais pas encore relié à votre compte. Dites oui, et j'ouvre mes réglages pour le connecter.",
+        "Claude n'est toujours pas relié à ton compte.", "Claude n'est toujours pas relié à votre compte."),
+    "sans_abonnement": (
+        "Ton compte Claude est un compte gratuit, et Claude ne marche avec moi qu'avec un abonnement. "
+        "Pour brancher une IA gratuite à la place, dis oui.",
+        "Votre compte Claude est un compte gratuit, et Claude ne marche avec moi qu'avec un abonnement. "
+        "Pour brancher une IA gratuite à la place, dites oui.",
+        "Claude ne marche pas avec un compte gratuit.", "Claude ne marche pas avec un compte gratuit."),
+}
+
+
+def etat_compte_claude(force=False):
+    """« absent », « deconnecte », « sans_abonnement », « ok », ou « » si on ne sait pas. Gardé 5 minutes.
+    Rien n'est gardé ni affiché du compte lui-même."""
+    if not force and _compte["quand"] and time.time() - _compte["quand"] < 300:
+        return _compte["etat"]
+    etat = ""
+    try:
+        if not os.path.exists(CLAUDE_EXE):
+            etat = "absent"
+        else:
+            r = subprocess.run([CLAUDE_EXE, "auth", "status"], capture_output=True, text=True, timeout=20,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                               encoding="utf-8", errors="replace")
+            d = json.loads(r.stdout or "{}")
+            if not isinstance(d, dict) or "loggedIn" not in d:
+                etat = ""                       # réponse illisible : on ne conclut rien
+            elif not d.get("loggedIn"):
+                etat = "deconnecte"
+            elif d.get("authMethod") != "claude.ai":
+                etat = "ok"                     # clé d'API ou autre fournisseur : pas d'abonnement à vérifier
+            else:
+                abo = str(d.get("subscriptionType") or "").strip().lower()
+                etat = "sans_abonnement" if abo in ("", "free", "none", "null") else "ok"
+    except Exception as erreur:
+        print("Compte Claude (vérification) :", type(erreur).__name__, erreur)
+    _compte.update(quand=time.time(), etat=etat)
+    return etat
+
+
+def message_limite(etat=None):
+    """Claude ne peut pas répondre à cause du compte : le message COMPLET, avec la vraie raison (limite atteinte, compte
+    pas relié, compte gratuit). C'est proposer_un_assistant qui décide de le dire en entier (une fois) ou en court."""
+    if etat is None:
+        etat = etat_compte_claude()
+    if etat not in ("deconnecte", "sans_abonnement"):
+        etat = "limite"
+    return _MSG_COMPTE[etat][1 if jarvis_personnalite.vouvoiement() else 0]
+
+
+def _etat_du_message(reponse):
+    """L'état (« limite », « deconnecte », « sans_abonnement ») dont ce texte est le message, ou None."""
+    r = str(reponse or "")
+    for etat, textes in _MSG_COMPTE.items():
+        if r in textes:
+            return etat
+    return None
 
 
 def message_sans_claude():
@@ -1237,66 +1375,75 @@ SANS_CLAUDE_COURT = ("Je ne sais pas encore faire ça sans Claude. Dis « qu'est
 
 # --- Secours (BÊTA) : un autre assistant, seulement si Claude est absent, déconnecté ou à sa limite -------------
 _CLAUDE_INDISPONIBLE = ("Claude a rencontré un problème avec cette demande.", "Je n'arrive pas à joindre Claude.",
-                        "Cette demande a besoin de Claude, que je n'ai pas sur ce PC.", SANS_CLAUDE_COURT,
-                        "Claude est toujours à sa limite d'utilisation, je ne peux pas répondre à cette demande.")
-LIMITE_PISTE_TU = ("Claude est toujours à sa limite d'utilisation. Pour continuer sans lui, dis : ouvre les assistants, "
-                   "et branche un assistant gratuit.")
-LIMITE_PISTE_VOUS = ("Claude est toujours à sa limite d'utilisation. Pour continuer sans lui, dites : ouvre les assistants, "
-                     "et branchez un assistant gratuit.")
-_CLAUDE_INDISPONIBLE += (LIMITE_PISTE_TU, LIMITE_PISTE_VOUS)
+                        "Cette demande a besoin de Claude, que je n'ai pas sur ce PC.", SANS_CLAUDE_COURT)
 
 
 def _limite(reponse):
-    r = str(reponse or "")
-    return r.startswith("La limite d'utilisation de Claude est atteinte") or r.startswith("Claude est toujours à sa limite")
+    return _etat_du_message(reponse) is not None
 
 
-def _montrer_assistants():
-    """Après « oui » : ouvre les réglages sur l'onglet Assistants, et dit quoi y faire."""
+def _ouvrir_assistants():
     try:
         import jarvis_reglages_ui
         jarvis_reglages_ui._fenetre["page"] = "Assistants"
         jarvis_reglages_ui.ouvrir()
+        return True
     except Exception as erreur:
         print("Assistants :", erreur)
+        return False
+
+
+def _montrer_assistants():
+    """Après « oui » : ouvre les réglages sur l'onglet Assistants, et dit quoi y faire."""
+    _proposition.update(action=None, fin=0.0)
+    if not _ouvrir_assistants():
         return "Je n'arrive pas à ouvrir mes réglages. Fais un clic droit sur moi, puis Réglages, onglet Assistants."
     if jarvis_personnalite.vouvoiement():
         return ("J'ouvre mes réglages, onglet Assistants. Dans « Gratuits », choisissez Gemini ou Groq et suivez les étapes : "
-                "c'est gratuit, sans carte bancaire. Je m'en servirai quand Claude sera à sa limite.")
+                "c'est gratuit, sans carte bancaire.")
     return ("J'ouvre mes réglages, onglet Assistants. Dans « Gratuits », choisis Gemini ou Groq et suis les étapes : "
-            "c'est gratuit, sans carte bancaire. Je m'en servirai quand Claude sera à sa limite.")
+            "c'est gratuit, sans carte bancaire.")
+
+
+def _connecter_claude():
+    """Après « oui » quand Claude est installé mais pas relié : ouvre les réglages, là où se trouve le bouton."""
+    _proposition.update(action=None, fin=0.0)
+    _compte["quand"] = 0.0                       # le compte sera revérifié à la prochaine demande
+    if not _ouvrir_assistants():
+        return "Je n'arrive pas à ouvrir mes réglages. Fais un clic droit sur moi, puis Réglages, onglet Assistants."
+    if jarvis_personnalite.vouvoiement():
+        return "J'ouvre mes réglages, onglet Assistants : Claude est tout en haut. Cliquez sur Connecter mon compte."
+    return "J'ouvre mes réglages, onglet Assistants : Claude est tout en haut. Clique sur Connecter mon compte."
 
 
 def proposer_un_assistant(reponse):
-    """Claude est à sa limite et aucun autre assistant n'est branché : au lieu de répéter « limite atteinte », Jarvis propose
-    une solution. Message complet (avec « dis oui ») une fois par heure, version courte ensuite. Jamais en mode enfant ni
-    invité. Renvoie le message à dire (inchangé si rien à proposer)."""
-    if not _limite(reponse):
+    """Claude ne peut pas répondre à cause du compte, et personne d'autre n'a répondu. UNE fois (puis plus pendant 6 heures,
+    tant que la raison ne change pas) : la vraie raison et une seule action (« dis oui »). Ensuite : une phrase très courte.
+    Jamais de proposition en mode enfant ni invité. Renvoie le message à dire (inchangé si ce n'est pas un message de compte)."""
+    etat = _etat_du_message(reponse)
+    if not etat:
         return reponse
+    i = 1 if jarvis_personnalite.vouvoiement() else 0
+    court = _MSG_COMPTE[etat][2 + i]
     try:
         import jarvis_enfant
         import jarvis_extras
         if jarvis_enfant.actif() or jarvis_extras.invite():
-            return reponse
+            return court
     except Exception:
-        return reponse
-    vous = bool(jarvis_personnalite.vouvoiement())
-    if str(reponse).startswith("La limite d'utilisation de Claude est atteinte"):
-        jarvis_commandes.demander_confirmation(_montrer_assistants)
-        if vous:
-            return ("La limite d'utilisation de Claude est atteinte pour le moment. Pour continuer tout de suite, je peux vous "
-                    "montrer comment brancher un assistant gratuit, comme Gemini ou Groq : dites oui. En attendant, je "
-                    "réponds toujours à l'heure, la météo, les minuteurs, la musique et l'ouverture des applications.")
-        return ("La limite d'utilisation de Claude est atteinte pour le moment. Pour continuer tout de suite, je peux te "
-                "montrer comment brancher un assistant gratuit, comme Gemini ou Groq : dis oui. En attendant, je "
-                "réponds toujours à l'heure, la météo, les minuteurs, la musique et l'ouverture des applications.")
-    return LIMITE_PISTE_VOUS if vous else LIMITE_PISTE_TU
+        return court
+    if not _une_fois_par_heure("compte_" + etat, REDIRE_COMPTE_S):
+        return court
+    action = _connecter_claude if etat == "deconnecte" else _montrer_assistants
+    jarvis_commandes.demander_confirmation(action)
+    _proposition.update(action=action, fin=time.time() + 300)
+    return _MSG_COMPTE[etat][i]
 
 
 def claude_indisponible(reponse):
     """Vrai si la réponse est l'un des messages « Claude n'est pas là / pas relié / à sa limite »."""
     r = str(reponse or "")
-    return r in _CLAUDE_INDISPONIBLE or r == SANS_CLAUDE or r.startswith("La limite d'utilisation de Claude est atteinte")
+    return r in _CLAUDE_INDISPONIBLE or r == SANS_CLAUDE or _limite(r)
 
 
 _OUI_SEUL = re.compile(r"^\W*(?:oui|ouais|non|ok|okay|d'accord|si|vas-y|c'est ça)\W*$", re.I)
@@ -1310,6 +1457,9 @@ def rattrapage_local(demande):
     if not texte:
         return None
     if _OUI_SEUL.match(texte):
+        if (_proposition["action"] and time.time() < _proposition["fin"]
+                and not re.match(r"^\W*non\W*$", texte, re.I)):
+            return _proposition["action"]()            # « oui » à « dis oui », même après les 20 secondes
         return "Je n'ai pas de question en attente. Redis-moi ta demande en entier."
     phrases = [p for p in re.split(r"(?<=[.?!…])\s+", texte) if p.strip()]
     if len(phrases) >= 2:                              # plusieurs phrases : la dernière est souvent la vraie demande
@@ -1367,8 +1517,8 @@ def demander_avec_secours(message, demande, longue=False, morceau=None):
                              else jarvis_assistants.demander(demande))
             if texte:
                 print("Secours :", nom)
-                if os.path.exists(CLAUDE_EXE):     # Claude est là mais indisponible : on le dit ; sinon, pas de bavardage
-                    return f"Claude n'est pas disponible, j'ai demandé à {nom}. {texte}", False
+                if os.path.exists(CLAUDE_EXE) and _une_fois_par_heure("secours_annonce", REDIRE_COMPTE_S):
+                    return f"Claude n'est pas disponible, je passe par {nom}. {texte}", False   # dit une seule fois
                 return texte, False
     except Exception as erreur_secours:
         print("Secours :", erreur_secours)
@@ -1496,13 +1646,69 @@ def demander_a_claude(demande, consignes=CONSIGNES, delai=DELAI_MAX_CLAUDE):
     if not donnees:
         print("Claude (erreurs) :", (erreurs or "").strip() or sortie)
         if "limit" in ((erreurs or "") + sortie).lower():
-            return message_limite(), True
+            return proposer_un_assistant(message_limite()), True
         return "Claude ne m'a pas répondu.", True
     reponse = str(donnees.get("result") or "").strip()
     if donnees.get("is_error") or not reponse:
         print("Claude (erreur) :", sortie[:500])
         return "Claude a rencontré un problème avec cette demande.", True
     return re.sub(r"[*_#`>]", "", reponse), False
+
+
+proc_mission = None           # programme Claude de l'étape de mission en cours (pour pouvoir l'arrêter)
+
+
+def demander_mission(demande, consignes, delai=DELAI_MAX_CLAUDE, outils=None):
+    """Une étape de mission (jarvis_mission.py) : Claude avec les outils habituels de Jarvis ET le garde-fou des permissions
+    (le même --settings que la conversation), arrêtable par arreter_mission(). Renvoie (réponse, erreur)."""
+    global proc_mission
+    if not os.path.exists(CLAUDE_EXE):
+        return "Je ne trouve pas Claude Code sur cet ordinateur.", True
+    commande = [
+        CLAUDE_EXE, "-p", demande,
+        "--append-system-prompt", consignes,
+        "--permission-mode", MODE_PERMISSIONS,
+        "--output-format", "json",
+        "--model", MODELE,
+        "--settings", _reglages_garde(),
+        *OPTIONS_LEGERES, "--tools", outils or OUTILS,
+    ]
+    proc = None
+    try:
+        proc = proc_mission = subprocess.Popen(
+            commande, cwd=DOSSIER_JARVIS, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        sortie, erreurs = proc.communicate(timeout=delai)
+    except subprocess.TimeoutExpired:
+        _tuer(proc)
+        return "Claude met trop de temps à répondre.", True
+    except Exception as erreur:
+        print("Erreur Claude (mission) :", erreur)
+        return "Je n'arrive pas à joindre Claude.", True
+    finally:
+        proc_mission = None
+    sortie = (sortie or "").strip()
+    try:
+        donnees = json.loads(sortie)
+    except Exception:
+        donnees = None
+    if not donnees:
+        print("Claude (mission, erreurs) :", (erreurs or "").strip() or sortie)
+        if "limit" in ((erreurs or "") + sortie).lower():
+            return "Tu as atteint la limite d'utilisation de Claude pour le moment.", True
+        return "Claude ne m'a pas répondu.", True
+    reponse = str(donnees.get("result") or "").strip()
+    if donnees.get("is_error") or not reponse:
+        print("Claude (mission, erreur) :", sortie[:500])
+        return "Claude a rencontré un problème avec cette étape.", True
+    return re.sub(r"[*_#`>]", "", reponse), False
+
+
+def arreter_mission():
+    """Coupe tout de suite l'étape de mission en cours."""
+    proc = proc_mission
+    if proc is not None:
+        _tuer(proc)
 
 
 def _enumerer(elements):
@@ -1738,7 +1944,11 @@ def suivre_musique():
 
 coupe_par_jarvis = False      # vrai si Jarvis vient d'être coupé par « Jarvis » (et non par « stop »)
 _jarvis_dans_texte = False    # Jarvis prononce lui-même son nom : on ignore alors « jarvis » (écho du haut-parleur)
-_MOT_STOP_LIBRE = re.compile(r"\b(?:stop|stoppe|arr[êe]te|tais[- ]toi|tait toi|tais toi|chut)\b")
+_MOT_STOP_LIBRE = re.compile(r"\b(?:stop|stoppe|arr[êe]te|tais[- ]toi|tait toi|tais toi|t'es toi|tes toi|chut)\b")
+# « tais-toi » est souvent écrit « t'es toi », « tes toi », « tait-toi » par la reconnaissance (rapports 1.73)
+_STOP_SEUL = re.compile(r"\W*(?:jarvis\W+)?(?:stop|stoppe|arr[eê]te(?:[- ]toi)?|arr[eê]te de parler|tais[- ]toi|tait[- ]toi|t'es[- ]toi|tes[- ]toi|tais[- ]vous|taisez[- ]vous|silence|chut|ça suffit|ca suffit|tu peux te taire|mets[- ]toi en veille|met[- ]toi en veille|retourne en veille)\W*", re.I)
+# « attends », « une seconde » : Jarvis attend la suite au lieu de répondre à « attends »
+_ATTENDS_SEUL = re.compile(r"\W*(?:jarvis\W+)?(?:euh\W+)?(?:attends?|attendez|patiente|patientez|une seconde|deux secondes|une minute|un instant|un moment|minute)(?:\W+(?:une seconde|deux secondes|un instant|un peu|jarvis))?\W*", re.I)
 _stop_libre = [0.0]           # dernier moment où la reconnaissance complète a entendu un mot d'arrêt
 ECHO_NOM_S = 1.5              # après un morceau où Jarvis dit son nom, l'écho peut encore traîner un peu
 _suivi_morceau = {"numero": 0, "nom": False, "fin_nom": 0.0}
@@ -2094,7 +2304,7 @@ def traiter_ecrit(demande, recognizer):
     derniers_textes[:] = [demande]
     baisser_son()
     try:
-        if re.fullmatch(r"\W*(?:jarvis\W+)?(?:stop|arr[eê]te|tais[- ]toi|tait toi|silence|chut|ça suffit|ca suffit|tu peux te taire|mets[- ]toi en veille|met[- ]toi en veille|retourne en veille)\W*", demande, re.I):
+        if _STOP_SEUL.fullmatch(demande):
             sous_titre("")
         elif est_politesse(demande) and not jarvis_commandes.confirmation_en_attente():
             etat("reponse")
@@ -2316,7 +2526,13 @@ def conversation(demande, recognizer):
             etat("ecoute")
             demande = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE, bip_au_debut=True)
             continue
-        if re.fullmatch(r"\W*(?:jarvis\W+)?(?:stop|arr[eê]te|tais[- ]toi|tait toi|silence|chut|ça suffit|ca suffit|tu peux te taire|mets[- ]toi en veille|met[- ]toi en veille|retourne en veille)\W*", demande, re.I):
+        if _ATTENDS_SEUL.fullmatch(demande) and not jarvis_commandes.confirmation_en_attente():
+            print("« " + demande + " » : j'attends la suite.")
+            bip(attendre=False)
+            etat("ecoute")
+            demande = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE, bip_au_debut=True)
+            continue
+        if _STOP_SEUL.fullmatch(demande):
             preparer_ecoute(recognizer)          # « Jarvis... stop » : il se tait simplement
             break
         if est_politesse(demande) and not jarvis_commandes.confirmation_en_attente():
@@ -2484,7 +2700,24 @@ def _peripheriques_audio():
         c = _Sortie()
         if winmm.waveOutGetDevCapsW(i, ctypes.byref(c), ctypes.sizeof(c)) == 0:
             sorties.append(c.szPname)
-    return tuple(entrees), tuple(sorties)
+    return tuple(entrees), tuple(sorties), _micro_par_defaut(winmm)
+
+
+def _micro_par_defaut(winmm):
+    """Numéro du micro par défaut de Windows (-1 si inconnu) : choisir un autre micro dans les Paramètres de Windows
+    se voit ainsi tout de suite, comme un branchement (avant 1.74 : il fallait relancer Jarvis)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        envoyer = winmm.waveInMessage
+        envoyer.argtypes = [ctypes.c_void_p, wintypes.UINT, ctypes.c_void_p, ctypes.c_void_p]
+        envoyer.restype = wintypes.UINT
+        numero, drapeaux = wintypes.DWORD(0), wintypes.DWORD(0)
+        if envoyer(ctypes.c_void_p(0xFFFFFFFF), 0x2015, ctypes.byref(numero), ctypes.byref(drapeaux)) == 0:
+            return int(numero.value)      # 0x2015 = DRVM_MAPPER_PREFERRED_GET, 0xFFFFFFFF = WAVE_MAPPER
+    except Exception:
+        pass
+    return -1
 
 
 _audio_vu = {"liste": None, "quand": 0.0, "revoir": 0.0}
@@ -2730,6 +2963,11 @@ def main():
             pass
 
     reparer_volumes()
+    try:                                         # l'historique des actions n'est écrit que par le vrai Jarvis
+        import jarvis_permissions
+        jarvis_permissions.activer_historique()
+    except Exception as erreur_permissions:
+        print("Permissions :", erreur_permissions)
     # Tout ce que Jarvis dit s'écrit aussi dans la fenêtre de discussion (en mode nuit, il l'écrit sans le dire)
     jarvis_voix.afficher = lambda texte: sous_titre(texte, reponse=True)
     print("Chargement du modèle français...")
@@ -2813,6 +3051,17 @@ def main():
         print(f"(Relance : {reprise})")
         if "je suis revenu à la version" in reprise:      # retour à la version d'avant : ça, il faut le dire
             point_pret.put((reprise, None))
+    else:
+        try:                                       # « dis-moi bonjour à chaque ouverture » (1.74)
+            import jarvis_demandes
+            _h = time.localtime().tm_hour
+            _point = (POINT_DU_JOUR_AUTO and POINT_DU_JOUR_HEURES[0] <= _h < POINT_DU_JOUR_HEURES[1]
+                      and not point_du_jour_deja_fait())
+            salut = jarvis_demandes.texte_ouverture()
+            if salut and not _point:               # le point du jour dit déjà bonjour
+                point_pret.put((salut, None))
+        except Exception as erreur_bonjour:
+            print("Bonjour au démarrage :", erreur_bonjour)
     jarvis_maj.verifier_en_arriere_plan()        # une version plus récente est-elle publiée sur GitHub ?
     try:
         import jarvis_annonces

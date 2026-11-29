@@ -817,23 +817,78 @@ def _micro():
             "mesures": len(v)}
 
 
+PRESENCE_S = 120                   # quelqu'un a touché le clavier ou la souris dans les 2 dernières minutes
+
+
+def secondes_sans_clavier():
+    """Secondes depuis le dernier appui sur le clavier ou la souris (lu dans Windows, rien n'est simulé ni gardé)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _Info(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+        info = _Info()
+        info.cbSize = ctypes.sizeof(info)
+        if ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+            return max(0.0, ((ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000.0)
+    except Exception:
+        pass
+    return 0.0                          # on ne sait pas : on fait comme si quelqu'un était là
+
+
+def _nom_micro_court():
+    """« « nom du micro » » pour les phrases, ou « » s'il est trop long ou introuvable."""
+    try:
+        import sounddevice as sd
+        nom = str(_nom_complet_micro(sd)).strip()
+        return f" « {nom} »" if 0 < len(nom) <= 40 else ""
+    except Exception:
+        return ""
+
+
+def _texte_alerte(cause, nom):
+    try:
+        import jarvis_personnalite
+        vous = bool(jarvis_personnalite.vouvoiement())
+    except Exception:
+        vous = False
+    ecris = "écrivez-moi (Ctrl + Alt + J)" if vous else "écris-moi (Ctrl + Alt + J)"
+    ton = "votre" if vous else "ton"
+    if cause == "muet":
+        return (f"Je n'entends aucun son de {ton} micro{nom}. Vérifiez qu'il est branché et pas coupé. " if vous else
+                f"Je n'entends aucun son de {ton} micro{nom}. Vérifie qu'il est branché et pas coupé. ") + \
+               f"Pour en choisir un autre : Paramètres de Windows, Son, Entrée. Ou {ecris} : « change de micro »."
+    if cause == "faible":
+        return (f"Le son de {ton} micro{nom} est presque nul depuis plus de deux heures : il est peut-être réglé trop bas, ou ce "
+                f"n'est pas le bon. Pour le changer : Paramètres de Windows, Son, Entrée. Ou {ecris} : « change de micro ».")
+    if vous:
+        return ("J'entends des paroles, mais je n'arrive pas à reconnaître le mot Jarvis. Rapprochez-vous du micro et dites "
+                f"Jarvis distinctement. Si ce n'est pas le bon micro, {ecris} : « change de micro ».")
+    return ("J'entends des paroles, mais je n'arrive pas à reconnaître le mot Jarvis. Rapproche-toi du micro et dis "
+            f"Jarvis distinctement. Si ce n'est pas le bon micro, {ecris} : « change de micro ».")
+
+
 def alerte_micro():
-    """(identifiant, texte) si la session montre un micro muet ou un « Jarvis » jamais reconnu, sinon None.
-    L'identifiant change chaque jour : une alerte au plus par jour et par cause."""
+    """(identifiant, texte) si la session montre un micro muet, presque muet, ou un « Jarvis » jamais reconnu, sinon None.
+    L'identifiant change chaque jour : une alerte au plus par jour et par cause. Seulement quand quelqu'un utilise le PC
+    (sinon personne ne la verrait), et jamais quand le micro est coupé exprès (ce temps-là ne compte pas)."""
     with _verrou:
         s = dict(_session)
     jour = time.strftime("%Y-%m-%d")
     if s["jarvis"] > 0:
         return None
     if s["ecoute_s"] >= SESSION_MUET_S and s["niveau_max"] < SEUIL_MICRO_MUET:
-        return ("alerte-micro-muet-" + jour,
-                "Je n'entends aucun son venant de ton micro depuis un moment. Vérifie qu'il est branché, qu'il n'est pas "
-                "coupé dans Windows, et choisis le bon micro dans les Réglages, onglet Son.")
-    if s["phrase"] >= SESSION_PHRASES and s["ecoute_s"] >= SESSION_PHRASES_S:
-        return ("alerte-micro-jarvis-" + jour,
-                "J'entends des paroles, mais je n'arrive pas à reconnaître le mot Jarvis. Rapproche-toi du micro et dis "
-                "Jarvis distinctement, ou regarde le micro choisi dans les Réglages, onglet Son.")
-    return None
+        cause = "muet"
+    elif s["ecoute_s"] >= SESSION_FAIBLE_S and s["niveau_max"] < SEUIL_MICRO_FAIBLE and s["phrase"] == 0:
+        cause = "faible"
+    elif s["phrase"] >= SESSION_PHRASES and s["ecoute_s"] >= SESSION_PHRASES_S:
+        cause = "jarvis"
+    else:
+        return None
+    if secondes_sans_clavier() > PRESENCE_S:
+        return None
+    return ("alerte-micro-" + cause + "-" + jour, _texte_alerte(cause, _nom_micro_court()))
 
 
 def _prevenir_micro():
@@ -872,6 +927,8 @@ _ecoute = {"niveau_max": 0.0, "depuis": time.time()}
 # la personne sur son propre PC, une fois, que son micro ou son « Jarvis » pose problème. Rien n'est envoyé.
 _session = {"ecoute_s": 0.0, "niveau_max": 0.0, "phrase": 0, "jarvis": 0}
 SESSION_MUET_S = 20 * 60            # micro muet pendant 20 min d'écoute
+SEUIL_MICRO_FAIBLE = 0.01           # jamais plus fort que cela en 2 heures, PC utilisé : micro trop bas ou mauvais micro
+SESSION_FAIBLE_S = 2 * 3600         # (un micro qui marche entend au moins le clavier : 0,1 et plus dans les rapports)
 SESSION_PHRASES = 40                # 40 phrases entendues...
 SESSION_PHRASES_S = 10 * 60         # ...pendant au moins 10 min d'écoute, sans jamais « Jarvis »
 

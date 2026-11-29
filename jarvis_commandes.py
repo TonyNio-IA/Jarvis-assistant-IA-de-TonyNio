@@ -487,6 +487,21 @@ _PLUS_MOINS_FORT = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:mets|met|parle|parles|me
                               r"(?:un (?:peu|petit peu) |encore |beaucoup )?(plus|moins) fort\W*$")
 
 
+def _garder_volume(actuel, muet):
+    """De quoi remettre le volume et le son comme avant (« annule ta dernière action »)."""
+    try:
+        import jarvis_permissions
+
+        def defaire():
+            v = _volume()
+            v.SetMasterVolumeLevelScalar(actuel / 100, None)
+            v.SetMute(1 if muet else 0, None)
+        jarvis_permissions.enregistrer_annulation(
+            f"le volume est revenu à {actuel} pour cent" + (", son coupé" if muet else ""), defaire)
+    except Exception as erreur:
+        print("Retour en arrière (volume) :", erreur)
+
+
 def _commande_volume(t):
     m = _PLUS_MOINS_FORT.match(t)              # « plus fort », « mets moins fort », « parle plus fort »
     if m:
@@ -501,10 +516,13 @@ def _commande_volume(t):
         return None
     v = _volume()
     actuel = round(v.GetMasterVolumeLevelScalar() * 100)
+    muet = bool(v.GetMute())
     if re.search(r"\b(remets|remet|réactive|rétablis|rallume)\b", t):
+        _garder_volume(actuel, muet)
         v.SetMute(0, None)
         return f"Le son est remis, à {actuel} pour cent."
     if re.search(r"\b(coupe|couper|sourdine|muet|mute)\b", t):
+        _garder_volume(actuel, muet)
         v.SetMute(1, None)
         return "Le son est coupé."
     nombre = _nombre(t)
@@ -523,6 +541,7 @@ def _commande_volume(t):
         return f"Le volume est à {actuel} pour cent."
     else:
         return None
+    _garder_volume(actuel, muet)
     v.SetMute(0, None)
     v.SetMasterVolumeLevelScalar(cible / 100, None)
     return f"Volume à {cible} pour cent."
@@ -1050,6 +1069,7 @@ SITES_CONNUS = [
     (r"gemini", "Gemini", "https://gemini.google.com"), (r"vinted", "Vinted", "https://www.vinted.fr"),
     (r"cdiscount", "Cdiscount", "https://www.cdiscount.com"), (r"deezer", "Deezer", "https://www.deezer.com"),
     (r"spotify", "Spotify", "https://open.spotify.com"), (r"twitch", "Twitch", "https://www.twitch.tv"),
+    (r"i ?cloud|aille cloud", "iCloud", "https://www.icloud.com"),
 ]
 
 
@@ -1879,6 +1899,10 @@ def _commande_memoire(brut):
     action, texte = resultat
     if action == "confirmer_effacement":
         _attente = ("effacer_memoire", time.time() + DELAI_CONFIRMATION)
+    elif action == "confirmer_effacement_conversations":
+        _attente = (lambda: "C'est fait, j'ai effacé le souvenir de nos conversations." if jarvis_memoire.effacer_conversations()
+                    else "Je n'ai pas pu l'effacer : le fichier de ma mémoire est inaccessible sur ce PC.",
+                    time.time() + DELAI_CONFIRMATION)
     return texte
 
 
@@ -2247,6 +2271,46 @@ def commande_micro(t):
     return None
 
 
+_MICRO_CHOISIR = re.compile(
+    r"\b(?:change[rz]?|choisi[rsz]?|choisis|prends?|prendre|utilise[rz]?|s[ée]lectionne[rz]?|passe[rz]?) (?:de |d'|un |une |"
+    r"l'|le |la |ton |mon |sur (?:un |l'|le |mon )?|(?:un |une )?autre )*(?:autre )?micro(?:phone)?s?\b"
+    r"|\b(?:r[ée]glages?|param[èe]tres?|options?) (?:du |de |des |de mon |de ton )?(?:micro(?:phone)?s?|son|audio|entr[ée]e audio)\b"
+    r"|\b(?:r[ée]glages?|param[èe]tres?) audio\b"
+    r"|\b(?:mon|le|ton) micro(?:phone)? (?:ne )?(?:marche|fonctionne|capte) (?:pas|plus|mal)\b"
+    r"|\b(?:mon|le) micro(?:phone)? (?:est )?(?:cass[ée]|en panne|muet|mort)\b"
+    r"|\bquel micro(?:phone)?\b|\b(?:c'est quoi|comment s'appelle) (?:ton|le|mon) micro(?:phone)?\b"
+    r"|\btu (?:ne )?m'entends (?:pas|plus|mal)\b|\btu n'entends (?:rien|pas)\b")
+
+
+def commande_choix_micro(t):
+    """« change de micro », « quel micro tu utilises », « mon micro ne marche pas », « ouvre les réglages du micro »...
+    Jarvis prend toujours le micro par défaut de Windows : il le nomme et ouvre les paramètres du son de Windows (sauf
+    pour une simple question). Il suit tout de suite le nouveau micro choisi."""
+    if not _MICRO_CHOISIR.search(t):
+        return None
+    vous = bool(jarvis_personnalite.vouvoiement())
+    try:
+        import jarvis_rapports
+        import sounddevice as sd
+        nom = str(jarvis_rapports._nom_complet_micro(sd)).strip()
+    except Exception:
+        nom = ""
+    actuel = (f"J'utilise le micro par défaut de Windows : « {nom} »." if nom
+              else "J'utilise le micro par défaut de Windows.")
+    if re.search(r"\bquel micro|\bc'est quoi (?:ton|le|mon) micro|\bcomment s'appelle", t) and not re.search(
+            r"\b(?:change|choisi|prend|utilise[rz]|mets|passe|ouvre)", t):
+        return actuel + (" Pour en changer, dites : change de micro." if vous else " Pour en changer, dis : change de micro.")
+    try:
+        os.startfile("ms-settings:sound")
+    except Exception as erreur:
+        print("Paramètres du son :", erreur)
+        return actuel + (" Pour en changer : Paramètres de Windows, Son, Entrée." if vous else
+                         " Pour en changer : Paramètres de Windows, Son, Entrée.")
+    if vous:
+        return actuel + " J'ouvre les paramètres du son de Windows : dans « Entrée », choisissez le micro. Je le prends aussitôt."
+    return actuel + " J'ouvre les paramètres du son de Windows : dans « Entrée », choisis le micro. Je le prends aussitôt."
+
+
 _ENSEMBLE_HEURE = re.compile(r"\b(?:quelle heure|l'heure|l heure|heure qu'il est)\b|\bet\s+(?:leur|l'heur|l'eur|leurre|l'heures)\s*$")
 _ENSEMBLE_DATE = re.compile(r"\b(?:quel jour|quelle date|la date|le jour)\b")
 _ENSEMBLE_METEO = re.compile(r"\b(?:météo|meteo|quel temps|temps qu'il fait)\b")
@@ -2345,11 +2409,59 @@ def commande_instantanee(textes, annoncer=None):
         return _suite_dictee_createur(textes)
     textes = jarvis_comprendre.suivi(textes, _propre) or textes
     reponse = _commande_instantanee(textes, annoncer)
+    try:                                           # historique des actions (« qu'est-ce que tu as fait ? »)
+        import jarvis_permissions
+        brut = next((b for b in textes if b), "")
+        if reponse and jarvis_permissions.est_action(brut) and not re.search(
+                r"\b(?:historique|permissions?|ce que tu as fait|annule ta derni)", brut.lower()):
+            jarvis_permissions.noter("local", "", brut + " -> " + str(reponse)[:70])
+    except Exception as erreur:
+        print("Historique :", erreur)
     try:
         jarvis_comprendre.noter_sujet(textes, reponse, _propre)
     except Exception as erreur:
         print("Suivi de la conversation :", erreur)
     return reponse
+
+
+_ETAPES = re.compile(r"\s*,?\s*\b(?:et ensuite|et puis|et après|et apres|puis|ensuite|après ça|après cela)\b\s*,?\s*")
+# ces demandes dépendent de ce qui vient d'apparaître à l'écran ou d'un texte libre : Claude les fait mieux, en entier
+_ETAPE_DELICATE = re.compile(r"\b(?:cherche|recherche|clique|clic|clique|premier|première|deuxième|dernier|résultat|lien|"
+                             r"écris|tape|dicte|envoie|réponds|lis|résume|explique|traduis|copie|colle)\b")
+
+
+def _plusieurs_etapes(textes, annoncer=None):
+    """« ouvre le Bluetooth puis ferme-toi » : chaque étape, dans l'ordre, quand Jarvis sait faire la première
+    seul. Sinon (première étape inconnue, ou étape délicate), toute la phrase part à Claude, comme avant (1.74)."""
+    brut = next((b for b in textes if b), "")
+    t = _propre(brut)
+    if _TEXTE_LIBRE.match(t):
+        return None
+    parties = [p.strip(" ,;.") for p in _ETAPES.split(t)]
+    parties = [p for p in parties if p]
+    if len(parties) < 2 or len(parties) > 4:
+        return None
+    for p in parties:
+        if len(p) < 4 or deux_demandes(p) or _ETAPE_DELICATE.search(p):
+            return None
+    faites = []
+    for i, p in enumerate(parties):
+        if i:
+            time.sleep(1.2)                       # le temps que la fenêtre de l'étape d'avant s'ouvre
+        try:
+            reponse = _commande_instantanee([p], annoncer)
+        except Exception as erreur:
+            print("Étapes :", erreur)
+            reponse = None
+        if not reponse:
+            if not faites:
+                return None                       # rien n'est fait : Claude fait toute la demande
+            reste = " puis ".join(parties[i:])
+            return " ".join(faites) + f" Pour « {reste} », redis-le-moi seul."
+        faites.append(reponse.strip())
+        if confirmation_en_attente():          # une étape demande un « oui » : on s'arrête là
+            break
+    return " ".join(faites)
 
 
 def _commande_instantanee(textes, annoncer=None):
@@ -2361,8 +2473,28 @@ def _commande_instantanee(textes, annoncer=None):
     repete = jarvis_comprendre.perroquet(textes)          # juste après « répète après moi »
     if repete:
         return repete
+    if not confirmation_en_attente():
+        # Règles permanentes, jeux, et demandes vues dans les rapports (1.74) : avant tout le reste, sinon
+        # « remets ma playlist au début » partait en musique et « ne clique jamais dans… » en deux demandes
+        for brut in textes:
+            if not brut:
+                continue
+            t = _propre(brut)
+            try:
+                reponse = (__import__("jarvis_regles").commande(t, demander_confirmation)
+                           or __import__("jarvis_regles").refus_local(t)
+                           or __import__("jarvis_jeux").commande(t)
+                           or __import__("jarvis_permissions").commande(t, demander_confirmation)
+                           or __import__("jarvis_modules").commande(t, demander_confirmation)
+                           or __import__("jarvis_mission").commande(t, demander_confirmation)
+                           or __import__("jarvis_demandes").commande(t))
+            except Exception as erreur:
+                print("Demandes (1.74) :", erreur)
+                reponse = None
+            if reponse:
+                return reponse
     if not confirmation_en_attente() and any(deux_demandes(_propre(b)) for b in textes if b):
-        return None
+        return _plusieurs_etapes(textes, annoncer)
     if not confirmation_en_attente():
         # Apple TV d'abord : « mets YouTube sur l'Apple TV » ne doit pas partir en musique ou en recherche YouTube
         for brut in textes:
@@ -2371,7 +2503,8 @@ def _commande_instantanee(textes, annoncer=None):
                 if reponse:
                     return reponse
         reponse = (_ville_parmi(textes) or jarvis_famille.musique_parmi(textes) or jarvis_pratique.liste_parmi(textes)
-                   or (jarvis_web.clic_parmi(textes) if any(jarvis_web._CLIC.match(_propre(x)) or jarvis_web._ORDINAL_SANS_CLIC.match(_propre(x))
+                   or (jarvis_web.clic_parmi(textes) if any((jarvis_web._CLIC.match(_propre(x)) or jarvis_web._ORDINAL_SANS_CLIC.match(_propre(x)))
+                                                     and not _MICRO_CHOISIR.search(_propre(x))   # « choisis un autre micro »
                                                      for x in textes if x)
                        else None))
         if reponse:
@@ -2391,6 +2524,14 @@ def _commande_instantanee(textes, annoncer=None):
             ensemble = _informations_ensemble(t, brut)
             if ensemble:
                 return ensemble
+            reponse = (__import__("jarvis_regles").commande(t, demander_confirmation)   # « ne clique jamais dans… » (1.74)
+                       or __import__("jarvis_regles").refus_local(t)                  # une demande qu'une règle interdit
+                       or __import__("jarvis_jeux").commande(t))                      # « oui, je prends le risque »
+            if reponse:
+                return reponse
+            reponse = __import__("jarvis_sante_pc").commande(t)   # santé, vitesse, mémoire du PC et de Jarvis (1.74)
+            if reponse:
+                return reponse
             if re.search(r"\bquelle heure\b|^\W*(?:jarvis\W+)?(?:dis|donne|rappelle)[- ]moi l'heure\b|\bl'heure qu'il est\b", t) \
                     and not re.search(r"\b(à|au|aux|en)\s+\w", t):
                 return _heure()
@@ -2420,6 +2561,7 @@ def _commande_instantanee(textes, annoncer=None):
                              lambda: __import__("jarvis_ia_locale").commande(t),  # « installe une IA gratuite sur mon PC »
                              lambda: _commande_reglage_micro(t, annoncer),
                              lambda: commande_micro(t),
+                             lambda: commande_choix_micro(t),
                              lambda: jarvis_famille.commande_reveil(t),
                              lambda: jarvis_reglages_ui.commande(t),
                              lambda: _commande_rapports(t),

@@ -88,3 +88,13 @@ annonces_vues.json
 annonces_historique.json
 chat_assistance.json
 chat_assistance.json.tmp
+regles.json
+jeux_autorisation.json
+bonjour_ouverture.json
+permissions.json
+historique_actions.db
+mission.json
+modules/
+modules_etat.json
+mission_rapport.txt
+memoire_index.db

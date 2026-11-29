@@ -255,6 +255,12 @@ def commande_luminosite(t):
     cible = max(5, min(100, cible))
     if not regler_luminosite(cible):
         return "Je n'ai pas réussi à régler la luminosité."
+    try:                                       # « annule ta dernière action » remet la luminosité comme avant
+        import jarvis_permissions
+        jarvis_permissions.enregistrer_annulation(f"la luminosité est revenue à {actuelle} pour cent",
+                                                  lambda: regler_luminosite(actuelle))
+    except Exception as erreur:
+        print("Retour en arrière (luminosité) :", erreur)
     return f"Luminosité à {cible} pour cent."
 
 

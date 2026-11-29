@@ -77,7 +77,7 @@ _REGLES = [
     (re.compile(r"^(?!.*\b(?:ne|n'|arrête|arrete|plus|pas)\b).*\b(?:me |je me )vouvoi(?:e|es|er|ent)\b.*$"), "vouvoie-moi"),
     (re.compile(r"^.*\b(?:arrête|arrete|cesse)\s+de\s+me\s+vouvoyer\b.*$|^.*\bne me vouvoie (?:plus|pas)\b.*$"), "tutoie-moi"),
     # relier sa boîte mail (« je voudrais relier mon compte Hotmail à toi »)
-    (re.compile(r"^.*\b(?:relie|relier|relies|connecte|connecter|ajoute|ajouter|lie|lier|associe|associer|branche|brancher)\b"
+    (re.compile(r"^(?!.*\b(?:navigateur|internet|chrome|edge|firefox|brave|opera|sur le web|sur le site)\b).*\b(?:relie|relier|relies|connecte|connecter|ajoute|ajouter|lie|lier|associe|associer|branche|brancher)\b"
                 r"(?:(?!\b(?:et|puis|envoie|écris)\b).)*\b(?:mes mails|ma boîte mail|ma boite mail|mon (?:compte |adresse )?(?:mail|e-mail|email|"
                 r"hotmail|outlook|gmail|yahoo|orange|free|sfr|laposte|icloud|live|messagerie))\b.*$"), "relie mes mails"),
     # « est-ce que la mise à jour est terminée » (de Jarvis, pas de Windows)

@@ -110,10 +110,16 @@ def sur(sujet):
     rangs = [nom for nom, mots in _NOMS_CATEGORIE if re.search(r"\b(?:" + mots + r")\b", sujet, re.I)]
     trouves = []
     with _verrou:
-        for f in _charger()["faits"]:
+        liste = _charger()["faits"]
+        try:                          # l'index SQLite retrouve aussi « voitures » pour « voiture », « cle » pour « clé »
+            import jarvis_memoire_fts
+            en_plus = set(jarvis_memoire_fts.indices_faits(sujet, [f["texte"] for f in liste]))
+        except Exception:
+            en_plus = set()
+        for i, f in enumerate(liste):
             if _perime(f):
                 continue
-            if cherche & _racines(f["texte"]) or categorie(f["texte"]) in rangs:
+            if cherche & _racines(f["texte"]) or categorie(f["texte"]) in rangs or i in en_plus:
                 trouves.append(f["texte"])
     return trouves
 
@@ -216,6 +222,11 @@ def _retirer(donnees, i, nouveau=None):
     if not _enregistrer():
         donnees["faits"], donnees["echanges"] = faits_avant, echanges_avant
         return None
+    try:                              # l'archive des conversations oublie, elle aussi, ce qui redisait ce fait
+        import jarvis_memoire_fts
+        jarvis_memoire_fts.purger(lambda d, r: _parle_de({"demande": d, "reponse": r}, ancien))
+    except Exception as erreur:
+        print("Mémoire (archive) :", erreur)
     if ancien in _non_transmis:
         _non_transmis.remove(ancien)
     if ancien in _transmis:                 # Claude l'a déjà reçu dans cette conversation : il sera prévenu
@@ -294,10 +305,32 @@ def tout_effacer():
         if not _enregistrer():
             donnees["faits"], donnees["echanges"] = avant
             return False
+        try:
+            import jarvis_memoire_fts
+            jarvis_memoire_fts.vider()
+        except Exception as erreur:
+            print("Mémoire (archive) :", erreur)
         _non_transmis.clear()
         if _transmis:
             _retires.append(("tout ce que tu avais en mémoire", None))
         _transmis.clear()
+    return True
+
+
+def effacer_conversations():
+    """Efface le fil des échanges et l'archive des conversations ; les faits retenus restent. True si c'est fait."""
+    with _verrou:
+        donnees = _charger()
+        avant = list(donnees["echanges"])
+        donnees["echanges"].clear()
+        if not _enregistrer():
+            donnees["echanges"][:] = avant
+            return False
+    try:
+        import jarvis_memoire_fts
+        jarvis_memoire_fts.vider()
+    except Exception as erreur:
+        print("Mémoire (archive) :", erreur)
     return True
 
 
@@ -325,9 +358,18 @@ def noter_echange(demande, reponse, par="", autre=""):
         return                        # (une correction : la nouvelle valeur est dans les faits, l'ancienne nulle part)
     with _verrou:
         donnees = _charger()
-        donnees["echanges"].append({"date": _maintenant(), "demande": demande[:400], "reponse": reponse[:600]})
+        quand = _maintenant()
+        donnees["echanges"].append({"date": quand, "demande": demande[:400], "reponse": reponse[:600]})
         del donnees["echanges"][:-NB_ECHANGES_GARDES]
         _enregistrer()
+        if not (_CONVERSATION.search(demande) or _EFFACER_CONV.search(demande) or _SUR_MEMOIRE.search(demande)
+                or _LIRE.search(demande)):         # une question sur la mémoire n'entre pas dans l'archive
+            try:
+                import jarvis_memoire_fts
+                jarvis_memoire_fts.amorcer(donnees["echanges"][:-1])
+                jarvis_memoire_fts.archiver(quand, demande[:400], reponse[:600])
+            except Exception as erreur:
+                print("Mémoire (archive) :", erreur)
     try:                              # rapport complet (seulement si l'utilisateur l'a choisi) : texte nettoyé, jamais en profil enfant
         import jarvis_enfant
         if jarvis_enfant.actif():
@@ -486,9 +528,50 @@ _SUR_MEMOIRE = re.compile(      # question qui parle clairement de la mémoire :
     r"(?:d[ée]cid[ée]|dit|pr[ée]vu|retenu|not[ée]|choisi)\s+(?:pour|sur|[àa] propos (?:de |d')|au sujet (?:de |d')|concernant)\s*(.+)$|"
     r"qu'est-ce qu'on avait (?:d[ée]cid[ée]|dit|pr[ée]vu|retenu|choisi)\s+(?:pour|sur|[àa] propos (?:de |d')|au sujet (?:de |d')|concernant)\s*(.+)$|"
     r"(?:cherche|regarde|fouille) dans ta m[ée]moire\s+(?:ce que tu as\s+)?(?:sur|pour|[àa] propos (?:de |d')|au sujet (?:de |d'))?\s*(.+)$", re.I)
+_SUJET = r"(?:sur|[àa] propos (?:de |d')|au sujet (?:de |d')|concernant|pour|de |d')\s*"
+_CONVERSATION = re.compile(     # « de quoi on avait parlé sur le jardin », « qu'est-ce qu'on s'est dit sur… »
+    r"\bde quoi (?:est-ce qu')?(?:on|nous) (?:avait |avions |a |avons )?parl\w*\s+(?:[àa] propos (?:de |d'|du |des )|au sujet (?:de |d'|du |des )|"
+    r"concernant|sur|pour|de |d'|du |des )\s*(.+)$|"
+    r"\b(?:qu'est-ce qu'|ce qu')on s'est dit\s+(?:[àa] propos (?:de |d'|du |des )|au sujet (?:de |d'|du |des )|concernant|sur|pour|de |d'|du |des )\s*(.+)$|"
+    r"\bqu'est-ce que (?:je|tu) (?:t'ai|m'as) (?:dit|demand[ée]|racont[ée])\s+(?:[àa] propos (?:de |d'|du |des )|au sujet (?:de |d'|du |des )|"
+    r"concernant|sur|pour|de |d'|du |des )\s*(.+)$|"
+    r"\b(?:retrouve|cherche|retrouve-moi|cherche-moi)\s+(?:dans )?(?:notre|nos|la|une|les)\s+(?:anciennes? |derni[èe]res? )?"
+    r"conversations?\s+(?:[àa] propos (?:de |d'|du |des )|au sujet (?:de |d'|du |des )|concernant|sur|pour|de |d'|du |des )?\s*(.+)$|"
+    r"\bcherche dans nos (?:anciennes )?conversations\s*(?:[àa] propos (?:de |d'|du |des )|au sujet (?:de |d'|du |des )|concernant|sur|pour|de |d'|du |des )?\s*(.+)$|"
+    r"\btu te souviens (?:de )?ce qu'on (?:a dit|s'est dit|avait dit)\s+(?:[àa] propos (?:de |d'|du |des )|au sujet (?:de |d'|du |des )|concernant|sur|pour|de |d'|du |des )\s*(.+)$", re.I)
+_QUAND_CONVERSATION = re.compile(r"\bquand (?:est-ce qu')?(?:on|nous) (?:a |avait |avons |avions )?parl\w*\s+(?:[àa] propos (?:de |d'|du |des )|"
+                                 r"au sujet (?:de |d'|du |des )|concernant|sur|pour|de |d'|du |des )\s*(.+)$", re.I)
+_EFFACER_CONV = re.compile(     # « efface nos conversations » (les faits retenus restent)
+    r"\b(?:efface|vide|supprime|oublie|r[ée]initialise)\b.{0,25}\b(?:nos conversations|notre historique|l'historique de nos "
+    r"conversations|le souvenir de nos conversations|tout ce qu'on s'est dit)\b", re.I)
 _SUR_MOI = re.compile(          # « ce que tu sais sur ma voiture » : la mémoire seulement si elle a quelque chose
     r"(?:qu'est-ce que tu (?:sais|connais)|que sais-tu|que connais-tu)\s+(?:sur|de|[àa] propos de|au sujet de)\s+"
     r"((?:mon|ma|mes|notre|nos)\s+.+)$", re.I)
+
+
+def _conversation(texte):
+    """« de quoi on avait parlé sur le jardin ? » : on cherche dans l'archive des conversations (sur ce PC)."""
+    m = _CONVERSATION.search(texte)
+    quand = False
+    if not m:
+        m = _QUAND_CONVERSATION.search(texte)
+        quand = bool(m)
+    if not m:
+        return None
+    sujet = next((g for g in m.groups() if g), "").strip(" .!?")
+    if not sujet:
+        return None
+    if _invite():
+        return "dire", "En mode invité, je ne garde rien de nos conversations."
+    try:
+        import jarvis_memoire_fts
+        with _verrou:
+            jarvis_memoire_fts.amorcer(_charger()["echanges"])
+        reponse = jarvis_memoire_fts.raconter(sujet, seulement_quand=quand)
+    except Exception as erreur:
+        print("Mémoire (archive) :", erreur)
+        reponse = None
+    return "dire", reponse or "Je n'ai rien retrouvé de nos conversations là-dessus."
 
 
 def _par_sujet(texte):
@@ -502,6 +585,16 @@ def _par_sujet(texte):
         return None
     trouves = sur(sujet)
     if not trouves:
+        if not sur_moi and re.search(r"\bqu'on\b|\bon s'est\b", texte, re.I) and not _invite():
+            try:
+                import jarvis_memoire_fts
+                with _verrou:
+                    jarvis_memoire_fts.amorcer(_charger()["echanges"])
+                dans_archive = jarvis_memoire_fts.raconter(sujet)
+            except Exception:
+                dans_archive = None
+            if dans_archive:
+                return "dire", "Je n'ai rien retenu de précis, mais " + dans_archive[0].lower() + dans_archive[1:]
         return None if sur_moi else ("dire", f"Je n'ai rien retenu sur {sujet}.")
     debut = "Voici ce que j'ai retenu : " if len(trouves) == 1 else f"J'ai retenu {len(trouves)} choses là-dessus : "
     return "dire", debut + " ; ".join(trouves[-8:]) + "."
@@ -512,6 +605,12 @@ def commande(brut):
     texte = brut.replace("’", "'").strip()
     if _TOUT_EFFACER.search(texte):
         return "confirmer_effacement", "Tu veux vraiment que j'efface toute ma mémoire ? Dis oui pour confirmer."
+    if _EFFACER_CONV.search(texte):
+        return "confirmer_effacement_conversations", ("Tu veux vraiment que j'efface le souvenir de nos conversations ? "
+                                                      "Je garde ce que tu m'as demandé de retenir. Dis oui pour confirmer.")
+    conv = _conversation(texte)
+    if conv:
+        return conv
     m = _OUBLIER.match(texte)
     if m:
         retire = oublier(m.group(1))

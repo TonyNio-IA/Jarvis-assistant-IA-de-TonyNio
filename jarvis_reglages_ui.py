@@ -32,7 +32,7 @@ DOSSIER_SAUVEGARDES = os.path.join(os.path.expanduser("~"), "Documents", "Jarvis
 FICHIERS_SAUVEGARDE = ("config.json", "ville.txt", "memoire.json", "rappels.json", "applications.json", "notes.txt",
                        "position.txt", "volumes.json", "liste.json", "reglages_voix.json", "enfant.json",
                        "apparence.json", "accueil.json", "profils.json", "calendrier.json", "messages.json",
-                       "preferences.json", "rappels_faits.json")
+                       "preferences.json", "rappels_faits.json", "memoire_index.db")
 DOSSIERS_SAUVEGARDE = ("profils",)
 
 # Palette violette douce : fond presque noir teinté de violet, cartes un peu plus claires, accent lavande
@@ -608,6 +608,14 @@ def ouvrir():
     fil = threading.Thread(target=_fenetre_principale, args=(jeton,), daemon=True)
     _fenetre["fil"] = fil
     fil.start()
+
+
+def fermer():
+    """Ferme la fenêtre de réglages de Jarvis si elle est ouverte (« ferme tes réglages »). Vrai si elle l'était."""
+    if not _fenetre.get("ouverte"):
+        return False
+    _fenetre["a_fermer"] = True
+    return True
 
 
 def _couleurs_theme():
@@ -1200,6 +1208,21 @@ def _construire():
         for c in ("variation",):
             r = next(x for x in REGLAGES if x[0] == c)
             reglage(c, r[2], r[3], r[6], "Son")
+        section("Micro")
+        cadre = ligne()
+        gauche = tk.Frame(cadre, bg=PANNEAU2)
+        gauche.pack(side="left", padx=12, pady=9)
+        try:
+            import jarvis_rapports
+            import sounddevice as sd
+            nom_micro = str(jarvis_rapports._nom_complet_micro(sd))
+        except Exception:
+            nom_micro = "Aucun micro trouvé"
+        tk.Label(gauche, text=nom_micro, bg=PANNEAU2, fg=TEXTE, font=("Segoe UI Semibold", 10), wraplength=px(300),
+                 justify="left").pack(anchor="w")
+        tk.Label(gauche, text="Jarvis utilise toujours le micro par défaut de Windows, et suit tout de suite un changement.",
+                 bg=PANNEAU2, fg=DISCRET, font=POLICE, wraplength=px(300), justify="left").pack(anchor="w")
+        bouton(cadre, "Changer dans Windows", lambda: os.startfile("ms-settings:sound")).pack(side="right", padx=12, pady=8)
         section("Écoute")
         for c in ("delai_suite",):
             r = next(x for x in REGLAGES if x[0] == c)
@@ -2657,6 +2680,9 @@ def _construire():
 
     def animer():
         _fenetre["pouls"] = time.time()
+        if _fenetre.pop("a_fermer", False):        # « ferme tes réglages » (1.74)
+            racine.destroy()
+            return
         if _fenetre["devant"]:
             _fenetre["devant"] = False
             racine.deiconify()
