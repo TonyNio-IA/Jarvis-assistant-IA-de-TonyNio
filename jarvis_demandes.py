@@ -268,6 +268,13 @@ def assistants(s):
         return None
     if re.search(r"\bclaude\b", s) and not re.search(r"\b(?:chat ?gpt|gemini|mistral|groq|deepseek|ia|assistants?)\b", s):
         return None                              # « connecte Claude » : déjà traité par les réglages (bouton Claude)
+    if not re.search(r"\b(?:chat ?gpt|chatgpt|gpt|openai|open ai|mistral|groq|deepseek|deep seek|grok|copilot|claude)\b", s):
+        try:
+            guide = __import__("jarvis_guide_ia").commande(s)        # 1.78 : « branche gemini » ouvre le guide pas à pas
+            if guide:
+                return guide
+        except Exception as erreur:
+            print("Guide IA gratuite :", erreur)
     if not _ouvrir_reglages("Assistants"):
         return None
     if re.search(r"\b(?:chat ?gpt|chatgpt|gpt|openai|open ai)\b", s):

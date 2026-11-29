@@ -83,7 +83,7 @@ r, e = jc.demander_avec_secours("quelle est la capitale de l'Australie", "quelle
 verifie("secours : recherche", "Canberra" in (r or ""), r)
 r, e = jc.demander_avec_secours("raconte-moi ta journée en détail", "raconte-moi ta journée en détail")
 print("Secours sans réponse :", r)
-verifie("secours : raison", "Tes assistants ne peuvent pas répondre" in (r or ""), r)
+verifie("secours : raison (1.78 : Gemini seul à sa limite gratuite, dit clairement)", "Gemini" in (r or "") and "limite" in (r or ""), r)
 verifie("plus jamais « besoin de Claude » muet", "besoin de Claude" not in (r or ""), r)
 print(f"{ok} réussis, {ko} échecs")
 sys.exit(1 if ko else 0)

@@ -1069,9 +1069,9 @@ def _astuce_ia(vous):
         return ""
     if vous:
         return (" Astuce : vous pouvez me brancher une IA gratuite, comme Gemini ou Groq, dans les Réglages, "
-                "page Assistants. Vos questions lui seront alors envoyées.")
+                "page Assistants, ou dites : branchez une IA gratuite, et je vous guide pas à pas. Vos questions lui seront alors envoyées.")
     return (" Astuce : tu peux me brancher une IA gratuite, comme Gemini ou Groq, dans les Réglages, "
-            "page Assistants. Tes questions lui seront alors envoyées.")
+            "page Assistants, ou dis : branche une IA gratuite, et je te guide pas à pas. Tes questions lui seront alors envoyées.")
 
 
 def _claude_installe():

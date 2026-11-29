@@ -69,8 +69,106 @@ def plus_proche(phrase):
     return None
 
 
+def deux_proches(phrase):
+    """(commande 1, commande 2) quand la phrase ressemble autant à deux commandes connues qu'on ne peut pas choisir
+    (« mets le son » : « remets le son » ou « mets le son à fond » ?), sinon None. Mêmes garde-fous que plus_proche."""
+    s = _norme(phrase)
+    mots = s.split()
+    if not 2 <= len(mots) <= 7:
+        return None
+    scores = sorted(((_score(s, n), n, c) for n, c in _NORMES), reverse=True)
+    (m1, n1, c1), (m2, n2, c2) = scores[0], scores[1]
+    if s == n1 or s == n2:
+        return None
+    if _QUESTION.match(s):
+        return None                       # une question ne devient jamais un choix de commandes
+    if min(m1, m2) < 0.78 or m1 - m2 >= 0.08:
+        return None
+    for n in (n1, n2):
+        if abs(len(mots) - len(n.split())) > 2:
+            return None
+        if difflib.SequenceMatcher(None, mots[0], n.split()[0]).ratio() < 0.6:
+            return None
+    if difflib.SequenceMatcher(None, s, n1).ratio() < 0.78:
+        return None
+    return c1, c2
+
+
+# ---------- « Tu veux X ou Y ? » : l'attente de la réponse ----------
+
+DELAI_CHOIX_S = 25
+_choix = {"options": None, "quand": 0.0, "executer": None, "redemande": False}
+_PREMIER = {"premier", "premiere", "1", "un", "le premier", "la premiere", "celui la", "le un"}
+_SECOND = {"deuxieme", "second", "seconde", "2", "deux", "le deuxieme", "la deuxieme", "le second", "la seconde", "l'autre",
+           "l autre", "dernier", "derniere", "le dernier", "la derniere", "le deux"}
+_RIEN = re.compile(r"^(?:non|nan|annule|laisse tomber|rien|aucun|aucune|ni l'un ni l'autre|peu importe|oublie|stop)\b")
+_OUI = re.compile(r"^(?:oui|ouais|ok|d'accord|vas y|les deux|tous les deux|pareil|n'importe lequel)\b")
+
+
+def _distinctifs(a, b):
+    """Les mots de a qui n'ont aucun équivalent proche dans b."""
+    mb = b.split()
+    sortie = []
+    for m in a.split():
+        if not any(difflib.SequenceMatcher(None, m, x).ratio() >= 0.9 for x in mb):
+            sortie.append(m)
+    return sortie
+
+
+def _retenir_choix(c1, c2, executer):
+    _choix.update({"options": (c1, c2), "quand": __import__("time").time(), "executer": executer, "redemande": False})
+
+
+def _oublier_choix():
+    _choix.update({"options": None, "executer": None, "redemande": False})
+
+
+def suite(t):
+    """La phrase qui suit « Tu veux X ou Y ? » : choisit, redemande une fois, annule, ou laisse passer (None)."""
+    if not _choix["options"]:
+        return None
+    if __import__("time").time() - _choix["quand"] > DELAI_CHOIX_S:
+        _oublier_choix()
+        return None
+    c1, c2 = _choix["options"]
+    n = _norme(t)
+    n1, n2 = _norme(c1), _norme(c2)
+    choisie = None
+    if n in (n1, n2):
+        choisie = c1 if n == n1 else c2
+    elif n in _PREMIER:
+        choisie = c1
+    elif n in _SECOND:
+        choisie = c2
+    else:
+        d1, d2 = _distinctifs(n1, n2), _distinctifs(n2, n1)
+        a = max([difflib.SequenceMatcher(None, m, x).ratio() for m in n.split() for x in d1] or [0.0])
+        b = max([difflib.SequenceMatcher(None, m, x).ratio() for m in n.split() for x in d2] or [0.0])
+        # « active » et « désactive » se ressemblent : on prend le mot qui colle le mieux, de nettement
+        if max(a, b) >= 0.8 and abs(a - b) >= 0.1:
+            choisie = c1 if a > b else c2
+    if choisie:
+        executer = _choix["executer"]
+        _oublier_choix()
+        try:
+            return executer([choisie]) or "Je n'ai pas réussi à le faire, redis-le-moi autrement."
+        except Exception as erreur:
+            print("Choix :", erreur)
+            return None
+    if _RIEN.match(n):
+        _oublier_choix()
+        return "D'accord, je ne fais rien."
+    if _OUI.match(n) and not _choix["redemande"]:
+        _choix["redemande"] = True
+        _choix["quand"] = __import__("time").time()
+        return f"Lequel : « {c1} » ou « {c2} » ?"
+    _oublier_choix()                                   # autre chose : c'est une nouvelle demande
+    return None
+
+
 def proposer(textes, demander_confirmation, executer):
-    """Propose la commande la plus proche ; « oui » la fait. Renvoie la phrase à dire, ou None."""
+    """Propose la commande la plus proche ; « oui » la fait. Si deux commandes se valent, demande laquelle.
+    Renvoie la phrase à dire, ou None."""
     for brut in textes:
         if not brut:
             continue
@@ -78,4 +176,11 @@ def proposer(textes, demander_confirmation, executer):
         if commande:
             demander_confirmation(lambda c=commande: executer([c]) or "Je n'ai pas réussi à le faire, redis-le-moi autrement.")
             return f"Tu voulais dire : « {commande} » ? Dis oui pour que je le fasse."
+    for brut in textes:
+        if not brut:
+            continue
+        deux = deux_proches(brut)
+        if deux:
+            _retenir_choix(deux[0], deux[1], executer)
+            return f"Tu veux « {deux[0]} » ou « {deux[1]} » ?"
     return None

@@ -26,7 +26,7 @@ def phase_a():
         defaut = r.DEFAUTS.get(cle)
         if genre == "bool":
             v = not bool(defaut)
-        elif genre == "nombre":
+        elif genre in ("nombre", "duree"):
             mini, maxi = options[0], options[1]
             v = maxi if abs(defaut - mini) < abs(defaut - maxi) else mini
         else:

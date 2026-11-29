@@ -85,7 +85,7 @@ verifie("compteur coupé : reste coupé après la mise à jour", d.get("compteur
 jr._signal()
 verifie("compteur coupé : aucun signal envoyé", not envois, str(envois))
 
-print("--- 4. Réinstallation avec reprise des fichiers (case « rapport technique » cochée d'office)")
+print("--- 4. Réinstallation avec reprise des fichiers (le bouton choisi dans la fenêtre d'installation)")
 # la partie PowerShell de l'installateur publié (tout ce qui suit la marque dans Installer-Jarvis.bat)
 with open(os.path.join(RACINE, "installateur", "Installer-Jarvis.bat"), "rb") as f:
     _lot = f.read()
@@ -123,18 +123,23 @@ def installe(contenu, choix):
 
 
 cas = [
-    ("refus repris + case cochée -> reste « Rien »", {"niveau": "aucun", "refuse_le": vieux}, "technique", "aucun"),
-    ("refus repris + case décochée -> « Rien »", {"niveau": "aucun", "refuse_le": vieux}, "aucun", "aucun"),
-    ("« Complet » repris + case cochée -> « Complet »", {"niveau": "complet"}, "technique", "complet"),
-    ("« Technique » repris + case décochée -> « Rien »", {"niveau": "technique"}, "aucun", "aucun"),
-    ("installation neuve + case cochée -> « Technique »", None, "technique", "technique"),
-    ("installation neuve + case décochée -> « Rien »", None, "aucun", "aucun"),
+    ("refus repris + bouton « minimal » -> Technique (c'est son choix)", {"niveau": "aucun", "refuse_le": vieux}, "technique", "technique"),
+    ("refus repris + bouton « complet » -> Complet", {"niveau": "aucun", "refuse_le": vieux}, "complet", "complet"),
+    ("« Complet » repris + bouton « complet » -> Complet", {"niveau": "complet"}, "complet", "complet"),
+    ("« Complet » repris + bouton « minimal » -> Technique", {"niveau": "complet"}, "technique", "technique"),
+    ("« Technique » repris + bouton « complet » -> Complet", {"niveau": "technique"}, "complet", "complet"),
+    ("installation neuve + bouton « complet » -> Complet", None, "complet", "complet"),
+    ("installation neuve + bouton « minimal » -> Technique", None, "technique", "technique"),
+    ("choix inconnu -> rien n'est écrit (niveau inchangé)", {"niveau": "aucun", "refuse_le": vieux}, "n'importe quoi", "aucun"),
 ]
 for nom, contenu, choix, attendu in cas:
     d = installe(contenu, choix)
     verifie(nom, d.get("niveau") == attendu, str(d))
-d = installe({"niveau": "aucun", "refuse_le": vieux, "id": "b" * 32}, "technique")
-verifie("refus repris : le fichier n'est pas modifié du tout", d == {"niveau": "aucun", "refuse_le": vieux, "id": "b" * 32}, str(d))
+d = installe(None, "complet")
+verifie("le choix est enregistré comme un choix de la personne (choisi_le + conditions acceptées)",
+        bool(d.get("choisi_le")) and bool(d.get("conditions_acceptees_le")) and not d.get("par_defaut"), str(d))
+d = installe({"niveau": "aucun", "refuse_le": vieux, "id": "b" * 32}, "n'importe quoi")
+verifie("choix inconnu : le fichier n'est pas modifié du tout", d == {"niveau": "aucun", "refuse_le": vieux, "id": "b" * 32}, str(d))
 
 print("--- 5. Le code ne contient plus de bascule vers « Technique »")
 source = open(os.path.join(RACINE, "jarvis_rapports.py"), encoding="utf-8").read()

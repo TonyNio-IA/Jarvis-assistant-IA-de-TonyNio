@@ -113,7 +113,7 @@ def _poser_theme(nom):
     if tint is None:
         try:
             import jarvis_extras
-            tint = jarvis_extras.PALETTES[nom][0]
+            tint = jarvis_extras.palette(nom)[0]
         except Exception:
             tint = TEINTES["vice city"]
     r, g, b = (int(tint[i:i + 2], 16) / 255 for i in (1, 3, 5))
@@ -310,6 +310,8 @@ def charger():
             DEFAUTS["jauges"] = list(m.JAUGES)
         _charge = True
     for cle, val in _lire().items():
+        if cle == "mode_avance":                  # Essentiel / Avancé : une présentation, pas un réglage à appliquer
+            continue
         try:
             _appliquer(cle, val)
         except Exception as erreur:
@@ -514,6 +516,14 @@ AIDE = [
     ("Maison", "« est-ce que la PS5 est allumée ? », « allume la PS5 », « mets la PS5 en veille »",
      "Une fois au début : « relie la PS5 » (compte PlayStation, puis code affiché par la console)."),
     ("Maison", "« il reste combien d'encre ? », « l'imprimante est allumée ? »", "Lecture seule, rien n'est imprimé."),
+    ("Jarvis", "« crée une routine mode travail », « lance la routine mode travail » (ou juste « mode travail »), "
+     "« quelles sont mes routines ? », « supprime la routine mode travail »",
+     "Une routine, c'est une liste de demandes que Jarvis sait déjà faire : tu les dictes, il les relit, et elle n'est gardée "
+     "qu'après ton « oui ». Rien qui éteint, supprime ou envoie. Chaque profil a les siennes."),
+    ("Jarvis", "« qu'est-ce que j'ai manqué ? », « mes notifications », « efface les notifications »",
+     "Lit les nouveautés de Jarvis pas encore lues, trois à la fois. Elles restent dans l'onglet Notifications."),
+    ("Jarvis", "« est-ce que j'ai un rappel pour le garage ? », « mes rappels de demain », « mes rappels de la semaine prochaine », « ma dernière mission »",
+     "Jarvis cherche dans tes rappels (par mot ou par jour) et dans ta dernière mission, sur ton PC, sans passer par Claude."),
     ("Jarvis", "Écrire au lieu de parler : clique dans la fenêtre au-dessus du réacteur, écris, puis Entrée",
      "Jarvis répond au même endroit, et à voix haute (sauf en mode nuit). Échap annule, Ctrl+V colle."),
     ("Jarvis", "« active la tablette », « montre le QR code de la tablette », « désactive la tablette »",
@@ -701,6 +711,16 @@ def _construire():
         pass
 
     accent = {"c": ACCENT}
+    plies = {"ouverts": {"Couleurs et reflets": True}, "edition": None, "cache": (0.0, {})}   # 1.78 : sections ouvertes d'Apparence, thème en cours d'édition
+
+    def toutes_palettes():
+        """Tous les thèmes (Jarvis + la personne), relus au plus une fois par seconde (l'aperçu les demande à chaque image)."""
+        t, d = plies["cache"]
+        if time.time() - t > 1.0:
+            d = {**jarvis_extras.PALETTES, **jarvis_extras.themes_perso()}
+            plies["cache"] = (time.time(), d)
+        return d
+
     survol = {"p": None, "nom": ""}       # thème survolé : l'aperçu le montre avant qu'on clique
 
     # --- En-tête : titre et ligne lumineuse animée ---
@@ -775,17 +795,43 @@ def _construire():
         cible.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 else 1), "units")
     racine.bind_all("<MouseWheel>", molette)
 
+    fusion = {"dans": False, "saute": False}      # 1.78 : une catégorie réunit plusieurs anciennes pages
+    masque = {"debut": None}
+    # réglages « avancés » : cachés en mode Essentiel (le mode se change en bas du menu)
+    AVANCEES = {"Couleurs et reflets", "Vie du réacteur", "Mode discret", "Jauges", "Écoute", "Diagnostic", "Vitesse",
+                "Désinstallation", "Dernières demandes"}
+
+    def mode_avance():
+        return bool(_lire().get("mode_avance", False))
+
+    def fin_masque():
+        """Efface ce qui a été construit depuis le début d'une section avancée (mode Essentiel)."""
+        debut = masque["debut"]
+        masque["debut"] = None
+        if debut is None:
+            return
+        for w in page.winfo_children()[debut:]:
+            w.destroy()
+
     def vider():
+        if fusion["saute"]:                       # 2e page d'une catégorie : elle se place sous la première
+            return
+        masque["debut"] = None
         for w in page.winfo_children():
             w.destroy()
         toile.yview_moveto(0)
 
     def titre(texte, sous=""):
+        fin_masque()
         tk.Label(page, text=texte, bg=PANNEAU, fg=TEXTE, font=("Segoe UI Semibold", 15)).pack(anchor="w", padx=22, pady=(18, 0))
         if sous:
             tk.Label(page, text=sous, bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(2, 8))
 
     def section(texte):
+        fin_masque()
+        if texte in AVANCEES and not mode_avance():
+            masque["debut"] = len(page.winfo_children())      # tout ce qui suit, jusqu'à la section suivante, est effacé
+            return
         ligne_s = tk.Frame(page, bg=PANNEAU)
         ligne_s.pack(anchor="w", fill="x", padx=22, pady=(16, 4))
         Lb, Hb = px(5), px(14)
@@ -1049,12 +1095,13 @@ def _construire():
 
     def remise_page(onglet, en_plus, refaire):
         """En bas d'une page : « Remettre cette page par défaut » (seulement les réglages de cette page)."""
+        fin_masque()
         def remettre():
             if not messagebox.askyesno("Jarvis", "Remettre les réglages de cette page comme à l'installation ?\n\n"
                                                  "Les autres pages ne sont pas touchées.", parent=racine):
                 return
             donnees = _lire()
-            for cle in [e[0] for e in REGLAGES if e[1] == onglet] + list(en_plus):
+            for cle in [e[0] for e in REGLAGES if e[1] in ((onglet,) if isinstance(onglet, str) else tuple(onglet))] + list(en_plus):
                 if cle in DEFAUTS:
                     try:
                         _appliquer(cle, DEFAUTS[cle])
@@ -1063,8 +1110,8 @@ def _construire():
                 donnees.pop(cle, None)
             _ecrire(donnees)
             try:
-                if onglet == "Apparence":
-                    jarvis_extras.choisir_couleur("vice city")
+                if "Apparence" in ((onglet,) if isinstance(onglet, str) else tuple(onglet)):
+                    jarvis_extras.choisir_theme("vice city")
                     suivre()
                 elif onglet == "Son":
                     import jarvis_voix
@@ -1076,70 +1123,191 @@ def _construire():
 
     # --- Les pages ---
 
-    def page_apparence():
-        vider()
-        titre("Apparence", "Tout s'applique en direct sur le réacteur, et dans l'aperçu à droite.")
-        section("Thème")
-        cadre = tk.Frame(page, bg=PANNEAU)
-        cadre.pack(fill="x", padx=18, pady=4)
+    # --- Apparence (1.78) : une seule page ; les thèmes en haut, le reste en sections qu'on ouvre et referme ---
+
+    def rafraichir_apparence():
+        """Redessine la page Apparence en gardant la place où l'on est."""
+        plies["cache"] = (0.0, {})
+        place = toile.yview()[0]
+        page_apparence()
+        racine.update_idletasks()
+        toile.yview_moveto(place)
+
+    def tuile_theme(cadre, i, nom, pal, actuel):
+        tuile = tk.Canvas(cadre, width=px(112), height=px(58), bg=PANNEAU, highlightthickness=0, cursor="hand2")
+        # une bande arrondie en dégradé, qui passe par les couleurs du thème
+        x0, x1, y0, y1, rb = px(6), px(106), px(6), px(36), px(8)
+        cols = [_rgb(c) for c in pal]
+        for x in range(x0, x1):
+            p = (x - x0) / max(1, x1 - x0 - 1) * (len(cols) - 1)
+            a, b = cols[int(p)], cols[min(len(cols) - 1, int(p) + 1)]
+            coupe = 0
+            if x < x0 + rb:
+                coupe = rb - math.sqrt(max(0.0, rb * rb - (x0 + rb - x) ** 2))
+            elif x > x1 - rb:
+                coupe = rb - math.sqrt(max(0.0, rb * rb - (x - (x1 - rb)) ** 2))
+            tuile.create_line(x, y0 + coupe, x, y1 - coupe, fill=_hex(_melange(a, b, p - int(p))))
+        etiquette = nom.title() if len(nom) <= 14 else nom.title()[:13] + "…"
+        tuile.create_text(px(56), px(47), text=etiquette, fill=TEXTE if nom != actuel else pal[0], font=("Segoe UI", 9))
+        if nom == actuel:
+            tuile.create_rectangle(px(2), px(2), px(110), px(56), outline=pal[0], width=2)
+
+        def choisir(_=None, n=nom):
+            survol["p"] = None
+            jarvis_extras.choisir_theme(n)
+            if not suivre():
+                rafraichir_apparence()
+        tuile.bind("<Button-1>", choisir)
+        # au survol, l'aperçu à droite prend ce thème (sans rien changer tant qu'on ne clique pas)
+        tuile.bind("<Enter>", lambda e, p=pal, n=nom: survol.update(p=list(p), nom=n))
+        tuile.bind("<Leave>", lambda e: survol.update(p=None))
+        tuile.grid(row=i // 4, column=i % 4, padx=4, pady=4)
+
+    def tuile_plus(cadre, i):
+        t = tk.Canvas(cadre, width=px(112), height=px(58), bg=PANNEAU, highlightthickness=0, cursor="hand2")
+        t.create_rectangle(px(6), px(6), px(106), px(36), outline=DISCRET, dash=(3, 3))
+        t.create_text(px(56), px(20), text="+", fill=ACCENT, font=("Segoe UI", 15))
+        t.create_text(px(56), px(47), text="Mon thème", fill=TEXTE, font=("Segoe UI", 9))
+        t.bind("<Button-1>", lambda e: ouvrir_edition(None))
+        t.grid(row=i // 4, column=i % 4, padx=4, pady=4)
+
+    def ouvrir_edition(nom):
+        """Ouvre l'éditeur : un nouveau thème (nom=None, il part des couleurs du thème actuel) ou un thème de la personne."""
+        if nom:
+            base = list(jarvis_extras.themes_perso().get(nom, ()))
+        else:
+            base = list(jarvis_extras.palette(jarvis_extras.theme_actuel()) or ())[:5]
+        while len(base) < 2:
+            base.append("#ff2e97" if not base else "#9d4dff")
+        plies["edition"] = {"nom": nom or "", "couleurs": [str(c).lower() for c in base], "ancien": nom}
+        rafraichir_apparence()
+
+    def fermer_edition():
+        plies["edition"] = None
+        survol["p"] = None
+        rafraichir_apparence()
+
+    def changer_couleur(i):
+        ed = plies["edition"]
+        if not ed or i >= len(ed["couleurs"]):
+            return
+        from tkinter import colorchooser
         try:
-            with open(jarvis_config.chemin("apparence.json"), encoding="utf-8") as f:
-                theme_actuel = json.load(f).get("couleur", "vice city")
-        except (OSError, ValueError):
-            theme_actuel = "vice city"
-        for i, (nom, palette) in enumerate(jarvis_extras.PALETTES.items()):
-            tuile = tk.Canvas(cadre, width=px(112), height=px(58), bg=PANNEAU, highlightthickness=0, cursor="hand2")
-            # une bande arrondie en dégradé, qui passe par les couleurs du thème
-            x0, x1, y0, y1, rb = px(6), px(106), px(6), px(36), px(8)
-            cols = [_rgb(c) for c in palette]
-            for x in range(x0, x1):
-                p = (x - x0) / max(1, x1 - x0 - 1) * (len(cols) - 1)
-                a, b = cols[int(p)], cols[min(len(cols) - 1, int(p) + 1)]
-                coupe = 0
-                if x < x0 + rb:
-                    coupe = rb - math.sqrt(max(0.0, rb * rb - (x0 + rb - x) ** 2))
-                elif x > x1 - rb:
-                    coupe = rb - math.sqrt(max(0.0, rb * rb - (x - (x1 - rb)) ** 2))
-                tuile.create_line(x, y0 + coupe, x, y1 - coupe, fill=_hex(_melange(a, b, p - int(p))))
-            tuile.create_text(px(56), px(47), text=nom.title(), fill=TEXTE if nom != theme_actuel else palette[0], font=("Segoe UI", 9))
-            if nom == theme_actuel:
-                tuile.create_rectangle(px(2), px(2), px(110), px(56), outline=palette[0], width=2)
+            _, choisie = colorchooser.askcolor(color=ed["couleurs"][i], parent=racine, title="Choisis une couleur")
+        except Exception as erreur:
+            print("Palette de couleurs :", erreur)
+            return
+        if choisie:
+            ed["couleurs"][i] = str(choisie).lower()
+            rafraichir_apparence()
 
-            def choisir(_=None, n=nom):
-                survol["p"] = None
-                jarvis_extras.choisir_couleur(n)
-                if not suivre():
-                    page_apparence()
-            tuile.bind("<Button-1>", choisir)
-            # au survol, l'aperçu à droite prend ce thème (sans rien changer tant qu'on ne clique pas)
-            tuile.bind("<Enter>", lambda e, p=palette, n=nom: survol.update(p=list(p), nom=n))
-            tuile.bind("<Leave>", lambda e: survol.update(p=None))
-            tuile.grid(row=i // 4, column=i % 4, padx=4, pady=4)
-        for groupe, cles in (("Couleurs", ("cycle",)),
-                             ("Reflets lumineux", ("vitesse_reflet", "longueur_reflet", "nb_reflets", "reflet_reacteur", "tour_reacteur")),
-                             ("La nuit", ("doux_nuit", "douceur_nuit"))):
-            section(groupe)
-            for c, onglet, libelle, genre, _, _, options in REGLAGES:
-                if c in cles:
-                    reglage(c, libelle, genre, options, "Apparence")
-            if groupe == "La nuit":
-                cadre = ligne()
-                tk.Label(cadre, text="Mode nuit automatique", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
-                choix(cadre, choix_actuel("nuit_auto"), list(NUIT_AUTO), lambda n: regler("nuit_auto", n)).pack(side="right", padx=12, pady=4)
-        remise_page("Apparence", ("nuit_auto",), page_apparence)
+    def ajouter_couleur(retirer=False):
+        ed = plies["edition"]
+        if not ed:
+            return
+        if retirer and len(ed["couleurs"]) > 2:
+            ed["couleurs"].pop()
+        elif not retirer and len(ed["couleurs"]) < 5:
+            ed["couleurs"].append(ed["couleurs"][-1])
+        rafraichir_apparence()
 
-    def page_reacteur():
-        vider()
-        titre("Réacteur", "Comment il vit, quand il se fait discret, ses jauges, sa taille et sa place.")
-        for groupe, cles in (("Vie du réacteur", ("regard", "force_regard", "danse", "force_danse", "fetes", "halo", "relief")),
-                             ("Mode discret", ("discret", "delai_discret", "taille_discrete", "panneau_compact"))):
-            section(groupe)
-            for c, onglet, libelle, genre, _, _, options in REGLAGES:
-                if c in cles:
-                    reglage(c, libelle, genre, options, "Réacteur")
-        section("Jauges")
-        r = next(x for x in REGLAGES if x[0] == "icones")
-        reglage("icones", r[2], r[3], r[6], "Apparence")
+    def enregistrer_edition():
+        ed = plies["edition"]
+        if not ed:
+            return
+        ok, res = jarvis_extras.enregistrer_theme(ed["nom"], ed["couleurs"])
+        if not ok:
+            messagebox.showinfo("Jarvis", res, parent=racine)
+            return
+        if ed["ancien"] and ed["ancien"] != res:
+            jarvis_extras.supprimer_theme(ed["ancien"])           # le thème a changé de nom : l'ancien disparaît
+        jarvis_extras.choisir_theme(res)
+        plies["edition"] = None
+        survol["p"] = None
+        if not suivre():
+            rafraichir_apparence()
+
+    def supprimer_actuel(nom):
+        if not messagebox.askyesno("Jarvis", f"Supprimer ton thème « {nom.title()} » ?\n\nLe réacteur repasse en Vice City.", parent=racine):
+            return
+        jarvis_extras.supprimer_theme(nom)
+        plies["edition"] = None
+        if not suivre():
+            rafraichir_apparence()
+
+    def formulaire_theme():
+        ed = plies["edition"]
+        section("Modifier mon thème" if ed["ancien"] else "Créer mon thème")
+        cadre = ligne()
+        tk.Label(cadre, text="Nom", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
+        nom_var = tk.StringVar(value=ed["nom"])
+        nom_var.trace_add("write", lambda *a: ed.__setitem__("nom", nom_var.get()))
+        saisie = tk.Entry(cadre, textvariable=nom_var, width=22, bg=CREUX, fg=TEXTE, insertbackground=TEXTE, relief="flat", font=POLICE)
+        saisie.pack(side="right", padx=12, pady=6, ipady=3)
+        saisie.bind("<Return>", lambda e: enregistrer_edition())
+        cadre = ligne()
+        tk.Label(cadre, text="Couleurs (clique pour changer)", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
+        rangee = tk.Frame(cadre, bg=PANNEAU2)
+        rangee.pack(side="right", padx=12, pady=6)
+        for i, c in enumerate(ed["couleurs"]):
+            pastille = tk.Canvas(rangee, width=px(30), height=px(30), bg=c, highlightthickness=2, highlightbackground=BORD, cursor="hand2")
+            pastille.pack(side="left", padx=3)
+            pastille.bind("<Button-1>", lambda e, k=i: changer_couleur(k))
+        cadre = tk.Frame(page, bg=PANNEAU)
+        cadre.pack(fill="x", padx=18, pady=(4, 0))
+        if len(ed["couleurs"]) < 5:
+            bouton(cadre, "+ Une couleur", lambda: ajouter_couleur()).pack(side="left", padx=(4, 6))
+        if len(ed["couleurs"]) > 2:
+            bouton(cadre, "− Une couleur", lambda: ajouter_couleur(True)).pack(side="left", padx=(0, 6))
+        bouton(cadre, "Enregistrer", enregistrer_edition, fort=True).pack(side="left", padx=(12, 6))
+        bouton(cadre, "Annuler", fermer_edition).pack(side="left")
+
+    def basculer(nom):
+        plies["ouverts"][nom] = not plies["ouverts"].get(nom, False)
+        rafraichir_apparence()
+
+    def remettre_section(nom, cles):
+        if not messagebox.askyesno("Jarvis", f"Remettre la section « {nom} » comme à l'installation ?\n\n"
+                                             "Le reste n'est pas touché.", parent=racine):
+            return
+        donnees = _lire()
+        for cle in cles:
+            if cle in DEFAUTS:
+                try:
+                    _appliquer(cle, DEFAUTS[cle])
+                except Exception as erreur:
+                    print("Remise par défaut :", cle, erreur)
+            donnees.pop(cle, None)
+        _ecrire(donnees)
+        rafraichir_apparence()
+
+    def groupe(nom, remplir, cles_remise=()):
+        """Une section qu'on ouvre ou referme d'un clic ; ouverte, elle finit par « Rétablir cette section »."""
+        if nom in AVANCEES and not mode_avance():
+            return
+        ouvert = plies["ouverts"].get(nom, False)
+        tete = tk.Label(page, text=("▾  " if ouvert else "▸  ") + nom, bg=PANNEAU, fg=ACCENT if ouvert else TEXTE,
+                        font=POLICE_TITRE, cursor="hand2", anchor="w")
+        tete.pack(fill="x", padx=18, pady=(14, 2))
+        tete.bind("<Button-1>", lambda e, n=nom: basculer(n))
+        if ouvert:
+            remplir()
+            if cles_remise:
+                bouton(page, "Rétablir cette section", lambda: remettre_section(nom, cles_remise)).pack(anchor="w", padx=22, pady=(8, 2))
+
+    def reglages_de(cles):
+        for c, onglet, libelle, genre, _, _, options in REGLAGES:
+            if c in cles:
+                reglage(c, libelle, genre, options, "Apparence")
+
+    def remplir_nuit():
+        reglages_de(("doux_nuit", "douceur_nuit"))
+        cadre = ligne()
+        tk.Label(cadre, text="Mode nuit automatique", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
+        choix(cadre, choix_actuel("nuit_auto"), list(NUIT_AUTO), lambda n: regler("nuit_auto", n)).pack(side="right", padx=12, pady=4)
+
+    def remplir_jauges():
+        reglages_de(("icones",))
         for code, nom in JAUGES_POSSIBLES:
             cadre = ligne()
             tk.Label(cadre, text=nom, bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
@@ -1153,14 +1321,46 @@ def _construire():
                     actuelles.remove(code)
                 regler("jauges", [c for c, _ in JAUGES_POSSIBLES if c in actuelles])
             interrupteur(cadre, m is not None and code in m.JAUGES, changer).pack(side="right", padx=12)
-        section("Taille et place")
-        for c in ("taille", "devant"):
-            r = next(x for x in REGLAGES if x[0] == c)
-            reglage(c, r[2], r[3], r[6], "Apparence")
+
+    def remplir_taille():
+        reglages_de(("taille", "devant"))
         cadre = ligne()
         tk.Label(cadre, text="Placer le réacteur", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
         choix(cadre, "choisir…", list(COINS), placer).pack(side="right", padx=12, pady=4)
-        remise_page("Réacteur", ("jauges",), page_reacteur)
+
+    def page_apparence():
+        vider()
+        titre("Apparence", "Tout s'applique en direct sur le réacteur, et dans l'aperçu à droite.")
+        section("Thèmes")
+        cadre = tk.Frame(page, bg=PANNEAU)
+        cadre.pack(fill="x", padx=18, pady=4)
+        actuel = jarvis_extras.theme_actuel()
+        noms = jarvis_extras.themes_visibles()
+        for i, nom in enumerate(noms):
+            tuile_theme(cadre, i, nom, jarvis_extras.palette(nom), actuel)
+        if len(jarvis_extras.themes_perso()) < jarvis_extras.MAX_THEMES_PERSO:
+            tuile_plus(cadre, len(noms))
+        if plies["edition"]:
+            formulaire_theme()
+        elif actuel in jarvis_extras.themes_perso():
+            cadre = tk.Frame(page, bg=PANNEAU)
+            cadre.pack(fill="x", padx=18, pady=(2, 0))
+            bouton(cadre, "Modifier ce thème", lambda n=actuel: ouvrir_edition(n)).pack(side="left", padx=(4, 6))
+            bouton(cadre, "Supprimer ce thème", lambda n=actuel: supprimer_actuel(n)).pack(side="left")
+        groupe("Couleurs et reflets", lambda: reglages_de(("cycle", "vitesse_reflet", "longueur_reflet", "nb_reflets", "reflet_reacteur", "tour_reacteur")),
+               ("cycle", "vitesse_reflet", "longueur_reflet", "nb_reflets", "reflet_reacteur", "tour_reacteur"))
+        groupe("La nuit", remplir_nuit, ("doux_nuit", "douceur_nuit", "nuit_auto"))
+        groupe("Vie du réacteur", lambda: reglages_de(("regard", "force_regard", "danse", "force_danse", "fetes", "halo", "relief")),
+               ("regard", "force_regard", "danse", "force_danse", "fetes", "halo", "relief"))
+        groupe("Mode discret", lambda: reglages_de(("discret", "delai_discret", "taille_discrete", "panneau_compact")),
+               ("discret", "delai_discret", "taille_discrete", "panneau_compact"))
+        groupe("Jauges", remplir_jauges, ("icones", "jauges"))
+        groupe("Taille et place", remplir_taille, ("taille", "devant"))
+        remise_page(("Apparence", "Réacteur"), ("nuit_auto", "jauges"), page_apparence)
+
+    def page_reacteur():                  # (ancien onglet, fusionné dans Apparence)
+        plies["ouverts"]["Vie du réacteur"] = True
+        page_apparence()
 
     def placer(coin):
         import ctypes
@@ -1446,8 +1646,9 @@ def _construire():
                     l = carte(zone)
                     tk.Label(l, text="●", bg=PANNEAU2, fg=couleurs.get(e, DISCRET), font=("Segoe UI", 12)).pack(side="left", padx=(12, 4), pady=7)
                     tk.Label(l, text=nom, bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", pady=7)
-                    tk.Label(l, text=detail, bg=PANNEAU2, fg=DISCRET, font=POLICE, wraplength=px(260),
-                             justify="right").pack(side="right", padx=12, pady=7)
+                    aide = jarvis_sante.conseil(nom, e)
+                    tk.Label(l, text=detail + (("\n" + aide) if aide else ""), bg=PANNEAU2, fg=DISCRET, font=POLICE,
+                             wraplength=px(260), justify="right").pack(side="right", padx=12, pady=7)
                 problemes = sum(1 for _, e, _ in resultat["liste"] if e in ("erreur", "attention"))
                 etat.configure(text="Tout fonctionne." if not problemes else
                                f"{problemes} point{'s' if problemes > 1 else ''} à regarder.")
@@ -1979,9 +2180,9 @@ def _construire():
         import jarvis_assistants as ja
         vider()
         titre("Assistants IA",
-              "Claude est l'assistant principal de Jarvis. Tu ne l'as pas ? Pas de problème : branche un autre "
-              "assistant (Gemini, Groq, Mistral…), il répondra à tes questions. Si tu as Claude, il reste le premier ; "
-              "les autres prennent le relais quand il n'est pas disponible. Tout est expliqué pas à pas ci-dessous.")
+              "Pas de Claude ? Branche Gemini : c'est un assistant IA gratuit mais limité, et je te guide pas à pas. "
+              "Si tu as Claude (abonnement Pro), il reste le premier ; les autres prennent le relais quand il n'est "
+              "pas disponible.")
         if assistants_etat["message"]:               # résultat de la dernière action, bien visible tout en haut
             tk.Label(page, text=assistants_etat["message"], bg=PANNEAU2, fg=accent["c"],
                      font=("Segoe UI Semibold", 10), wraplength=px(500), justify="left", padx=12, pady=8
@@ -1995,10 +2196,6 @@ def _construire():
                 return
         except Exception:
             pass
-        try:                                         # Claude d'abord (ancien onglet « Claude », rangé ici)
-            bloc_claude()
-        except Exception as erreur:
-            print("Réglages (Claude) :", erreur)
 
         def texte(parent, contenu, fort=False, couleur=None, haut=0):
             tk.Label(parent, text=contenu, bg=PANNEAU2, fg=couleur or (TEXTE if fort else DISCRET),
@@ -2020,6 +2217,43 @@ def _construire():
                 pass
 
         d = ja.charger()
+
+        gemini_ok = any(c.get("fournisseur") == "gemini" for c in d.get("comptes", []))
+        lueur["gemini_absent"] = not gemini_ok
+        lueur["cv"] = None
+        section("Gemini : l'assistant gratuit pour commencer")
+        if gemini_ok:
+            cg = tk.Frame(ligne(), bg=PANNEAU2)
+            cg.pack(fill="x", padx=12, pady=9)
+        else:
+            cg = carte_lumineuse()
+        tk.Label(cg, text="Gemini (Google)", bg=PANNEAU2, fg=TEXTE, font=("Segoe UI Semibold", 14)).pack(anchor="w")
+        if gemini_ok:
+            texte(cg, "✓ Connecté", fort=True, couleur="#5FBF7F", haut=2)
+        else:
+            texte(cg, "Pas encore connecté : c'est le plus simple pour donner un cerveau à Jarvis.", fort=True, haut=2)
+        texte(cg, "Gratuit, mais limité : Google fixe un nombre de questions par minute et par jour (cela peut "
+                  "changer). Quand la limite est atteinte, Jarvis continue avec ce qu'il sait faire tout seul (heure, "
+                  "météo, minuteurs, musique, applications) et réessaie plus tard.", haut=4)
+        rg = tk.Frame(cg, bg=PANNEAU2)
+        rg.pack(anchor="w", pady=(10, 0))
+        bouton(rg, "Me guider pas à pas", lambda: __import__("jarvis_guide_ia").ouvrir(), fort=True
+               ).pack(side="left", padx=(0, 8))
+
+        def ajouter_gemini():
+            assistants_etat.update(fournisseur="gemini", message="", cle="", nom="", adresse="", modele="",
+                                   avance=False, vers_etape2=True)
+            maj()
+        bouton(rg, "Ajouter un autre compte Gemini" if gemini_ok else "J'ai déjà ma clé : l'ajouter",
+               ajouter_gemini).pack(side="left")
+
+        try:                                         # Claude en second (ancien onglet « Claude », rangé ici)
+            bloc_claude()
+        except Exception as erreur:
+            print("Réglages (Claude) :", erreur)
+        tk.Label(page, text="Pour profiter de tout le potentiel de Claude, il faut l'abonnement Claude Pro. Jarvis a "
+                            "été développé à la base pour Claude.", bg=PANNEAU, fg=DISCRET, font=POLICE,
+                 wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(2, 8))
 
         # --- l'avertissement bêta
         section("Les autres assistants (bêta)")
@@ -2062,7 +2296,8 @@ def _construire():
                    fort=True).pack(anchor="w", pady=(8, 0))
 
         # --- étape 2 : ajouter un assistant
-        section("Étape 2 : ajouter un assistant")
+        if assistants_etat["fournisseur"]:
+            section("Étape 2 : ajouter un assistant")
         marqueur = tk.Frame(page, bg=PANNEAU, height=1)
         marqueur.pack(fill="x")
         if assistants_etat.pop("aller", False):      # après un ajout : retour en haut de la page Assistants
@@ -2074,18 +2309,38 @@ def _construire():
                     pass
             racine.after(60, _aller_haut)
             racine.after(300, _aller_haut)
+        if assistants_etat.pop("vers_etape2", False):    # on vient de choisir : on descend jusqu'au formulaire
+            def _vers_form():
+                try:
+                    page.update_idletasks()
+                    toile.yview_moveto(max(0.0, (marqueur.winfo_y() - px(30)) / max(1, page.winfo_reqheight())))
+                except Exception:
+                    pass
+            racine.after(60, _vers_form)
+            racine.after(300, _vers_form)
         f_choisi = ja.PAR_ID.get(assistants_etat["fournisseur"])
-        if not f_choisi:
+        def liste_autres():
+            """Tous les autres assistants (Groq, Mistral, OpenRouter, Nova, Ollama, payants…) : repliés, tout en bas."""
+            autres = [f for f in ja.FOURNISSEURS if f["id"] != "gemini"]
+            payants = [f for f in autres if f.get("groupe") == "payant"]
+            gratuits = [f for f in autres if f.get("groupe") == "gratuit"]
+            ouverts = assistants_etat.get("payants_ouverts", False)
+            ouv = assistants_etat.get("autres_ouverts", False)
+            branches = sum(1 for f in autres for c in d.get("comptes", []) if c.get("fournisseur") == f["id"])
+            section("Autres assistants")
             c2 = tk.Frame(ligne(), bg=PANNEAU2)
             c2.pack(fill="x", padx=12, pady=9)
-            texte(c2, "A. Choisis l'assistant que tu veux ajouter.", fort=True)
-            texte(c2, "Tu peux en ajouter plusieurs, et même plusieurs comptes du même assistant. Si tu n'en as "
-                      "aucun, les plus simples pour commencer sont Gemini et Groq (gratuits, sans carte bancaire). "
-                      "Les « gratuit » peuvent changer : vérifie sur leur site.", haut=2)
-            payants = [f for f in ja.FOURNISSEURS if f.get("groupe") == "payant"]
-            ouverts = assistants_etat.get("payants_ouverts", False)
-            for f in ja.FOURNISSEURS:
-                if f.get("groupe") == "gratuit" and f is ja.FOURNISSEURS[0]:
+            texte(c2, "Groq, Mistral, OpenRouter, Nova, Ollama (sur ton PC) et d'autres, gratuits ou payants selon "
+                      "l'assistant. Ils fonctionnent comme avant."
+                  + (f" {branches} déjà ajouté(s) chez toi." if branches else ""))
+            bouton(c2, "Masquer" if ouv else "Voir les autres assistants",
+                   lambda: (assistants_etat.update(autres_ouverts=not ouv), maj())).pack(anchor="w", pady=(6, 0))
+            if not ouv:
+                return
+            texte(c2, "Les mentions « gratuit » et « payant » viennent des services eux-mêmes et peuvent changer : "
+                      "vérifie sur leur site avant de donner une carte bancaire.", haut=6)
+            for f in autres:
+                if f.get("groupe") == "gratuit" and f is gratuits[0]:
                     section("Gratuits")
                 if f.get("groupe") == "payant" and f is payants[0]:
                     connectes = sum(1 for p in payants for c in d.get("comptes", []) if c.get("fournisseur") == p["id"])
@@ -2096,7 +2351,7 @@ def _construire():
                               + (f", dont {connectes} déjà ajouté(s) chez toi" if connectes else "") + ".")
                     bouton(cp, "Masquer" if ouverts else "Voir les assistants payants",
                            lambda: (assistants_etat.update(payants_ouverts=not ouverts), maj())).pack(anchor="w", pady=(6, 0))
-                if f.get("groupe") == "autre" and (not payants or f is ja.FOURNISSEURS[-1]):
+                if f.get("groupe") == "autre" and (not payants or f is autres[-1]):
                     section("Autre service")
                 if f.get("groupe") == "payant" and not ouverts:
                     continue
@@ -2116,10 +2371,10 @@ def _construire():
 
                 def choisir(i=f["id"]):
                     assistants_etat.update(fournisseur=i, message="", cle="", nom="", adresse="", modele="",
-                                           avance=(i == "autre"))
+                                           avance=(i == "autre"), vers_etape2=True)
                     maj()
                 bouton(cadre, "Ajouter un autre compte" if deja else "Choisir", choisir).pack(side="right", padx=12, pady=8)
-        else:
+        if f_choisi:
             c2 = tk.Frame(ligne(), bg=PANNEAU2)
             c2.pack(fill="x", padx=12, pady=9)
             texte(c2, "Assistant choisi : " + f_choisi["nom"], fort=True)
@@ -2318,6 +2573,8 @@ def _construire():
                   "toujours sur leur site avant de donner une carte bancaire.", haut=4)
         tk.Label(page, text="Cet onglet est en test : tes retours m'aident à l'améliorer.", bg=PANNEAU, fg=DISCRET,
                  font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
+        if not f_choisi:
+            liste_autres()
 
     def page_assistance():
         import jarvis_annonces
@@ -2496,16 +2753,50 @@ def _construire():
             jarvis_chat.onglet_ouvert(False)
         fil.bind("<Destroy>", fermeture, add="+")
 
-    # Rangées par usage (1.71), chaque famille avec son titre ; les noms des onglets ne changent pas
-    pages = [("Son", page_son), ("Conversation vocale bêta", page_conversation),
-             ("Assistants", ouvrir_assistants),
-             ("Profils", page_profils), ("Comptes", page_comptes),
-             ("Historique", page_historique), ("Rapports", page_rapports),
-             ("Apparence", page_apparence), ("Réacteur", page_reacteur), ("Alertes", page_alertes),
-             ("Système", page_systeme), ("Santé", page_sante),
-             ("Aide", page_aide), ("Assistance", page_assistance), ("À propos", page_a_propos)]
-    FAMILLES = {"Son": "AUDIO ET VOIX", "Assistants": "ASSISTANTS", "Profils": "PERSONNES",
-                "Historique": "MÉMOIRE ET\nCONFIDENTIALITÉ", "Apparence": "APPARENCE\nET SYSTÈME", "Aide": "AIDE"}
+    # 1.78 : 8 catégories, chacune réunit d'anciennes pages (leurs noms restent valables pour ouvrir un réglage)
+    originales = {"Son": page_son, "Conversation vocale bêta": page_conversation, "Profils": page_profils,
+                  "Comptes": page_comptes, "Historique": page_historique, "Rapports": page_rapports,
+                  "Apparence": page_apparence, "Alertes": page_alertes, "Système": page_systeme, "Santé": page_sante,
+                  "Aide": page_aide, "Assistance": page_assistance, "À propos": page_a_propos}
+    GROUPES = [("Voix et son", ("Son", "Conversation vocale bêta")), ("Assistants", ("Assistants",)),
+               ("Personnes", ("Profils", "Comptes")), ("Vie privée", ("Historique", "Rapports")),
+               ("Apparence", ("Apparence", "Alertes")), ("Mon PC", ("Système", "Santé")),
+               ("Aide", ("Assistance", "Aide")), ("À propos", ("À propos",))]
+    CAT_DE = {sous: cat for cat, subs in GROUPES for sous in subs}
+    CAT_DE.update({"Claude": "Assistants", "Réacteur": "Apparence"})
+    marques = {}                                   # début de chaque ancienne page dans la page de sa catégorie
+
+    def fabrique(subs):
+        def f():
+            fusion["dans"] = True
+            try:
+                for i, s in enumerate(subs):
+                    fin_masque()
+                    fusion["saute"] = i > 0
+                    marques[s] = len(page.winfo_children())
+                    originales[s]()
+            finally:
+                fusion["dans"] = fusion["saute"] = False
+        return f
+    categories = {cat: fabrique(subs) for cat, subs in GROUPES if cat != "Assistants"}
+    categories["Assistants"] = ouvrir_assistants
+
+    def _envelopper(sous):
+        """Une ancienne page qui se rafraîchit elle-même refait toute sa catégorie."""
+        orig = originales[sous]
+
+        def w(*a, **k):
+            if fusion["dans"]:
+                return orig(*a, **k)
+            return categories[CAT_DE[sous]]()
+        return w
+    page_son, page_conversation, page_profils = _envelopper("Son"), _envelopper("Conversation vocale bêta"), _envelopper("Profils")
+    page_comptes, page_historique, page_rapports = _envelopper("Comptes"), _envelopper("Historique"), _envelopper("Rapports")
+    page_apparence, page_alertes, page_systeme = _envelopper("Apparence"), _envelopper("Alertes"), _envelopper("Système")
+    page_sante, page_aide, page_assistance = _envelopper("Santé"), _envelopper("Aide"), _envelopper("Assistance")
+    page_a_propos = _envelopper("À propos")
+    pages = [(cat, categories[cat]) for cat, _ in GROUPES]
+    FAMILLES = {}
     DEBUTS_FAMILLE = tuple(FAMILLES)
     onglets = {}
 
@@ -2515,6 +2806,8 @@ def _construire():
               "Comptes": "\ue715", "Assistance": "\ue8f2", "Claude": "\ue8bd", "Assistants": "\ue774", "Conversation vocale bêta": "\ue720"}
 
     icones["Réacteur"] = ""
+    icones.update({"Voix et son": icones["Son"], "Personnes": icones["Profils"], "Vie privée": icones["Historique"],
+                   "Mon PC": icones["Système"]})
 
     courant = {"nom": None, "f": None}
 
@@ -2589,10 +2882,142 @@ def _construire():
         toile.coords(fenetre_page, -30000, 0)
         try:
             fonction()
+            fin_masque()
             racine.update()
             voir_onglet(nom)
         finally:
             toile.coords(fenetre_page, 0, 0)
+    def defiler_vers(idx):
+        try:
+            racine.update_idletasks()
+            enfants = page.winfo_children()
+            if 0 < idx < len(enfants):
+                toile.yview_moveto(max(0.0, (enfants[idx].winfo_y() - px(8)) / max(1, page.winfo_height())))
+        except Exception:
+            pass
+
+    def aller(sous):
+        """Ouvre la catégorie d'un réglage (ancien nom de page accepté) et descend jusqu'à lui."""
+        cat = CAT_DE.get(sous, sous)
+        if cat not in categories:
+            return
+        montrer(cat, categories[cat])
+        if marques.get(sous):
+            racine.after(60, lambda i=marques[sous]: defiler_vers(i))
+
+    # --- Recherche : un mot (ou plusieurs) et on trouve où le réglage se cache ---
+    def _sans_accents(t):
+        import unicodedata
+        return "".join(c for c in unicodedata.normalize("NFD", str(t).lower()) if unicodedata.category(c) != "Mn")
+
+    EXTRAS = (("Démarrage avec Windows : lancer Jarvis quand le PC démarre", "Système"),
+              ("Sauvegarde et restauration de mes données", "Système"),
+              ("Paramètres par défaut : tout remettre comme à l'installation, réinitialiser", "Système"),
+              ("Vitesse et performance de Jarvis", "Système"),
+              ("Mises à jour de Jarvis, version, nouveautés", "À propos"),
+              ("Désinstaller Jarvis", "À propos"),
+              ("Rapports envoyés au créateur, confidentialité, conditions d'utilisation, accord", "Rapports"),
+              ("Effacer mes données envoyées", "Rapports"),
+              ("Mes enregistrements de voix", "Rapports"),
+              ("Ce que Jarvis a retenu : mémoire, historique", "Historique"),
+              ("Dernières demandes", "Historique"),
+              ("Profils de la famille, mode enfant, invité", "Profils"),
+              ("Agenda, boîte mail, navigateur : relier mes comptes", "Comptes"),
+              ("Claude : abonnement Pro, connecter mon compte, installer Claude", "Assistants"),
+              ("Gemini : l'assistant gratuit mais limité, clé, guide pas à pas", "Assistants"),
+              ("Groq, Mistral et autres assistants IA, clé", "Assistants"),
+              ("Thème et couleurs du réacteur, jour et nuit, mode nuit", "Apparence"),
+              ("Santé du PC, diagnostic, pourquoi ça rame", "Santé"),
+              ("Écrire au créateur de Jarvis, assistance, notifications, annonces", "Assistance"),
+              ("Toutes les commandes vocales", "Aide"),
+              ("Micro, volume, voix de Jarvis, vitesse de parole", "Son"),
+              ("Conversation vocale (bêta)", "Conversation vocale bêta"))
+
+    def index_recherche():
+        for e in REGLAGES:
+            yield e[2], e[1]
+        for texte, sous in EXTRAS:
+            yield texte, sous
+        for groupe_a, commande, detail in AIDE:
+            yield (commande + " " + detail).strip(), "Aide"
+
+    def page_recherche(requete):
+        vider()
+        titre("Recherche", "Résultats pour « " + requete + " »")
+        mots = _sans_accents(requete).split()
+        vus, trouves = set(), []
+        for texte, sous in index_recherche():
+            if texte in vus:
+                continue
+            if all(m in _sans_accents(texte) for m in mots):
+                vus.add(texte)
+                trouves.append((texte, sous))
+        if not trouves:
+            tk.Label(page, text="Rien trouvé. Essaie un autre mot : micro, thème, mail, mise à jour, rapport…", bg=PANNEAU,
+                     fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=10)
+            return
+        for texte, sous in trouves[:30]:
+            cadre = ligne()
+            tk.Label(cadre, text=texte if len(texte) < 120 else texte[:117] + "…", bg=PANNEAU2, fg=TEXTE, font=POLICE,
+                     wraplength=px(330), justify="left", anchor="w").pack(side="left", padx=12, pady=8)
+            bouton(cadre, "Ouvrir", lambda s=sous: aller(s)).pack(side="right", padx=10, pady=4)
+            tk.Label(cadre, text=CAT_DE.get(sous, sous), bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 9)).pack(side="right", padx=6)
+        if len(trouves) > 30:
+            tk.Label(page, text="… et %d autres : précise ta recherche." % (len(trouves) - 30), bg=PANNEAU, fg=DISCRET,
+                     font=POLICE).pack(anchor="w", padx=22, pady=6)
+
+    MARQUE_RECHERCHE = "Rechercher un réglage…"
+    recherche_var = tk.StringVar(racine, value=MARQUE_RECHERCHE)
+    avant_recherche = {"nom": None, "id": None}
+    cadre_recherche = tk.Frame(menu, bg=FOND)
+    cadre_recherche.pack(fill="x", padx=px(6), pady=(px(4), px(8)))
+    champ_recherche = tk.Entry(cadre_recherche, textvariable=recherche_var, bg=PANNEAU2, fg=DISCRET, insertbackground=TEXTE,
+                               relief="flat", font=("Segoe UI", 9), highlightthickness=1, highlightbackground=BORD,
+                               highlightcolor=ACCENT)
+    champ_recherche.pack(fill="x", ipady=px(5))
+
+    def lancer_recherche():
+        avant_recherche["id"] = None
+        q = recherche_var.get().strip()
+        if not q or q == MARQUE_RECHERCHE:
+            if courant["nom"] == "Recherche" and avant_recherche["nom"] in categories:
+                montrer(avant_recherche["nom"], categories[avant_recherche["nom"]])
+            return
+        if courant["nom"] != "Recherche":
+            avant_recherche["nom"] = courant["nom"]
+        montrer("Recherche", lambda: page_recherche(q))
+
+    def recherche_changee(*_):
+        if avant_recherche["id"] is not None:
+            try:
+                racine.after_cancel(avant_recherche["id"])
+            except Exception:
+                pass
+        if recherche_var.get() != MARQUE_RECHERCHE:
+            avant_recherche["id"] = racine.after(300, lancer_recherche)
+
+    def recherche_prise(_e=None):
+        if recherche_var.get() == MARQUE_RECHERCHE:
+            recherche_var.set("")
+        champ_recherche.configure(fg=TEXTE)
+
+    def recherche_perdue(_e=None):
+        if not recherche_var.get().strip():
+            recherche_var.set(MARQUE_RECHERCHE)
+            champ_recherche.configure(fg=DISCRET)
+
+    def recherche_vidée(_e=None):
+        recherche_var.set("")
+        lancer_recherche()
+        racine.focus_set()
+    recherche_var.trace_add("write", recherche_changee)
+    champ_recherche.bind("<FocusIn>", recherche_prise)
+    champ_recherche.bind("<FocusOut>", recherche_perdue)
+    champ_recherche.bind("<Escape>", recherche_vidée)
+
+    # petit écran : les lignes du menu sont plus basses, pour que « Mode : Essentiel / Avancé » reste visible sans défiler
+    HL = px(31) if int(racine.winfo_screenheight() * 0.82) < px(640) else px(40)
+    YL = HL // 2
     for nom, fonction in pages:
         if nom in DEBUTS_FAMILLE:
             if nom != pages[0][0]:
@@ -2600,7 +3025,7 @@ def _construire():
             tk.Label(menu, text=FAMILLES[nom], bg=FOND, fg=DISCRET, font=("Segoe UI Semibold", 8), anchor="w",
                      justify="left", wraplength=px(128)).pack(fill="x", padx=px(16), pady=(px(4), px(1)))
         # au clavier : Tab ou Haut/Bas d'une rubrique à l'autre (contour de la couleur d'accent), Entrée ou Espace l'ouvre
-        ligne_menu = tk.Canvas(menu, bg=FOND, width=px(142), height=px(40), highlightthickness=2, cursor="hand2",
+        ligne_menu = tk.Canvas(menu, bg=FOND, width=px(142), height=HL, highlightthickness=2, cursor="hand2",
                                takefocus=1, highlightbackground=FOND, highlightcolor=ACCENT)
         if nom == "Claude":
             ic = tk.Canvas(ligne_menu, width=px(24), height=px(24), bg=FOND, highlightthickness=0, cursor="hand2")
@@ -2611,7 +3036,7 @@ def _construire():
                            font=("Segoe UI", 9), width=11)
             hauteur_nom = px(34)
             pastille_beta = tk.Label(ligne_menu, text="(bêta)", bg=FOND, fg="#ff1a1a", font=("Segoe UI Semibold", 8))
-            ligne_menu.create_window(px(52) + px(44), px(20) + px(8), window=pastille_beta, anchor="w")
+            ligne_menu.create_window(px(52) + px(44), YL + px(8), window=pastille_beta, anchor="w")
             lib._pastille = pastille_beta
             pastille_beta.bind("<Button-1>", lambda e, n=nom, f=fonction: montrer(n, f))
         elif len(nom) > 14:            # un nom long passe sur deux lignes, plus petit
@@ -2622,8 +3047,8 @@ def _construire():
         else:
             lib = tk.Label(ligne_menu, text=nom, anchor="w", bg=FOND, fg=DISCRET, font=("Segoe UI", 11), width=11)
             hauteur_nom = px(24)
-        ligne_menu.create_window(px(30), px(20), window=ic)
-        ligne_menu.create_window(px(52), px(20), window=lib, anchor="w", width=px(80), height=hauteur_nom)
+        ligne_menu.create_window(px(30), YL, window=ic)
+        ligne_menu.create_window(px(52), YL, window=lib, anchor="w", width=px(80), height=min(hauteur_nom, HL - px(2)))
         for w in (ligne_menu, ic, lib):
             w.bind("<Button-1>", lambda e, n=nom, f=fonction: montrer(n, f))
             w.bind("<Enter>", lambda e, n=nom: courant["nom"] != n and style_ligne(n, False, True))
@@ -2635,6 +3060,36 @@ def _construire():
         ligne_menu.bind("<FocusIn>", lambda e, n=nom: voir_onglet(n))
         ligne_menu.bind("<Down>", lambda e: (e.widget.tk_focusNext().focus_set(), "break")[1])
         ligne_menu.bind("<Up>", lambda e: (e.widget.tk_focusPrev().focus_set(), "break")[1])
+
+    # --- Essentiel / Avancé ---
+    tk.Frame(menu, bg=BORD, height=1).pack(fill="x", padx=px(14), pady=(px(10), px(4)))
+    etiquette_mode = tk.Label(menu, text="", bg=FOND, fg=TEXTE, font=("Segoe UI Semibold", 9), cursor="hand2", anchor="w")
+    etiquette_mode.pack(fill="x", padx=px(16))
+    aide_mode = tk.Label(menu, text="", bg=FOND, fg=DISCRET, font=("Segoe UI", 8), wraplength=px(122), justify="left",
+                         anchor="w", cursor="hand2")
+    aide_mode.pack(fill="x", padx=px(16), pady=(0, px(6)))
+
+    def texte_mode():
+        if mode_avance():
+            etiquette_mode.configure(text="Mode : Avancé")
+            aide_mode.configure(text="Tous les réglages sont affichés. Clique pour simplifier.")
+        else:
+            etiquette_mode.configure(text="Mode : Essentiel")
+            aide_mode.configure(text="Seuls les réglages utiles sont affichés. Clique pour tout voir.")
+
+    def basculer_mode(_e=None):
+        donnees = _lire()
+        donnees["mode_avance"] = not mode_avance()
+        _ecrire(donnees)
+        texte_mode()
+        if courant["nom"]:
+            place = toile.yview()[0]
+            montrer(courant["nom"], courant["f"])
+            racine.update_idletasks()
+            toile.yview_moveto(place)
+    texte_mode()
+    etiquette_mode.bind("<Button-1>", basculer_mode)
+    aide_mode.bind("<Button-1>", basculer_mode)
 
     # --- Le thème du réacteur change : toute la fenêtre prend les nouvelles couleurs ---
     OPTIONS_COULEUR = ("bg", "fg", "highlightbackground", "highlightcolor", "activebackground", "activeforeground",
@@ -2678,6 +3133,172 @@ def _construire():
     debut = time.time()
     tic = {"n": 0}
 
+    lueur = {"gemini_absent": False, "cv": None, "segs": [], "dim": (0, 0), "menu": False, "etait": False}
+
+    def carte_lumineuse():
+        """Cadre dont le contour est parcouru par une lumière douce (même effet que le réacteur).
+        Renvoie le cadre intérieur, déjà placé dans la page."""
+        cv = tk.Canvas(page, bg=PANNEAU, highlightthickness=0, height=px(60))
+        cv.pack(fill="x", padx=px(10), pady=px(6))
+        inner = tk.Frame(cv, bg=PANNEAU2)
+        fen = cv.create_window(px(5), px(5), window=inner, anchor="nw")
+        lueur["cv"] = cv
+        lueur["segs"] = []
+        lueur["dim"] = (0, 0)
+
+        def refaire(w, h):
+            if lueur["dim"] == (w, h) and lueur["segs"]:
+                return
+            for s in lueur["segs"]:
+                cv.delete(s)
+            lueur["segs"] = []
+            lueur["dim"] = (w, h)
+            x0, y0, x1, y1 = 2, 2, w - 3, h - 3
+            cote = [x1 - x0, y1 - y0, x1 - x0, y1 - y0]
+            per = float(sum(cote))
+
+            def pt(s):
+                s = s % per
+                if s < cote[0]:
+                    return x0 + s, y0
+                s -= cote[0]
+                if s < cote[1]:
+                    return x1, y0 + s
+                s -= cote[1]
+                if s < cote[2]:
+                    return x1 - s, y1
+                s -= cote[2]
+                return x0, y1 - s
+            n = 72
+            for i in range(n):
+                p, q = pt(i * per / n), pt((i + 1) * per / n)
+                lueur["segs"].append(cv.create_line(p[0], p[1], q[0], q[1], width=4, fill=PANNEAU, capstyle="round"))
+
+        def ajuster(_e=None):
+            try:
+                w = max(px(200), cv.winfo_width())
+                inner.update_idletasks()
+                h = inner.winfo_reqheight() + px(10)
+                cv.itemconfigure(fen, width=w - px(10))
+                cv.configure(height=h)
+                refaire(w, h)
+            except Exception:
+                pass
+        cv.bind("<Configure>", ajuster)
+        inner.bind("<Configure>", ajuster)
+        return inner
+
+    def gemini_absent_maintenant():
+        try:
+            import jarvis_assistants as ja_
+            if any(c.get("fournisseur") == "gemini" for c in ja_.charger().get("comptes", [])):
+                return False
+            import jarvis_enfant
+            if jarvis_enfant.actif() or jarvis_extras.invite():
+                return False
+            return True
+        except Exception:
+            return False
+
+    def anneau_menu(lm, t, actif):
+        """Deux lumières qui tournent autour de l'entrée « Assistants » du menu (tant que Gemini n'est pas branché)."""
+        segs = lueur.setdefault("menu_segs", [])
+        if not actif:
+            if segs:
+                lm.delete("lueurm")
+                lueur["menu_segs"] = []
+            return
+        w, h = max(lm.winfo_width(), px(142)), max(lm.winfo_height(), px(40))
+        if not segs or lueur.get("menu_dim") != (w, h):
+            lm.delete("lueurm")
+            segs = lueur["menu_segs"] = []
+            lueur["menu_dim"] = (w, h)
+            x0, y0, x1, y1 = 4, 4, w - 5, h - 5
+            cote = [x1 - x0, y1 - y0, x1 - x0, y1 - y0]
+            per = float(sum(cote))
+
+            def pt(s):
+                s = s % per
+                for k, c_ in enumerate(cote):
+                    if s < c_:
+                        return ((x0 + s, y0), (x1, y0 + s), (x1 - s, y1), (x0, y1 - s))[k]
+                    s -= c_
+                return x0, y0
+            n = 56
+            for i in range(n):
+                p_, q_ = pt(i * per / n), pt((i + 1) * per / n)
+                segs.append(lm.create_line(p_[0], p_[1], q_[0], q_[1], width=2, fill=FOND, capstyle="round", tags="lueurm"))
+        acc = _rgb(accent["c"])
+        blanc = _melange((255, 255, 255), acc, 0.2)
+        n = len(segs)
+        for i, s in enumerate(segs):
+            pos = i / max(1, n)
+            col = _melange(_rgb(FOND), acc, 0.18 + 0.10 * math.sin(t * 3.0))
+            d1 = ((t / 2.2) % 1.0 - pos) % 1.0
+            col = _melange(col, _melange(acc, (255, 255, 255), 0.4), max(0.0, 1.0 - d1 / 0.28) ** 1.5)
+            d2 = (pos - (-t / 3.4) % 1.0) % 1.0
+            col = _melange(col, blanc, max(0.0, 1.0 - d2 / 0.2) ** 1.5)
+            lm.itemconfigure(s, fill=_hex(col))
+
+    def lueur_tick(t):
+        """Tant que Gemini n'est pas branché : la carte Gemini et l'entrée « Assistants » du menu brillent doucement."""
+        if tic["n"] % 20 == 1:
+            lueur["gemini_absent"] = gemini_absent_maintenant()
+        absent = lueur["gemini_absent"]
+        entree = onglets.get("Assistants")
+        if entree is not None:
+            lm, _, ic_, lib_ = entree
+            if absent and courant.get("nom") != "Assistants":
+                k_ = 0.5 + 0.5 * math.sin(t * 3.0)
+                vif = _hex(_melange(_rgb(FOND), _rgb(accent["c"]), 0.2 + 0.75 * k_))
+                lm.configure(highlightbackground=vif)
+                ic_.configure(fg=vif)
+                clignote = max(0.0, min(1.0, 0.5 + 1.1 * math.sin(t * 7.5)))      # le texte « Assistants » clignote nettement
+                eteint = _melange(_rgb(DISCRET), _rgb(FOND), 0.45)
+                allume = _melange(_rgb(accent["c"]), (255, 255, 255), 0.55)
+                lib_.configure(fg=_hex(_melange(eteint, allume, clignote)))
+                anneau_menu(lm, t, True)
+                lueur["menu"] = True
+            elif lueur["menu"]:
+                anneau_menu(lm, t, False)
+                lm.configure(highlightbackground=FOND)
+                if courant.get("nom") != "Assistants":
+                    ic_.configure(fg=DISCRET)
+                    lib_.configure(fg=DISCRET)
+                lueur["menu"] = False
+        cv = lueur["cv"]
+        if cv is not None:
+            try:
+                vivant = bool(cv.winfo_exists())
+            except Exception:
+                vivant = False
+            if not vivant:
+                lueur["cv"] = None
+            elif absent:
+                segs = lueur["segs"]
+                n = len(segs)
+                acc = _rgb(accent["c"])
+                base = _melange(_rgb(PANNEAU), acc, 0.30 + 0.12 * math.sin(t * 2.2))      # le contour « respire »
+                c1 = _melange(acc, (255, 255, 255), 0.5)
+                c2 = _melange((255, 255, 255), acc, 0.25)
+                c3 = _melange((255 - acc[0], 255 - acc[1], 255 - acc[2]), (255, 255, 255), 0.35)
+                # trois lumières : une vers l'avant, une en sens inverse (blanche), une plus lente (couleur opposée)
+                tetes = (((t / 3.0) % 1.0, 1, c1, 0.30), ((-t / 4.5) % 1.0, -1, c2, 0.22), (((t / 6.5) + 0.5) % 1.0, 1, c3, 0.16))
+                for i, s in enumerate(segs):
+                    pos = i / max(1, n)
+                    col = base
+                    for tete, sens, cc, larg in tetes:
+                        d_ = ((tete - pos) if sens > 0 else (pos - tete)) % 1.0
+                        col = _melange(col, cc, max(0.0, 1.0 - d_ / larg) ** 1.5)
+                    cv.itemconfigure(s, fill=_hex(col))
+        if lueur["etait"] and not absent and courant.get("nom") == "Assistants" \
+                and not assistants_etat["fournisseur"] and not assistants_etat["occupe"]:
+            place = toile.yview()[0]            # Gemini vient d'être branché (ailleurs) : la page se met à jour
+            page_assistants()
+            racine.update_idletasks()
+            toile.yview_moveto(place)
+        lueur["etait"] = absent
+
     def animer():
         _fenetre["pouls"] = time.time()
         if _fenetre.pop("a_fermer", False):        # « ferme tes réglages » (1.74)
@@ -2689,11 +3310,9 @@ def _construire():
             racine.lift()
             racine.focus_force()
             demande = _fenetre.pop("page", None)              # un onglet demandé (menu du réacteur, voix) : on y va
-            if demande == "Claude":
-                demande = "Assistants"
-            if demande in dict(pages):
+            if demande in CAT_DE:
                 try:
-                    montrer(demande, dict(pages)[demande])
+                    aller(demande)
                 except Exception as erreur:
                     print("Réglages (changement d'onglet) :", erreur)
         tic["n"] += 1
@@ -2705,7 +3324,11 @@ def _construire():
         if tic["n"] % 12 == 0:                # deux fois par seconde : le thème a-t-il changé ?
             suivre()
         t = time.time() - debut
-        palette = survol["p"] or _couleurs_theme()
+        try:
+            lueur_tick(t)
+        except Exception as erreur:
+            print("Réglages (lueur) :", erreur)
+        palette = survol["p"] or (plies["edition"] and plies["edition"]["couleurs"]) or _couleurs_theme()
         m = _module("reacteur")
         cycle = max(1.0, float(getattr(m, "CYCLE_VEILLE", 12) if m else 12))
         couleur = _degrade(palette, t / cycle)
@@ -2753,15 +3376,21 @@ def _construire():
                 apercu.create_arc(cx - r, cy - r, cx + r, cy + r, start=-depart, extent=45, style="arc",
                                   outline=_hex(_melange(couleur, (255, 255, 255), 0.55)), width=3)
         apercu.create_oval(cx - px(16), cy - px(16), cx + px(16), cy + px(16), fill=_hex(_melange(_rgb(FOND), couleur, 0.85)), outline="")
-        nom_theme = (survol["nom"].title() + " (survol)") if survol["p"] else \
-            " · ".join(n.title() for n, p in jarvis_extras.PALETTES.items() if [c.lower() for c in p] == [c.lower() for c in palette])
+        cle_nom = (bool(survol["p"]), bool(plies["edition"]), survol.get("nom"), tuple(palette))
+        if tic.get("cle_nom") != cle_nom:                 # le nom du thème ne change presque jamais : inutile de le recalculer 15 fois par seconde
+            tic["cle_nom"] = cle_nom
+            tic["nom_theme"] = ("Aperçu du thème en cours" if (plies["edition"] and not survol["p"]) else (survol["nom"].title() + " (survol)")) if (survol["p"] or plies["edition"]) else \
+                " · ".join(n.title() for n, p in toutes_palettes().items() if [c.lower() for c in p] == [c.lower() for c in palette])
+        nom_theme = tic["nom_theme"]
         apercu.create_text(px(115), px(260), text=nom_theme or "", fill=DISCRET, font=("Segoe UI", 9))
         racine.after(66, animer)
 
     depart = _fenetre.pop("page", None)                    # (pour ouvrir directement sur un onglet)
     if depart == "Claude":                                 # l'ancien onglet Claude est en haut de l'onglet Assistants
         depart = "Assistants"
-    montrer(depart if depart in dict(pages) else "Apparence", dict(pages).get(depart, page_apparence))
+    if depart == "Réacteur":                               # (1.78) fusionné dans Apparence
+        depart = "Apparence"
+    aller(depart if depart in CAT_DE else "Apparence")
     if _fenetre.get("fermer_apres"):                       # (essais automatiques)
         racine.after(int(_fenetre.pop("fermer_apres") * 1000), racine.destroy)
     animer()

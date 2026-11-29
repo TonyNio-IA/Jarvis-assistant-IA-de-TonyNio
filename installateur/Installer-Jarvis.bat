@@ -54,7 +54,11 @@ $VOSK_NOM   = 'vosk-model-small-fr-0.22'
 $VOSK_URL   = "https://alphacephei.com/vosk/models/$VOSK_NOM.zip"
 $VOIX_NOM   = 'vosk-model-spk-0.4'            # empreintes de voix : reconnaître qui parle (profils du foyer)
 $VOIX_URL   = "https://alphacephei.com/vosk/models/$VOIX_NOM.zip"
+# Empreintes SHA-256 des deux fichiers officiels (relevées le 29/11/2026) : un fichier différent est refusé, jamais décompressé.
+$VOSK_SHA256 = 'CABF6180E177EB9B3A9A9D43A437BD5E549F3A7D09525E5D69A3FED787BE12AD'
+$VOIX_SHA256 = 'A74D8F51144484813E16AF689BB0F916B7A111E2347F467C4933C1166097B5A7'
 $CLAUDE_EXE = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
+$URL_CONDITIONS = 'https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/blob/main/CONDITIONS.md'
 $CLE        = 'HKCU:\Software\Jarvis-TonyNio'
 $AUTO       = [bool]$env:JARVIS_AUTO          # mode sans question (essais automatiques)
 $JOURNAL    = Join-Path $env:TEMP 'Jarvis-installation.log'
@@ -398,8 +402,8 @@ function Fenetre-Questions($gardes) {
     Console-Visible $false
     $script:FERMER = $true                      # console cachée : elle se fermera toute seule à la fin
     $carteFond = [Drawing.Color]::FromArgb(22, 40, 60)
-    [void](Fenetre-Entete $f 'Bienvenue dans Jarvis' ("Ton assistant vocal en français. Réponds à ces petites questions, puis clique sur`n" +
-                                                      "« Installer » : tout le reste se fait tout seul (10 à 20 minutes selon le PC).") 96)
+    [void](Fenetre-Entete $f 'Bienvenue dans Jarvis' ("Ton assistant vocal en français. Réponds à ces questions,`n" +
+                                                      "puis choisis un bouton en bas : le reste se fait tout seul (10 à 20 min).") 96)
     # 1. Qui es-tu ?
     $y1 = 108
     $lent = PC-Modeste
@@ -420,17 +424,18 @@ function Fenetre-Questions($gardes) {
     # la voix de Jarvis et la façon dont il s'adresse à toi : choisies ici, Jarvis n'a plus à les demander ensuite
     $choixVoix = Fenetre-Choix-Double $c1 16 84 'Voix' 46 "d'homme" 86 'de femme' 92
     $choixVous = Fenetre-Choix-Double $c1 280 84 'Jarvis me' 74 'tutoie' 76 'vouvoie' 90
-    # 2. Les options
-    $c2 = Fenetre-Carte $f 24 ($c1.Bottom + 10) 552 $(if ($gardes) { 226 } else { 182 })
-    $claude = Case $c2 "J'ai un abonnement Claude (Pro ou supérieur) : Jarvis pourra répondre à toutes mes questions" 16 6 520 $false
-    [void](Etiquette $c2 ("Sans abonnement, Jarvis répond déjà à l'heure, la météo, les minuteurs, les rappels, la musique " +
-                          "et aux commandes du PC. Tu pourras ajouter Claude plus tard.") 35 50 500 36 9 $false $GRIS)
-    $demarrage = Case $c2 'Lancer Jarvis au démarrage de Windows' 16 88 520 $true
-    # le rapport technique aide à corriger Jarvis : coché d'office, on peut le décocher (ou choisir « Complet » plus tard)
-    $rapport = Case $c2 'Envoyer un rapport technique pour aider à améliorer Jarvis (conseillé, sans tes conversations)' 16 132 520 $true
+    # 2. Les options : d'abord Gemini (gratuit mais limité), puis Claude (payant). Pas de case pour Gemini :
+    #    sans Claude, le guide Gemini s'ouvre tout seul au premier lancement (voir Ecrire-Repere-Gemini).
+    $c2 = Fenetre-Carte $f 24 ($c1.Bottom + 10) 552 $(if ($gardes) { 252 } else { 208 })
+    [void](Etiquette $c2 "Si tu veux que Jarvis soit entièrement gratuit, connecte Gemini, un assistant IA gratuit mais limité." 16 8 520 40 9.5 $true ([Drawing.Color]::FromArgb(0, 150, 60)))
+    [void](Etiquette $c2 "Je te guiderai pas à pas juste après l'installation, ou plus tard : dis « branche Gemini »." 16 48 520 20 9 $false $GRIS)
+    $claude = Case $c2 "J'ai un abonnement Claude (Pro ou supérieur) : Jarvis pourra répondre à toutes mes questions" 16 78 520 $false
+    [void](Etiquette $c2 ("Claude est payant : l'abonnement Pro est nécessaire pour profiter de tout son potentiel, car Jarvis a été " +
+                          "développé d'abord pour lui. Tu pourras l'ajouter plus tard.") 35 122 500 40 9 $false $GRIS)
+    $demarrage = Case $c2 'Lancer Jarvis au démarrage de Windows' 16 168 520 $true
     $reprendre = $null
     if ($gardes) {
-        $reprendre = Case $c2 "Reprendre mes fichiers personnels d'une ancienne installation (réglages, profils, mémoire)" 16 176 520 $true
+        $reprendre = Case $c2 "Reprendre mes fichiers personnels d'une ancienne installation (réglages, profils, mémoire)" 16 212 520 $true
     }
     # 3. Ce qui sera installé
     $liste = @('Jarvis et son modèle de voix (environ 800 Mo en tout)')
@@ -446,10 +451,33 @@ function Fenetre-Questions($gardes) {
         # la demande de Windows, en vert et à part, pour qu'on ne la manque pas
         [void](Etiquette $c3 '•  Des composants de Microsoft : Windows demandera ton accord, clique sur le bouton « Oui »' 16 (30 + 17 * $liste.Count) 520 36 9 $true ([Drawing.Color]::FromArgb(90, 235, 125)))
     }
-    $yb = $c3.Bottom + 14
-    $installer = Bouton $f 'Installer' 326 $yb 130 $true
-    $annuler = Bouton $f 'Annuler' 466 $yb 110 $false
-    $f.ClientSize = New-Object Drawing.Size(600, ($yb + 38 + 16))
+    # 4. Les conditions d'utilisation et les rapports : un clic sur l'un des deux boutons vaut acceptation, et choisit le rapport
+    $c4 = Fenetre-Carte $f 24 ($c3.Bottom + 10) 552 156
+    [void](Etiquette $c4 "Rapports et conditions d'utilisation" 16 9 520 18 9 $true $ACCENT)
+    [void](Etiquette $c4 ("Pour corriger Jarvis plus vite, il envoie des rapports : le rapport « technique » (erreurs, phrases mal comprises, " +
+                          "version et matériel du PC) ou le rapport « complet », qui ajoute tes conversations avec Jarvis. Jamais tes mots de passe " +
+                          "ni tes fichiers. Tu peux tout changer ou couper quand tu veux : Réglages, rubrique Rapports.") 16 30 520 76 9 $false $GRIS)
+    $lien = New-Object Windows.Forms.LinkLabel
+    $lien.Text = "Lire les conditions d'utilisation et la façon dont tes données sont traitées"
+    $lien.Location = New-Object Drawing.Point(16, 108)
+    $lien.Size = New-Object Drawing.Size(520, 20)
+    $lien.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Underline)
+    $lien.LinkColor = $ACCENT; $lien.ActiveLinkColor = [Drawing.Color]::White
+    $lien.Tag = $f
+    $lien.Add_LinkClicked({
+        try { $this.Tag.TopMost = $false; Start-Process $URL_CONDITIONS } catch {}      # le navigateur doit passer devant
+    })
+    $c4.Controls.Add($lien)
+    [void](Etiquette $c4 "En cliquant sur l'un des deux boutons ci-dessous, tu acceptes ces conditions d'utilisation." 16 130 520 20 9 $false $GRIS)
+    $yb = $c4.Bottom + 14
+    $installer = Bouton $f "J'accepte et j'active le rapport complet (recommandé)" 24 $yb 552 $true
+    $minimal = Bouton $f "J'accepte, avec un rapport minimal" 24 ($yb + 46) 392 $false
+    $annuler = Bouton $f 'Annuler' 428 ($yb + 46) 148 $false
+    $script:CHOIX_RAPPORT = 'complet'
+    $installer.Add_Click({ $script:CHOIX_RAPPORT = 'complet' })
+    $minimal.Add_Click({ $script:CHOIX_RAPPORT = 'technique' })
+    $minimal.DialogResult = 'OK'
+    $f.ClientSize = New-Object Drawing.Size(600, ($yb + 46 + 38 + 16))
     $installer.DialogResult = 'OK'
     $annuler.DialogResult = 'Cancel'
     $f.AcceptButton = $installer
@@ -463,7 +491,7 @@ function Fenetre-Questions($gardes) {
     $script:REPONSES['JARVIS_VOIX'] = $(if ($choixVoix[1].Checked) { 'femme' } else { 'homme' })
     $script:REPONSES['JARVIS_VOUS'] = $(if ($choixVous[1].Checked) { 'vous' } else { 'tu' })
     $script:REPONSES['JARVIS_CLAUDE'] = $(if ($claude.Checked) { 'o' } else { 'n' })
-    $script:REPONSES['JARVIS_RAPPORT'] = $(if ($rapport.Checked) { 'technique' } else { 'aucun' })
+    $script:REPONSES['JARVIS_RAPPORT'] = $script:CHOIX_RAPPORT
     if ($reprendre) { $script:REPONSES['JARVIS_REPRENDRE'] = $(if ($reprendre.Checked) { 'o' } else { 'n' }) }
     $script:REPONSES['JARVIS_OK'] = 'o'
     if (-not $demarrage.Checked) { $env:JARVIS_DEMARRAGE = 'n' }
@@ -1025,11 +1053,27 @@ function Installer-Modules-PS5($dossier, $env_py) {
     }
 }
 
+function Verifier-Empreinte-Fichier($fichier, $attendue, $quoi) {
+    # Vrai si l'empreinte SHA-256 du fichier téléchargé est exactement celle attendue (sinon : faux, et le journal le dit)
+    try { $vraie = (Get-FileHash -LiteralPath $fichier -Algorithm SHA256 -ErrorAction Stop).Hash }
+    catch { Journal "Empreinte de $quoi illisible : $($_.Exception.Message)"; return $false }
+    if ($vraie -eq "$attendue".ToUpperInvariant()) { Journal "Empreinte conforme : $quoi."; return $true }
+    Journal "Empreinte DIFFÉRENTE pour $quoi : $vraie (attendue $attendue)."
+    return $false
+}
+
 function Installer-Vosk($dossier) {
     $cible = Join-Path $dossier $VOSK_NOM
     if (Test-Path -LiteralPath (Join-Path $cible 'am')) { Bon "Modèle vocal déjà présent."; return }
     $zip = Join-Path $TEMP 'vosk.zip'
     Telecharger $VOSK_URL $zip "modèle de reconnaissance vocale (environ 40 Mo)"
+    if (-not (Verifier-Empreinte-Fichier $zip $VOSK_SHA256 'le modèle vocal')) {
+        Telecharger $VOSK_URL $zip "modèle de reconnaissance vocale (nouvel essai)"       # un téléchargement abîmé : un seul nouvel essai
+        if (-not (Verifier-Empreinte-Fichier $zip $VOSK_SHA256 'le modèle vocal')) {
+            Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+            Echec "Par sécurité, l'installation s'arrête : le modèle vocal téléchargé n'est pas celui attendu (empreinte différente).`n  Rien n'a été décompressé. Relance l'installateur ; si cela se répète, signale-le sur la page GitHub du projet."
+        }
+    }
     Expand-Archive -LiteralPath $zip -DestinationPath $dossier -Force
     if (-not (Test-Path -LiteralPath (Join-Path $cible 'am'))) { Echec "Le modèle vocal n'a pas pu être décompressé dans $cible." }
     Bon "Modèle vocal installé."
@@ -1043,6 +1087,13 @@ function Installer-Vosk-Voix($dossier) {
     try {
         $zip = Join-Path $TEMP 'vosk-voix.zip'
         Telecharger $VOIX_URL $zip "modèle des empreintes de voix (environ 13 Mo)"
+        if (-not (Verifier-Empreinte-Fichier $zip $VOIX_SHA256 'le modèle des empreintes de voix')) {
+            Telecharger $VOIX_URL $zip "modèle des empreintes de voix (nouvel essai)"
+            if (-not (Verifier-Empreinte-Fichier $zip $VOIX_SHA256 'le modèle des empreintes de voix')) {
+                Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+                throw "empreinte différente de celle attendue : fichier refusé"
+            }
+        }
         Expand-Archive -LiteralPath $zip -DestinationPath $dossier -Force
         if (-not (Test-Path -LiteralPath (Join-Path $cible 'final.ext.raw'))) { throw "fichiers absents après décompression" }
         Bon "Modèle des empreintes de voix installé (reconnaissance de qui parle)."
@@ -1179,27 +1230,33 @@ function Trouver-Ville($ville, $codePostal) {
 }
 
 function Ecrire-Rapport($dossier, $choix) {
-    # La case « rapport technique » de l'installateur. Ceux qui avaient choisi « Complet » restent en « Complet ».
-    if ($choix -notin @('technique', 'aucun')) { return }
+    # Le choix fait dans la fenêtre d'installation (« complet » ou « technique », après lecture des conditions) : il est
+    # enregistré comme un choix de la personne (choisi_le), donc jamais changé ensuite par une mise à jour de Jarvis.
+    if ($choix -notin @('complet', 'technique', 'aucun')) { return }
     $fichier = Join-Path $dossier 'rapports.json'
     $d = $null
     if (Test-Path -LiteralPath $fichier) {
         try { $d = [IO.File]::ReadAllText($fichier, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { $d = $null }
     }
     if (-not $d) { $d = New-Object PSObject }
-    if ($choix -eq 'technique' -and $d.niveau -eq 'complet') { Bon 'Rapports : « Complet », comme avant.'; return }
-    # Fichiers repris d'une ancienne installation : un refus n'est jamais réactivé par la case cochée d'office
-    if ($choix -eq 'technique' -and $d.niveau -eq 'aucun') { Bon 'Rapports : aucun, comme avant (modifiable dans les Réglages, rubrique Rapports).'; return }
     $maintenant = [double]([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) / 1000
     $d | Add-Member -NotePropertyName niveau -NotePropertyValue $choix -Force
     $d | Add-Member -NotePropertyName choisi_le -NotePropertyValue $maintenant -Force
-    $d | Add-Member -NotePropertyName bascule_165 -NotePropertyValue $true -Force
+    $d | Add-Member -NotePropertyName conditions_acceptees_le -NotePropertyValue $maintenant -Force
+    foreach ($repere in 'bascule_165', 'bascule_175', 'bascule_176', 'complet_vu') { $d | Add-Member -NotePropertyName $repere -NotePropertyValue $true -Force }
+    if ($choix -eq 'technique') { $d | Add-Member -NotePropertyName accord_reponses -NotePropertyValue $true -Force }
     if ($choix -eq 'aucun') { $d | Add-Member -NotePropertyName refuse_le -NotePropertyValue $maintenant -Force }
-    if ($d.PSObject.Properties['par_defaut']) { $d.PSObject.Properties.Remove('par_defaut') }
+    foreach ($ancien in 'par_defaut', 'complet_defaut_le') { if ($d.PSObject.Properties[$ancien]) { $d.PSObject.Properties.Remove($ancien) } }
     try {
         [IO.File]::WriteAllText($fichier, ($d | ConvertTo-Json -Depth 6), $UTF8)
-        Bon $(if ($choix -eq 'technique') { 'Rapport technique activé (tu peux le changer dans les Réglages, rubrique Rapports).' } else { 'Rapports : aucun.' })
+        Bon $(switch ($choix) { 'complet' { 'Rapport complet activé (tu peux le changer dans les Réglages, rubrique Rapports).' } 'technique' { 'Rapport minimal (technique) activé (modifiable dans les Réglages, rubrique Rapports).' } default { 'Rapports : aucun.' } })
     } catch { Attention "Le choix des rapports n'a pas pu être enregistré : Jarvis le demandera au premier démarrage." }
+}
+
+function Ecrire-Repere-Gemini($dossier) {
+    # Sans Claude : au premier lancement, quand le réacteur est affiché, Jarvis ouvre une seule fois le guide Gemini
+    # (la page de Google ne s'ouvre que si la personne clique sur « Ouvrir Google AI Studio » dans le guide).
+    try { [IO.File]::WriteAllText((Join-Path $dossier 'guide_gemini.flag'), '1', $UTF8) } catch {}
 }
 
 function Ecrire-Reglages($dossier, $prenom, $ville, $codePostal = '', $voix = '', $vous = '') {
@@ -1515,6 +1572,9 @@ function Installer($dossierExistant) {
         }
         $auDemarrage = $env:JARVIS_DEMARRAGE -notin 'n','non','0'
         Dire ''
+        Dire "  Pour que Jarvis soit entièrement gratuit, connecte Gemini, un assistant IA gratuit mais limité : un guide s'ouvrira"
+        Dire "  juste après l'installation. Claude, lui, est payant (l'abonnement Pro est nécessaire pour tout son potentiel)."
+        Dire ''
         Dire "  Sans abonnement, Jarvis répond seul à ses commandes immédiates : l'heure, la météo, les minuteurs et les rappels,"
         Dire "  la musique, les fenêtres et les applications du PC."
         Dire "  Avec un abonnement Claude (Pro ou supérieur), il fait beaucoup plus : de vraies conversations, des réponses à"
@@ -1578,6 +1638,7 @@ function Installer($dossierExistant) {
     }
     Ecrire-Reglages $dossier $prenom $ville $codePostal $voix $vous
     if (-not $maj -and $REPONSES.ContainsKey('JARVIS_RAPPORT')) { Ecrire-Rapport $dossier $REPONSES['JARVIS_RAPPORT'] }
+    if (-not $maj -and -not $avecClaude -and -not (Test-Path -LiteralPath $CLAUDE_EXE)) { Ecrire-Repere-Gemini $dossier }
 
     # 8. Claude
     if ($avecClaude -and -not $maj) { Titre "Claude"; Installer-Claude }
@@ -1606,6 +1667,7 @@ function Installer($dossierExistant) {
     if (-not (Test-Path -LiteralPath $CLAUDE_EXE)) {
         Dire ''
         Dire "  Claude n'est pas installé : Jarvis répond aux commandes immédiates (heure, météo, minuteurs, fenêtres, musique)." 'White'
+        Dire "  Pour un assistant IA gratuit (mais limité), dis « Jarvis, branche Gemini » : il te guide pas à pas." 'White'
         Dire "  Pour ajouter Claude plus tard, et lui poser toutes tes questions :"
         Dire "    1. Prends un abonnement Claude (Pro ou supérieur) sur https://claude.ai"
         Dire "    2. Dis « Jarvis, ouvre les réglages », va dans l'onglet « Assistants », clique sur « Installer Claude »,"

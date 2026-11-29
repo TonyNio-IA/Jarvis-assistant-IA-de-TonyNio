@@ -128,7 +128,7 @@ for p in ("mets le texte plus grand", "baisse le son plus petit", "agrandis la f
     verifier(rep(p) is None, f"« {p} » : pas pour moi")
 
 # ---------- assistants ----------
-for p in ("connecte-toi à ChatGPT", "branche-toi sur ChatGPT", "comment te connecter à ChatGPT", "connecte-toi à Gemini", "ajoute une IA", "montre-moi comment te connecter aux IA"):
+for p in ("connecte-toi à ChatGPT", "branche-toi sur ChatGPT", "comment te connecter à ChatGPT", "ajoute une IA", "montre-moi comment te connecter aux IA"):
     vide()
     r = rep(p)
     verifier(r and pages == ["Assistants"], f"« {p} » -> onglet Assistants")

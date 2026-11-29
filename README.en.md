@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.77**
+**Français : [README.md](README.md)** · **Current version: 1.78**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -50,6 +50,20 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.78
+
+- **Free Gemini**: a new **Assistants** tab in the settings. Connect Gemini (free, but limited) in a few minutes with the step-by-step guide, so Jarvis has a brain without a subscription. Claude Pro still works.
+- **Settings in 8 categories** with a search bar, an **Essential** (default) or **Advanced** mode, a reset-to-defaults button, and a more compact menu on small screens.
+- **Voice routines**: "crée une routine mode travail", give the actions one by one, then "c'est tout"; "lance la routine mode travail" runs them all. No dangerous actions inside a routine.
+- **New installer window**: terms of use to accept (full text in CONDITIONS.md), then two buttons that accept and choose the report level (full, recommended, or minimal). Without Gemini or Claude, the Gemini guide opens once at first launch.
+- **Clearer Gemini messages** when the free limit is reached or the key is refused.
+- **"Qu'est-ce que j'ai manqué ?"**: Jarvis reads unread news three at a time.
+- **Diagnostic with advice**: the Health page and "comment va mon PC ?" now say what to do for each problem.
+- **"Tu veux X ou Y ?"**: when two commands are too close, Jarvis asks which one instead of guessing.
+- **Local search**: reminders by word or day ("mes rappels de demain") and your last mission, all on the PC.
+- **Better understanding**: "pas sur le profil de Paul", "rappelle-moi l'adresse encore".
+- **Installer**: the SHA-256 of both voice models is checked before they are unpacked.
 
 ## New in 1.77
 

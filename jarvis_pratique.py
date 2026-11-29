@@ -604,6 +604,8 @@ def commande_aide(t, claude=None):
         "Avec la Freebox : qui t'a appelé, l'état d'Internet, les appareils connectés et un Wi-Fi invité avec "
         "son QR code. Je pilote aussi la télé et l'Apple TV, je regarde l'encre de l'imprimante, je lis ton "
         "agenda (Google, Outlook, iCloud : dis « relie mon agenda »), et je lis ou j'envoie tes mails après ton accord (dis « relie mes mails »). ",
+        "Tu peux aussi créer tes routines (dis « crée une routine » : par exemple mode travail pour ouvrir plusieurs choses d'un coup) "
+        "et me demander « qu'est-ce que j'ai manqué ? » pour tes notifications. ",
         "Tu peux aussi régler ma façon de te parler : plus bref, plus détaillé, plus ou moins d'humour. ",
         "Et dis « ouvre les réglages » pour tout régler, avec l'aide complète. ",
         ("Pour tout le reste, pose-moi simplement ta question : je la confie à Claude." if relie

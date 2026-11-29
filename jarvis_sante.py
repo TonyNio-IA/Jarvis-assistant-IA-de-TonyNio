@@ -164,9 +164,71 @@ def _fichiers():
     return OK, "profils, mémoire et réglages lisibles"
 
 
+def _tablette():
+    """La tablette Android : facultative. Si elle est activée, son petit serveur doit répondre sur ce PC."""
+    try:
+        import jarvis_tablette
+        if not jarvis_tablette.actif():
+            return OK, "non activée (facultatif)"
+        if _jarvis() is None:
+            return INCONNU, "visible seulement depuis Jarvis"
+        try:
+            socket.create_connection(("127.0.0.1", jarvis_tablette.PORT), timeout=2).close()
+        except OSError:
+            return ERREUR, "activée, mais le serveur de la tablette ne répond pas"
+        adresse = jarvis_tablette.adresse_locale()
+        return OK, "activée" + (f" ({adresse}:{jarvis_tablette.PORT})" if adresse else "")
+    except Exception as erreur:
+        return INCONNU, str(erreur)
+
+
+def _modules():
+    """Les modules de l'utilisateur : un fichier abîmé est ignoré en silence, ici on le signale."""
+    try:
+        import jarvis_modules
+        dossier = jarvis_modules._dossier()
+        try:
+            fichiers = [f for f in os.listdir(dossier) if f.lower().endswith(".json")]
+        except OSError:
+            return OK, "aucun module personnel"
+        bons = {m["fichier"] for m in jarvis_modules.personnalises()}
+        abimes = [f for f in fichiers if f not in bons]
+        if abimes:
+            return ATTENTION, "fichier de module illisible, ignoré : " + ", ".join(abimes[:3])
+        if not fichiers:
+            return OK, "aucun module personnel"
+        coupes = sum(1 for m in jarvis_modules.personnalises() if not m["actif"])
+        return OK, f"{len(fichiers)} module{'s' if len(fichiers) > 1 else ''}" + (f", {coupes} désactivé{'s' if coupes > 1 else ''}" if coupes else "")
+    except Exception as erreur:
+        return INCONNU, str(erreur)
+
+
 VERIFICATIONS = (("Micro", _micro), ("Haut-parleur", _haut_parleur), ("Reconnaissance (Vosk)", _vosk),
                  ("Reconnaissance précise (Whisper)", _whisper), ("Claude", _claude), ("Connexion", _connexion),
-                 ("Voix des profils", _voix), ("Disque", _disque), ("Fichiers de Jarvis", _fichiers))
+                 ("Voix des profils", _voix), ("Disque", _disque), ("Fichiers de Jarvis", _fichiers),
+                 ("Tablette", _tablette), ("Modules", _modules))
+
+# Que faire quand un point est en défaut : une phrase, avec la commande à dire quand elle existe.
+CONSEILS = {
+    "Micro": "Vérifie que le micro est branché et autorisé dans Windows (Paramètres, Confidentialité, Microphone). "
+             "Tu peux dire « choisis un autre micro ».",
+    "Haut-parleur": "Vérifie la sortie son de Windows : haut-parleurs branchés, volume non coupé, bon appareil choisi.",
+    "Reconnaissance (Vosk)": "Le modèle français manque : relance l'installation de Jarvis, elle le remet.",
+    "Reconnaissance précise (Whisper)": "Patiente une minute après le démarrage. Si ça dure, dis « redémarre-toi ».",
+    "Claude": "Pose-moi une question : Claude se lance tout seul. S'il ne répond pas, vérifie que tu es connecté à Claude.",
+    "Connexion": "Vérifie la connexion Internet du PC, puis redis « fais un diagnostic ».",
+    "Voix des profils": "Patiente un instant, le modèle se charge. Si ça dure, dis « redémarre-toi ».",
+    "Disque": "Libère de la place : dis « vide la corbeille », puis désinstalle ce que tu n'utilises plus.",
+    "Fichiers de Jarvis": "Renomme le fichier cité en .ancien dans le dossier de Jarvis, puis dis « redémarre-toi » : "
+                          "Jarvis repart propre, mais tu perds son contenu.",
+    "Tablette": "Dis « désactive la tablette » puis « active la tablette » pour relancer son serveur.",
+    "Modules": "Dis « quels modules j'ai ? ». Le fichier illisible se supprime dans le dossier modules de Jarvis.",
+}
+
+
+def conseil(nom, etat):
+    """Le conseil de dépannage d'un point en défaut (erreur ou à surveiller), sinon une chaîne vide."""
+    return CONSEILS.get(nom, "") if etat in (ERREUR, ATTENTION) else ""
 
 
 def diagnostic():
@@ -198,7 +260,13 @@ def resume(liste=None):
         morceaux.append("Problème. " + ". ".join(erreurs))
     if attentions:
         morceaux.append("À surveiller. " + ". ".join(attentions))
-    return ". ".join(morceaux) + ". Le détail est dans l'onglet Santé des réglages."
+    texte = ". ".join(morceaux) + ". Le détail est dans l'onglet Santé des réglages."
+    conseils = [f"{n} : {conseil(n, e)}" for n, e, d in liste if e == ERREUR and conseil(n, e)]
+    if not conseils:
+        conseils = [f"{n} : {conseil(n, e)}" for n, e, d in liste if e == ATTENTION and conseil(n, e)]
+    if conseils:
+        texte += " Pour commencer. " + conseils[0]
+    return texte
 
 
 _COMMANDE = re.compile(r"\b(?:fais|fait|lance|faire|lancer)\b.{0,15}\bdiagnostic\b|^\W*(?:jarvis\W+)?diagnostic\W*$|"

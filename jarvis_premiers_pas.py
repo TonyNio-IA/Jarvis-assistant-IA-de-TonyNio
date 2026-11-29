@@ -8,12 +8,15 @@ Elle montre comment parler à Jarvis, cinq demandes à essayer, et comment aller
 mail, l'agenda, et Claude (ce qu'il apporte, comment l'ajouter). Rien n'est envoyé nulle part.
 """
 
+import os
 import re
 import shutil
 import threading
 import time
 
 import jarvis_accueil
+
+REPERE_GEMINI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "guide_gemini.flag")   # posé par l'installateur
 
 ESSAIS = (("« Jarvis, quelle heure est-il ? »", "La réponse est immédiate."),
           ("« Jarvis, quel temps fait-il ? »", "Dis d'abord « ma ville est Lyon » (la tienne) pour la météo d'ici."),
@@ -29,7 +32,7 @@ SANS_CLAUDE = ("Sans Claude, Jarvis fait les commandes immédiates (heure, mét�
                "musique, mails…). Avec Claude (il faut un abonnement Claude Pro), il répond aussi à n'importe quelle "
                "question, résume une page ou écrit un texte. Pour l'ajouter plus tard : ouvre mes Réglages, onglet « Assistants », "
                "et clique sur « Installer Claude », puis sur « Connecter mon compte ». Tu peux aussi brancher un autre assistant "
-"(Gemini, Groq, Mistral…) dans le même onglet.")
+"(Gemini, Groq, Mistral…) dans le même onglet. Pour une IA gratuite, dis : branche une IA gratuite, et je te guide pas à pas.")
 
 _COMMANDE = re.compile(r"\bpremiers pas\b|^\W*(?:jarvis\W+)?comment (?:[çc]a|tu) marches?\W*$"
                        r"|^\W*(?:jarvis\W+)?comment (?:je )?(?:t'utilise|te parler?|on te parle|on t'utilise)\W*$"
@@ -84,6 +87,55 @@ def au_demarrage(attendre=None, delai=90, essais=45):
         except Exception as erreur:
             print("(Premiers pas :", erreur, ")")
     threading.Thread(target=fil, daemon=True).start()
+
+
+def guide_gemini_au_demarrage(delai=8):
+    """Première installation sans Claude : l'installateur a posé « guide_gemini.flag ». Une seule fois, une fois le
+    réacteur affiché, le guide Gemini s'ouvre (la page Google, elle, ne s'ouvre que sur le clic du bouton du guide).
+    Le repère est effacé dans tous les cas : jamais deux fois. Rien en mode enfant ou invité, ni si Gemini ou Claude
+    sont déjà là."""
+    repere = REPERE_GEMINI
+    if not os.path.exists(repere):
+        return False
+
+    def fil():
+        try:
+            time.sleep(delai)
+            for _ in range(30):                       # on laisse passer la fenêtre d'accord, si elle est là
+                if not _accord_en_attente():
+                    break
+                time.sleep(10)
+            try:
+                os.remove(repere)
+            except OSError:
+                return
+            if gemini_ou_claude_present() or _enfant_ou_invite():
+                return
+            import jarvis_guide_ia
+            jarvis_guide_ia.ouvrir()
+        except Exception as erreur:
+            print("(Guide Gemini au démarrage :", erreur, ")")
+    threading.Thread(target=fil, daemon=True).start()
+    return True
+
+
+def gemini_ou_claude_present():
+    try:
+        import jarvis_assistants
+        if any(c.get("fournisseur") == "gemini" for c in jarvis_assistants.charger().get("comptes", [])):
+            return True
+    except Exception:
+        pass
+    return claude_relie()
+
+
+def _enfant_ou_invite():
+    try:
+        import jarvis_enfant
+        import jarvis_extras
+        return bool(jarvis_enfant.actif() or jarvis_extras.invite())
+    except Exception:
+        return False
 
 
 def _accord_en_attente():

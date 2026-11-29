@@ -2486,7 +2486,11 @@ def _commande_instantanee(textes, annoncer=None):
                 continue
             t = _propre(brut)
             try:
-                reponse = (__import__("jarvis_regles").commande(t, demander_confirmation)
+                reponse = (__import__("jarvis_proche").suite(t)                      # réponse à « tu veux X ou Y ? » (1.78)
+                           or __import__("jarvis_routines").commande(t, lambda ph: commande_instantanee([ph], annoncer),
+                                                                  confirmation_en_attente, enfant=jarvis_enfant.actif(),
+                                                                  invite=jarvis_extras.invite())     # routines vocales (1.78)
+                           or __import__("jarvis_regles").commande(t, demander_confirmation)
                            or __import__("jarvis_regles").refus_local(t)
                            or __import__("jarvis_jeux").commande(t)
                            or __import__("jarvis_permissions").commande(t, demander_confirmation)
@@ -2564,9 +2568,14 @@ def _commande_instantanee(textes, annoncer=None):
                 return _date()
             for commande in (lambda: __import__("jarvis_complements").commande(t, brut, _commande_meteo),  # Windows Update, fichiers...
                              lambda: __import__("jarvis_disque").commande(t),   # avant les rappels (« préviens-moi »)
+                             lambda: __import__("jarvis_guide_ia").commande(t),   # « branche une IA gratuite » (1.78)
                              lambda: __import__("jarvis_ia_locale").commande(t),  # « installe une IA gratuite sur mon PC »
                              lambda: __import__("jarvis_logiciels").commande(t, demander_confirmation, annoncer),  # « installe VLC », « épelle chat » (1.76)
                              lambda: __import__("jarvis_cle_api").commande(t, demander_confirmation, annoncer),  # « configure ma clé API » (1.77)
+                             lambda: __import__("jarvis_manque").commande(t, demander_confirmation, enfant=jarvis_enfant.actif(),
+                                                                        invite=jarvis_extras.invite()),   # « qu'est-ce que j'ai manqué ? » (1.78)
+                             lambda: __import__("jarvis_recherche_locale").commande(t, enfant=jarvis_enfant.actif(),
+                                                                          invite=jarvis_extras.invite()),   # « as-tu un rappel pour le garage ? » (1.78)
                              lambda: _commande_reglage_micro(t, annoncer),
                              lambda: commande_micro(t),
                              lambda: commande_choix_micro(t),

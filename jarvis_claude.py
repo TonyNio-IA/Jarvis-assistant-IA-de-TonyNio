@@ -93,7 +93,7 @@ def rapport(nom, *args, **kwargs):
     except Exception as erreur_rapport:
         print("(Rapports :", nom, type(erreur_rapport).__name__, ")")
 
-VERSION = "1.77"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.78"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -1360,9 +1360,13 @@ def _noter_erreurs_outils(donnees):
 SANS_CLAUDE = ("Pour cette demande, j'ai besoin de Claude, qui n'est pas installé sur ce PC. "
                "Je réponds quand même aux commandes immédiates : l'heure, la météo, les minuteurs, les fenêtres, l'ouverture des applications. "
                "Pour ajouter Claude, ouvre mes Réglages, onglet Assistants, et clique sur Installer Claude, puis sur Connecter mon compte. "
-               "Tu peux aussi utiliser un autre assistant, comme Gemini, Mistral ou ChatGPT : onglet Assistants, c'est expliqué pas à pas. "
+               "Pour avoir un assistant IA gratuit (mais limité), dis : branche Gemini, et je te guide pas à pas. "
                "Si tu ne veux plus entendre cette explication, dis « ne me le répète plus ».")
 SANS_CLAUDE_SILENCE = "Je ne peux pas faire ça sans Claude."
+# Gemini est déjà branché : cette demande est une action sur le PC, que seul Claude peut faire (pas de rappel Gemini)
+SANS_CLAUDE_ACTION = ("Cette demande est une action sur ton PC : seul Claude peut la faire, et il n'est pas installé. "
+                      "Je réponds quand même aux commandes immédiates : l'heure, la météo, les minuteurs, les fenêtres, "
+                      "l'ouverture des applications. Pour ajouter Claude, ouvre mes Réglages, onglet Assistants.")
 _derniers_messages = {}
 
 
@@ -1457,18 +1461,31 @@ def message_sans_claude():
             return SANS_CLAUDE_SILENCE          # l'utilisateur a demandé de ne plus répéter l'explication
     except Exception:
         pass
+    if _gemini_branche():                       # le rappel « branche Gemini » n'a plus de sens
+        return SANS_CLAUDE_ACTION if _une_fois_par_heure("sans_claude") else SANS_CLAUDE_COURT_ACTION
     if _une_fois_par_heure("sans_claude"):
         return SANS_CLAUDE
     return SANS_CLAUDE_COURT
 
 
+def _gemini_branche():
+    """Vrai si un compte Gemini est enregistré sur ce PC."""
+    try:
+        import jarvis_assistants
+        return any(c.get("fournisseur") == "gemini" for c in jarvis_assistants.charger().get("comptes", []))
+    except Exception:
+        return False
+
+
 SANS_CLAUDE_COURT = ("Je ne sais pas encore faire ça sans Claude. Dis « qu'est-ce que tu sais faire » pour la liste, "
-                     "ou « ouvre les assistants » pour brancher une IA gratuite.")
+                     "ou « branche Gemini » pour brancher une IA gratuite.")
+SANS_CLAUDE_COURT_ACTION = "Je ne sais pas faire ça sans Claude : c'est une action sur ton PC."
 
 
 # --- Secours (BÊTA) : un autre assistant, seulement si Claude est absent, déconnecté ou à sa limite -------------
 _CLAUDE_INDISPONIBLE = ("Claude a rencontré un problème avec cette demande.", "Je n'arrive pas à joindre Claude.",
-                        "Cette demande a besoin de Claude, que je n'ai pas sur ce PC.", SANS_CLAUDE_COURT)
+                        "Cette demande a besoin de Claude, que je n'ai pas sur ce PC.", SANS_CLAUDE_COURT,
+                        SANS_CLAUDE_COURT_ACTION)
 
 
 def _limite(reponse):
@@ -1536,7 +1553,7 @@ def proposer_un_assistant(reponse):
 def claude_indisponible(reponse):
     """Vrai si la réponse est l'un des messages « Claude n'est pas là / pas relié / à sa limite »."""
     r = str(reponse or "")
-    return r in _CLAUDE_INDISPONIBLE or r == SANS_CLAUDE or r == SANS_CLAUDE_SILENCE or _limite(r)
+    return r in _CLAUDE_INDISPONIBLE or r == SANS_CLAUDE or r == SANS_CLAUDE_SILENCE or r == SANS_CLAUDE_ACTION or _limite(r)
 
 
 _OUI_SEUL = re.compile(r"^\W*(?:oui|ouais|non|ok|okay|d'accord|si|vas-y|c'est ça)\W*$", re.I)
@@ -1672,6 +1689,15 @@ def _raison_assistants(module):
         return ""
     if not raison:
         return ""
+    try:                                   # 1.78 : Gemini est le seul assistant et sa limite gratuite est atteinte
+        minutes = module.gemini_seul_a_sa_limite()
+    except Exception:
+        minutes = None
+    if minutes:
+        if _une_fois_par_heure("quota_gemini", 3 * 3600):          # dit clairement une fois, puis très court
+            return (f"La limite gratuite de Gemini est atteinte. Elle revient dans environ {minutes}. D'ici là, je reste "
+                    "avec mes fonctions locales : l'heure, la météo, les minuteurs, la musique et les applications.")
+        return "Gemini est encore à sa limite gratuite : je reste sur mes fonctions locales."
     vous = bool(jarvis_personnalite.vouvoiement())
     if _une_fois_par_heure("raison_assistants"):
         suite = (" Pour les vérifier, dites : ouvre les assistants." if vous
@@ -3210,6 +3236,7 @@ def main():
     try:                                         # nouvel utilisateur : la fenêtre « Premiers pas », une seule fois
         import jarvis_premiers_pas
         jarvis_premiers_pas.au_demarrage()
+        jarvis_premiers_pas.guide_gemini_au_demarrage()     # installation sans Claude : le guide Gemini, une fois
     except Exception as erreur_fenetres:
         print("Premiers pas :", erreur_fenetres)
     jarvis_commandes.demarrer_rappels(lambda texte: point_pret.put((texte, "rappel")))

@@ -553,6 +553,112 @@ PALETTES = {
 _COULEUR = re.compile(r"\b(vice city|iron man|oc[ée]an|for[êe]t|aurore|galaxie|graphite|bleu|bleue|vert|verte|rouge|violet|violette|orange)\b")
 
 
+# --- 1.78 : trois thèmes par défaut + « Mes thèmes » (couleurs choisies par la personne, gardées dans apparence.json) ---
+THEMES_DEFAUT = ("vice city", "galaxie", "forêt")
+MAX_THEMES_PERSO = 12
+_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _lire_apparence():
+    try:
+        with open(FICHIER_APPARENCE, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _ecrire_apparence(d):
+    provisoire = FICHIER_APPARENCE + ".tmp"
+    try:
+        with open(provisoire, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+        os.replace(provisoire, FICHIER_APPARENCE)
+        return True
+    except OSError:
+        return False
+
+
+def nom_propre(nom):
+    """Le nom d'un thème : lettres, chiffres, espaces, tiret, apostrophe ; 1 à 24 caractères ; en minuscules."""
+    nom = re.sub(r"\s+", " ", str(nom or "")).strip().lower()
+    if not nom or len(nom) > 24 or not re.fullmatch(r"[\w' \-]+", nom):
+        return None
+    return nom
+
+
+def themes_perso():
+    """{nom: (couleurs,)} : les thèmes de la personne (2 à 5 couleurs #rrggbb chacun). Un thème abîmé est ignoré."""
+    sortie = {}
+    brut = _lire_apparence().get("themes")
+    if not isinstance(brut, dict):
+        return sortie
+    for nom, couleurs in brut.items():
+        n = nom_propre(nom)
+        if (n and n not in PALETTES and isinstance(couleurs, (list, tuple)) and 2 <= len(couleurs) <= 5
+                and all(isinstance(c, str) and _HEX6.match(c) for c in couleurs)):
+            sortie[n] = tuple(c.lower() for c in couleurs)
+    return sortie
+
+
+def palette(nom):
+    """Les couleurs d'un thème (de Jarvis ou de la personne), ou None."""
+    n = str(nom or "").lower()
+    return PALETTES.get(n) or themes_perso().get(n)
+
+
+def theme_actuel():
+    return str(_lire_apparence().get("couleur") or "vice city").lower()
+
+
+def themes_visibles():
+    """Les thèmes montrés dans les Réglages : les trois de Jarvis, ceux de la personne, et son thème actuel s'il est ancien
+    (un ancien thème reste choisissable à la voix : « mets les couleurs aurore »)."""
+    noms = list(THEMES_DEFAUT) + list(themes_perso())
+    actuel = theme_actuel()
+    if actuel not in noms and palette(actuel):
+        noms.append(actuel)
+    return noms
+
+
+def enregistrer_theme(nom, couleurs):
+    """(True, nom) si le thème est gardé (ou remplacé s'il existe déjà), sinon (False, raison à dire)."""
+    n = nom_propre(nom)
+    if not n:
+        return False, "Donne un nom court à ton thème (24 caractères au plus, sans symboles)."
+    if n in PALETTES:
+        return False, "Ce nom est déjà celui d'un thème de Jarvis : choisis-en un autre."
+    couleurs = [str(c).lower() for c in (couleurs or [])]
+    if not 2 <= len(couleurs) <= 5 or not all(_HEX6.match(c) for c in couleurs):
+        return False, "Choisis entre 2 et 5 couleurs."
+    d = _lire_apparence()
+    themes = dict(themes_perso())
+    if n not in themes and len(themes) >= MAX_THEMES_PERSO:
+        return False, f"Tu as déjà {MAX_THEMES_PERSO} thèmes : supprime-en un d'abord."
+    themes[n] = tuple(couleurs)
+    d["themes"] = {k: list(v) for k, v in themes.items()}
+    if not _ecrire_apparence(d):
+        return False, "Je n'ai pas pu enregistrer le thème (disque protégé ?)."
+    return True, n
+
+
+def supprimer_theme(nom):
+    """Supprime un thème de la personne ; s'il était choisi, le réacteur repasse en Vice City. Renvoie True si supprimé."""
+    n = nom_propre(nom)
+    themes = dict(themes_perso())
+    if not n or n not in themes:
+        return False
+    del themes[n]
+    d = _lire_apparence()
+    d["themes"] = {k: list(v) for k, v in themes.items()}
+    if str(d.get("couleur", "")).lower() == n:
+        d["couleur"] = "vice city"
+    ok = _ecrire_apparence(d)
+    if ok and "couleur" in d and d["couleur"] == "vice city":
+        appliquer_couleur("vice city")
+    return ok
+
+
 def _reacteur():
     import sys
     for nom in ("__main__", "jarvis_reacteur"):
@@ -570,30 +676,54 @@ def appliquer_couleur(nom=None):
                 nom = json.load(f).get("couleur")
         except (OSError, ValueError, AttributeError):
             return None
-    if nom not in PALETTES:
+    pal = palette(nom)
+    if not pal:
         return None
     module = _reacteur()
     if module is not None:
-        module.COULEURS_VEILLE = PALETTES[nom]
+        module.COULEURS_VEILLE = tuple(pal)
+    return str(nom).lower()
+
+
+def _theme_dans(texte):
+    """Le thème cité dans la phrase (de Jarvis ou de la personne) : le nom le plus long gagne, « city » ne vole pas « vice city »."""
+    t = str(texte or "").lower()
+    candidats = [n for n in themes_perso() if re.search(r"(?<![\w])" + re.escape(n) + r"(?![\w])", t)]
+    m = _COULEUR.search(t)
+    if m:
+        nom = m.group(1).rstrip("e") if m.group(1) in ("bleue", "verte") else m.group(1)
+        candidats.append({"violette": "violet", "ocean": "océan", "foret": "forêt"}.get(nom, nom))
+    return max(candidats, key=len) if candidats else None
+
+
+def _nom_perso_dans(texte):
+    """Le thème de la personne cité dans la phrase s'il l'emporte sur un thème de Jarvis, ou None."""
+    nom = _theme_dans(texte)
+    return nom if nom in themes_perso() else None
+
+
+def choisir_theme(nom):
+    """Prend exactement ce thème (nom donné tel quel). Renvoie le nom, ou None s'il n'existe pas."""
+    nom = str(nom or "").lower()
+    if not palette(nom):
+        return None
+    appliquer_couleur(nom)
+    d = _lire_apparence()                     # les thèmes de la personne sont gardés : on ne change que le thème choisi
+    d["couleur"] = nom
+    _ecrire_apparence(d)
     return nom
 
 
 def choisir_couleur(texte):
-    m = _COULEUR.search(texte)
-    if not m:
-        return None
-    nom = m.group(1).rstrip("e") if m.group(1) in ("bleue", "verte") else m.group(1)
-    nom = {"violette": "violet", "ocean": "océan", "foret": "forêt"}.get(nom, nom)
-    appliquer_couleur(nom)
-    try:
-        with open(FICHIER_APPARENCE, "w", encoding="utf-8") as f:
-            json.dump({"couleur": nom}, f)
-    except OSError:
-        pass
-    return nom
+    return choisir_theme(_theme_dans(texte))
 
 
 def commande_couleur(t):
+    perso = _nom_perso_dans(t)
+    if perso and re.search(r"\bth[èe]mes?\b|\bcouleurs?\b|\br[ée]acteur\b", t) and re.search(
+            r"\b(mets|met|remets|remet|change|passe|repasse|choisis|prends|reprends|reviens|retourne|je veux|en)\b", t):
+        choisir_couleur(perso)                  # « mets mon thème coucher de soleil »
+        return f"C'est fait : mon réacteur passe en {perso}."
     # « mets les couleurs Aurore », « prends le thème Galaxie » : sans ce test, la phrase partait en musique
     if not re.search(r"\br[ée]acteur\b|\b(tes|ta) couleurs?\b|\b(?:couleurs?|th[èe]me) (?:vice city|iron man|oc[ée]an|"
                      r"for[êe]t|aurore|galaxie|graphite)\b", t) or not re.search(
@@ -601,8 +731,9 @@ def commande_couleur(t):
             r"je veux|je pr[ée]f[eè]re|en)\b", t):        # « remets les couleurs Vice City » aussi
         return None
     if re.search(r"\bquelles? couleurs?\b.*\b(possibles?|disponibles?|existe)", t):
+        mes = list(themes_perso())
         return ("Je peux prendre les thèmes Vice City, Iron Man, Océan, Forêt, Aurore, Galaxie ou Graphite, "
-                "ou les couleurs bleu, vert, rouge, violet ou orange.")
+                "ou les couleurs bleu, vert, rouge, violet ou orange" + (", ou tes thèmes : " + ", ".join(mes) if mes else "") + ".")
     nom = choisir_couleur(t)
     if not nom:
         return None

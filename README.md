@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.77**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.78**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -48,6 +48,20 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.78
+
+- **Gemini gratuit** : un nouvel onglet **Assistants** dans les réglages. Connectez Gemini (gratuit, mais limité) en quelques minutes avec le guide pas à pas : Jarvis a un cerveau sans abonnement. Claude Pro reste possible. Jarvis ne dit jamais que les autres assistants sont payants ; il explique les limites de chacun.
+- **Réglages en 8 catégories** : Voix et son, Assistants, Personnes, Vie privée, Apparence, Mon PC, Aide, À propos. Barre de recherche, mode **Essentiel** (par défaut) ou **Avancé**, bouton « Rétablir par défaut », menu plus compact sur les petits écrans.
+- **Routines vocales** : dites « crée une routine mode travail », puis donnez les actions une par une (« ouvre Chrome », « mets le volume à 30 »…), et « c'est tout ». « Lance la routine mode travail » fait tout d'un coup. Jamais d'action dangereuse dans une routine (éteindre, supprimer, envoyer, installer, mot de passe).
+- **Nouvelle fenêtre d'installation** : conditions d'utilisation à accepter (texte complet dans CONDITIONS.md), puis deux boutons qui acceptent et choisissent le niveau de rapport : complet (recommandé) ou minimal. Sans Gemini ni Claude, le guide Gemini s'ouvre une fois au premier lancement.
+- **Messages Gemini plus clairs** : quand la limite gratuite est atteinte ou que la clé est refusée, Jarvis explique quoi faire.
+- **Qu'est-ce que j'ai manqué ?** : Jarvis lit les nouveautés pas encore lues, trois à la fois (« mes notifications », « efface les notifications »).
+- **Diagnostic avec conseil** : la page Santé et « comment va mon PC ? » disent maintenant quoi faire pour chaque problème (micro, tablette, modules…).
+- **Tu veux X ou Y ?** : quand deux commandes se ressemblent trop, Jarvis demande laquelle au lieu de deviner.
+- **Recherche locale** : « est-ce que j'ai un rappel pour le garage ? », « mes rappels de demain », « ma dernière mission » : tout se fait sur le PC, sans passer par Claude.
+- **Mieux compris** : « pas sur le profil de Paul » (passé à mal entendu) ; « rappelle-moi l'adresse encore » pose une question au lieu de partir vers Claude.
+- **Installateur** : l'empreinte SHA-256 des deux modèles vocaux téléchargés est vérifiée avant de les décompresser.
 
 ## Nouveau en 1.77
 
@@ -828,6 +842,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.78 | Gemini gratuit (onglet Assistants), Réglages en 8 catégories avec recherche et mode Essentiel/Avancé, routines vocales, nouvelle fenêtre d'installation avec conditions, diagnostic avec conseils, « tu veux X ou Y ? », recherche dans les rappels et la mission ; installateur : empreintes SHA-256 des modèles vocaux. |
 | 1.77 | Clé API facultative de la Console Claude ; profils, messages entre profils, rendez-vous, ouvrir un fichier dans un dossier, Windows Update (« mon PC est à jour ? »), installer VLC mieux compris ; mise à jour d'un jeu ≠ mise à jour de Jarvis ; Claude Code sans Git Bash. |
 | 1.76 | Mise à jour forcée : rapports « Complet » par défaut, « répète plus lentement », vitesse de la voix, « épelle », « est-ce que Claude est ouvert / installé ? », choix entre plusieurs fichiers, permissions plus précises, notes de mise à jour des jeux, Claude plus rapide à démarrer. |
 | 1.75 | Mise à jour forcée : permissions à plusieurs niveaux, mémoire, missions, modules (1.74) ; ouvrir un dossier ou un fichier par son nom ; installer un programme avec confirmation ; libérer de la place ; rapports en un seul fichier par PC. |

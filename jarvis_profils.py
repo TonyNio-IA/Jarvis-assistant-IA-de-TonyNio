@@ -240,6 +240,8 @@ def _noms():
 def commande(t, demander_confirmation):
     """Renvoie la phrase à dire, ou None si la demande ne concerne pas les profils."""
     t = t.replace("’", "'").lower()
+    # 1.78 : « pas sur le profil de Paul » = « passe sur le profil de Paul » mal entendu (seulement en début de phrase)
+    t = re.sub(r"^(\W*(?:jarvis\W+)?)(?:pas|pass|passes|pace|paces)(?=\s+sur\s+(?:le|mon|ton)\s+profil)", r"\1passe", t)
     parle_de_profil = re.search(r"\bprofils?\b", t)
     if parle_de_profil:
         m = _SUPPRIMER.search(t)

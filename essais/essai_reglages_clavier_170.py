@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Lot UI 3 : ouvre les Réglages (copie isolée, comme essai_onglet_conversation), puis SANS clic ni frappe réelle
 (événements envoyés à la fenêtre de l'essai seulement) : chaque rubrique prend le focus au clavier, Entrée ouvre la
-rubrique, Bas passe à la suivante ; les 14 onglets sont tous là, avec les mêmes noms ; titres de familles présents."""
+rubrique, Bas passe à la suivante ; les 13 onglets sont tous là, avec les mêmes noms ; titres de familles présents."""
 import os, sys, tempfile, threading, time
 sys.stdout.reconfigure(encoding="utf-8")
 os.environ["JARVIS_JOURNAL_ESSAI"] = os.path.join(tempfile.mkdtemp(prefix="reglages_clavier_"), "journal.jsonl")
@@ -16,8 +16,7 @@ def verifier(nom, cond, detail=""):
     print(("  ok   " if cond else "  NON  "), nom, ("| " + str(detail)) if detail and not cond else "")
 
 
-NOMS = ["Son", "Conversation vocale bêta", "Assistants", "Profils", "Comptes", "Historique", "Rapports", "Apparence",
-        "Réacteur", "Alertes", "Système", "Santé", "Aide", "À propos"]
+NOMS = ["Voix et son", "Assistants", "Personnes", "Vie privée", "Apparence", "Mon PC", "Aide", "À propos"]      # 1.78 : 8 catégories
 vrai_tk = ui.tk.Tk if hasattr(ui, "tk") else None
 import tkinter
 _init = tkinter.Tk.__init__
@@ -70,14 +69,14 @@ def essai():
 r.after(0, essai)
 fait.wait(15)
 verifier("aucune erreur", "erreur" not in res, res.get("erreur"))
-verifier("15 rubriques atteignables au clavier (dont Assistance, 1.72)", res.get("n_lignes") == 15, res.get("n_lignes"))
-verifier("les 6 titres de familles sont affichés", len(res.get("familles", [])) == 6, res.get("familles"))
+verifier("8 catégories atteignables au clavier (1.78)", res.get("n_lignes") == 8, res.get("n_lignes"))
+verifier("plus de titres de familles : 8 catégories seulement (1.78)", len(res.get("familles", [])) == 0, res.get("familles"))
 verifier("une rubrique prend le focus", res.get("focus0"))
 verifier("Bas passe à la rubrique suivante", res.get("bas"))
 verifier("contour visible au focus", res.get("contour"))
 src = open(ui.__file__, encoding="utf-8").read()
-verifier("les 14 noms d'onglets sont inchangés (commandes à la voix)", all(f'("{n}", ' in src for n in NOMS))
-verifier("la page d'ouverture reste Apparence", 'montrer(depart if depart in dict(pages) else "Apparence"' in src)
+verifier("les 8 noms de catégories sont là, et les anciens noms ouvrent toujours la bonne catégorie (commandes à la voix)", all(f'"{n}"' in src for n in NOMS) and '"Rapports"' in src and "CAT_DE" in src)
+verifier("la page d'ouverture reste Apparence", 'aller(depart if depart in CAT_DE else "Apparence")' in src)
 print(f"\n{len(BONS)} réussis, {len(RATES)} ratés.")
 sys.stdout.flush()
 os._exit(1 if RATES else 0)

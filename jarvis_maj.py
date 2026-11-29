@@ -815,7 +815,25 @@ PHRASES_DE_VERSION = {
     # Phrase choisie par TonyNio pour la 1.76 (29/11/2026), dite après « Mise à jour terminée : je suis maintenant en version 1.76. »
     "1.76": ("Je règle ma vitesse de voix, je réponds plus vite, et je te demande ton accord. "
              "Vous l'avez demandé, on l'a fait."),
+    # 1.78 : dite une seule fois à tout le monde (sauf mode enfant / invité), puis le guide s'ouvre
+    "1.78": ("Bonne nouvelle, tu as maintenant un cerveau gratuit pour Jarvis. Connecte Gemini dès à présent, "
+             "je t'ouvre la fenêtre pour te guider."),
 }
+
+
+def _gemini_ou_claude_present():
+    """Vrai si ce PC a déjà un compte Gemini ou Claude (alors la phrase de la 1.78 n'a pas de sens)."""
+    try:
+        import jarvis_assistants
+        if any(c.get("fournisseur") == "gemini" for c in jarvis_assistants.charger().get("comptes", [])):
+            return True
+    except Exception:
+        pass
+    try:
+        import jarvis_claude
+        return os.path.exists(jarvis_claude.CLAUDE_EXE)
+    except Exception:
+        return False
 
 
 def phrase_de_version(depuis, actuelle):
@@ -828,7 +846,18 @@ def phrase_de_version(depuis, actuelle):
     except Exception:
         pass
     franchies = [v for v in PHRASES_DE_VERSION if _nombres(depuis) < _nombres(v) <= _nombres(actuelle)]
-    return PHRASES_DE_VERSION[max(franchies, key=_nombres)] if franchies else ""
+    if not franchies:
+        return ""
+    version = max(franchies, key=_nombres)
+    if version == "1.78":
+        # dite à TOUT LE MONDE (choix de TonyNio) : un compte Claude gratuit, ou un Gemini mal configuré, ne marche pas
+        try:                                   # le guide s'ouvre juste après la phrase (une seule fois : le suivi est effacé)
+            import threading
+            import jarvis_guide_ia
+            threading.Timer(6.0, jarvis_guide_ia.ouvrir).start()
+        except Exception as erreur:
+            print("Guide Gemini (après mise à jour) :", erreur)
+    return PHRASES_DE_VERSION[version]
 
 
 def bilan_au_demarrage():

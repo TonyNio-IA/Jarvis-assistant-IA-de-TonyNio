@@ -417,6 +417,10 @@ _DEMANDE_SEULE = re.compile(r"^\W*(?:jarvis\W+)?(?:mets|met|ajoute|cr[ée]e|fais
                             r"(?:un |une )?(rappel|minuteur|alarme|r[ée]veil|compte [àa] rebours)\s*\W*$", re.I)
 
 
+_REDIS_ADRESSE = re.compile(r"^\W*(?:jarvis\W+)?(?:rappelle|redis|redonne|repete|r[ée]p[èe]te)(?:-moi)?\s+(?:encore\s+)?(?:l'|mon |ma |notre )?adresse"
+                            r"(?:\s+(?:encore|de nouveau|une fois de plus|s'il te pla[iî]t))?\W*$", re.I)
+
+
 def repondre(textes, propre, demander_confirmation=None):
     """Une réponse de Jarvis lui-même, ou None. textes : les retranscriptions ; propre : la fonction _propre."""
     versions = [propre(x) for x in textes if x and x.strip()]
@@ -424,6 +428,9 @@ def repondre(textes, propre, demander_confirmation=None):
         return None
     sans_aide = _sans_aide()
     for t in versions:
+        if _REDIS_ADRESSE.match(t):           # 1.78 : ambigu (quelle adresse ? un rappel ?) -> une question, pas Claude
+            return ("Quelle adresse ? Je ne peux pas deviner. Dis par exemple : rappelle-moi demain à 8 heures d'aller au 12 rue des Lilas, "
+                    "ou répète-moi la dernière phrase.")
         m = _DEMANDE_SEULE.match(t)
         if m:                                 # il manque ce qui change l'action : une question courte
             if m.group(1).startswith(("minuteur", "compte")):

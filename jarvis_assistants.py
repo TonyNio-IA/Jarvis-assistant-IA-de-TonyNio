@@ -379,6 +379,21 @@ def _minutes(secondes):
     return "1 minute" if m == 1 else f"{m} minutes"
 
 
+def gemini_seul_a_sa_limite():
+    """Si Gemini est le SEUL assistant branché et que sa limite gratuite est atteinte : « 12 minutes » (le temps avant de
+    réessayer), sinon None. Ne lève jamais d'erreur."""
+    try:
+        comptes = charger().get("comptes") or []
+        if len(comptes) != 1 or comptes[0].get("fournisseur") != "gemini":
+            return None
+        c = comptes[0]
+        if c.get("actif", True) and c.get("pause_jusqua", 0) > time.time() and "limite" in str(c.get("derniere_erreur", "")):
+            return _minutes(c["pause_jusqua"] - time.time())
+    except Exception:
+        pass
+    return None
+
+
 def pourquoi_indisponible():
     """Phrase simple qui dit pourquoi aucun assistant branché ne peut répondre maintenant (désactivé après une clé
     refusée, en pause après une limite ou une panne, accord pas donné...). « » s'il n'y a aucun compte, ou si un compte
