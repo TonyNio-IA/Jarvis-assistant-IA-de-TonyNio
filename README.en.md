@@ -62,6 +62,7 @@ Everything can be set without editing a file: right-click the reactor then Â« RÃ
 - **Proactive alerts**: Internet down for several minutes, a serious disk error reported by Windows, an interrupted mission. Said once, never at night, three a day at most; everything is kept in the notification centre ("mes notifications"). "Desactive les alertes proactives" turns them off.
 - **Your music, without YouTube**: "mets ma musique", "lis toute ma musique" play the files in your Music folder with the Windows player.
 - **A window on the other screen**, "ferme toutes mes fenetres" (with confirmation), "ouvre mon dossier", "relance ta mise a jour", game patch notes.
+- **Printers and Wi-Fi**: "connecte-toi a mon imprimante" opens Windows "Printers & scanners"; for a 3D printer (Anycubic, Creality, Bambu Lab, Prusa...), Jarvis says he can't drive it yet and opens its software if installed; "a quel Wi-Fi est connecte le PC ?" gives the network name. Settings scroll bars can be dragged with the mouse.
 - **Small fixes**: "ferme la fenetre" when no window is open now answers "Aucune fenetre n'est active." instead of going to Claude.
 - **Everything from 1.80.**
 

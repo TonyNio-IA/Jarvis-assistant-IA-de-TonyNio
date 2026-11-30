@@ -2685,6 +2685,8 @@ def _commande_instantanee(textes, annoncer=None):
                              lambda: jarvis_pratique.commande_liste(t),
                              lambda: jarvis_infos.commande(t, enfant=jarvis_enfant.actif()),
                              lambda: jarvis_freebox.commande(t),
+                             lambda: __import__("jarvis_imprimante3d").commande(t),     # 1.82 : imprimante 3D, ajouter une imprimante
+                             lambda: __import__("jarvis_wifi").commande(t),             # 1.82 : à quel Wi-Fi est le PC
                              lambda: jarvis_imprimante.commande(t),
                              lambda: jarvis_ps5.commande(t, demander_confirmation, jarvis_enfant.actif()),
                              lambda: jarvis_agenda.commande(t),

@@ -714,7 +714,8 @@ def _lettres_dites(nom):
 
 _INSTALLER = re.compile(r"^\W*(?:jarvis\W+)?(?:peux[- ]tu |tu peux )?(?:installe|installer|installes|install|telecharge|telecharger)(?:-moi| moi)?\s+"
                         r"(?:le logiciel |le programme |l'application |l'appli |le |la |les |l')?(.{2,40}?)(?: sur (?:mon )?(?:pc|ordinateur|ordi))?\W*$")
-_PAS_INSTALLER = re.compile(r"\b(?:ia|ollama|claude|assistant|mise a jour|jarvis|gratuite|windows|pilote|pilotes)\b")
+_PAS_INSTALLER = re.compile(r"\b(?:ia|ollama|claude|assistant|mise a jour|jarvis|gratuite|windows|pilote|pilotes|"
+                            r"imprimante|imprimantes|scanner)\b")       # 1.82 : « installe l'imprimante » -> réglages Windows
 _OUI = re.compile(r"^\W*(?:jarvis\W+)?(?:oui|ok|d'accord|vas-y|vas y|go|confirme|c'est bon|oui vas-y|oui vas y|oui installe)\W*$")
 _NON = re.compile(r"^\W*(?:jarvis\W+)?(?:non|annule|laisse tomber|stop|finalement non)\W*$")
 _installation = {"id": None, "nom": None, "quand": 0.0}
