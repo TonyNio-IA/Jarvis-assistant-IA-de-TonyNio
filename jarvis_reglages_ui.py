@@ -55,6 +55,17 @@ GRAPHITE = {"FOND": "#0b0f14", "PANNEAU": "#121821", "PANNEAU2": "#18212c", "BOR
 _CACHE_IMG = {}
 
 
+
+def _plier(etiquette, largeur):
+    """Règle le retour à la ligne d'un texte, seulement si la valeur change (sinon Tk refait toute la mise en page
+    pour rien, à chaque événement « taille changée » : c'est ce qui ralentissait le passage d'une page à l'autre)."""
+    try:
+        largeur = int(largeur)
+        if abs(int(float(etiquette.cget("wraplength") or 0)) - largeur) > 2:
+            etiquette.configure(wraplength=largeur)
+    except Exception:
+        pass
+
 def _image_aa(w, h, fond, dessin, cle=None, ss=3):
     """Une image lissée pour Tk : on dessine en grand avec pygame, puis on réduit (bords nets, sans escaliers)."""
     import pygame
@@ -598,7 +609,7 @@ def _texte_souple(etiquette):
     """Texte d'une ligne de réglage : il prend la place laissée par l'élément de droite et passe à la ligne selon
     la largeur réelle (petits écrans, échelles Windows), au lieu d'être coupé."""
     etiquette.pack(side="left", fill="x", expand=True, padx=12, pady=9)
-    etiquette.bind("<Configure>", lambda e: etiquette.config(wraplength=max(60, e.width - 4)), add="+")
+    etiquette.bind("<Configure>", lambda e: _plier(etiquette, max(60, e.width - 4)), add="+")
     return etiquette
 
 def ouvrir():
@@ -843,6 +854,41 @@ def _construire():
         for w in page.winfo_children()[debut:]:
             w.destroy()
 
+    def ajuster_lignes(racine_w=None):
+        """Dans chaque carte, le texte de gauche cède la place aux boutons/curseurs/valeurs de droite : il passe à la
+        ligne au lieu de les écraser (petits écrans, grandes échelles Windows). Ne change rien quand tout tient."""
+        def enfants(w):
+            for c_ in w.winfo_children():
+                yield c_
+                yield from enfants(c_)
+        for f_ in enfants(racine_w or page):
+            if not isinstance(f_, tk.Frame):
+                continue
+            try:
+                esclaves = f_.pack_slaves()
+                if len(esclaves) < 2:
+                    continue
+                cotes = [str(s_.pack_info().get("side")) for s_ in esclaves]
+                if "right" not in cotes:
+                    continue
+                dernier_droit = max(i_ for i_, c_ in enumerate(cotes) if c_ == "right")
+                for i_, s_ in enumerate(esclaves):
+                    if (i_ < dernier_droit and cotes[i_] == "left" and isinstance(s_, tk.Label) and str(s_.cget("text")).strip()
+                            and not str(s_.cget("image")) and str(s_.cget("cursor")) != "hand2"
+                            and int(float(s_.cget("width") or 0)) == 0 and not getattr(s_, "_ajuste", False)):
+                        s_._ajuste = True
+                        s_.pack_configure(after=esclaves[-1], fill="x", expand=True)
+                        s_.configure(justify="left", anchor="w")
+
+                        def plier(_e=None, l_=s_):
+                            try:
+                                _plier(l_, max(px(90), l_.winfo_width() - 4))
+                            except tk.TclError:
+                                pass
+                        s_.bind("<Configure>", plier, add="+")
+            except tk.TclError:
+                continue
+
     def vider():
         if fusion["saute"]:                       # 2e page d'une catégorie : elle se place sous la première
             return
@@ -879,12 +925,30 @@ def _construire():
         cadre = tk.Frame(haut, bg=PANNEAU2)
         fen = haut.create_window(px(9), px(5), window=cadre, anchor="nw")
 
+        deja = {"taille": None, "prevu": False}
+
         def redessiner(_=None):
-            w = max(haut.winfo_width(), 20)
-            h = cadre.winfo_reqheight() + px(12)
+            # fluidité : pendant qu'une page se met en place, les cartes reçoivent des dizaines d'événements
+            # « taille changée » ; on ne redessine qu'une fois, quand tout est posé, et seulement si la taille a changé
+            if not deja["prevu"]:
+                deja["prevu"] = True
+                haut.after_idle(_redessiner)
+
+        def _redessiner():
+            deja["prevu"] = False
+            try:
+                w = max(haut.winfo_width(), 20)
+                h = cadre.winfo_reqheight() + px(12)
+            except tk.TclError:
+                return
             if int(float(haut.cget("height"))) != h:
                 haut.configure(height=h)
-            haut.itemconfigure(fen, width=max(1, w - px(18)))
+            if deja.get("larg") != w:
+                deja["larg"] = w
+                haut.itemconfigure(fen, width=max(1, w - px(18)))
+            if deja["taille"] == (w, h, PANNEAU, PANNEAU2, BORD):
+                return
+            deja["taille"] = (w, h, PANNEAU, PANNEAU2, BORD)
             haut.delete("fond")
             ombre = _hex(_melange(_rgb(PANNEAU), (0, 0, 0), 0.55))
             lumiere = _hex(_melange(_rgb(PANNEAU2), (255, 255, 255), 0.16))
@@ -1072,7 +1136,9 @@ def _construire():
 
     def reglage(cle, libelle, genre, options, onglet_actuel):
         cadre = ligne()
-        tk.Label(cadre, text=libelle, bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
+        # le nom du réglage est placé APRÈS le bouton/curseur : c'est lui qui passe à la ligne s'il manque de place,
+        # jamais la valeur affichée (ex. « 250 px » coupé sur un petit écran ou avec une grande échelle Windows)
+        nom_reglage = tk.Label(cadre, text=libelle, bg=PANNEAU2, fg=TEXTE, font=POLICE, justify="left", anchor="w")
         val = valeur(cle)
         if genre == "bool":
             interrupteur(cadre, val, lambda v, c=cle: regler(c, bool(v))).pack(side="right", padx=12)
@@ -1117,11 +1183,19 @@ def _construire():
             actuel = next((n for n, v in options if v == val), None)
             actuel = actuel or noms[0]
             choix(cadre, actuel, noms, lambda n, c=cle, o=options: regler(c, dict(o)[n])).pack(side="right", padx=12, pady=4)
+        nom_reglage.pack(side="left", fill="x", expand=True, padx=12, pady=9)
+
+        def plier(_e=None, l=nom_reglage):
+            try:
+                _plier(l, max(px(90), l.winfo_width() - 4))
+            except tk.TclError:
+                pass
+        nom_reglage.bind("<Configure>", plier, add="+")
         if cle in AIDES:                       # une courte phrase grise juste sous la carte du réglage
             aide = tk.Label(page, text=AIDES[cle], bg=PANNEAU, fg=DISCRET, font=("Segoe UI", 9), wraplength=px(480),
                             justify="left", anchor="w")
             aide.pack(fill="x", padx=24, pady=(0, 4))     # passe à la ligne selon la vraie largeur (jamais coupé)
-            aide.bind("<Configure>", lambda e, a=aide: a.config(wraplength=max(60, e.width - 4)), add="+")
+            aide.bind("<Configure>", lambda e, a=aide: _plier(a, max(60, e.width - 4)), add="+")
 
     def remise_page(onglet, en_plus, refaire):
         """En bas d'une page : « Remettre cette page par défaut » (seulement les réglages de cette page)."""
@@ -1160,6 +1234,8 @@ def _construire():
         plies["cache"] = (0.0, {})
         place = toile.yview()[0]
         page_apparence()
+        fin_masque()
+        ajuster_lignes()
         racine.update_idletasks()
         toile.yview_moveto(place)
 
@@ -2904,19 +2980,74 @@ def _construire():
         except Exception:
             pass
 
+    # fluidité (1.82) : une page déjà construite est gardée ; y revenir est immédiat (Windows met plus d'une seconde
+    # à créer les centaines d'éléments d'une grande page comme Aide). Elle est reconstruite si un réglage, le thème ou
+    # le mode a changé depuis, ou au bout de 90 s (pour que les informations affichées restent à jour).
+    pages_gardees = {}
+
+    def signature_pages():
+        def date(ch):
+            try:
+                return os.path.getmtime(ch)
+            except OSError:
+                return 0
+        return (date(FICHIER), date(jarvis_config.chemin("config.json")), theme_pose["nom"], mode_avance())
+
     def montrer(nom, fonction):
+        nonlocal page
+        ancien = courant["nom"]
         courant.update(nom=nom, f=fonction)
         for n in onglets:
             style_ligne(n, n == nom)
+        sig = signature_pages()
+        if nom != ancien and ancien not in categories and ancien in pages_gardees:
+            # une page de passage (résultats de recherche) n'est jamais gardée
+            try:
+                ancienne = pages_gardees.pop(ancien)["f"]
+                toile.after_idle(lambda f_=ancienne: f_.winfo_exists() and f_.destroy())
+            except Exception:
+                pass
+        gardee = pages_gardees.get(nom)
+        if nom != ancien and gardee and gardee["sig"] == sig and time.time() - gardee["t"] < 90:
+            try:
+                if gardee["f"].winfo_exists():
+                    page = gardee["f"]
+                    toile.itemconfigure(fenetre_page, window=page)
+                    toile.coords(fenetre_page, 0, 0)
+                    toile.yview_moveto(0)
+                    racine.update_idletasks()
+                    toile.configure(scrollregion=toile.bbox("all"))
+                    voir_onglet(nom)
+                    return
+            except tk.TclError:
+                pass
+        if nom != ancien:                  # chaque catégorie a son propre cadre
+            if gardee and gardee["f"].winfo_exists():
+                nouvelle = gardee["f"]
+            else:
+                nouvelle = tk.Frame(toile, bg=PANNEAU)
+                nouvelle.bind("<Configure>", lambda e: toile.configure(scrollregion=toile.bbox("all")))
+            page = nouvelle
+            toile.itemconfigure(fenetre_page, window=page)
+            toile.yview_moveto(0)
+        pages_gardees[nom] = {"f": page, "sig": sig, "t": time.time()}
         # la page se construit hors de vue, se met à sa taille, puis revient d'un coup (rien ne se déforme à l'écran)
         toile.coords(fenetre_page, -30000, 0)
+        t0_ = time.perf_counter()
         try:
             fonction()
+            t1_ = time.perf_counter()
             fin_masque()
+            ajuster_lignes()
+            t2_ = time.perf_counter()
             racine.update()
+            t3_ = time.perf_counter()
             voir_onglet(nom)
         finally:
             toile.coords(fenetre_page, 0, 0)
+        if os.environ.get("JARVIS_MESURE_REGLAGES"):
+            print(f"MESURE {nom} : page {1000 * (t1_ - t0_):.0f} ms, ajustement {1000 * (t2_ - t1_):.0f} ms, "
+                  f"affichage {1000 * (t3_ - t2_):.0f} ms, {len(page.winfo_children())} éléments", flush=True)
     def defiler_vers(idx):
         try:
             racine.update_idletasks()
@@ -3329,7 +3460,37 @@ def _construire():
             toile.yview_moveto(place)
         lueur["etait"] = absent
 
+    # fluidité (1.82) : l'animation (aperçu du réacteur, reflets) ne doit jamais ralentir les clics.
+    # Pendant qu'on clique, fait défiler ou tape, elle se met en pause un court instant, et son rythme s'adapte
+    # à ce qu'elle coûte sur ce PC (un PC lent garde toujours au moins les trois quarts du temps pour l'utilisateur).
+    calme = {"jusqu": 0.0, "cout": 0.0, "n": 0, "total": 0.0}
+
+    def _agite(_e=None):
+        calme["jusqu"] = time.time() + 0.45
+    for _ev in ("<ButtonPress>", "<MouseWheel>", "<KeyPress>", "<B1-Motion>"):
+        racine.bind_all(_ev, _agite, add="+")
+
     def animer():
+        if time.time() < calme["jusqu"] and not _fenetre.get("a_fermer") and not _fenetre["devant"]:
+            _fenetre["pouls"] = time.time()
+            racine.after(120, animer)
+            return
+        debut_image = time.perf_counter()
+        try:
+            _animer()
+        finally:
+            cout = time.perf_counter() - debut_image
+            calme["cout"] = cout if not calme["cout"] else 0.8 * calme["cout"] + 0.2 * cout
+            if os.environ.get("JARVIS_MESURE_REGLAGES"):
+                calme["n"] += 1
+                calme["total"] += cout
+                if calme["n"] % 30 == 0:
+                    print(f"MESURE animation : {1000 * calme['total'] / calme['n']:.1f} ms par image", flush=True)
+
+    def prochaine_image():
+        return max(66, int(calme["cout"] * 1000 * 4))
+
+    def _animer():
         _fenetre["pouls"] = time.time()
         if _fenetre.pop("a_fermer", False):        # « ferme tes réglages » (1.74)
             racine.destroy()
@@ -3413,7 +3574,7 @@ def _construire():
                 " · ".join(n.title() for n, p in toutes_palettes().items() if [c.lower() for c in p] == [c.lower() for c in palette])
         nom_theme = tic["nom_theme"]
         apercu.create_text(px(115), px(260), text=nom_theme or "", fill=DISCRET, font=("Segoe UI", 9))
-        racine.after(66, animer)
+        racine.after(prochaine_image(), animer)
 
     depart = _fenetre.pop("page", None)                    # (pour ouvrir directement sur un onglet)
     if depart == "Claude":                                 # l'ancien onglet Claude est en haut de l'onglet Assistants
