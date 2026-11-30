@@ -245,6 +245,38 @@ def _presse_papiers():
     return texte[:LONGUEUR_SAISIE]
 
 
+def _copier_presse_papiers(texte):
+    """1.82 : met un texte dans le presse-papiers (Copier / Couper de la fenêtre de discussion). Vrai si c'est fait."""
+    u, k = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+    k.GlobalAlloc.restype = k.GlobalLock.restype = ctypes.c_void_p
+    k.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
+    k.GlobalLock.argtypes = k.GlobalUnlock.argtypes = k.GlobalFree.argtypes = [ctypes.c_void_p]
+    u.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
+    u.SetClipboardData.restype = ctypes.c_void_p
+    donnees = ctypes.create_unicode_buffer(str(texte))
+    taille = ctypes.sizeof(donnees)
+    try:
+        if not u.OpenClipboard(None):
+            return False
+        try:
+            u.EmptyClipboard()
+            poignee = k.GlobalAlloc(0x0002, taille)                    # GMEM_MOVEABLE
+            if not poignee:
+                return False
+            adresse = k.GlobalLock(poignee)
+            ctypes.memmove(adresse, donnees, taille)
+            k.GlobalUnlock(poignee)
+            if not u.SetClipboardData(13, poignee):                     # 13 : texte Unicode
+                k.GlobalFree(poignee)
+                return False
+            return True
+        finally:
+            u.CloseClipboard()
+    except Exception as erreur:
+        print("Presse-papiers (copie) :", erreur)
+        return False
+
+
 def _degrade(couleurs, position):
     """Couleur à la « position » (0 à len(couleurs), en boucle) d'un dégradé circulaire."""
     n = len(couleurs)
@@ -350,6 +382,7 @@ class Affichage:
         self._polices()
         self._saisie = None                        # la demande en cours de frappe (None : on n'écrit pas)
         self._menu_ouvert = None                   # menu du clic droit (None : fermé)
+        self._menu_ferme_pos = None                # où était le dernier menu (pour « Menu de Jarvis… »)
         self._saisie_touche = 0.0                  # moment de la dernière frappe
         self._zone_discussion = None               # rectangle de la fenêtre de discussion (pour le clic)
         self._fin_active = 0.0                     # dernier moment où Jarvis écoutait, réfléchissait ou parlait
@@ -481,7 +514,16 @@ class Affichage:
 
     # ---------- Menu du clic droit, dessiné dans la fenêtre aux couleurs du réacteur ----------
 
-    def _entrees_menu(self):
+    def _entrees_menu(self, mode=None):
+        if mode is None:
+            mode = (getattr(self, "_menu_ouvert", None) or {}).get("mode")
+        if mode == "edition":            # 1.82 : clic droit dans la fenêtre de discussion -> copier, coller…
+            return [(20, "", "Coller"),
+                    (21, "", "Copier"),
+                    (22, "", "Couper"),
+                    (23, "", "Tout effacer"),
+                    (None, None, None),
+                    (24, "", "Menu de Jarvis…")]
         coupe = jarvis_claude.micro_coupe
         # d'abord les gestes de tous les jours, puis les Réglages, puis écrire au créateur, Arrêter en dernier
         return [(1, "", "Nouvelle conversation"),
@@ -495,22 +537,50 @@ class Affichage:
                 (None, None, None),
                 (2, "", "Arrêter Jarvis")]
 
-    def _ouvrir_menu(self, pos):
+    def _ouvrir_menu(self, pos, mode=None):
         s = self.s
         largeur, haut_ligne = 214 * s, 30 * s
-        hauteur = 34 * s + sum(9 * s if i is None else haut_ligne for i, _, _ in self._entrees_menu()) + 8 * s
+        hauteur = 34 * s + sum(9 * s if i is None else haut_ligne for i, _, _ in self._entrees_menu(mode or "")) + 8 * s
         x = max(4 * s, min(pos[0], self.w - largeur - 4 * s))
         y = max(4 * s, min(pos[1], self.h - hauteur - 4 * s))
         self._menu_ouvert = {"rect": pygame.Rect(int(x), int(y), int(largeur), int(hauteur)), "depuis": time.time(),
-                             "zones": []}
+                             "zones": [], "mode": mode or "", "pos": pos}
         user32.SetForegroundWindow(self.hwnd)
+
+    def _texte_visible(self):
+        """Ce que montre la fenêtre de discussion : la demande en cours d'écriture, sinon la dernière demande ou réponse."""
+        if self._saisie:
+            return self._saisie
+        return str(getattr(self.src, "texte_actuel", "") or "")
+
+    def _edition(self, choix):
+        """Coller, Copier, Couper, Tout effacer : le menu du clic droit dans la fenêtre de discussion (1.82)."""
+        if choix == 20:
+            self._ouvrir_saisie()
+            colle = " ".join(_presse_papiers().split())
+            self._saisie = ((self._saisie or "") + colle)[:LONGUEUR_SAISIE]
+        elif choix in (21, 22):
+            texte = self._texte_visible()
+            if texte:
+                _copier_presse_papiers(texte)
+            if choix == 22 and self._saisie:
+                self._saisie = ""
+        elif choix == 23:
+            if self._saisie is not None:
+                self._saisie = ""
+        elif choix == 24:
+            self._ouvrir_menu(self._menu_ferme_pos or (0, 0))
 
     def _clic_menu(self, pos):
         """Un clic pendant que le menu est ouvert : choisit une entrée, ou referme le menu."""
         menu, self._menu_ouvert = self._menu_ouvert, None
+        self._menu_ferme_pos = menu.get("pos")
         for choix, zone in menu["zones"]:
             if zone.collidepoint(pos):
-                self._menu(choix)
+                if choix >= 20:
+                    self._edition(choix)
+                else:
+                    self._menu(choix)
                 return
 
     def _dessiner_menu(self, surf, teinte, blanc):
@@ -666,6 +736,14 @@ class Affichage:
         elif ev.key == pygame.K_v and controle:
             colle = " ".join(_presse_papiers().split())
             self._saisie = (self._saisie + colle)[:LONGUEUR_SAISIE]
+        elif ev.key == pygame.K_c and controle:            # 1.82 : Ctrl+C copie ce qui est écrit (ou la réponse affichée)
+            texte = self._texte_visible()
+            if texte:
+                _copier_presse_papiers(texte)
+        elif ev.key == pygame.K_x and controle:            # Ctrl+X : copie puis efface ce qui est écrit
+            if self._saisie:
+                _copier_presse_papiers(self._saisie)
+                self._saisie = ""
 
     def _evenements(self):
         global demande_saisie
@@ -692,7 +770,8 @@ class Affichage:
                 self.glisse = None
                 self.enregistrer_position()   # la position est retenue pour les prochains démarrages
             elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 3:
-                self._ouvrir_menu(ev.pos)
+                zone = self._zone_discussion          # 1.82 : dans la fenêtre de discussion, copier / coller
+                self._ouvrir_menu(ev.pos, "edition" if zone is not None and zone.collidepoint(ev.pos) else None)
             elif ev.type == pygame.TEXTINPUT and self._saisie is not None:
                 self._saisie = (self._saisie + ev.text)[:LONGUEUR_SAISIE]
                 self._saisie_touche = time.time()
