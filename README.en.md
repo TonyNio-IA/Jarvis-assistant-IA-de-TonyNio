@@ -55,6 +55,7 @@ Everything can be set without editing a file: right-click the reactor then Â« RÃ
 ## New in 1.82
 
 - **A proper British butler**: Jarvis now has a character. Polite, distinguished, with a discreet dry wit, he addresses you with a title ("Sir"...); formal "vous", title and humour level are set per profile, and the child profile stays gentler.
+- **Gemini offered after the update**: if Gemini is not connected yet, Jarvis says so right after the update and opens the step-by-step guide. He also understands "est-ce que tu peux etre lie avec Gemini ?" and "relie-moi a Gemini", even misheard.
 - **He checks his own missions**: when a step leaves a visible result on the PC (a file, a folder), Jarvis verifies it before saying "done". Otherwise the mission pauses and he tells you what he cannot find.
 - **Safety for external content**: text from a web page, a video or the clipboard is treated as information, never as an order. A booby-trapped sentence is flagged, and Jarvis neither memorises anything nor touches the clipboard because of it.
 - **Your documents, with references**: "indexe mes documents", then "cherche dans mes documents le contrat de la voiture": Jarvis gives the file, the page (or slide, sheet, lines) and a short excerpt. Formats: text, Word, Excel, PowerPoint, PDF. Everything stays on your PC. To read PDFs on an already installed PC, run the installer again and choose "1, mettre a jour ou reparer".
@@ -64,6 +65,7 @@ Everything can be set without editing a file: right-click the reactor then Â« RÃ
 - **A window on the other screen**, "ferme toutes mes fenetres" (with confirmation), "ouvre mon dossier", "relance ta mise a jour", game patch notes.
 - **Copy and paste in the chat window**: right-click in the window above the reactor for Paste, Copy, Cut and Clear (Ctrl+C, Ctrl+X, Ctrl+V work too). Jarvis's menu stays on a right-click on the reactor. The creator can now write first.
 - **Printers and Wi-Fi**: "connecte-toi a mon imprimante" opens Windows "Printers & scanners"; for a 3D printer (Anycubic, Creality, Bambu Lab, Prusa...), Jarvis says he can't drive it yet and opens its software if installed; "a quel Wi-Fi est connecte le PC ?" gives the network name. Settings scroll bars can be dragged with the mouse.
+- **Smoother, more readable settings**: going back to a page already opened is now instant, the animation pauses while you click, and on small screens or with a large Windows scale (125 %, 150 %, 200 %) no text is cut any more (the name of the setting wraps instead).
 - **Small fixes**: "ferme la fenetre" when no window is open now answers "Aucune fenetre n'est active." instead of going to Claude.
 - **Everything from 1.80.**
 

@@ -260,6 +260,16 @@ def nouveautes(s):
         version = jarvis_claude.VERSION
     except Exception:
         version = "?"
+    try:                                     # 1.82 : les vraies nouveautés de la version, lues dans ses notes
+        import jarvis_maj
+        liste = jarvis_maj.nouveautes_de(version, maximum=6)
+    except Exception:
+        liste = ""
+    if liste:
+        return _tv(f"Je suis en version {version}. Les nouveautés : {liste}. Tout le détail est dans mes réglages, "
+                   "page « À propos ».",
+                   f"Je suis en version {version}. Les nouveautés : {liste}. Tout le détail est dans mes réglages, "
+                   "page « À propos ».")
     return _tv(f"Je suis en version {version}. Le détail de chaque version est sur la page des publications de Jarvis ; "
                "je peux aussi ouvrir mes réglages, où il y a la page « À propos » avec le lien.",
                f"Je suis en version {version}. Le détail de chaque version est sur la page des publications de Jarvis ; "

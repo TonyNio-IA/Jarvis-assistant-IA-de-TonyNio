@@ -782,7 +782,7 @@ def merci_utilisateur(notes):
         return ""
 
 
-def nouveautes_de(version, notes=None):
+def nouveautes_de(version, notes=None, maximum=3):
     """Les titres des nouveautés d'une version, en une courte phrase (« tous les navigateurs, toutes les boîtes
     mail et tous les agendas »), lus dans ses notes sur GitHub (les lignes « - **Titre** : … »). « » si rien."""
     if notes is None:
@@ -797,7 +797,7 @@ def nouveautes_de(version, notes=None):
         if len(titre) > 1 and not titre[1].isupper():
             titre = titre[0].lower() + titre[1:]
         titres.append(titre)
-        if len(titres) == 3:
+        if len(titres) == maximum:
             break
     if not titres:
         return ""
@@ -861,8 +861,13 @@ def phrase_de_version(depuis, actuelle):
     if not franchies:
         return ""
     version = max(franchies, key=_nombres)
-    if version == "1.82" and _gemini_connecte():
-        return ""                              # Gemini déjà connecté : pas de relance, la liste des nouveautés suffit
+    if version == "1.82":
+        vous = _vous()
+        if _gemini_connecte():                 # Gemini déjà connecté : pas de guide (phrase choisie par TonyNio)
+            return ("Je suis désormais un véritable majordome britannique. Pour le reste des nouveautés, demandez-moi : "
+                    "quoi de neuf ?" if vous else
+                    "Je suis désormais un véritable majordome britannique. Pour le reste des nouveautés, demande-moi : "
+                    "quoi de neuf ?")
     if version in ("1.78", "1.82"):
         # dite à TOUT LE MONDE (choix de TonyNio) : un compte Claude gratuit, ou un Gemini mal configuré, ne marche pas
         try:                                   # le guide s'ouvre juste après la phrase (une seule fois : le suivi est effacé)
@@ -871,6 +876,11 @@ def phrase_de_version(depuis, actuelle):
             threading.Timer(6.0, jarvis_guide_ia.ouvrir).start()
         except Exception as erreur:
             print("Guide Gemini (après mise à jour) :", erreur)
+    if version == "1.82":
+        return ("Je suis désormais un majordome digne de ce nom. Et bonne nouvelle : vous pouvez me donner un cerveau "
+                "gratuit. Je vous ouvre le guide pour connecter Gemini." if _vous() else
+                "Je suis désormais un majordome digne de ce nom. Et bonne nouvelle : tu peux me donner un cerveau "
+                "gratuit. Je t'ouvre le guide pour connecter Gemini.")
     return PHRASES_DE_VERSION[version]
 
 

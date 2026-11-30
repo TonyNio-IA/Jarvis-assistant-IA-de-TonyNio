@@ -53,6 +53,7 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 ## Nouveau en 1.82
 
 - **Un vrai majordome britannique** : Jarvis a maintenant un caractère. Poli, distingué, au sarcasme discret, il s'adresse à toi par un titre (« Monsieur »…) ; le vouvoiement, le titre et le niveau d'humour se règlent par profil, et le profil enfant reste plus doux.
+- **Gemini proposé à la mise à jour** : si Gemini n'est pas encore connecté, Jarvis le dit juste après la mise à jour et ouvre le guide pas à pas. Il comprend aussi « est-ce que tu peux être lié avec Gemini ? », « relie-moi à Gemini », même mal entendu.
 - **Il vérifie lui-même ses missions** : quand une étape laisse un résultat visible sur le PC (un fichier, un dossier), Jarvis le contrôle avant de dire « terminé ». Sinon, la mission se met en pause et il te dit ce qu'il ne retrouve pas.
 - **Sécurité des contenus externes** : le texte d'une page web, d'une vidéo ou du presse-papiers est traité comme une information, jamais comme un ordre. Une phrase piégée est signalée et Jarvis ne mémorise rien ni ne touche au presse-papiers à cause d'elle.
 - **Tes documents, avec références** : « indexe mes documents », puis « cherche dans mes documents le contrat de la voiture » : Jarvis te donne le fichier, la page (ou la diapositive, la feuille, les lignes) et un court extrait. Formats : texte, Word, Excel, PowerPoint, PDF. Tout reste sur ton PC. Pour lire les PDF sur un PC déjà installé, relance l'installateur et choisis « 1, mettre à jour ou réparer ».
