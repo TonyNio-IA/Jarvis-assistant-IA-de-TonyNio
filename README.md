@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.78**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.79**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -48,6 +48,13 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.79
+
+- **Micro refusé par Windows** : si Windows voit un micro mais refuse de l'ouvrir, Jarvis ne s'arrête plus et ne redémarre plus en boucle. Il affiche comment autoriser le micro (Paramètres, Confidentialité et sécurité, Microphone), garde la fenêtre de discussion utilisable et réessaie tout seul toutes les quelques secondes.
+- **« Est-ce que Gemini est connecté ? »** : Jarvis répond maintenant oui ou pas encore, au lieu de rouvrir le guide Gemini. Les ordres (« branche Gemini ») ouvrent toujours le guide.
+- **Questionnaire** : au bout de 15 demandes faites à Jarvis, une fenêtre propose trois petites questions (facultatives, une seule fois). Les réponses aident à choisir les prochaines améliorations.
+- **Tout ce qui était dans la 1.78** : Gemini gratuit, Réglages en 8 catégories, routines vocales, nouvelle installation (détail ci-dessous).
 
 ## Nouveau en 1.78
 
@@ -842,6 +849,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.79 | Micro refusé par Windows : Jarvis reste ouvert, explique quoi faire et réessaie (plus de redémarrage en boucle) ; « est-ce que Gemini est connecté ? » répond au lieu de rouvrir le guide ; questionnaire après 15 demandes ; reprend tout le contenu de la 1.78. |
 | 1.78 | Gemini gratuit (onglet Assistants), Réglages en 8 catégories avec recherche et mode Essentiel/Avancé, routines vocales, nouvelle fenêtre d'installation avec conditions, diagnostic avec conseils, « tu veux X ou Y ? », recherche dans les rappels et la mission ; installateur : empreintes SHA-256 des modèles vocaux. |
 | 1.77 | Clé API facultative de la Console Claude ; profils, messages entre profils, rendez-vous, ouvrir un fichier dans un dossier, Windows Update (« mon PC est à jour ? »), installer VLC mieux compris ; mise à jour d'un jeu ≠ mise à jour de Jarvis ; Claude Code sans Git Bash. |
 | 1.76 | Mise à jour forcée : rapports « Complet » par défaut, « répète plus lentement », vitesse de la voix, « épelle », « est-ce que Claude est ouvert / installé ? », choix entre plusieurs fichiers, permissions plus précises, notes de mise à jour des jeux, Claude plus rapide à démarrer. |

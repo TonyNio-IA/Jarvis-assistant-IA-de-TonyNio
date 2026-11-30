@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.78**
+**Français : [README.md](README.md)** · **Current version: 1.79**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -50,6 +50,13 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.79
+
+- **Microphone refused by Windows**: if Windows sees a microphone but refuses to open it, Jarvis no longer stops and restarts in a loop. It shows how to allow the microphone, keeps the chat window usable and retries on its own.
+- **"Est-ce que Gemini est connecté ?"**: Jarvis now answers yes or not yet instead of reopening the Gemini guide.
+- **Questionnaire**: after 15 requests to Jarvis, a window offers three short optional questions (once only).
+- **Everything from 1.78**: free Gemini, Settings in 8 categories, voice routines, new installer window.
 
 ## New in 1.78
 

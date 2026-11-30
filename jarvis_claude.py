@@ -93,7 +93,7 @@ def rapport(nom, *args, **kwargs):
     except Exception as erreur_rapport:
         print("(Rapports :", nom, type(erreur_rapport).__name__, ")")
 
-VERSION = "1.78"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.79"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -107,6 +107,8 @@ MICRO_ESSAIS = 3                # essais pour retrouver un micro qui se tait, av
 MICRO_ESSAI_ATTENTE = 4         # secondes d'attente d'un son à chaque essai
 MICRO_MESSAGE_DUREE = 120       # le message « Aucun micro détecté » reste affiché environ 2 minutes
 MICRO_MESSAGE = "Aucun micro détecté. Branche-en un, ou écris-moi ici : je réponds quand même."
+MICRO_REFUSE_MESSAGE = ("Windows refuse d'ouvrir le micro. Ouvre Paramètres, Confidentialité et sécurité, Microphone, "
+                       "et autorise les applications de bureau. Tu peux m'écrire ici en attendant.")
 MICRO_ABANDON = 600             # sans micro depuis 10 minutes (et rien d'écrit depuis 1 minute) : Jarvis se relance
 REPOS_APRES = 3.0             # secondes de silence avant le repos
 SEUIL_SON_MIN = 0.008         # un son plus fort que ce niveau (0 à 1) relance l'écoute...
@@ -2297,6 +2299,12 @@ def traiter(demande, recognizer):
     print("Demande :", demande)
     debut_traitement = time.time()
     rapport("demande", demande)                    # demandes refaites ou annulées juste après
+    try:
+        if not jarvis_enfant.actif():              # 1.79 : questionnaire au bout de 15 demandes (jamais en profil enfant)
+            import jarvis_rapports_ui
+            jarvis_rapports_ui.apres_demande()
+    except Exception as erreur_questionnaire:
+        print("(Questionnaire :", type(erreur_questionnaire).__name__, ")")
     whisper_ici, duree_whisper = duree_whisper, 0.0
     mesure = (f"Whisper {whisper_ici:.1f} s, " if whisper_ici else "")
     minuscules = demande.lower()
@@ -3055,10 +3063,47 @@ class _MicroRobuste:
 
     def __enter__(self):
         global _micro_actif
-        self.flux = _ouvrir_micro()
-        self.flux.start()
+        try:
+            self.flux = _ouvrir_micro()
+            self.flux.start()
+        except Exception as erreur:
+            self.fermer()
+            self._attendre_ouverture(erreur)         # micro vu par Windows mais refusé : on attend, sans s'arrêter
         _micro_actif = self
         return self
+
+    def _attendre_ouverture(self, erreur):
+        """Windows voit un micro mais refuse de l'ouvrir (confidentialité, autre application, pilote) : avant, Jarvis
+        s'arrêtait et le gardien le relançait toutes les 7 secondes, sans fin. Maintenant il reste ouvert, dit pourquoi
+        (la fenêtre de discussion marche) et réessaie tout seul, jusqu'à ce que le micro s'ouvre."""
+        print("Micro refusé par Windows :", erreur)
+        try:
+            rapport("ecoute", "micro_refuse")
+        except Exception:
+            pass
+        etat("erreur", "Micro refusé")
+        sous_titre(MICRO_REFUSE_MESSAGE)
+        debut = time.time()
+        message = True
+        while True:
+            _patienter(6)
+            try:
+                sd._terminate()
+                sd._initialize()
+            except Exception:
+                pass
+            try:
+                self.flux = _ouvrir_micro()
+                self.flux.start()
+                print("(Micro ouvert.)")
+                sous_titre("")
+                etat("veille")
+                return
+            except Exception:
+                self.fermer()
+            if message and time.time() - debut >= MICRO_MESSAGE_DUREE:
+                sous_titre("")
+                message = False
 
     def __exit__(self, *args):
         global _micro_actif

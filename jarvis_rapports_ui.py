@@ -342,7 +342,7 @@ def _message(genre):
     r.mainloop()
 
 
-# ---------- Le questionnaire (une seule fois, au bout d'une semaine) ----------
+# ---------- Le questionnaire (une seule fois, au bout de 15 demandes) ----------
 
 QUESTIONS = (("aime", "Qu'est-ce que vous aimez le plus dans Jarvis ?"),
              ("gene", "Qu'est-ce qui vous gêne ou marche mal ?"),
@@ -358,7 +358,7 @@ def _questionnaire():
     accent = _accent()
     r, sc = _fenetre("Jarvis - Trois petites questions", 580, 600)
     _titre(r, "Trois petites questions", accent)
-    tk.Label(r, text="Vous utilisez Jarvis depuis une semaine. Vos réponses aident à décider des prochaines "
+    tk.Label(r, text="Vous venez de faire une quinzaine de demandes à Jarvis. Vos réponses aident à décider des prochaines "
                      "améliorations. Une minute suffit ; aucune réponse n'est obligatoire.",
              bg=FOND, fg=TEXTE, font=("Segoe UI", 10), wraplength=int(530 * sc), justify="left").pack(anchor="w", padx=24)
     zones = {}
@@ -419,6 +419,25 @@ def commande(t):
 
 def ouvrir_page_info():
     webbrowser.open(PAGE_INFO)
+
+
+_questionnaire_session = {"vu": False}
+
+
+def apres_demande():
+    """1.79 : appelé après chaque demande ; au bout de 15 demandes, le questionnaire s'ouvre (une fois par session),
+    quelques secondes après la réponse, et seulement si la fenêtre d'accord n'est plus à montrer."""
+    if _questionnaire_session["vu"]:
+        return
+    try:
+        if not jarvis_rapports.questionnaire_a_proposer() or jarvis_rapports.a_demander():
+            return
+    except Exception:
+        return
+    _questionnaire_session["vu"] = True
+    t = threading.Timer(25.0, ouvrir_questionnaire)
+    t.daemon = True
+    t.start()
 
 
 def au_demarrage(dire=None):

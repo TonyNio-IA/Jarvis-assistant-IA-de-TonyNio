@@ -325,6 +325,19 @@ _VERBE = re.compile(r"\b(?:branch\w*|connect\w*|ajout\w*|configur\w*|install\w*|
 _AUTRES = re.compile(r"\b(?:chat ?gpt|openai|mistral|groq|deepseek|claude|copilot|ollama|grok)\b")
 
 
+# Une question sur l'état (« est-ce que Gemini est connecté ? », « Gemini est déjà branché ? »), pas un ordre
+_QUESTION_ETAT = re.compile(r"\b(?:est|sont|suis|es|ai|as|deja)\b.{0,40}\b(?:connecte|branche|configure|installe|ajoute|active)s?\b"
+                            r"|\b(?:et|gemini) (?:connecte|branche)s?\W*$")
+
+
+def _gemini_branche():
+    try:
+        import jarvis_assistants
+        return any(c.get("fournisseur") == "gemini" for c in jarvis_assistants.charger().get("comptes", []))
+    except Exception:
+        return False
+
+
 def commande(t):
     s = _norm(t).replace("'", " ").replace("-", " ")
     if not _OBJET.search(s) or not _VERBE.search(s) or _AUTRES.search(s):
@@ -340,6 +353,10 @@ def commande(t):
             return "Brancher une IA, c'est pour les adultes de la maison : demande à un parent."
     except Exception:
         pass
+    if _QUESTION_ETAT.search(s):                      # « est-ce que Gemini est connecté ? » : une question, pas un ordre
+        if _gemini_branche():
+            return "Oui, Gemini est connecté. Tu peux me poser ta question."
+        return "Pas encore. Dis : branche Gemini, et je te guide pas à pas."
     pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     subprocess.Popen([pythonw if os.path.exists(pythonw) else sys.executable, os.path.abspath(__file__)],
                      creationflags=_SANS_FENETRE)

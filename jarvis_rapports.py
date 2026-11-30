@@ -49,6 +49,7 @@ INTERVALLE_SIGNAL = 3600            # compteur anonyme : toutes les heures
 INTERVALLE_RAPPORT = 900            # rapport technique : tous les quarts d'heure, s'il y a du nouveau (1.75 ; avant : 1 heure)
 ESSAIS = 3                          # un envoi qui échoue est retenté 3 fois, puis abandonné
 JOURS_QUESTIONNAIRE = 7
+DEMANDES_QUESTIONNAIRE = 15      # 1.79 : le questionnaire s'ouvre après 15 demandes à Jarvis
 JOURS_RAPPEL = 14                   # un seul rappel, deux semaines après un « non merci »
 MAX_EVENEMENTS = 3000
 DELAI_NOUVEL_ESSAI = 900            # un envoi qui a échoué (pas de réseau...) est retenté un quart d'heure plus tard
@@ -230,9 +231,9 @@ def a_demander():
 
 
 def questionnaire_a_proposer():
+    """1.79 : au bout de 15 demandes faites à Jarvis (et non plus au bout d'une semaine), une seule fois."""
     d = _lire()
-    return (not d.get("questionnaire") and time.time() - d.get("premier_lancement", time.time())
-            > JOURS_QUESTIONNAIRE * 86400)
+    return (not d.get("questionnaire") and int(d.get("demandes") or 0) >= DEMANDES_QUESTIONNAIRE)
 
 
 # ---------- Nettoyage des textes ----------
@@ -454,6 +455,11 @@ def categorie(texte):
 
 def demande(texte):
     """Appelé au début de chaque demande : repère les demandes refaites et les annulations."""
+    with _verrou:
+        d = _lire()
+        if not d.get("questionnaire") and int(d.get("demandes") or 0) < DEMANDES_QUESTIONNAIRE + 5:
+            d["demandes"] = int(d.get("demandes") or 0) + 1       # 1.79 : compte les demandes jusqu'au questionnaire
+            _ecrire()
     maintenant = time.time()
     avant = _derniere_demande.copy()
     _derniere_demande.update(t=maintenant, texte=texte, action=False)
