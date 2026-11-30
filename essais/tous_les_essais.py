@@ -43,8 +43,10 @@ def lancer(commande, delai=420):
     try:
         p = subprocess.run(commande, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=delai,
                            cwd=ICI, creationflags=0x08000000,
-                           env=(dict(os.environ, PYTHONIOENCODING="utf-8") if os.path.basename(commande[-1]) in VRAI_DEPOT
-                                else dict(os.environ, PYTHONIOENCODING="utf-8", JARVIS_JOURNAL_ESSAI=JOURNAL_ESSAI)))
+                           env=(dict(os.environ, PYTHONIOENCODING="utf-8", JARVIS_STYLE_ESSAI="naturel")
+                                if os.path.basename(commande[-1]) in VRAI_DEPOT
+                                else dict(os.environ, PYTHONIOENCODING="utf-8", JARVIS_JOURNAL_ESSAI=JOURNAL_ESSAI,
+                                          JARVIS_STYLE_ESSAI="naturel")))      # les anciens essais testent l'ancien ton
         sortie, code = (p.stdout + "\n" + p.stderr), p.returncode
     except subprocess.TimeoutExpired:
         sortie, code = "", "délai dépassé"

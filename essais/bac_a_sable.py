@@ -17,7 +17,27 @@ def noter(quoi):
 
 
 # ---------- 1. une copie des programmes, à part ----------
+import atexit, time as _t
+# ménage des copies laissées par d'anciens passages (plus d'une heure)
+for _vieux in glob.glob(os.path.join(tempfile.gettempdir(), "jarvis-bac-a-sable-*")):
+    try:
+        if _t.time() - os.path.getmtime(_vieux) > 3600:
+            shutil.rmtree(_vieux, ignore_errors=True)
+    except OSError:
+        pass
 DOSSIER = tempfile.mkdtemp(prefix="jarvis-bac-a-sable-")
+
+
+def _menage():
+    # sous Windows on ne peut pas effacer le dossier courant : on en sort d'abord
+    try:
+        os.chdir(SOURCE)
+    except OSError:
+        pass
+    shutil.rmtree(DOSSIER, ignore_errors=True)
+
+
+atexit.register(_menage)
 for f in glob.glob(os.path.join(SOURCE, "jarvis_*.py")):
     shutil.copy(f, DOSSIER)
 for nom in ("config.json", "ville.txt", "applications.json", "accueil.json", "reglages_voix.json", "rapports.json"):
@@ -234,4 +254,4 @@ if __name__ == "__main__":
     for r in resultats:
         if not r["traitee"]:
             print("  NON :", r["phrase"], "->", (str(r["reponse"]) or "")[:90])
-    shutil.rmtree(DOSSIER, ignore_errors=True)
+    _menage()

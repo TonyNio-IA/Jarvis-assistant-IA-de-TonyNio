@@ -68,7 +68,9 @@ import json, tempfile
 m.FICHIER_SUIVI = os.path.join(tempfile.mkdtemp(), "suivi.json")
 json.dump({"depuis": "1.80", "vers": "1.82"}, open(m.FICHIER_SUIVI, "w", encoding="utf-8"))
 m.version_actuelle = lambda: "1.82"
-m.notes_de = lambda v: open(r"C:\Jarvis\tests\notes_182_release.txt", encoding="utf-8").read()
+NOTES = ("## Nouveau en 1.82\n\n- **Un vrai majordome britannique** : ...\n- **Gemini proposé à la mise à jour** : ...\n"
+         "- **Il vérifie lui-même ses missions** : ...\n- **Sécurité des contenus externes** : ...\n")
+m.notes_de = lambda v: NOTES                       # (les notes de la vraie publication ne sont pas dans le dépôt)
 m.notes_depuis = lambda d, a: []
 del ouverts[:]
 bilan = m.bilan_au_demarrage()
