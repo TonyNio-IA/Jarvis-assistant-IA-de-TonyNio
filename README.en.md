@@ -28,7 +28,7 @@ An animated reactor sits in a corner of the screen and shows what Jarvis is doin
 
 ## The settings window
 
-Everything can be set without editing a file: right-click the reactor then « Réglages… », or say « **Jarvis, ouvre les réglages** ». Every change applies live, with a preview of the reactor. Tabs are grouped by family (sound and voice, assistants, people, memory and privacy, appearance and system, help) and can be browsed with the keyboard (Tab, arrows, Enter).
+Everything can be set without editing a file: right-click the reactor then « Réglages… », or say « **Jarvis, ouvre les réglages** ». Every change applies live, with a preview of the reactor. Settings are grouped in 8 categories (Voix et son, Assistants, Personnes, Vie privée, Apparence, Mon PC, Aide, À propos), with a search bar, and can be browsed with the keyboard (Tab, arrows, Enter).
 
 <p align="center">
 <img src="docs/reglages_apparence.png" alt="Settings: themes, colours and reflections of the reactor" width="49%">
@@ -36,6 +36,7 @@ Everything can be set without editing a file: right-click the reactor then « R�
 <img src="docs/reglages_son.png" alt="Settings: beeps, voice, speed and microphone sensitivity" width="49%">
 <img src="docs/reglages_profils.png" alt="Settings: one profile per household member" width="49%">
 <img src="docs/reglages_aide.png" alt="Settings: every command, with search" width="49%">
+<img src="docs/reglages_assistants.png" alt="Settings, Assistants: free Gemini to start, Claude as the main assistant" width="49%">
 <img src="docs/reglages_a_propos.png" alt="Settings, About tab: version, updates and uninstall" width="49%">
 </p>
 
@@ -138,7 +139,7 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Follow-ups**: "and tomorrow?" right after the weather or the date (3 minutes, in memory only); a reminder, timer or alarm without a duration makes Jarvis ask for it; a timer just set can be corrected.
 - **Fixed**: "close yourself" closed the "Three quick questions" window.
 - **New optional "Graphite" theme** (the default theme is unchanged).
-- **Main window** says why something is wrong (no microphone, Claude problem, offline). **Settings** grouped by family and usable with the keyboard.
+- **Main window** says why something is wrong (no microphone, Claude problem, offline). **Settings** grouped in 8 categories, with search, and usable with the keyboard.
 - **Install and updates**: "Step 2 of 3", a progress bar that moves when a step is done, and errors that say what to do.
 - **Tested for real** (28/11/2026): on a modest PC (Celeron, display scaled to 200 %), a fresh install of 1.71 with the .exe file, Jarvis starting and working, then uninstalling: the whole journey went well. The forced update reached users' PCs on its own, including from 1.69.
 

@@ -26,7 +26,7 @@ Un réacteur animé, toujours visible dans un coin de l'écran, montre ce qu'il 
 
 ## La fenêtre de réglages
 
-Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « Réglages… », ou « **Jarvis, ouvre les réglages** ». Chaque changement s'applique en direct, avec un aperçu du réacteur. Les onglets sont rangés par familles (Audio et voix, Assistants, Personnes, Mémoire et confidentialité, Apparence et système, Aide) et se parcourent aussi au clavier (Tab, flèches, Entrée).
+Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « Réglages… », ou « **Jarvis, ouvre les réglages** ». Chaque changement s'applique en direct, avec un aperçu du réacteur. Les réglages sont rangés en 8 catégories (Voix et son, Assistants, Personnes, Vie privée, Apparence, Mon PC, Aide, À propos), avec une barre de recherche, et se parcourent aussi au clavier (Tab, flèches, Entrée).
 
 <p align="center">
 <img src="docs/reglages_apparence.png" alt="Réglages : thèmes, couleurs et reflets du réacteur" width="49%">
@@ -34,6 +34,7 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 <img src="docs/reglages_son.png" alt="Réglages : bips, voix, vitesse et sensibilité du micro" width="49%">
 <img src="docs/reglages_profils.png" alt="Réglages : un profil par personne du foyer" width="49%">
 <img src="docs/reglages_aide.png" alt="Réglages : toutes les commandes, avec recherche" width="49%">
+<img src="docs/reglages_assistants.png" alt="Réglages, Assistants : Gemini gratuit pour commencer, Claude comme assistant principal" width="49%">
 <img src="docs/reglages_a_propos.png" alt="Réglages, onglet À propos : la version, les mises à jour et la désinstallation" width="49%">
 </p>
 
@@ -151,7 +152,7 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Corrigé** : « ferme-toi » fermait la fenêtre « Trois petites questions » au lieu de mettre Jarvis en veille.
 - **Nouveau thème « Graphite »** (en option : le thème par défaut ne change pas) : graphite et bleu nuit, accent cyan. Réglages, Apparence, ou « mets le thème graphite ».
 - **Fenêtre principale** : en cas de souci, le titre dit pourquoi (« Pas de micro », « Problème avec Claude », « sans réseau »).
-- **Réglages** rangés par familles (Audio et voix, Assistants, Personnes, Mémoire et confidentialité, Apparence et système, Aide), utilisables au clavier (Tab, flèches, Entrée).
+- **Réglages** rangés en 8 catégories (Voix et son, Assistants, Personnes, Vie privée, Apparence, Mon PC, Aide, À propos), avec recherche, utilisables au clavier (Tab, flèches, Entrée).
 - **Installation et mises à jour** : la fenêtre dit « Étape 2 sur 3 », la barre avance quand une étape est finie, et une erreur explique quoi faire. Désinstallation au thème et au clavier.
 - **Vérifié en vrai** (28/11/2026) : sur un PC modeste (Celeron, écran à l'échelle 200 %), installation neuve de la 1.71 avec le fichier .exe, Jarvis qui démarre et fonctionne, puis désinstallation : tout le parcours s'est bien passé. La mise à jour forcée est arrivée d'elle-même sur les PC des utilisateurs, y compris depuis la 1.69.
 
