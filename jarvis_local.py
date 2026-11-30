@@ -1098,6 +1098,41 @@ def _claude_installe():
         return False
 
 
+# 1.82 : Gemini (ou un autre assistant) répond qu'il ne peut pas vérifier sur Internet : Jarvis propose Google
+_SANS_INTERNET = re.compile(r"\b(?:pas (?:d'|de |)acces (?:a |aux |)(?:internet|web|informations? (?:recentes?|en temps reel|a jour))|"
+                            r"pas de connexion (?:a |)internet|sans acces (?:a |)internet|"
+                            r"(?:ne |n')(?:peux|puis|peut) pas (?:la |les |le |)(?:verifier|consulter|chercher|rechercher)\b"
+                            r"(?:.{0,40}\b(?:internet|en ligne|web|site))?|"
+                            r"je ne (?:dispose|dispos) pas (?:d'informations? )?(?:recentes?|a jour))")
+
+
+def proposer_google_apres_ia(demande, reponse, demander_confirmation, ouvrir):
+    """Si la réponse de l'assistant dit qu'il n'a pas Internet, Jarvis ajoute « Voulez-vous que je la cherche sur
+    Google ? » et ouvre la recherche sur « oui ». Renvoie la réponse (inchangée sinon). Jamais en mode enfant ou invité."""
+    texte = _phrase(str(reponse or ""))
+    if not demande or not _SANS_INTERNET.search(texte):
+        return reponse
+    try:
+        import jarvis_enfant
+        import jarvis_extras
+        if jarvis_enfant.actif() or jarvis_extras.invite():
+            return reponse
+    except Exception:
+        pass
+    question = re.sub(r"^\W*jarvis\W+", "", str(demande), flags=re.I).strip(" ?!.,;:«»\"")
+    if len(question) < 3:
+        return reponse
+    adresse = "https://www.google.com/search?q=" + urllib.parse.quote_plus(question)
+
+    def lancer():
+        ouvrir(adresse)
+        return "Je lance la recherche."
+    demander_confirmation(lancer)
+    fin = (" Voulez-vous que je la cherche sur Google ? Dites oui." if _vous()
+           else " Veux-tu que je la cherche sur Google ? Dis oui.")
+    return str(reponse).rstrip() + fin
+
+
 def sans_claude(t, brut, demander_confirmation, ouvrir):
     """Sans Claude : une question que Jarvis ne sait pas traiter lui-même. Il propose de la chercher sur Google
     (ou les actualités) et ne le fait qu'après un « oui » (un bruit mal compris n'ouvre donc pas le navigateur)."""

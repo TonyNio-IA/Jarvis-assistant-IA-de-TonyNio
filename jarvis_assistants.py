@@ -131,9 +131,13 @@ def consigne(longue=False):
         texte += ("Réponds en 1 à 4 phrases courtes, simples, faciles à écouter : pas de listes, pas de tableaux, "
                   "pas de mise en forme, pas d'émojis. ")
     texte += ("Réponds directement, sans dire bonjour, sans répéter la question, et n'emploie le prénom que très rarement. ")
-    texte += ("Tu n'as pas accès à Internet ni à l'ordinateur : si on te demande une information très récente "
-              "(actualités, météo, scores) ou une action sur l'ordinateur (modifier ou chercher un fichier, par exemple), "
-              "dis simplement et gentiment que cette demande-là n'est pas possible pour le moment. Ne dis jamais que tu "
+    texte += ("Tu n'as pas accès à Internet ni à l'ordinateur. Pour une information qui ne change pas (un film ou un "
+              "jeu déjà sorti et sa note, l'histoire, la géographie, la science...), réponds avec ce que tu sais, en "
+              "précisant « d'après mes connaissances » si un chiffre peut varier selon les sites. Seulement si on te "
+              "demande une information très récente (actualités, météo, scores, prix du jour), dis simplement que tu ne "
+              "peux pas la vérifier sur Internet : Jarvis proposera lui-même de la chercher sur Google. Pour une action "
+              "sur l'ordinateur (modifier ou chercher un fichier, par exemple), dis simplement et gentiment que cette "
+              "demande-là n'est pas possible pour le moment. Ne dis jamais que tu "
               "ne sais pas ouvrir ou lancer des applications : Jarvis le fait lui-même. "
               "Tu ne fais JAMAIS d'action toi-même : n'écris jamais que tu lances, ouvres, fermes, déplaces, mets de la "
               "musique ou que c'est fait, car ce serait faux. Si on te demande une action, dis seulement que Jarvis "

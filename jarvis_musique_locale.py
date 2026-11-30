@@ -22,7 +22,8 @@ _LECTEUR = r"(?:media ?player|lecteur (?:multimedia|windows media|de musique|aud
 _SA_MUSIQUE = (r"(?:(?:ma|mes|mon|ta|ton)\s+(?:toute\s+)?(?:musiques?|chansons?|morceaux?|titres?|bibliotheque(?: musicale)?|"
                r"playlist|dossier musique|dossier de musique|dossier musiques?)"
                r"|toute\s+(?:ma|la)\s+musique|(?:dossier|repertoire)\s+(?:de\s+)?musiques?"
-               r"|musiques?\s+(?:de mon|du|sur mon|de l'|dans mon|dans le)\s*(?:dossier|pc|ordinateur|ordi|disque|telephone)?\s*(?:musiques?)?"
+               # « la musique du PC », « musique de mon dossier » ; mais « la musique du générique de X » n'est pas le PC
+               r"|musiques?\s+(?:de mon|du|sur mon|de l'|dans mon|dans le)\s*(?:dossier|pc|ordinateur|ordi|disque|telephone)\b\s*(?:musiques?)?"
                r"|musiques?\s+(?:locale|locales|enregistree|enregistrees|telechargee|telechargees|stockee|stockees))")
 _AILLEURS = re.compile(r"\b(?:youtube|spotify|deezer|apple music|amazon music|qobuz|tele|television|tv|freebox|apple tv|"
                        r"enfant|kids|radio|netflix|disney|ps5|playstation|console)\b")

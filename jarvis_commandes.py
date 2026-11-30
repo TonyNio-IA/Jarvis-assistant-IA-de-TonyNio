@@ -1810,7 +1810,7 @@ def _youtube(recherche):
     return m.group(1), titre
 
 
-_MOTS_MUSIQUE = r"\b(musiques?|chansons?|morceaux?|titre|clip|vidéos?|video|youtube|album|playlist)\b"
+_MOTS_MUSIQUE = r"\b(musiques?|chansons?|morceaux?|titre|clip|vidéos?|video|youtube|album|playlist|génériques?|generiques?)\b"
 
 
 _PAS_UN_TITRE = (r"\b(applications?|applis?|fenêtres?|écran|ecran|ordinateur|ordi|pc|programmes?|logiciels?|dossiers?|"
@@ -1849,6 +1849,8 @@ def _commande_musique(t):
 
 
 def _commande_musique_adulte(t):
+    # « je lance la musique ... » : « Jarvis, lance » mal entendu (rapport du 30/11/2026)
+    t = re.sub(r"^\W*(?:jarvis\W+)?je\s+(lance|mets|joue)\b", r"\1", t)
     if re.fullmatch(r"\W*(?:jarvis\W+)?(?:lance|lancer|mets|ouvre|démarre)\s+(?:le site\s+|l'application\s+|l'appli\s+|l'app\s+|le logiciel\s+)?youtube\W*", t):
         return None                              # « lance YouTube » : on ouvre YouTube (plus bas), sans musique
     # « mets » est souvent entendu « mais », « mes » ou « les » : on le rétablit quand la
@@ -1874,6 +1876,10 @@ def _commande_musique_adulte(t):
                            r"un morceau|le titre|le clip|la vidéo|une vidéo|la video|une video|l'album|la playlist|du|de la|des|de l'|de|un peu de)\b",
                            " ", recherche)
     recherche = " ".join(recherche.split()).strip(" .,!?")
+    # « ..., c'est le générique de Dragon Ball Super, le remake » : on cherche le générique, pas toute la phrase
+    generique = re.search(r"\bg[ée]n[ée]riques?\s+(?:de |du |des |d'|de l')?(?:la |le |l'|les )?([^,.;!?]{3,60})", t)
+    if generique:
+        recherche = "générique " + generique.group(1).strip()
     if recherche in ("musique", "musiques", "de musique", "les musiques"):
         recherche = ""
     precise = bool(recherche)

@@ -623,6 +623,8 @@ def ouvrir_par_nom(s):
     if genre in _GENRES_NOMS and genre not in nom.split():
         recherche = f"{genre} {nom}"          # « facture Coralie » : le mot « facture » fait partie du nom du fichier
     res = chercher_par_nom(recherche, genre)
+    if not res and genre == "musique":
+        return None           # « lance la musique du générique de X » : pas un fichier du PC, c'est YouTube qui la trouvera
     if not res:
         return f"Je n'ai rien trouvé qui ressemble à « {nom} » dans tes dossiers habituels (Bureau, Documents, Téléchargements, Images, Musique, Vidéos)."
     _choix_fichier["liste"] = []

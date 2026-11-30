@@ -2559,6 +2559,15 @@ def traiter(demande, recognizer):
         reponse = jarvis_ecran.appliquer_copie(reponse)        # texte corrigé ou traduit -> presse-papiers
         reponse = re.sub(r"[*_#`>]", "", reponse)
         reponse = jarvis_memoire.appliquer_balises(reponse) or "C'est noté."
+        if par_ia and par_ia != "claude":       # 1.82 : Gemini n'a pas Internet -> Jarvis propose la recherche Google
+            try:
+                import jarvis_local
+                import jarvis_web
+                reponse = jarvis_local.proposer_google_apres_ia(derniers_textes[0] if derniers_textes else demande, reponse,
+                                                                 jarvis_commandes.demander_confirmation,
+                                                                 jarvis_web.ouvrir_devant)
+            except Exception as erreur_google:
+                print("Proposition Google après l'assistant :", erreur_google)
         # 1.82 : qui a vraiment répondu (Claude, Gemini ou autre assistant), sinon le rapport disait « Claude » pour Gemini
         jarvis_memoire.noter_echange(derniers_textes[0] if derniers_textes else demande, reponse, par_ia or "claude", demande)
     derniere_reponse = reponse
