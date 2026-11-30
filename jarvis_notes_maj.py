@@ -37,7 +37,7 @@ def _simple(s):
 
 # (motif du nom, nom affiché, page qui liste les notes, site, adresse du site)
 _PAGES = [
-    (r"league of legends|\blol\b|\bleague\b", "League of Legends", "https://www.leagueoflegends.com/fr-fr/news/tags/patch-notes/",
+    (r"league of legends|\blol\b|(?<!rocket )\bleague\b", "League of Legends", "https://www.leagueoflegends.com/fr-fr/news/tags/patch-notes/",
      "https://www.leagueoflegends.com"),
     (r"valorant", "Valorant", "https://playvalorant.com/fr-fr/news/tags/patch-notes/", "https://playvalorant.com"),
 ]
@@ -82,6 +82,11 @@ _MOTS_VIDES = frozenset("ouvre ouvrir lance lancer fais fait faire une un la le 
                         "lui elle qui que qu donne dis lis montre resume resumer jarvis peux peut tu me te y a il jeu jeux video "
                         "ce nouveau nouvelle".split())
 
+_PAS_UN_JEU = frozenset("oui non tu je il on nous vous peux peut pouvez dois doit faut vas va installer installe "
+                        "installes installez installation attends attendre attend lance lancer lancez fais faire telecharge "
+                        "telecharger importante important urgente urgent critique obligatoire disponible disponibles "
+                        "terminee termine finie fini prete pret encours".split())
+
 
 def demande(brut):
     """Le nom du jeu si la phrase demande les notes de mise à jour / de patch d'un jeu, sinon None."""
@@ -109,7 +114,7 @@ def demande(brut):
                       r"changelog|\bupdates?)\s+(?:(?:de|du|des|d'|sur|dans|pour|a propos de|concernant)\s*)?"
                       r"|(?:nouveautes?|quoi de neuf)\s+(?:de|du|des|d'|sur|dans|pour|a propos de|concernant)\s*)"
                       r"(?:(?:la|le|l'|les|jeu|du jeu|de la)\s+)*(?P<j>[a-z0-9][a-z0-9' :\-\.&]*)$",
-                      r"^(?:(?:le|la|les|l')\s*)?(?:(?:jeu|du jeu)\s+)?(?P<j>[a-z0-9][a-z0-9' :\-\.&]*?)\s+"
+                      r"^(?:(?:le|la|les)\s+|l')?(?:(?:jeu|du jeu)\s+)?(?P<j>[a-z0-9][a-z0-9' :\-\.&]*?)\s+"
                       r"(?:mises? a jour|\bmaj\b|\bpatch(?:s|e?notes?)?|notes? de patch|nouveautes?|changelog|\bupdates?)$"):
             m = re.search(motif, s)
             if m:
@@ -124,12 +129,18 @@ def demande(brut):
         break
     if not candidat or re.search(_MAJ, candidat):
         return None
+    if set(re.split(r"[\s']+", candidat)) & _PAS_UN_JEU:     # (avant de retirer les verbes : « lance la mise à jour »)
+        return None
     candidat = re.sub(r"^(?:" + _VERBES + r")", "", candidat).strip()
     candidat = re.sub(r"^(?:de |du |d'|des |la |le |l'|jeu |du jeu )+", "", candidat).strip()
     if not candidat or len(candidat) > 40 or len(candidat.split()) > 5 or _NON_JEU.match(candidat):
         return None
     if not [w for w in re.split(r"[\s']+", candidat) if w and w not in _MOTS_VIDES]:
         return None                                   # « ouvre la dernière mise à jour », « fais une mise à jour »
+    # 30/11 : « mise à jour importante », « oui tu peux installer la mise à jour », « attends une mise à jour »,
+    # « je m'installe » : une phrase de conversation ou un adjectif, pas le nom d'un jeu
+    if set(re.split(r"[\s']+", candidat)) & _PAS_UN_JEU:
+        return None
     return candidat
 
 

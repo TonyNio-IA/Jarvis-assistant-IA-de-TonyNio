@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.82**
+**Français : [README.md](README.md)** · **Current version: 1.83**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -51,6 +51,16 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.83
+
+- **A holographic 3D reactor**: the reactor becomes a glowing glass globe standing on a holographic platform, with orbiting rings, a sphere of light threads turning around the core, and translucent glass top and bottom windows. Time, date and weather are shown large in the corners. Everything else is unchanged: chat window, right-click, moving, gauges, themes, discreet mode, child mode, holidays, alerts and reminders.
+- **Modest PCs keep the old reactor**: this is the "Mode leger" setting (Settings > System > Speed). Automatic: Jarvis chooses from the PC's power. Always: the old, lighter reactor. Never: the holographic reactor. The change shows within a few seconds. When idle, the animation runs at 10 frames per second to save the processor.
+- **Jarvis's memory in Obsidian**: if Obsidian is linked (Settings > People > Accounts), Jarvis files what he remembers in a "Memoire de Jarvis" folder: one note per theme, one note per person or thing he knows, and a daily journal of what he learns. Obsidian's graph view shows the whole web of his memories. Whatever you change in these notes, he knows at once. Full help: "comment utiliser Obsidian".
+- **Better organised memory**: new themes (films, series and music; trips and outings; garden; sport...), and better understood sentences.
+- **Fixes from the reports**: no more crash when the Windows clock goes back; if the sound output changes (headset unplugged, Bluetooth speaker), Jarvis finds it again instead of staying silent; "mise a jour importante" or "tu peux installer la mise a jour" are no longer taken for a game name; "Rocket League" is no longer confused with League of Legends; without Internet, Gemini offers a Google search; a cartoon opening theme is found on YouTube.
+- **Settings**: the "Name" box of a custom theme is clearly visible (the cursor goes there by itself), and the reactor preview only appears in the Appearance tab.
+- **Everything from 1.82.**
 
 ## New in 1.82
 

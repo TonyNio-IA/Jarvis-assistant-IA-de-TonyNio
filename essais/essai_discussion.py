@@ -69,7 +69,9 @@ verifier("la discussion est au-dessus du réacteur", zone.bottom <= aff.yr)
 # le panneau du bas = les jauges système (66, ou 30 sans elles) + les deux marges : mesuré sur la vraie formule
 import jarvis_reacteur as _rr
 verifier("le panneau du bas garde la taille prévue (jauges : 66 + marges)",
-         aff.h - (aff.yr + aff.d) <= int((66 if _rr.AFFICHER_SYSTEME else 30) * aff.s) + 2 * aff.m + 1)
+         aff.h - (aff.yr + aff.d) - aff.socle <= int((66 if _rr.AFFICHER_SYSTEME else 30) * aff.s) + 2 * aff.m + 1)
+# Mode Holo : le devant de la table (socle) se place entre le réacteur et le panneau
+verifier("Mode Holo : le panneau commence sous le devant de la table", aff.yp == aff.yr + aff.d + aff.socle)
 
 # --- La demande dite : écrite au fil de l'eau, puis entière
 r.etat_actuel = "ecoute"

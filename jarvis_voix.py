@@ -237,7 +237,18 @@ def _jouer_echantillons(echantillons, freq=FREQ, interruption=None):
     except Exception:
         spectres = None
     duree = len(echantillons) / freq
-    sd.play(echantillons, freq)
+    try:
+        sd.play(echantillons, freq)
+    except sd.PortAudioError as erreur:
+        # la sortie son a changé depuis le lancement (casque débranché, enceinte Bluetooth...) : la liste des
+        # appareils est relue, puis un second essai (vu le 30/11 : « Invalid device », Jarvis muet)
+        print("Sortie son introuvable (", erreur, ") : nouvel essai avec la sortie actuelle de Windows.")
+        try:
+            sd._terminate()
+            sd._initialize()
+            sd.play(echantillons, freq)
+        except Exception:
+            raise erreur
     debut = time.time()
     try:
         while True:

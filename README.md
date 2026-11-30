@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.82**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.83**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -49,6 +49,16 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.83
+
+- **Un réacteur holographique en 3D** : le réacteur devient un globe de verre lumineux posé sur une plateforme holographique, avec des anneaux en orbite, une sphère de fils de lumière qui tourne autour du cœur, et des fenêtres du haut et du bas en verre translucide. L'heure, la date et la météo s'affichent en grand dans les coins. Tout le reste ne change pas : fenêtre de discussion, clic droit, déplacement, jauges, thèmes, mode discret, mode enfant, fêtes, alertes et rappels.
+- **Les PC modestes gardent l'ancien réacteur** : c'est le réglage « Mode léger » (Réglages > Système > Vitesse). Automatique : Jarvis choisit selon la puissance du PC. Toujours : l'ancien réacteur, plus économe. Jamais : le réacteur holographique. Le changement se voit en quelques secondes. En veille, l'animation tourne à 10 images par seconde pour économiser le processeur.
+- **La mémoire de Jarvis dans Obsidian** : si Obsidian est relié (Réglages > Personnes > Comptes), Jarvis range ce qu'il retient dans un dossier « Mémoire de Jarvis » : une note par thème, une note par personne ou chose qu'il connaît, et un journal de ce qu'il apprend chaque jour. La vue graphique d'Obsidian montre toute la toile de ses souvenirs. Ce que tu modifies dans ces notes, il le sait aussitôt. Aide complète : « comment utiliser Obsidian ».
+- **Une mémoire mieux rangée** : de nouveaux thèmes (films, séries et musique ; voyages et sorties ; jardin ; sport…), et des phrases mieux comprises (« va à la piscine », « tous les samedis », « mes sœurs »).
+- **Corrections tirées des rapports** : plus de plantage quand l'horloge de Windows recule ; si la sortie son change (casque débranché, enceinte Bluetooth), Jarvis la retrouve au lieu de rester muet ; « mise à jour importante » ou « tu peux installer la mise à jour » ne sont plus pris pour un nom de jeu ; « Rocket League » n'est plus confondu avec League of Legends ; sans Internet, Gemini propose une recherche Google ; « je lance la musique du générique » trouve le générique sur YouTube.
+- **Réglages** : la case « Nom » d'un thème personnel se voit bien (le curseur s'y place tout seul), et l'aperçu du réacteur n'apparaît que dans l'onglet Apparence.
+- **Tout ce qui était dans la 1.82.**
 
 ## Nouveau en 1.82
 
@@ -874,6 +884,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.83 | Réacteur holographique en 3D (globe de verre, plateforme, fenêtres en verre) ; ancien réacteur gardé pour les PC modestes (Mode léger) ; mémoire de Jarvis rangée dans Obsidian (thèmes, personnes, journal, vue graphique) ; corrections tirées des rapports ; reprend tout le contenu de la 1.82. |
 | 1.82 | Majordome britannique ; vérification des missions par Jarvis ; sécurité des contenus externes ; documents locaux avec références ; mémoire des décisions et des contradictions ; alertes proactives et centre de notifications ; musique du dossier Musique ; une fenêtre sur l'autre écran ; « ferme toutes mes fenêtres » ; « relance ta mise à jour » ; reprend tout le contenu de la 1.80. |
 | 1.80 | Recherches YouTube / Google comprises en local (plus d'appel à Claude ni Gemini pour ça) ; « je veux orange » et « réacteur » mal entendus corrigés ; « lance l'application YouTube » ; statistiques Gemini / Claude / Jarvis seul ; reprend tout le contenu de la 1.79. |
 | 1.79 | Micro refusé par Windows : Jarvis reste ouvert, explique quoi faire et réessaie (plus de redémarrage en boucle) ; « est-ce que Gemini est connecté ? » répond au lieu de rouvrir le guide ; questionnaire après 15 demandes ; reprend tout le contenu de la 1.78. |

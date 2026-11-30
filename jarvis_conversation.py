@@ -276,6 +276,19 @@ def est_residu_d_echo(versions):
     return min(p for _, p in parts) >= 0.6                # phrase longue : toutes les versions
 
 
+
+def _jouer_ou_windows(voix, son, morceau, hote):
+    """Joue un morceau ; si la sortie son refuse (appareil introuvable), la voix Windows le dit à la place."""
+    try:
+        return voix._jouer_echantillons(son, interruption=hote.interruption)
+    except Exception as erreur:
+        print("Lecture impossible (", erreur, ") : voix Windows utilisée.")
+        try:
+            voix.voix_windows(morceau)
+        except Exception as erreur2:
+            print("Voix Windows impossible aussi :", erreur2)
+        return False
+
 class CoupureParole:
     """Entend ta voix par-dessus celle de Jarvis. À appeler avec chaque bloc de son du micro."""
 
@@ -610,7 +623,7 @@ class Flux:
                 if remplissage:
                     voix._morceau(morceau)
                     print("JARVIS (attente) :", morceau)
-                    if voix._jouer_echantillons(son, interruption=hote.interruption):
+                    if _jouer_ou_windows(voix, son, morceau, hote):
                         self.interrompu = True
                         self.coupe_par_jarvis = bool(hote.coupe_par_jarvis)
                         self.arret.set()
@@ -624,7 +637,7 @@ class Flux:
                 voix._morceau(morceau)
                 print("JARVIS :", morceau)
                 self.a_parle = True
-                if voix._jouer_echantillons(son, interruption=hote.interruption):
+                if _jouer_ou_windows(voix, son, morceau, hote):
                     self.interrompu = True
                     self.dit += " " + morceau                  # entendu au moins en partie
                     self.coupe_par_jarvis = bool(hote.coupe_par_jarvis)

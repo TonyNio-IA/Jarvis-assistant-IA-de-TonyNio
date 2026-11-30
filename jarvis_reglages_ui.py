@@ -32,7 +32,7 @@ DOSSIER_SAUVEGARDES = os.path.join(os.path.expanduser("~"), "Documents", "Jarvis
 FICHIERS_SAUVEGARDE = ("config.json", "ville.txt", "memoire.json", "rappels.json", "applications.json", "notes.txt",
                        "position.txt", "volumes.json", "liste.json", "reglages_voix.json", "enfant.json",
                        "apparence.json", "accueil.json", "profils.json", "calendrier.json", "messages.json",
-                       "preferences.json", "rappels_faits.json", "memoire_index.db")
+                       "preferences.json", "rappels_faits.json", "memoire_index.db", "obsidian.json")
 DOSSIERS_SAUVEGARDE = ("profils",)
 
 # Palette violette douce : fond presque noir teinté de violet, cartes un peu plus claires, accent lavande
@@ -769,6 +769,19 @@ def _construire():
     contenu_cadre.pack(side="left", fill="both", expand=True)
     apercu = tk.Canvas(corps, width=px(230), bg=FOND, highlightthickness=0)
     apercu.pack(side="left", fill="y", padx=(12, 0))
+    largeur_fenetre = {"l": None}
+
+    def placer_apercu():
+        """L'aperçu du réacteur n'est utile que dans l'onglet Apparence (et si la fenêtre est assez large)."""
+        try:
+            large = largeur_fenetre["l"] is None or largeur_fenetre["l"] >= px(940)
+            voulu = large and courant.get("nom") == "Apparence"
+            if voulu and not apercu.winfo_ismapped():
+                apercu.pack(side="left", fill="y", padx=(12, 0))
+            elif not voulu and apercu.winfo_ismapped():
+                apercu.pack_forget()
+        except (NameError, tk.TclError):
+            pass
 
     # Zone de contenu défilante
     toile = tk.Canvas(contenu_cadre, bg=PANNEAU, highlightthickness=0)
@@ -1348,9 +1361,17 @@ def _construire():
         tk.Label(cadre, text="Nom", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
         nom_var = tk.StringVar(value=ed["nom"])
         nom_var.trace_add("write", lambda *a: ed.__setitem__("nom", nom_var.get()))
-        saisie = tk.Entry(cadre, textvariable=nom_var, width=22, bg=CREUX, fg=TEXTE, insertbackground=TEXTE, relief="flat", font=POLICE)
-        saisie.pack(side="right", padx=12, pady=6, ipady=3)
+        # (30/11 : le champ se confondait avec le fond, on ne voyait pas où écrire) : cadre de la couleur du thème,
+        # et le curseur y est placé dès que l'éditeur s'ouvre
+        saisie = tk.Entry(cadre, textvariable=nom_var, width=22, bg=BORD, fg=TEXTE, insertbackground=TEXTE, relief="flat",
+                          font=POLICE, highlightthickness=1, highlightbackground=DISCRET, highlightcolor=ACCENT)
+        saisie.pack(side="right", padx=12, pady=6, ipady=4)
         saisie.bind("<Return>", lambda e: enregistrer_edition())
+        if not ed["nom"]:
+            tk.Label(cadre, text="écris le nom ici →", bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 9)).pack(side="right")
+        if not ed.get("focus_mis"):
+            ed["focus_mis"] = True
+            racine.after(80, lambda: saisie.winfo_exists() and (saisie.focus_set(), saisie.icursor("end")))
         cadre = ligne()
         tk.Label(cadre, text="Couleurs (clique pour changer)", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
         rangee = tk.Frame(cadre, bg=PANNEAU2)
@@ -1395,6 +1416,7 @@ def _construire():
         tete = tk.Label(page, text=("▾  " if ouvert else "▸  ") + nom, bg=PANNEAU, fg=ACCENT if ouvert else TEXTE,
                         font=POLICE_TITRE, cursor="hand2", anchor="w")
         tete.pack(fill="x", padx=18, pady=(14, 2))
+        tete._groupe = nom                     # la recherche s'en sert pour ouvrir la section qui cache un réglage
         tete.bind("<Button-1>", lambda e, n=nom: basculer(n))
         if ouvert:
             remplir()
@@ -1697,7 +1719,12 @@ def _construire():
                 jarvis_memoire.oublier_exact(texte)
                 page_historique()
 
-            for nom in [c[0] for c in jarvis_memoire.CATEGORIES] + ["Autre"]:
+            noms = []
+            for f in faits:
+                if f["categorie"] not in noms:
+                    noms.append(f["categorie"])
+            ordre = [nom for nom, _ in jarvis_memoire.ranger([dict(f) for f in faits])]
+            for nom in sorted(noms, key=lambda n: ordre.index(n) if n in ordre else len(ordre)):
                 du_rang = [f for f in faits if f["categorie"] == nom]
                 if not du_rang:
                     continue
@@ -1779,8 +1806,10 @@ def _construire():
         tk.Label(gauche, text="Mode léger (pour les PC peu puissants)", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(anchor="w")
         actif = etat.get("choix") == "toujours" or (etat.get("choix") != "jamais" and etat.get("actif"))
         detail = ("En ce moment : activé" + (f" depuis le {etat['depuis']}" if etat.get("depuis") else "") if actif
-                  else "En ce moment : désactivé") + (". Les commandes simples (son, fenêtres, musique…) partent tout "
-                                                       "de suite, sans attendre la reconnaissance précise.")
+                  else "En ce moment : désactivé") + (". Activé : l'ancien réacteur, plus économe, et les commandes simples "
+                                                       "(son, fenêtres, musique…) partent tout de suite. Désactivé : le "
+                                                       "réacteur holographique en 3D. Automatique : Jarvis choisit selon "
+                                                       "la puissance du PC.")
         note = tk.Label(gauche, text=detail, bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 9), wraplength=px(330),
                         justify="left")
         note.pack(anchor="w")
@@ -1799,7 +1828,8 @@ def _construire():
             try:
                 with open(fichier, "w", encoding="utf-8") as f:
                     _json.dump(d, f, ensure_ascii=False)
-                note.configure(text="Pris en compte au prochain démarrage de Jarvis (dis « Jarvis, redémarre »).")
+                note.configure(text="Le réacteur change dans quelques secondes ; le reste au prochain démarrage de Jarvis "
+                                    "(dis « Jarvis, redémarre »).")
             except OSError:
                 note.configure(text="Je n'ai pas pu enregistrer ce choix.")
         choix(cadre, noms.get(etat.get("choix", "auto"), "Automatique"), list(noms.values()), changer).pack(
@@ -2115,6 +2145,96 @@ def _construire():
                   "Changer ou retirer" if adresse else "Relier ma boîte mail", jarvis_mails_ui.ouvrir, not adresse)
         except Exception as erreur:
             print("Réglages (mails) :", erreur)
+        section("Notes Obsidian")
+        try:
+            import jarvis_obsidian
+            ob = jarvis_obsidian.reglages()
+
+            def choisir_dossier():
+                depart = ob["dossier"] if os.path.isdir(ob["dossier"]) else os.path.join(os.path.expanduser("~"), "Documents")
+                chemin = filedialog.askdirectory(parent=racine, title="Choisir le dossier de mes notes (coffre Obsidian)",
+                                                 initialdir=depart if os.path.isdir(depart) else None, mustexist=True)
+                if not chemin:
+                    return False
+                chemin = os.path.normpath(chemin)
+                refus = jarvis_obsidian.dossier_refuse(chemin)
+                if refus:
+                    messagebox.showwarning("Jarvis", refus, parent=racine)
+                    return False
+                if not jarvis_obsidian.est_coffre(chemin) and not messagebox.askyesno(
+                        "Jarvis", "Ce dossier n'est pas un coffre Obsidian (il n'a pas de dossier « .obsidian »).\n\n"
+                                  "Jarvis peut quand même y écrire et y chercher des notes (fichiers .md). Le garder ?",
+                        parent=racine):
+                    return False
+                jarvis_obsidian.regler(dossier=chemin)
+                return True
+
+            def revenir():
+                """La page est refaite : on reste sur le réglage Obsidian (sinon elle remonte tout en haut)."""
+                try:
+                    aller("Comptes", "Notes Obsidian : Jarvis écrit et cherche dans mes notes")
+                except Exception:
+                    page_comptes()
+
+            def guide_obsidian():
+                """Le guide pas à pas (fenêtre à part) ; quand il active les notes, la page se met à jour toute seule."""
+                avant = jarvis_obsidian.reglages()
+                __import__("jarvis_guide_obsidian").ouvrir()
+                fin = time.time() + 1800
+
+                def guetter():
+                    try:
+                        if not racine.winfo_exists():
+                            return
+                    except Exception:
+                        return
+                    if jarvis_obsidian.reglages() != avant:
+                        revenir()
+                    elif time.time() < fin:
+                        racine.after(1500, guetter)
+                racine.after(1500, guetter)
+
+            def basculer_obsidian(v):
+                if v and not os.path.isdir(jarvis_obsidian.reglages()["dossier"]):
+                    guide_obsidian()                 # première fois : le guide explique tout, pas à pas
+                    racine.after(10, revenir)        # l'interrupteur reste éteint tant que le guide n'a pas fini
+                    return
+                jarvis_obsidian.regler(actif=v)
+                racine.after(10, revenir)
+
+            def changer_dossier():
+                if choisir_dossier():
+                    racine.after(10, revenir)
+
+            cadre = ligne()
+            gauche = tk.Frame(cadre, bg=PANNEAU2)
+            gauche.pack(side="left", padx=12, pady=9)
+            tk.Label(gauche, text="Notes Obsidian : Jarvis écrit et cherche dans mes notes", bg=PANNEAU2, fg=TEXTE,
+                     font=("Segoe UI Semibold", 10), wraplength=px(300), justify="left").pack(anchor="w")
+            tk.Label(gauche, text=("« Note dans mes notes : … », « cherche dans mes notes … », « ouvre ma note du jour ». "
+                                   "Jarvis ajoute seulement à la fin de la note du jour : il n'efface jamais rien."
+                                   + (" Son cerveau est aussi dans le dossier « Mémoire de Jarvis » : une note par "
+                                      "thème, reliées entre elles. Ce que tu y effaces, il l'oublie ; ce que tu y "
+                                      "ajoutes, il le retient." if jarvis_obsidian.obsidian_installe()
+                                      else ""))
+                     if ob["actif"] else
+                     "Éteint : « note dans mes notes » va dans les notes habituelles de Jarvis. Obsidian n'a pas besoin "
+                     "d'être installé : un coffre est un simple dossier de notes.",
+                     bg=PANNEAU2, fg=DISCRET, font=POLICE, wraplength=px(300), justify="left").pack(anchor="w")
+            interrupteur(cadre, ob["actif"], basculer_obsidian).pack(side="right", padx=12)
+            carte("Besoin d'aide ?", "Le guide explique tout, pas à pas : installer Obsidian, créer ton coffre, "
+                  "faire un essai.", "Me guider pas à pas", guide_obsidian, not ob["actif"])
+            if ob["actif"] and os.path.isdir(ob["dossier"]):      # la configuration est finie : comment s'en servir
+                carte("Comment utiliser Obsidian", "Tes notes, la mémoire de Jarvis, ses thèmes : comment les lire, les "
+                      "modifier et les ranger.", "Comment ça marche", lambda: __import__("jarvis_aide_obsidian").ouvrir(),
+                      True)
+            if ob["dossier"]:
+                present = os.path.isdir(ob["dossier"])
+                carte("Dossier : " + (os.path.basename(ob["dossier"].rstrip("\\/")) or ob["dossier"]),
+                      ob["dossier"] + ("" if present else "  (introuvable : disque débranché ?)"),
+                      "Changer de dossier", changer_dossier, not present)
+        except Exception as erreur:
+            print("Réglages (Obsidian) :", erreur)
         section("Navigateur")
         try:
             import jarvis_web
@@ -2997,6 +3117,7 @@ def _construire():
         nonlocal page
         ancien = courant["nom"]
         courant.update(nom=nom, f=fonction)
+        placer_apercu()
         for n in onglets:
             style_ligne(n, n == nom)
         sig = signature_pages()
@@ -3057,14 +3178,103 @@ def _construire():
         except Exception:
             pass
 
-    def aller(sous):
+    def _tous_les_widgets(parent):
+        for w in parent.winfo_children():
+            yield w
+            yield from _tous_les_widgets(w)
+
+    def clignoter(w):
+        """Le réglage trouvé s'allume trois fois, pour qu'on le repère tout de suite."""
+        try:
+            normal = w.cget("bg")
+            vif = _hex(_melange(_rgb(PANNEAU2), _rgb(ACCENT), 0.45))
+        except Exception:
+            return
+
+        def pas(i):
+            try:
+                if w.winfo_exists():
+                    w.configure(bg=vif if i % 2 == 0 and i < 6 else normal)
+                    if i < 6:
+                        racine.after(260, lambda: pas(i + 1))
+            except tk.TclError:
+                pass
+        pas(0)
+
+    def _libelle_trouve(voulu, debut):
+        exact = approx = None
+        for w in _tous_les_widgets(page):
+            if w.winfo_class() != "Label":
+                continue
+            lu = _sans_accents(w.cget("text")).strip()
+            if not lu:
+                continue
+            if lu == voulu:
+                return w
+            if approx is None and len(debut) >= 8 and lu.startswith(debut):
+                approx = w
+        return exact or approx
+
+    def _ouvrir_la_section(voulu, debut):
+        """Le réglage est dans une section repliée (ou réservée au mode Avancé) : on l'ouvre jusqu'à le trouver."""
+        a_remettre_en_essentiel = False
+        try:
+            for tentative in (0, 1):
+                noms = [w._groupe for w in _tous_les_widgets(page) if getattr(w, "_groupe", None)
+                        and not plies["ouverts"].get(w._groupe)]
+                for nom in noms:
+                    plies["ouverts"][nom] = True
+                    rafraichir_apparence()
+                    racine.update_idletasks()
+                    cible = _libelle_trouve(voulu, debut)
+                    if cible is not None:
+                        return cible
+                    plies["ouverts"][nom] = False
+                if tentative == 0 and not mode_avance():
+                    basculer_mode()                # c'est peut-être un réglage « avancé » : on affiche tout
+                    a_remettre_en_essentiel = True
+                    racine.update_idletasks()
+                else:
+                    break
+            if a_remettre_en_essentiel:
+                basculer_mode()
+            rafraichir_apparence()
+        except Exception:
+            pass
+        return None
+
+    def cibler(texte):
+        """Descend jusqu'au réglage cherché (son libellé exact, sinon son début) et le fait clignoter."""
+        try:
+            racine.update_idletasks()
+            voulu = _sans_accents(texte).strip()
+            debut = re.split(r"[:,]", voulu)[0].strip()
+            cible = _libelle_trouve(voulu, debut)
+            if cible is None and courant["nom"] == "Apparence":
+                cible = _ouvrir_la_section(voulu, debut)
+                racine.update_idletasks()
+            if cible is None:
+                return False
+            y = cible.winfo_rooty() - page.winfo_rooty()
+            toile.yview_moveto(min(1.0, max(0.0, (y - px(70)) / max(1, page.winfo_height()))))
+            clignoter(cible)
+            return True
+        except Exception:
+            return False
+
+    def aller(sous, texte=None):
         """Ouvre la catégorie d'un réglage (ancien nom de page accepté) et descend jusqu'à lui."""
         cat = CAT_DE.get(sous, sous)
         if cat not in categories:
             return
+
+        def descendre():
+            if texte and cibler(texte):
+                return
+            if marques.get(sous):
+                defiler_vers(marques[sous])
         montrer(cat, categories[cat])
-        if marques.get(sous):
-            racine.after(60, lambda i=marques[sous]: defiler_vers(i))
+        racine.after(60, descendre)
 
     # --- Recherche : un mot (ou plusieurs) et on trouve où le réglage se cache ---
     def _sans_accents(t):
@@ -3084,6 +3294,7 @@ def _construire():
               ("Dernières demandes", "Historique"),
               ("Profils de la famille, mode enfant, invité", "Profils"),
               ("Agenda, boîte mail, navigateur : relier mes comptes", "Comptes"),
+              ("Notes Obsidian : Jarvis écrit et cherche dans mes notes", "Comptes"),
               ("Claude : abonnement Pro, connecter mon compte, installer Claude", "Assistants"),
               ("Gemini : l'assistant gratuit mais limité, clé, guide pas à pas", "Assistants"),
               ("Groq, Mistral et autres assistants IA, clé", "Assistants"),
@@ -3121,7 +3332,7 @@ def _construire():
             cadre = ligne()
             tk.Label(cadre, text=texte if len(texte) < 120 else texte[:117] + "…", bg=PANNEAU2, fg=TEXTE, font=POLICE,
                      wraplength=px(330), justify="left", anchor="w").pack(side="left", padx=12, pady=8)
-            bouton(cadre, "Ouvrir", lambda s=sous: aller(s)).pack(side="right", padx=10, pady=4)
+            bouton(cadre, "Ouvrir", lambda s=sous, x=texte: aller(s, x)).pack(side="right", padx=10, pady=4)
             tk.Label(cadre, text=CAT_DE.get(sous, sous), bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 9)).pack(side="right", padx=6)
         if len(trouves) > 30:
             tk.Label(page, text="… et %d autres : précise ta recherche." % (len(trouves) - 30), bg=PANNEAU, fg=DISCRET,
@@ -3537,6 +3748,20 @@ def _construire():
         apercu.delete("all")
         cx, cy, r = px(115), px(140), px(78)
         apercu.create_text(px(115), px(18), text="APERÇU", fill=DISCRET, font=("Segoe UI Semibold", 9))
+        aff_actuel = getattr(a, "actuel", None) if a else None
+        holo = bool(aff_actuel._holo_actif()) if aff_actuel is not None else not bool(getattr(a, "HOLO", True) is False)
+        if holo:                                   # Mode Holo : la table en perspective sous le réacteur
+            yb, yh, lb, lh = cy + r * 1.32, cy + r * 0.2, px(110), px(62)
+            for i in range(-4, 5):
+                apercu.create_line(cx + lb * i / 4, yb, cx + lh * i / 4, yh, fill=_hex(_melange(_rgb(FOND), couleur, 0.28)))
+            for j in range(6):
+                u = (j / 5) ** 1.6
+                y, l = yh + (yb - yh) * u, lh + (lb - lh) * u
+                apercu.create_line(cx - l, y, cx + l, y, fill=_hex(_melange(_rgb(FOND), couleur, 0.22 + 0.2 * u)))
+            u = (t * 0.22) % 1.0
+            y, l = yb - (yb - yh) * u, lb - (lb - lh) * u
+            apercu.create_line(cx - l, y, cx + l, y, fill=_hex(_melange(couleur, (255, 255, 255), 0.4)), width=2)
+            apercu.create_polygon(cx - lb, yb, cx + lb, yb, cx + lh, yh, cx - lh, yh, fill="", outline=_hex(_melange(_rgb(FOND), couleur, 0.8)))
         for k in range(36):
             ang = k * math.pi / 18
             niveau = 0.5 + 0.5 * math.sin(t * 1.1 + k * 0.35)
@@ -3567,6 +3792,10 @@ def _construire():
                 apercu.create_arc(cx - r, cy - r, cx + r, cy + r, start=-depart, extent=45, style="arc",
                                   outline=_hex(_melange(couleur, (255, 255, 255), 0.55)), width=3)
         apercu.create_oval(cx - px(16), cy - px(16), cx + px(16), cy + px(16), fill=_hex(_melange(_rgb(FOND), couleur, 0.85)), outline="")
+        if holo:                                   # un anneau qui gravite devant le réacteur
+            ry = r * (0.28 + 0.05 * math.sin(t * 0.4))
+            apercu.create_arc(cx - r * 1.16, cy - ry, cx + r * 1.16, cy + ry, start=180, extent=180, style="arc",
+                              outline=_hex(_melange(_rgb(FOND), couleur, 0.85)), width=2)
         cle_nom = (bool(survol["p"]), bool(plies["edition"]), survol.get("nom"), tuple(palette))
         if tic.get("cle_nom") != cle_nom:                 # le nom du thème ne change presque jamais : inutile de le recalculer 15 fois par seconde
             tic["cle_nom"] = cle_nom
@@ -3590,12 +3819,10 @@ def _construire():
     def adapter_largeur(e):
         if e.widget is not racine:
             return
-        etroite = e.width < px(940)
-        if etroite and apercu.winfo_ismapped():
-            apercu.pack_forget()
-        elif not etroite and not apercu.winfo_ismapped():
-            apercu.pack(side="left", fill="y", padx=(12, 0))
+        largeur_fenetre["l"] = e.width
+        placer_apercu()
     racine.bind("<Configure>", adapter_largeur, add="+")
+    placer_apercu()
     try:                                           # à l'ouverture : devant tout (le réacteur peut être « toujours devant »)
         racine.update_idletasks()
         racine.lift()

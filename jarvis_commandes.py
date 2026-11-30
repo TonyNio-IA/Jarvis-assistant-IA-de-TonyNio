@@ -2155,8 +2155,20 @@ def _fenetre_claire(t, seuil):
         return False
 
 
-_MICRO_COUPER = re.compile(r"^(?:coupe|couper|éteins|eteins|ferme|désactive|desactive|mets en pause)(?: le| ton| mon)? micro\b"
+_MICRO_COUPER = re.compile(r"^(?:coupe|couper|coupez|éteins|eteins|éteint|eteint|éteindre|éteignez|ferme|fermer|désactive|"
+                           r"desactive|désactiver|mets en pause|mets en muet|mute|arrête|arrete|stoppe|stop)"
+                           r"(?: le| ton| mon| la| ta)? (?:micro(?:phone)?|écoute)\b"
                            r"|^(?:arrête|arrete) d'[ée]couter\b|^(?:ne m'|n')[ée]coute plus\b")
+# « comment couper le micro ? », « comment je fais pour éteindre ton micro », « comment on rallume le micro »
+_MICRO_COMMENT = re.compile(r"^(?:comment|de quelle fa[çc]on|qu'est-ce qu'il faut faire pour|que faut-il faire pour)\s+"
+                            r"(?:(?:je |on |tu )?(?:fais|fait|peux|peut|dois|doit) (?:pour )?|faire pour |est-ce qu'on |"
+                            r"est-ce que je |je |on )?(?P<verbe>coupe\w*|[ée]tein\w*|d[ée]sactiv\w*|arr[êe]t\w*|"
+                            r"mute\w*|rallum\w*|r[ée]activ\w*|r?allum\w*|remet\w*)"
+                            r"(?: le| ton| mon| la| ta)? (?:micro(?:phone)?|écoute)\b")
+_EXPLICATION_MICRO = ("Pour couper mon micro, fais un clic droit sur mon réacteur, puis « Couper le micro » : un petit "
+                      "micro barré s'affiche, et je n'écoute plus rien. Ton micro reste allumé pour le reste du PC. "
+                      "Pour me rallumer, dis « Jarvis, rallume le micro », ou clic droit sur le réacteur, puis "
+                      "« Rallumer le micro ».")
 _MICRO_RALLUMER = re.compile(r"^(?:rallume|allume|réactive|reactive|remets|active)(?: le| ton| mon)? micro\b"
                              r"|^(?:recommence|reprends) (?:à|a) [ée]couter\b|^[ée]coute[- ]moi\W*$")
 
@@ -2292,14 +2304,17 @@ def _commande_reglage_micro(t, annoncer):
 
 
 def commande_micro(t):
-    """« Coupe le micro » : Jarvis n'écoute plus (un micro barré s'affiche sur le réacteur). Pour le rallumer :
-    clic droit sur le réacteur, « Rallumer le micro », ou l'écrire dans la fenêtre de discussion."""
+    """« Coupe le micro » : depuis le 30/11/2026, Jarvis ne le coupe plus à la voix, il explique comment faire (clic droit
+    sur le réacteur, « Couper le micro »). « Rallume le micro » le rallume, comme avant."""
     import jarvis_claude
+    t = re.sub(r"^\W*jarvis\W+", "", t)             # « Jarvis, éteins le micro » : le nom devant ne gêne pas
+    if _MICRO_COMMENT.search(t):                    # une question : on explique
+        return _EXPLICATION_MICRO
     if _MICRO_COUPER.search(t):
-        jarvis_claude.regler_micro(True)
-        print("(Micro coupé à la demande.)")
-        return ("D'accord, je n'écoute plus. Ton micro reste allumé pour le reste du PC. Pour me rallumer, "
-                "dis « Jarvis, rallume ton micro », ou fais un clic droit sur le réacteur.")
+        # 30/11/2026 (TonyNio) : le micro ne se coupe plus à la voix ; Jarvis explique comment le couper soi-même
+        return ("Pour couper mon micro, fais un clic droit sur mon réacteur, puis « Couper le micro » : un petit micro "
+                "barré s'affiche, et je n'écoute plus rien. Pour me rallumer, dis « Jarvis, rallume le micro », ou "
+                "clic droit sur le réacteur, puis « Rallumer le micro ».")
     if _MICRO_RALLUMER.search(t):
         deja = not jarvis_claude.micro_coupe
         jarvis_claude.regler_micro(False)
@@ -2662,6 +2677,7 @@ def _commande_instantanee(textes, annoncer=None):
                              lambda: jarvis_profils.refus(t),
                              lambda: jarvis_extras.commande_invite(t),
                              lambda: jarvis_extras.refus_invite(t),
+                             lambda: __import__("jarvis_obsidian").commande(t, brut),   # notes dans un coffre Obsidian
                              lambda: jarvis_mails.commande_envoi(t, brut, demander_confirmation,
                                                                  enfant=jarvis_enfant.actif(),
                                                                  invite=jarvis_extras.invite()),

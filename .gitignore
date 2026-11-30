@@ -10,6 +10,7 @@ __pycache__/
 *.date
 cache_voix/
 notes.txt
+obsidian.json
 ville.txt
 config.json
 memoire.json
@@ -101,3 +102,6 @@ memoire_index.db
 cle_api.txt
 routines.json
 guide_gemini.flag
+usb-test-178/
+usb-test-178.zip
+essais/tous_les_essais.json

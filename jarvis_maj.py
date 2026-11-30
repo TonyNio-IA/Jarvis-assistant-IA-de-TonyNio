@@ -807,6 +807,7 @@ def nouveautes_de(version, notes=None, maximum=3):
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
 # Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
+    "1.83": ("J'ai un nouveau réacteur holographique en 3D, et je peux maintenant ranger ma mémoire dans Obsidian. Pour le reste, demande-moi : quoi de neuf ?"),
     "1.72": ("Bonne nouvelle : le créateur de Jarvis répond maintenant en direct. Dis : Jarvis, envoie un message à ton "
              "créateur. Tu peux aussi lui écrire dans les réglages, onglet Assistance."),
     # Phrase choisie par TonyNio pour la 1.75 (29/11/2026), à dire exactement ainsi après « Mise à jour terminée... »
@@ -861,6 +862,21 @@ def phrase_de_version(depuis, actuelle):
     if not franchies:
         return ""
     version = max(franchies, key=_nombres)
+    if version == "1.83":
+        # phrase choisie par TonyNio (30/11/2026) ; « Mise à jour terminée : je suis maintenant en version 1.83. » est dit avant
+        vous = _vous()
+        phrase = ("J'ai un nouveau réacteur holographique en 3D, et je peux maintenant ranger ma mémoire dans Obsidian. "
+                  + ("Pour le reste, demandez-moi : quoi de neuf ?" if vous else "Pour le reste, demande-moi : quoi de neuf ?"))
+        if _gemini_connecte():
+            return phrase
+        try:                                   # pas encore de Gemini : le guide s'ouvre après la phrase (comme en 1.82)
+            import threading
+            import jarvis_guide_ia
+            threading.Timer(9.0, jarvis_guide_ia.ouvrir).start()
+        except Exception as erreur:
+            print("Guide Gemini (après mise à jour) :", erreur)
+        return phrase + (" Je vous ouvre aussi le guide pour connecter Gemini, un cerveau gratuit." if vous else
+                         " Je t'ouvre aussi le guide pour connecter Gemini, un cerveau gratuit.")
     if version == "1.82":
         vous = _vous()
         if _gemini_connecte():                 # Gemini déjà connecté : pas de guide (phrase choisie par TonyNio)

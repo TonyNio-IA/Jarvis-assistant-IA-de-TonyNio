@@ -36,6 +36,7 @@ import numpy as np
 import pygame
 
 import jarvis_claude
+import jarvis_transparence
 import jarvis_systeme
 import jarvis_famille
 import jarvis_vigilance
@@ -74,6 +75,11 @@ DUREE_NAISSANCE = 2.4    # secondes que met le réacteur à se former au lanceme
 DUREE_ALERTE = 5.0       # secondes d'animation quand un minuteur ou un rappel sonne
 DUREE_FERMETURE = 0.7    # secondes qu'il met à se refermer à l'arrêt
 RELIEF = True            # effet de relief : biseau sur le disque et les panneaux (False = aplat, un peu plus rapide)
+TRANSPARENCE_DOUCE = True  # vraie transparence pixel par pixel : lueurs sur le bureau, verre translucide (False : ancienne)
+HOLO = True             # Mode Holo : le réacteur se tient sur une table holographique en 3D, des anneaux gravitent autour
+VERRE_HOLO = 52          # Mode Holo : opacité du verre sombre (disque du réacteur, panneaux) ; 255 = opaque
+HOLO_LARGEUR = 60        # largeur ajoutée de chaque côté pour la table (Mode Holo)
+HOLO_SOCLE = 62          # hauteur ajoutée entre le réacteur et le panneau : le devant de la table (Mode Holo)
 HALO = True              # léger halo lumineux autour des filaments (False = dessin net, un peu plus rapide)
 HAUTEUR_DISCUSSION = 66  # hauteur de la fenêtre de discussion, au-dessus du réacteur
 LIGNES_DISCUSSION = 3    # lignes de texte visibles (un texte plus long défile tout seul)
@@ -289,6 +295,22 @@ demande_saisie = False       # mis à Vrai par le raccourci Ctrl + Alt + J : la 
 poignee_fenetre = None       # la fenêtre de Jarvis, pour la faire passer devant
 
 
+class _Cam:
+    """Petite caméra 3D du Mode Holo : tourne la scène (inclinaison rx, rotation ry) puis la met en perspective."""
+
+    def __init__(self, cx, cy, f, rx, ry):
+        self.cx, self.cy, self.f, self.rx, self.ry = cx, cy, f, rx, ry
+        self.c1, self.s1, self.c2, self.s2 = math.cos(rx), math.sin(rx), math.cos(ry), math.sin(ry)
+
+    def p(self, x, y, z):
+        x1 = x * self.c2 - z * self.s2
+        z1 = x * self.s2 + z * self.c2
+        y2 = y * self.c1 - z1 * self.s1
+        z2 = y * self.s1 + z1 * self.c1
+        q = self.f / max(1.0, self.f + z2)
+        return (self.cx + x1 * q, self.cy + y2 * q, z2, q)
+
+
 class Affichage:
     def __init__(self, source):
         """source : le module jarvis_reacteur (réglages, état et texte à afficher)."""
@@ -335,7 +357,9 @@ class Affichage:
         user32.ShowWindow(self.hwnd, 0)
         style = user32.GetWindowLongW(self.hwnd, -20)
         user32.SetWindowLongW(self.hwnd, -20, style | 0x80000 | 0x80)
-        user32.SetLayeredWindowAttributes(self.hwnd, CLE[0] | CLE[1] << 8 | CLE[2] << 16, 0, 1)
+        self._compo = jarvis_transparence.Composeur(self.hwnd, CLE)
+        self._douce = False                       # la transparence douce est-elle en place sur la fenêtre ?
+        self._mode_fenetre(TRANSPARENCE_DOUCE)
         user32.ShowWindow(self.hwnd, 8)
         self._premier_plan()
         try:                                  # la frappe au clavier est prête dès le lancement
@@ -414,20 +438,38 @@ class Affichage:
         self.m = int(4 * s)
         # Le panneau est un peu plus large que le réacteur, pour des jauges bien lisibles
         self.w = self.d + 2 * self.m + int((2 * ELARGISSEMENT if source.AFFICHER_SYSTEME else 0) * s)
+        holo = self._holo_actif()
+        self._holo_vu = holo
+        self.socle = int(HOLO_SOCLE * s) if holo else 0
+        if holo:
+            self.w += 2 * int(HOLO_LARGEUR * s)
         # De haut en bas : la fenêtre de discussion, le réacteur, puis le panneau (état, heure et jauges)
         self.haut = int(HAUTEUR_DISCUSSION * s)
         self.yr = self.haut + self.m                       # haut du réacteur
-        self.h = self.haut + self.d + 2 * self.m + int((66 if source.AFFICHER_SYSTEME else 30) * s)
+        self.h = self.haut + self.d + 2 * self.m + self.socle + int((66 if source.AFFICHER_SYSTEME else 30) * s)
+        self.yp = self.yr + self.d + self.socle            # haut du panneau (état, heure et jauges)
 
     def _polices(self):
         s = self.s
-        self.police_discussion = pygame.font.SysFont("segoeui", int(12 * s))
+        # Mode Holo : la fenêtre est plus large, les textes du haut et du bas sont un peu plus grands (plus lisibles)
+        g = 1.17 if self._holo_actif() else 1.0
+        self.police_discussion = pygame.font.SysFont("segoeui", int(12 * s * g), bold=g > 1)
         self._lignes = (None, [])
-        self.police_titre = pygame.font.SysFont("segoeui", int(13.5 * s), bold=True)
-        self.police_jauge = pygame.font.SysFont("consolas", int(11 * s), bold=True)
-        self.police_jauge_petite = pygame.font.SysFont("consolas", int(11 * s), bold=True)
+        self.police_titre = pygame.font.SysFont("segoeui", int(13.5 * s * g), bold=True)
+        self.police_jauge = pygame.font.SysFont("consolas", int(11 * s * g), bold=True)
+        self.police_jauge_petite = pygame.font.SysFont("consolas", int(11 * s * g), bold=True)
+        if g > 1:                                  # Mode Holo : police nette de tableau de bord pour les jauges
+            nom_hud = pygame.font.match_font("bahnschrift")
+            if nom_hud:
+                self.police_jauge = pygame.font.Font(nom_hud, int(14 * s))
+                self.police_jauge.set_bold(True)
+                self.police_jauge_petite = pygame.font.Font(nom_hud, int(12.5 * s))   # 5 jauges : un peu plus petit
+                self.police_jauge_petite.set_bold(True)
         self.police_compacte = pygame.font.SysFont("consolas", max(9, int(10 * s)), bold=True)
         self.police_texte = pygame.font.SysFont("segoeui", int(11 * s))
+        self.police_holo_grand = pygame.font.SysFont("segoeui", int(30 * s), bold=True)
+        self.police_holo_moyen = pygame.font.SysFont("segoeui", int(26 * s), bold=True)
+        self.police_holo_petit = pygame.font.SysFont("segoeui", int(11.5 * s))
         self._textes = {}
 
     def _echelle_voulue(self):
@@ -466,7 +508,7 @@ class Affichage:
         self.ecran = pygame.display.set_mode((self.w, self.h), pygame.NOFRAME)
         style = user32.GetWindowLongW(self.hwnd, -20)
         user32.SetWindowLongW(self.hwnd, -20, style | 0x80000 | 0x80)
-        user32.SetLayeredWindowAttributes(self.hwnd, CLE[0] | CLE[1] << 8 | CLE[2] << 16, 0, 1)
+        self._mode_fenetre(self._douce, force=True)
         user32.SetWindowPos(self.hwnd, PREMIER_PLAN, x, y, 0, 0, 0x0001 | 0x0010)
         petit = max(8, self.d // 4)
         self._halo_petit = (petit, petit)
@@ -818,6 +860,11 @@ class Affichage:
 
     def image(self):
         voulue = self._echelle_voulue()
+        if self._holo_actif() != getattr(self, "_holo_vu", HOLO):
+            try:
+                self._changer_echelle(self._echelle)
+            except Exception as erreur:
+                print("Mode Holo :", erreur)
         if abs(voulue - self._echelle) > 0.01:
             try:
                 self._changer_echelle(voulue)
@@ -826,8 +873,9 @@ class Affichage:
         src, s, surf = self.src, self.s, self.ecran
         e = src.etat_actuel
         maintenant = time.time()
-        dt = min(0.25, maintenant - self.t_prec)
+        dt = max(0.0, min(0.25, maintenant - self.t_prec))   # (l'horloge de Windows peut reculer : plantage vu le 30/11)
         self.t_prec = maintenant
+        self._dt_holo = dt
         t = maintenant - self.t0
         # Un rappel sonne : l'alerte dure au moins 5 secondes, même si Jarvis a fini de parler
         if e == "rappel" and self._etat_prec != "rappel":
@@ -869,9 +917,21 @@ class Affichage:
         fond = self.fond
         blanc = _melange(base, (255, 255, 255), 0.55)
 
+        memo_teintes = {}
+
         def teinte(force, vers=None):
-            r, g, b = _melange(fond, vers or base, max(0.0, min(1.0, force)))
-            return int(r), int(g), int(b)
+            q = int(force * 64 + 0.5)
+            q = 0 if q < 0 else 64 if q > 64 else q
+            cle = (q, vers)
+            try:
+                c = memo_teintes.get(cle)
+            except TypeError:                       # (couleur passée en liste : pas de mémoire)
+                r, g, b = _melange(fond, vers or base, q / 64)
+                return int(r), int(g), int(b)
+            if c is None:
+                r, g, b = _melange(fond, vers or base, q / 64)
+                c = memo_teintes[cle] = (int(r), int(g), int(b))
+            return c
 
         # L'anneau suit le vrai son : la voix de Jarvis quand il répond, le micro quand il écoute
         self._voix += (min(1.0, jarvis_voix.niveau * 1.6) - self._voix) * (1 - math.exp(-dt * 18))
@@ -978,6 +1038,24 @@ class Affichage:
         # aussi lisses à cette taille et le dessin coûte moins cher
         fin = 2 if self._k < 0.6 else 1
         surf.fill(CLE)
+        # Mode Holo : la table et le dos des anneaux sont dessinés à part, puis posés autour du réacteur (après
+        # son halo, qui efface tout ce qui dépasse de son contour)
+        holo_fond = None
+        self._holo_doux = self._holo_actif() and self._douce
+        if self._holo_doux:
+            taille = surf.get_size()
+            if getattr(self, "_lum", None) is None or self._lum.get_size() != taille:
+                self._lum, self._verre = pygame.Surface(taille), pygame.Surface(taille)
+            self._lum.fill((0, 0, 0))
+            self._verre.fill((0, 0, 0))
+            self._holo(self._lum, teinte, blanc, eclat, t, cx, cy, Rext, "arriere")
+        elif self._holo_actif():
+            holo_fond = getattr(self, "_holo_surface", None)
+            if holo_fond is None or holo_fond.get_size() != surf.get_size():
+                holo_fond = self._holo_surface = pygame.Surface(surf.get_size())
+                holo_fond.set_colorkey(CLE)
+            holo_fond.fill(CLE)
+            self._holo(holo_fond, teinte, blanc, eclat, t, cx, cy, Rext, "arriere")
 
         # Fond : le contour du disque ondule lui aussi (il n'est plus un cercle fixe),
         # puis dégradé sombre, plus lumineux au centre
@@ -1134,12 +1212,19 @@ class Affichage:
             pygame.draw.polygon(self._masque, (255, 0, 255), contour - (zone.x, zone.y))
             surf.blit(self._masque, zone)
             aaligne(surf, teinte(0.22 * eclat), True, contour)
-        if RELIEF and c_fond > 0.05:
+        if holo_fond is not None:
+            pygame.draw.polygon(holo_fond, CLE, contour)
+            surf.blit(holo_fond, (0, 0))
+        if self._holo_actif() and c_fond > 0.05 and self._fermeture is None:
+            self._holo_bord(surf, teinte, blanc, eclat * c_fond, t, contour, cx, cy)
+        elif RELIEF and c_fond > 0.05:
             self._biseau_disque(surf, contour, cx, cy, R, fond, blanc, eclat, c_fond, s)
         if REFLET_REACTEUR and naissance >= 1:           # le reflet fait aussi le tour du cercle du réacteur
             self._reflet(surf, teinte, blanc, contour, time.time(), tour_fixe=TOUR_REFLET_REACTEUR)
 
         self._couronne(surf, teinte, blanc, eclat, e, t, dt, cx, cy, Rext)
+        self._holo(surf, teinte, blanc, eclat, t, cx, cy, Rext, "avant")
+        self._holo_reacteur(surf, teinte, blanc, eclat, t, cx, cy, Rext)
         if getattr(self, "_micro_coupe", False) and naissance >= 1:
             self._badge_micro(surf, teinte, blanc, cx + R * 0.62, cy + R * 0.62, max(7.0, R * 0.16))
         if self._en_alerte and naissance >= 1 and self._k > 0.6:
@@ -1150,10 +1235,708 @@ class Affichage:
             revele = min(1.0, (self._forme - 0.5) / 0.4)
             self._panneau(surf, teinte, blanc, eclat * revele, titre, cx, dt)
             self._discussion(surf, teinte, blanc, eclat * revele, cx, maintenant)
+            if getattr(self, "_holo_doux", False):
+                self._holo_panneaux(surf, teinte, blanc, eclat * revele, t)
+            if self._holo_actif():
+                self._holo_infos(surf, teinte, blanc, eclat * revele, cx, cy, Rext / max(0.05, self._k))
         elif PANNEAU_COMPACT and src.AFFICHER_SYSTEME and naissance >= 1 and self._fermeture is None:
             # mode discret : un petit panneau juste sous le réacteur, avec seulement les jauges
             self._panneau_compact(surf, teinte, blanc, e, t, cx, cy + Rext + 5 * self.s, dt)
         self._dessiner_menu(surf, teinte, blanc)
+
+    # ---------- Mode Holo : table holographique en 3D ----------
+
+    def _holo_actif(self):
+        """Mode Holo : sur les PC performants ; les PC modestes (mode léger décidé par Jarvis, automatique ou réglé à la
+        main dans les réglages) gardent l'ancien réacteur, plus économe."""
+        return HOLO and not getattr(self, "_leger", False)
+
+    def _mode_fenetre(self, douce, force=False):
+        """Met la fenêtre en transparence douce (par pixel) ou en ancienne transparence (couleur clé)."""
+        if douce == self._douce and not force:
+            return
+        style = user32.GetWindowLongW(self.hwnd, -20)
+        if douce != self._douce:                  # Windows demande de retirer puis remettre le mode « calques »
+            user32.SetWindowLongW(self.hwnd, -20, style & ~0x80000)
+        user32.SetWindowLongW(self.hwnd, -20, style | 0x80000 | 0x80)
+        if not douce:
+            user32.SetLayeredWindowAttributes(self.hwnd, CLE[0] | CLE[1] << 8 | CLE[2] << 16, 0, 1)
+        self._douce = douce
+
+    def _montrer(self):
+        """Envoie l'image à l'écran : avec sa transparence par pixel si possible, sinon comme avant."""
+        voulue = TRANSPARENCE_DOUCE and self._compo.actif and not getattr(self, "_leger", False)
+        if voulue != self._douce:
+            self._mode_fenetre(voulue)
+        if self._douce:
+            scan = None
+            lum = self._lum if getattr(self, "_holo_doux", False) else None
+            effets = None
+            if lum is not None:
+                # hologramme : lignes qui défilent lentement vers le bas, et de temps en temps un bref scintillement
+                maintenant = time.time()
+                pas = max(3, int(3 * self.s))
+                lignes = self.__dict__.get("_holo_lignes")
+                if lignes is None or lignes.get_size() != (lum.get_width(), lum.get_height() + pas):
+                    lignes = self._holo_lignes = pygame.Surface((lum.get_width(), lum.get_height() + pas))
+                    lignes.fill((255, 255, 255))
+                    for y in range(0, lignes.get_height(), pas):
+                        pygame.draw.line(lignes, (170, 170, 170), (0, y), (lignes.get_width(), y))
+                lum.blit(lignes, (0, int(maintenant * 14 * self.s) % pas - pas), special_flags=pygame.BLEND_MULT)
+            zones = None
+            if lum is not None:
+                zones = [(int(5 * self.s), int(self.yp), int(self.w - 5 * self.s), int(self.h))]
+                zd = getattr(self, "_zone_discussion", None)
+                if zd is not None:
+                    zones.append((zd.left, zd.top, zd.right, zd.bottom))
+            self._compo.zones_lisibles = zones
+            if self._compo.afficher(self.ecran, lum, self._verre if lum is not None else None,
+                                    _melange_ent((4, 8, 14), self.couleur, 0.06),
+                                    verre_opaque=VERRE_HOLO if lum is not None else None, holo=effets):
+                return
+            self._mode_fenetre(False)             # Windows a refusé : ancienne méthode, pour de bon
+        pygame.display.flip()
+
+    def _lueur_holo(self, cible, x, y, rx, ry, couleur):
+        """Une tache de lumière ovale au dégradé très doux (images gardées en mémoire)."""
+        rx, ry = max(2, int(rx)), max(2, int(ry))
+        couleur = tuple(int(v) // 8 * 8 for v in couleur)
+        cle = (couleur, rx, ry)
+        cache = self.__dict__.setdefault("_cache_lueurs", {})
+        img = cache.get(cle)
+        if img is None:
+            if len(cache) > 300:
+                cache.clear()
+            base = self.__dict__.setdefault("_base_lueurs", {}).get(couleur)
+            if base is None:
+                base = pygame.Surface((128, 128))
+                for r in range(64, 0, -1):
+                    pygame.draw.circle(base, tuple(int(v * (1 - r / 64) ** 2.2) for v in couleur), (64, 64), r)
+                self._base_lueurs[couleur] = base
+            img = cache[cle] = pygame.transform.smoothscale(base, (2 * rx, 2 * ry))
+        cible.blit(img, img.get_rect(center=(int(x), int(y))), special_flags=pygame.BLEND_ADD)
+
+    def _police_hud(self, taille):
+        """Police nette de tableau de bord (Bahnschrift, livrée avec Windows 10 et 11 ; sinon Segoe UI)."""
+        cache = self.__dict__.setdefault("_polices_hud", {})
+        cle = int(taille)
+        if cle not in cache:
+            nom = pygame.font.match_font("bahnschrift") or pygame.font.match_font("segoeui")
+            cache[cle] = pygame.font.Font(nom, max(8, cle)) if nom else pygame.font.SysFont("segoeui", max(8, cle))
+        return cache[cle]
+
+    def _lueur_texte(self, police, texte, couleur):
+        """Une vraie lueur douce derrière un texte (le texte flouté), gardée en mémoire."""
+        cle = ("lueur_douce", id(police), texte, couleur)
+        img = self._textes.get(cle)
+        if img is None:
+            net = police.render(texte, True, (255, 255, 255), (0, 0, 0))
+            marge = max(6, net.get_height() // 3)
+            grand = pygame.Surface((net.get_width() + 2 * marge, net.get_height() + 2 * marge))
+            grand.fill((0, 0, 0))
+            grand.blit(net, (marge, marge))
+            petit = pygame.transform.smoothscale(grand, (max(1, grand.get_width() // 4), max(1, grand.get_height() // 4)))
+            img = pygame.transform.smoothscale(petit, grand.get_size())
+            img.fill(couleur, special_flags=pygame.BLEND_MULT)
+            self._textes[cle] = img
+        return img
+
+    def _holo_cadran(self, surf, teinte, blanc, eclat, x, y, r, progression, couleur_arc):
+        """Un cadran rond en verre : disque sombre translucide et anneau fin gradué (sans anneau lumineux autour,
+        retiré le 30/11/2026 : jugé moche)."""
+        s = self.s
+        doux = getattr(self, "_holo_doux", False)
+        pygame.draw.circle(surf, teinte(0.05), (x, y), r)                     # verre sombre (translucide)
+        self._cercle(surf, teinte(0.5 * eclat), (x, y), r, max(1, int(1 * s)))
+        self._cercle(surf, teinte(0.22 * eclat), (x, y), r * 0.84, max(1, int(1 * s)))
+        for i in range(60):                                                   # graduations
+            a = -math.pi / 2 + 2 * math.pi * i / 60
+            grand = i % 5 == 0
+            r1 = r * (0.9 if grand else 0.94)
+            pygame.draw.aaline(surf, teinte((0.75 if grand else 0.3) * eclat),
+                               (x + r1 * math.cos(a), y + r1 * math.sin(a)), (x + r * 0.98 * math.cos(a), y + r * 0.98 * math.sin(a)))
+
+    def _icone_meteo_hud(self, surf, code, x, y, r, couleur):
+        """Icône météo en traits fins (soleil, nuage, pluie, neige, orage), style tableau de bord."""
+        s = self.s
+        ep = max(1, int(1.6 * s))
+        if code <= 1:                                                          # soleil
+            self._cercle(surf, couleur, (x, y), r * 0.42, ep)
+            for i in range(8):
+                a = i * math.pi / 4
+                pygame.draw.line(surf, couleur, (x + r * 0.62 * math.cos(a), y + r * 0.62 * math.sin(a)),
+                                 (x + r * 0.9 * math.cos(a), y + r * 0.9 * math.sin(a)), ep)
+            return
+        if code == 2:                                                          # éclaircies : petit soleil derrière
+            sx, sy = x + r * 0.35, y - r * 0.35
+            self._cercle(surf, (255, 214, 90), (sx, sy), r * 0.3, ep)
+        # nuage : trois arcs et une base
+        for cx_, cy_, rr, a0, a1 in ((-0.38, 0.05, 0.34, 0.5 * math.pi, 1.5 * math.pi), (0.0, -0.18, 0.44, 0.0, math.pi),
+                                     (0.42, 0.08, 0.3, -0.5 * math.pi, 0.5 * math.pi)):
+            rect = pygame.Rect(0, 0, 2 * rr * r, 2 * rr * r)
+            rect.center = (x + cx_ * r, y + cy_ * r)
+            pygame.draw.arc(surf, couleur, rect, a0, a1, ep)
+        pygame.draw.line(surf, couleur, (x - 0.38 * r, y + 0.39 * r), (x + 0.42 * r, y + 0.38 * r), ep)
+        if 51 <= code < 71 or 80 <= code < 95:                                 # pluie, averses
+            for dx in (-0.3, 0.05, 0.4):
+                pygame.draw.line(surf, (110, 190, 255), (x + dx * r, y + 0.6 * r), (x + (dx - 0.12) * r, y + 0.92 * r), ep)
+        elif 71 <= code < 80:                                                  # neige
+            for dx in (-0.3, 0.05, 0.4):
+                self._cercle(surf, (235, 245, 255), (x + dx * r, y + 0.75 * r), 1.6 * s)
+        elif code >= 95:                                                       # orage
+            pygame.draw.lines(surf, (255, 220, 90), False, [(x + 0.05 * r, y + 0.5 * r), (x - 0.12 * r, y + 0.78 * r),
+                                                            (x + 0.08 * r, y + 0.78 * r), (x - 0.08 * r, y + 1.05 * r)], ep)
+
+    def _holo_infos(self, surf, teinte, blanc, eclat, cx, cy, Rext):
+        """L'heure (à droite) et la météo (à gauche) dans deux cadrans holographiques, dans les coins hauts autour du
+        réacteur : l'arc de l'heure suit les secondes, celui de la météo la température (bleu froid, orange chaud)."""
+        s = self.s
+        r = 30 * s
+        y = cy - 0.78 * Rext
+        clair = teinte(1.0, blanc)
+        doux = getattr(self, "_holo_doux", False)
+        chiffres = self._police_hud(19 * s)
+        petite = self._police_hud(12.5 * s)
+        net = _melange_ent(teinte(1.0, blanc), (255, 255, 255), 0.55)        # texte des étiquettes : bien lisible
+
+        def etiquette(texte, x, y_haut):
+            """Une petite étiquette de verre sous le cadran, avec un texte clair et net."""
+            img = self._texte(petite, texte, net)
+            rect = img.get_rect(midtop=(x, y_haut + 3 * s))
+            fond = rect.inflate(14 * s, 6 * s)
+            pygame.draw.rect(surf, teinte(0.06), fond, border_radius=int(fond.height / 2))
+            pygame.draw.rect(surf, teinte(0.55 * eclat), fond, max(1, int(1 * s)), border_radius=int(fond.height / 2))
+            if doux:
+                pygame.draw.rect(self._lum, teinte(0.25 * eclat), fond.inflate(4 * s, 4 * s), max(2, int(3 * s)),
+                                 border_radius=int(fond.height / 2 + 2 * s))
+            surf.blit(img, rect)
+
+        def ecrire(police, texte, couleur, **position):
+            img = self._texte(police, texte, couleur)
+            rect = img.get_rect(**position)
+            if doux:
+                lueur = self._lueur_texte(police, texte, _melange_ent((0, 0, 0), couleur, 0.55 * eclat))
+                self._lum.blit(lueur, lueur.get_rect(center=rect.center), special_flags=pygame.BLEND_ADD)
+            surf.blit(img, rect)
+            return rect
+
+        # l'heure
+        xd = self.w - 30 * s - r
+        maintenant = time.time()
+        secondes = (maintenant % 60) / 60
+        self._holo_cadran(surf, teinte, blanc, eclat, xd, y, r, secondes, teinte(1.0, blanc))
+        ecrire(chiffres, time.strftime("%H:%M"), clair, center=(xd, y))
+        jours = ("LUN.", "MAR.", "MER.", "JEU.", "VEN.", "SAM.", "DIM.")
+        mois = ("JANV.", "FÉVR.", "MARS", "AVR.", "MAI", "JUIN", "JUIL.", "AOÛT", "SEPT.", "OCT.", "NOV.", "DÉC.")
+        lt = time.localtime()
+        etiquette(f"{jours[lt.tm_wday]} {lt.tm_mday} {mois[lt.tm_mon - 1]}", xd, y + r * 1.25)
+        # la météo
+        if self.meteo is not None:
+            temp, code = self.meteo
+            xg = 30 * s + r
+            froid, chaud = (90, 170, 255), (255, 150, 60)
+            u = max(0.0, min(1.0, (temp + 5) / 40))
+            couleur_arc = _melange_ent(froid, chaud, u)
+            self._holo_cadran(surf, teinte, blanc, eclat, xg, y, r, u, couleur_arc)
+            self._icone_meteo_hud(surf, code, xg, y - r * 0.32, r * 0.36, teinte(1.0, blanc))
+            ecrire(chiffres, f"{temp}°", clair, center=(xg + 2 * s, y + r * 0.3))
+            mots = ("CIEL CLAIR" if code <= 1 else "ÉCLAIRCIES" if code == 2 else "NUAGEUX" if code < 45 else
+                    "BROUILLARD" if code < 51 else "PLUIE" if code < 71 else "NEIGE" if code < 80 else
+                    "AVERSES" if code < 95 else "ORAGE")
+            etiquette(mots, xg, y + r * 1.25)
+
+    def _holo_panneaux(self, surf, teinte, blanc, eclat, t):
+        """Les fenêtres du haut (discussion) et du bas (état, jauges) en verre holographique : fines lignes de
+        balayage, un reflet de lumière qui les traverse de temps en temps, et des bords qui rayonnent sur le bureau."""
+        s = self.s
+        k = 9 * s
+        cadres = [(5 * s, self.yp + 4 * s, self.w - 5 * s, self.h - 3 * s)]
+        zone = getattr(self, "_zone_discussion", None)
+        if zone is not None:
+            cadres.append((zone.left, zone.top, zone.right, zone.bottom))
+        pas = max(3, int(3 * s))
+        for n, (x0, y0, x1, y1) in enumerate(cadres):
+            x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
+            interieur = pygame.Rect(int(x0 + k), int(y0 + 2), int(x1 - x0 - 2 * k), int(y1 - y0 - 4))
+            if interieur.width < 4 or interieur.height < 4:
+                continue
+            # lignes de balayage : une ligne sur trois un peu plus sombre (donc un peu plus transparente)
+            bandes = self.__dict__.setdefault("_holo_bandes", {})
+            cle = (interieur.size, pas)
+            img = bandes.get(cle)
+            if img is None:
+                img = pygame.Surface(interieur.size)
+                img.fill((255, 255, 255))
+                for y in range(0, interieur.height, pas):
+                    pygame.draw.line(img, (175, 175, 175), (0, y), (interieur.width, y))
+                bandes[cle] = img
+            # (les lignes de balayage sont maintenant posées sur toute l'image, au moment de l'affichage)
+            # verre : un reflet doux sur le haut de la fenêtre, et un liseré brillant sur le bord intérieur
+            reflets = self.__dict__.setdefault("_holo_reflets_verre", {})
+            img = reflets.get(interieur.size)
+            if img is None:
+                lw, lh = interieur.size
+                haut = max(2, int(lh * 0.42))
+                xs = np.arange(lw) / max(1, lw - 1)
+                bords = np.clip(np.minimum(xs, 1 - xs) / 0.18, 0, 1)          # s'efface vers les côtés
+                bords = bords * bords * (3 - 2 * bords)
+                ys = np.arange(lh)
+                vert = np.clip(1 - ys / haut, 0, 1) ** 1.8
+                v = (40 * bords[:, None] * vert[None, :]).astype(np.uint8)
+                img = pygame.surfarray.make_surface(np.repeat(v[:, :, None], 3, axis=2))
+                reflets[interieur.size] = img
+            surf.blit(img, interieur, special_flags=pygame.BLEND_ADD)
+            # liseré brillant en haut : il suit le coin coupé et s'efface vers la droite
+            n_l = 24
+            for i in range(n_l):
+                xa = x0 + k + 1 + (x1 - 4 - x0 - k) * i / n_l
+                xb = x0 + k + 1 + (x1 - 4 - x0 - k) * (i + 1) / n_l
+                pygame.draw.aaline(surf, teinte(0.75 * eclat * (1 - 0.8 * i / n_l), blanc), (xa, y0 + 2), (xb, y0 + 2))
+            # bords qui rayonnent : une lueur juste autour du cadre, dans la lumière (translucide sur le bureau)
+            contour = [(x0 + k, y0), (x1, y0), (x1, y1 - k), (x1 - k, y1), (x0, y1), (x0, y0 + k)]
+            dehors = [(x0 + k - 2, y0 - 2), (x1 + 2, y0 - 2), (x1 + 2, y1 - k), (x1 - k, y1 + 2), (x0 - 2, y1 + 2), (x0 - 2, y0 + k - 2)]
+            vibre = 0.85 + 0.15 * math.sin(t * 3.1 + n)
+            pygame.draw.lines(self._lum, teinte(0.35 * eclat * vibre), True, dehors, max(3, int(5 * s)))
+            # contour irisé : les couleurs de l'arc-en-ciel glissent le long du bord, comme sur un film holographique
+            irise = ((90, 255, 200), (90, 170, 255), (190, 110, 255), (255, 110, 210), (255, 200, 110))
+            total = len(dehors)
+            for i in range(total):
+                a, b = dehors[i], dehors[(i + 1) % total]
+                for j in range(6):
+                    u0, u1 = j / 6, (j + 1) / 6
+                    pa = (a[0] + (b[0] - a[0]) * u0, a[1] + (b[1] - a[1]) * u0)
+                    pb = (a[0] + (b[0] - a[0]) * u1, a[1] + (b[1] - a[1]) * u1)
+                    c = _degrade(list(irise), (i + u0) / total * len(irise) * 2 + t * 0.35)
+                    pygame.draw.aaline(self._lum, teinte(0.9 * eclat * vibre, _melange_ent(c, self.couleur, 0.35)), pa, pb)
+
+    def _holo_fixe_dessiner(self, cam, Y, zc, Rp, Rext, c0, demi_l, demi_h, taille):
+        """La partie fixe de la plateforme, en gris (sa couleur est donnée à chaque image) : lueur, grille circulaire,
+        bord, graduations, et le cône de lumière flouté."""
+        fixe = pygame.Surface(taille)
+        fixe.fill((0, 0, 0))
+
+        def gris(v):
+            g = int(max(0.0, min(1.0, v)) * 255)
+            return (g, g, g)
+
+        def plat(r, a):
+            return cam.p(r * math.cos(a), Y, zc + r * math.sin(a))[:2]
+
+        aa, aas = pygame.draw.aaline, pygame.draw.aalines
+        epais = max(2, int(3 * self.s))
+        self._lueur_holo(fixe, c0[0], c0[1], demi_l * 1.05, demi_h * 1.05, gris(0.55))
+        for i in range(24):                                     # rayons qui s'éteignent vers le bord
+            a = 2 * math.pi * i / 24
+            for k, (r1, r2) in enumerate(((0.3, 0.65), (0.65, 0.98), (0.98, 1.28))):
+                aa(fixe, gris((0.34 if i % 3 == 0 else 0.18) * (1 - 0.3 * k)), plat(r1 * Rext, a), plat(r2 * Rext, a))
+        for r, v in ((0.45, 0.35), (0.7, 0.3), (0.95, 0.26), (1.2, 0.2)):     # cercles
+            aas(fixe, gris(v), True, [plat(r * Rext, 2 * math.pi * i / 64) for i in range(64)])
+        bord = [plat(Rp, 2 * math.pi * i / 96) for i in range(96)]
+        pygame.draw.lines(fixe, gris(0.3), True, bord, epais)
+        aas(fixe, gris(0.95), True, bord)
+        for i in range(90):                                     # graduations du bord
+            a = 2 * math.pi * i / 90
+            l = 0.07 if i % 15 == 0 else 0.035
+            aa(fixe, gris(0.8 if i % 15 == 0 else 0.45), plat(Rp + 0.03 * Rext, a), plat(Rp + (0.03 + l) * Rext, a))
+        # cône de lumière : étroit au centre de la plateforme, il s'évase vers le réacteur ; plusieurs cônes emboîtés,
+        # puis flouté : une lumière volumétrique, sans aucun bord droit
+        cone = pygame.Surface(taille)
+        cone.fill((0, 0, 0))
+        tranches = 12
+        for largeur, v0 in ((1.0, 0.07), (0.7, 0.08), (0.42, 0.1)):
+            for k in range(tranches):
+                u1, u2 = k / tranches, (k + 1) / tranches
+                y1, y2 = Y - u1 * 1.05 * Rext, Y - u2 * 1.05 * Rext
+                l1, l2 = (0.18 + 0.85 * u1) * largeur * Rext, (0.18 + 0.85 * u2) * largeur * Rext
+                quad = [cam.p(-l1, y1, zc)[:2], cam.p(l1, y1, zc)[:2], cam.p(l2, y2, zc)[:2], cam.p(-l2, y2, zc)[:2]]
+                pygame.draw.polygon(cone, gris(v0 * (1 - u1) ** 1.3), quad)
+        lc, hc = taille
+        petit = pygame.transform.smoothscale(cone, (max(1, lc // 12), max(1, hc // 12)))
+        fixe.blit(pygame.transform.smoothscale(petit, (lc, hc)), (0, 0), special_flags=pygame.BLEND_ADD)
+        return fixe
+
+    def _sprite_holo(self, nom, fonction):
+        """Image en niveaux de gris (128 x 128) calculée une seule fois."""
+        cache = self.__dict__.setdefault("_sprites_holo", {})
+        img = cache.get(nom)
+        if img is None:
+            img = pygame.Surface((128, 128))
+            img.fill((0, 0, 0))
+            for r in range(64, 0, -1):
+                g = int(255 * max(0.0, min(1.0, fonction(r / 64))))
+                pygame.draw.circle(img, (g, g, g), (64, 64), r)
+            cache[nom] = img
+        return img
+
+    def _poser_sprite(self, cible, nom, fonction, x, y, rx, ry, couleur):
+        """Pose une image de lumière (mise à l'échelle et colorée, gardée en mémoire) en l'ajoutant."""
+        rx, ry = max(2, int(rx)), max(2, int(ry))
+        couleur = tuple(int(v) // 6 * 6 for v in couleur)
+        cache = self.__dict__.setdefault("_sprites_holo_poses", {})
+        cle = (nom, rx, ry, couleur)
+        img = cache.get(cle)
+        if img is None:
+            if len(cache) > 240:
+                cache.clear()
+            img = pygame.transform.smoothscale(self._sprite_holo(nom, fonction), (2 * rx, 2 * ry))
+            img.fill(couleur, special_flags=pygame.BLEND_MULT)
+            cache[cle] = img
+        cible.blit(img, img.get_rect(center=(int(x), int(y))), special_flags=pygame.BLEND_ADD)
+
+    def _holo_bord(self, surf, teinte, blanc, eclat, t, contour, cx, cy):
+        """Le bord extérieur du réacteur en verre lumineux : une lueur douce qui déborde sur le bureau (translucide),
+        un liseré irisé dont les couleurs glissent tout autour, un second liseré fin juste à l'intérieur (l'épaisseur
+        du verre), plus clair en haut à gauche (la lumière) et plus sombre en bas à droite, et deux étincelles qui
+        font le tour."""
+        s = self.s
+        pts = [(float(x), float(y)) for x, y in contour]
+        n = len(pts)
+        if n < 8:
+            return
+        f = eclat
+        # lueur qui déborde sur le bureau (dans la lumière : elle n'est visible qu'en dehors du disque)
+        if getattr(self, "_holo_doux", False):
+            pygame.draw.lines(self._lum, teinte(0.22 * f), True, pts, max(6, int(12 * s)))
+            pygame.draw.lines(self._lum, teinte(0.45 * f), True, pts, max(3, int(5 * s)))
+            pygame.draw.aalines(self._lum, teinte(0.95 * f, blanc), True, pts)
+        # liseré irisé : les couleurs de l'arc-en-ciel glissent le long du bord, mêlées à la couleur de Jarvis
+        irise = ((90, 255, 200), (90, 170, 255), (190, 110, 255), (255, 110, 210), (255, 200, 110))
+        pygame.draw.lines(surf, teinte(0.35 * f), True, pts, max(2, int(3 * s)))
+        liste_irise = list(irise)
+        pas_b = 4
+        for i in range(0, n, pas_b):
+            morceau = [pts[(i + j) % n] for j in range(pas_b + 1)]
+            a = morceau[0]
+            angle = math.atan2(a[1] - cy, a[0] - cx)
+            lumiere = 0.6 + 0.4 * math.cos(angle + 2.35)      # plus clair vers le haut à gauche
+            c = _melange_ent(_degrade(liste_irise, i / n * len(irise) * 2 - t * 0.25), self.couleur, 0.4)
+            pygame.draw.aalines(surf, teinte(f * lumiere, c), False, morceau)
+        # second liseré, fin, juste à l'intérieur : l'épaisseur du verre
+        interieur = [(cx + (x - cx) * 0.965, cy + (y - cy) * 0.965) for x, y in pts]
+        for i in range(0, n, 8):
+            morceau = [interieur[(i + j) % n] for j in range(9)]
+            angle = math.atan2(morceau[0][1] - cy, morceau[0][0] - cx)
+            lumiere = max(0.0, math.cos(angle + 2.35))
+            pygame.draw.aalines(surf, teinte((0.15 + 0.55 * lumiere) * f, blanc), False, morceau)
+        # deux étincelles qui font le tour du bord
+        for k in range(2):
+            j = int(((t * 0.11 + k / 2) % 1.0) * n)
+            for d in range(10):
+                a, b = pts[(j - d) % n], pts[(j - d + 1) % n]
+                pygame.draw.aaline(surf, teinte(f * (1 - d / 10), blanc), a, b)
+            x, y = pts[j]
+            self._cercle(surf, teinte(0.5 * f, blanc), (x, y), 3.2 * s)
+            self._cercle(surf, teinte(f, blanc), (x, y), 1.6 * s)
+            if getattr(self, "_holo_doux", False):
+                self._lueur_holo(self._lum, x, y, 14 * s, 14 * s, teinte(0.9 * f, blanc))
+
+    def _holo_reacteur(self, surf, teinte, blanc, eclat, t, cx, cy, Rext):
+        """Le réacteur en sphère de verre holographique : bord qui s'illumine (comme une bulle de verre), reflet doux
+        en haut à gauche, reflet coloré de la plateforme en bas, sphère en fils de lumière qui tourne en 3D autour du
+        cœur, anneau incliné avec son satellite, cœur plus profond et trait de lumière. Tout reste dans le disque."""
+        if not self._holo_actif() or self._fermeture is not None or Rext < 12 or getattr(self, "_naissance", 1) < 0.6:
+            return
+        s = self.s
+        R = Rext * 0.83
+        zone = self._zone
+        calque = self.__dict__.get("_holo_calque_reacteur")
+        if calque is None or calque.get_size() != zone.size:
+            calque = self._holo_calque_reacteur = pygame.Surface(zone.size)
+        calque.fill((0, 0, 0))
+        ox, oy = cx - zone.x, cy - zone.y                   # centre dans le calque
+        gx, gy = getattr(self, "_regard", (0.0, 0.0))
+        f = eclat
+        aa = pygame.draw.aaline
+        # 1) le verre : le bord s'illumine (plus clair près du bord), reflet en haut à gauche, lumière de la plateforme en bas
+        self._poser_sprite(calque, "bord", lambda u: (u ** 5) * 0.9 if u < 0.985 else 0.0, ox, oy, 0.93 * R, 0.93 * R,
+                           teinte(0.55 * f))
+        self._poser_sprite(calque, "doux", lambda u: (1 - u) ** 2, ox, oy + 0.72 * R, 0.62 * R, 0.17 * R,
+                           teinte(0.45 * f))
+        # 1 bis) grande sphère de verre en fils très fins, sur tout le disque : les lignes se courbent vers le bord
+        cam_g = _Cam(ox, oy, 3.0 * R, 0.4 - gy / R * 0.5, gx / R * 0.6)
+        rg = 0.9 * R
+        tour_g = t * 0.12
+        def morceaux(pts, rayon, base_v, plage_v, arriere_v=None):
+            """Trace une courbe par morceaux de même luminosité (face avant ; face arrière si arriere_v)."""
+            courant, niveau = [], None
+            for q in pts:
+                devant = q[2] < 0
+                if devant:
+                    nv = int(min(1.0, -q[2] / rayon) * 3)
+                    v = base_v + plage_v * nv / 3
+                elif arriere_v is not None:
+                    nv, v = -1, arriere_v
+                else:
+                    nv, v = None, None
+                if nv != niveau and courant:
+                    courant.append(q[:2])
+                    if niveau is not None and len(courant) >= 2:
+                        pygame.draw.aalines(calque, teinte(vcourant * f), False, courant)
+                    courant = []
+                if nv is not None:
+                    courant.append(q[:2])
+                niveau, vcourant = nv, v
+            if niveau is not None and len(courant) >= 2:
+                pygame.draw.aalines(calque, teinte(vcourant * f), False, courant)
+
+        for m in range(10):
+            a0 = tour_g + m * math.pi / 10
+            ca, sa = math.cos(a0), math.sin(a0)
+            morceaux([cam_g.p(rg * math.sin(2 * math.pi * i / 36) * ca, rg * math.cos(2 * math.pi * i / 36),
+                              rg * math.sin(2 * math.pi * i / 36) * sa) for i in range(37)], rg, 0.05, 0.16)
+        for j in range(1, 7):
+            h = rg * math.cos(math.pi * j / 7)
+            rr = rg * math.sin(math.pi * j / 7)
+            morceaux([cam_g.p(rr * math.cos(2 * math.pi * i / 40 + tour_g), h, rr * math.sin(2 * math.pi * i / 40 + tour_g))
+                      for i in range(41)], rg, 0.05, 0.16)
+        # 2) sphère en fils de lumière, en 3D, qui tourne autour du cœur (l'arrière plus faible que l'avant)
+        rs = 0.36 * R
+        cam = _Cam(ox + gx * 0.6, oy + gy * 0.6, 3.2 * R, 0.35 - gy / R * 0.9, gx / R * 1.1)
+        tour = t * 0.45
+        for m in range(8):                                   # méridiens
+            a0 = tour + m * math.pi / 8
+            ca, sa = math.cos(a0), math.sin(a0)
+            morceaux([cam.p(rs * math.sin(2 * math.pi * i / 32) * ca, rs * math.cos(2 * math.pi * i / 32),
+                            rs * math.sin(2 * math.pi * i / 32) * sa) for i in range(33)], rs, 0.3, 0.15, 0.14)
+        for j in range(1, 6):                                # parallèles
+            h = rs * math.cos(math.pi * j / 6)
+            rr = rs * math.sin(math.pi * j / 6)
+            pts = [cam.p(rr * math.cos(2 * math.pi * i / 32 + tour), h, rr * math.sin(2 * math.pi * i / 32 + tour))
+                   for i in range(33)]
+            morceaux(pts, rs, 0.36, 0.0, 0.12)
+            for i in range(j % 8, 32, 8):                    # nœuds qui brillent
+                if pts[i][2] < 0:
+                    self._poser_sprite(calque, "doux", lambda u: (1 - u) ** 2, pts[i][0], pts[i][1], 4 * s, 4 * s,
+                                       teinte(0.8 * f, blanc))
+        # 3) anneau incliné autour du cœur, avec son satellite
+        ra, incl = 0.5 * R, 1.15 + 0.1 * math.sin(t * 0.5)
+        ci, si = math.cos(incl), math.sin(incl)
+        pts = []
+        for i in range(49):
+            th = 2 * math.pi * i / 48 - t * 0.8
+            x, y = ra * math.cos(th), ra * math.sin(th)
+            pts.append(cam.p(x, y * ci, y * si))
+        courant, devant_c = [], None                      # par morceaux : devant (épais et clair) / derrière (fin)
+        for q in pts + [None]:
+            devant = None if q is None else q[2] < 0
+            if courant and devant != devant_c:
+                if q is not None:
+                    courant.append(q[:2])
+                if len(courant) >= 2:
+                    if devant_c:
+                        pygame.draw.lines(calque, teinte(0.25 * f), False, courant, max(2, int(3 * s)))
+                    pygame.draw.aalines(calque, teinte((0.9 if devant_c else 0.3) * f, blanc if devant_c else None),
+                                        False, courant)
+                courant = []
+            if q is not None:
+                courant.append(q[:2])
+            devant_c = devant
+        sat = pts[0]
+        self._poser_sprite(calque, "doux", lambda u: (1 - u) ** 2, sat[0], sat[1], 9 * s, 9 * s,
+                           teinte((1.0 if sat[2] < 0 else 0.4) * f, blanc))
+        # 4) cœur plus profond, et un trait de lumière horizontal qui le traverse
+        xc, yc = ox + gx, oy + gy
+        bat = 1 + 0.06 * math.sin(t * 2.4) + 0.25 * getattr(self, "_voix", 0.0)
+        self._poser_sprite(calque, "doux", lambda u: (1 - u) ** 2.2, xc, yc, 0.36 * R * bat, 0.36 * R * bat, teinte(0.6 * f))
+        self._poser_sprite(calque, "doux", lambda u: (1 - u) ** 2.2, xc, yc, 0.8 * R * bat, 0.035 * R, teinte(0.75 * f, blanc))
+        self._poser_sprite(calque, "doux", lambda u: (1 - u) ** 2.2, xc, yc, 0.12 * R * bat, 0.12 * R * bat,
+                           teinte(0.9 * f, blanc))
+        # le calque ne sort pas du disque : tout ce qui dépasse du cercle est retiré, puis il est ajouté au réacteur
+        masque = self.__dict__.get("_holo_masque_reacteur")
+        if masque is None or masque.get_size() != zone.size or self.__dict__.get("_holo_masque_r") != int(R):
+            masque = self._holo_masque_reacteur = pygame.Surface(zone.size)
+            masque.fill((0, 0, 0))
+            pygame.draw.circle(masque, (255, 255, 255), (int(ox), int(oy)), int(0.93 * R))
+            self._holo_masque_r = int(R)
+        calque.blit(masque, (0, 0), special_flags=pygame.BLEND_MULT)
+        surf.blit(calque, zone, special_flags=pygame.BLEND_ADD)
+        # ombrage de sphère : le disque s'assombrit vers son bord et vers le bas à droite (blanc = inchangé autour)
+        cle_o = (zone.size, int(R), int(ox), int(oy))
+        ombre = self.__dict__.get("_holo_ombre")
+        if ombre is None or self.__dict__.get("_holo_ombre_cle") != cle_o:
+            # un globe : chaque point du disque reçoit la normale d'une vraie sphère, éclairée en haut à gauche
+            lw, lh = zone.size
+            xx, yy = np.meshgrid(np.arange(lw) - ox, np.arange(lh) - oy, indexing="ij")
+            rg_ = 0.97 * R
+            nx, ny = xx / rg_, yy / rg_
+            rn2 = nx * nx + ny * ny
+            dedans = rn2 <= 1.0
+            nz = np.sqrt(np.clip(1.0 - rn2, 0.0, 1.0))
+            lx, ly, lz = -0.45, -0.55, 0.70                      # la lumière vient du haut à gauche, devant
+            ln = math.sqrt(lx * lx + ly * ly + lz * lz)
+            lx, ly, lz = lx / ln, ly / ln, lz / ln
+            diffus = np.clip(nx * lx + ny * ly + nz * lz, 0.0, 1.0)
+            bord = np.clip(rn2, 0, 1) ** 2.5                      # le verre s'assombrit franchement vers son bord
+            v = 255 * (0.50 + 0.50 * diffus) * (1 - 0.30 * bord)
+            v = np.where(dedans, np.clip(v, 70, 255), 255).astype(np.uint8)
+            ombre = self._holo_ombre = pygame.surfarray.make_surface(np.repeat(v[:, :, None], 3, axis=2))
+            # la lumière du globe (ajoutée) : reflet spéculaire net, croissant de reflet en haut à gauche,
+            # contre-jour fin sur le bord en bas à droite (la lumière qui traverse le verre)
+            hx, hy, hz = lx, ly, lz + 1.0                        # demi-vecteur lumière / regard
+            hn = math.sqrt(hx * hx + hy * hy + hz * hz)
+            spec = np.clip((nx * hx + ny * hy + nz * hz) / hn, 0.0, 1.0) ** 60
+            rn = np.sqrt(rn2)
+            croissant = np.clip(1 - np.abs(rn - 0.86) / 0.06, 0, 1) * np.clip(-(nx * 0.6 + ny * 0.8) - 0.15, 0, 1)
+            contre = np.clip(1 - np.abs(rn - 0.95) / 0.04, 0, 1) * np.clip((nx * 0.6 + ny * 0.8) - 0.2, 0, 1)
+            lum = 255 * np.clip(0.45 * croissant ** 1.5 + 0.40 * contre, 0, 1)      # (sans reflet brillant, 30/11/2026)
+            lum = np.where(dedans, lum, 0).astype(np.uint8)
+            self._holo_globe_gris = pygame.surfarray.make_surface(np.repeat(lum[:, :, None], 3, axis=2))
+            self._holo_globe_tampon = pygame.Surface(zone.size)
+            self._holo_ombre_cle = cle_o
+        surf.blit(ombre, zone, special_flags=pygame.BLEND_MULT)
+        tampon = self._holo_globe_tampon
+        tampon.blit(self._holo_globe_gris, (0, 0))
+        tampon.fill(_melange_ent(teinte(0.9 * f, blanc), (255, 255, 255), 0.6), special_flags=pygame.BLEND_MULT)
+        surf.blit(tampon, zone, special_flags=pygame.BLEND_ADD)
+
+    def _holo(self, surf, teinte, blanc, eclat, t, cx, cy, Rext, couche):
+        """Le réacteur est projeté par une plateforme holographique ronde, vue en perspective : verre lumineux qui
+        s'efface vers les bords, grille circulaire, anneaux segmentés qui tournent, graduations, ondes qui partent
+        du centre (plus vives quand Jarvis parle), cône de lumière et poussière qui monte. Deux anneaux gravitent
+        autour du réacteur. La souris incline un peu la scène (avec le regard du cœur).
+        couche « arriere » : dessiné avant le réacteur ; « avant » : ce qui passe devant lui."""
+        if not self._holo_actif() or self._fermeture is not None or Rext < 8:
+            return
+        force = max(0.0, min(1.0, (self._forme - 0.35) / 0.45)) * getattr(self, "_naissance_couronne", 1.0)
+        if force <= 0.02:
+            return
+        s = self.s
+        aa, aas, lines = pygame.draw.aaline, pygame.draw.aalines, pygame.draw.lines
+        epais = max(2, int(3 * s))
+        gx, gy = getattr(self, "_regard", (0.0, 0.0))
+        cam = _Cam(cx, cy, 2.6 * Rext, 0.5 - gy / Rext * 0.8, gx / Rext * 1.2)
+        pal = [_rgb(c) for c in (getattr(self.src, "COULEURS_VEILLE", None) or ())] or [blanc]
+        f = force * eclat
+        doux = getattr(self, "_holo_doux", False)
+        parle = min(1.0, getattr(self, "_voix", 0.0) + getattr(self, "_micro", 0.0) + getattr(self, "_musique", 0.0))
+
+        def trait(points, couleur_lueur, couleur, ferme=False):
+            if len(points) >= 2:
+                lines(surf, couleur_lueur, ferme, points, epais)
+                aas(surf, couleur, ferme, points)
+
+        if couche == "arriere":
+            Y, zc = 1.02 * Rext, 0.0                         # plan de la plateforme, sous le réacteur
+            Rp = 1.3 * Rext                                   # rayon de la plateforme
+
+            def cercle_plat(r, n=64, debut=0.0, arc=2 * math.pi):
+                return [cam.p(r * math.cos(debut + arc * i / n), Y, zc + r * math.sin(debut + arc * i / n))[:2]
+                        for i in range(n + 1)]
+
+            c0 = cam.p(0, Y, zc)
+            demi_l = (cam.p(Rp, Y, zc)[0] - cam.p(-Rp, Y, zc)[0]) / 2
+            demi_h = abs(cam.p(0, Y, zc + Rp)[1] - cam.p(0, Y, zc - Rp)[1]) / 2
+            if doux:                    # le verre de la plateforme : un ovale qui s'efface doucement vers le bord
+                o = int(170 * force)
+                self._lueur_holo(self._verre, c0[0], c0[1], demi_l * 1.08, demi_h * 1.08, (o, o, o))
+            # partie fixe (en gris, gardée en mémoire tant que la vue ne change pas), colorée d'un coup
+            cle_fixe = (surf.get_size(), round(Rext, 1), round(cam.rx, 4), round(cam.ry, 4), round(cx, 1), round(cy, 1))
+            fixe = self.__dict__.get("_holo_fixe")
+            if fixe is None or self.__dict__.get("_holo_fixe_cle") != cle_fixe:
+                fixe = self._holo_fixe_dessiner(cam, Y, zc, Rp, Rext, c0, demi_l, demi_h, surf.get_size())
+                self._holo_fixe, self._holo_fixe_cle = fixe, cle_fixe
+            couleur = teinte(f)
+            tampon = self.__dict__.get("_holo_tampon")
+            if tampon is None or tampon.get_size() != fixe.get_size():
+                tampon = self._holo_tampon = pygame.Surface(fixe.get_size())
+            tampon.blit(fixe, (0, 0))
+            tampon.fill(couleur, special_flags=pygame.BLEND_MULT)
+            surf.blit(tampon, (0, 0), special_flags=pygame.BLEND_ADD)
+            self._lueur_holo(surf, c0[0], c0[1], demi_l * 0.55, demi_h * 0.55, teinte(0.7 * f, blanc))
+            # anneaux segmentés qui tournent en sens contraires (couleurs du thème)
+            for n, (r, v, arcs) in enumerate(((1.1, 0.35, ((0.0, 1.4), (2.1, 0.6), (3.6, 1.9))),
+                                              (0.86, -0.55, ((0.4, 2.2), (3.3, 2.4))),
+                                              (0.55, 0.9, ((0.0, 0.8), (1.6, 0.8), (3.2, 0.8), (4.8, 0.8))))):
+                coul = pal[n % len(pal)] if n != 1 else None
+                for debut_a, longueur in arcs:
+                    trait(cercle_plat(r * Rext, 24, debut_a + t * v, longueur), teinte(0.3 * f, coul), teinte(f, coul))
+            # ondes qui partent du centre (plus vives et plus rapides quand Jarvis parle ou écoute)
+            periode = 2.6 - 1.4 * parle
+            for k in range(2):
+                ph = ((t / periode) + k / 2) % 1.0
+                r = (0.2 + 1.1 * ph) * Rext
+                v = (1 - ph) ** 2 * (0.55 + 0.45 * parle) * f
+                if v > 0.03:
+                    trait(cercle_plat(r, 72), teinte(0.25 * v, blanc), teinte(v, blanc))
+            for i in range(7):                                   # filets de lumière qui ondulent dans le cône
+                x = (-1 + 2 * i / 6 + 0.08 * math.sin(t * 0.9 + i * 1.7))
+                h = (0.55 + 0.3 * math.sin(t * 1.1 + i)) * 1.05 * Rext
+                bas, haut = cam.p(0.16 * x * Rext, Y, zc), cam.p((0.16 + 0.85 * h / (1.05 * Rext)) * x * Rext, Y - h, zc)
+                milieu = ((bas[0] + haut[0]) / 2, (bas[1] + haut[1]) / 2)
+                aa(surf, teinte(0.3 * f, blanc), bas[:2], milieu)
+                aa(surf, teinte(0.12 * f, blanc), milieu, haut[:2])
+            if not hasattr(self, "_holo_poussiere"):
+                self._holo_poussiere = [[random.uniform(0, 6.3), random.uniform(0.1, 0.95), random.random(),
+                                         random.uniform(0.4, 1.0)] for _ in range(40)]
+            for q in self._holo_poussiere:                       # poussière lumineuse qui monte de la plateforme
+                q[2] += (0.12 + 0.16 * parle) * q[3] * getattr(self, "_dt_holo", 1 / 30)
+                if q[2] > 1:
+                    q[0], q[1], q[2] = random.uniform(0, 6.3), random.uniform(0.1, 0.95), 0.0
+                r = q[1] * 1.0 * Rext
+                a = cam.p(r * math.cos(q[0] + t * 0.3), Y - q[2] * 1.9 * Rext, zc + r * math.sin(q[0] + t * 0.3))
+                v = (1 - q[2]) * q[3] * f
+                pygame.draw.circle(surf, teinte(v, blanc), a[:2], max(1, int(1.4 * s * a[3])))
+                if q[3] > 0.85:
+                    self._lueur_holo(surf, a[0], a[1], 7 * s, 7 * s, teinte(0.6 * v, blanc))
+
+        # deux anneaux qui gravitent autour du réacteur : la moitié de derrière avant lui, celle de devant après
+        for n, (r, incl, v) in enumerate(((1.12, 1.25, 0.22), (1.22, 1.38, -0.16))):
+            ax = incl + 0.12 * math.sin(t * 0.3 + n)
+            ay = t * v + n * 1.7
+            ca, sa, cb, sb = math.cos(ax), math.sin(ax), math.cos(ay), math.sin(ay)
+            pts = []
+            for i in range(65):
+                th = 2 * math.pi * i / 64
+                x, y = r * Rext * math.cos(th), r * Rext * math.sin(th)
+                y, z = y * ca, y * sa
+                x, z = x * cb + z * sb, -x * sb + z * cb
+                pts.append(cam.p(x, y, z))
+            coul = pal[(n + 1) % len(pal)] if n else None
+            v2 = (0.45 if couche == "arriere" else 1.0) * f
+            lueur, net = teinte(0.25 * v2, coul), teinte(v2, coul)
+            if couche == "avant" and getattr(self, "_holo_doux", False):
+                rayon_disque = 0.8 * Rext
+                courant, genre_c = [], None              # morceaux : 0 = sur le réacteur (net), 1 = autour (lumière)
+                for i in range(65):
+                    genre = None
+                    if i < 64:
+                        a, b = pts[i], pts[i + 1]
+                        if a[2] <= 0 and b[2] <= 0 and not (n == 1 and (i // 2) % 2):
+                            genre = 0 if math.hypot(a[0] - cx, a[1] - cy) < rayon_disque else 1
+                    if genre != genre_c and courant:
+                        courant.append(pts[i][:2])
+                        if genre_c == 0:
+                            pygame.draw.aalines(surf, net, False, courant)
+                        else:
+                            pygame.draw.lines(self._lum, lueur, False, courant, epais)
+                            pygame.draw.aalines(self._lum, net, False, courant)
+                        courant = []
+                    if genre is not None and not courant:
+                        courant.append(pts[i][:2])
+                    elif genre is not None:
+                        courant.append(pts[i][:2])
+                    genre_c = genre
+                sat = pts[int((t * (8 + 4 * n)) % 64)]
+                if sat[2] <= 0:
+                    cible = surf if math.hypot(sat[0] - cx, sat[1] - cy) < rayon_disque else self._lum
+                    pygame.draw.circle(cible, teinte(0.35 * v2, coul), sat[:2], 6 * s * sat[3])
+                    pygame.draw.circle(cible, teinte(v2, blanc), sat[:2], 2.6 * s * sat[3])
+                continue
+            morceau = []
+            for i in range(65):                                     # morceaux continus du bon côté (et tirets pour le 2e)
+                garde = (pts[i][2] > 0) == (couche == "arriere") and not (n == 1 and (i // 2) % 2)
+                if garde:
+                    morceau.append(pts[i][:2])
+                else:
+                    if len(morceau) >= 2:
+                        morceau.append(pts[i][:2])
+                        trait(morceau, lueur, net)
+                    morceau = []
+            trait(morceau, lueur, net)
+            sat = pts[int((t * (8 + 4 * n)) % 64)]                  # un satellite lumineux sur chaque anneau
+            if (couche == "arriere") == (sat[2] > 0):
+                self._cercle(surf, teinte(0.35 * v2, coul), sat[:2], 6 * s * sat[3])
+                self._cercle(surf, teinte(v2, blanc), sat[:2], 2.6 * s * sat[3])
 
     def _badge_micro(self, surf, teinte, blanc, x, y, r):
         """Micro coupé : une petite pastille avec un micro barré, posée sur le bord du réacteur."""
@@ -1363,7 +2146,7 @@ class Affichage:
 
     def _suivre_meteo(self):
         """La température et le ciel de la ville réglée, relus tous les quarts d'heure (Open-Meteo, sans clé)."""
-        time.sleep(20)
+        time.sleep(4)                                # (30/11/2026 : 4 s au lieu de 20, la météo s'affiche vite)
         while True:
             try:
                 import jarvis_commandes as c
@@ -1372,7 +2155,8 @@ class Affichage:
                             "&current=temperature_2m,weather_code&timezone=auto")["current"]
                 self.meteo = (round(d["temperature_2m"]), int(d["weather_code"]))
             except Exception:
-                pass                                 # pas de connexion : la météo ne s'affiche pas, rien de plus
+                time.sleep(60)                       # pas de connexion (PC qui démarre…) : on réessaie dans 1 minute
+                continue
             time.sleep(900)
 
     @staticmethod
@@ -1491,7 +2275,7 @@ class Affichage:
 
     def _panneau(self, surf, teinte, blanc, eclat, titre, cx, dt=0.05):
         src, s = self.src, self.s
-        yb = self.yr + self.d
+        yb = self.yp
         x0, x1 = 5 * s, self.w - 5 * s
         y0, y1 = yb + 4 * s, self.h - 3 * s
         k = 9 * s
@@ -1524,7 +2308,7 @@ class Affichage:
         # À droite : la météo, puis l'heure, quand il reste de la place
         heure = self._texte(self.police_jauge, time.strftime("%H:%M"), teinte(0.6))
         fin_ligne = x1 - 12 * s
-        if cx + decal + demi + heure.get_width() + 22 * s < x1:
+        if not self._holo_actif() and cx + decal + demi + heure.get_width() + 22 * s < x1:
             surf.blit(heure, heure.get_rect(midright=(x1 - 10 * s, yt)))
             fin_ligne = x1 - 16 * s - heure.get_width()
             if self.meteo is not None:
@@ -1577,7 +2361,7 @@ class Affichage:
                 lisse += (valeur - lisse) * (1 - math.exp(-dt * 6))
                 self._jauges[nom] = lisse
                 large = colonne * 0.82
-                xa, ya, haut = xc - large / 2, yb + 44 * s, max(3, int(4 * s))
+                xa, ya, haut = xc - large / 2, yb + 44 * s, max(3, int(4 * s * (1.4 if self._holo_actif() else 1)))
                 rayon = haut // 2
                 pygame.draw.rect(surf, eteint, (xa, ya, large, haut), border_radius=rayon)
                 plein = large * max(0.0, min(100.0, lisse)) / 100
@@ -1812,7 +2596,11 @@ class Affichage:
             image = self._texte(police, f"{nom} {valeur:.0f}{unite}", couleur)
             surf.blit(image, image.get_rect(center=(xc, yc)))
             return
-        gauche = self._texte(police, nom, couleur)
+        couleur_nom = couleur
+        if self._holo_actif():                      # Mode Holo : nom presque blanc, valeur vive et éclaircie
+            couleur_nom = (215, 225, 240)
+            couleur = _melange_ent(couleur, (255, 255, 255), 0.25)
+        gauche = self._texte(police, nom, couleur_nom)
         droite = self._texte(police, f"{valeur:.0f}{unite}", couleur)
         taille = police.get_ascent() * 1.0                  # hauteur des lettres, environ
         ecart = 3 * self.s
@@ -1938,7 +2726,7 @@ class Affichage:
             src.battre()                           # le gardien voit que l'affichage vit toujours
             self._evenements()
             self.image()
-            pygame.display.flip()
+            self._montrer()
             maintenant = time.time()
             if (self._fermeture is not None and self._quitter
                     and maintenant - self._fermeture > DUREE_FERMETURE + 0.1):
@@ -1962,11 +2750,27 @@ class Affichage:
                 images = src.IMAGES_VEILLE_LONGUE
             # Mode léger (PC lent, décidé par Jarvis) : animation plus sobre, pour laisser la carte graphique
             # intégrée et le processeur à Whisper (vu sur un petit portable : carte graphique à 100 %)
-            if maintenant - getattr(self, "_leger_vu", 0) > 30:
+            # (le fichier est regardé toutes les 2 secondes, et relu dès qu'il change : un choix fait dans les
+            # réglages change le réacteur presque tout de suite ; relu aussi toutes les 30 s par sécurité)
+            leger_relire = False
+            if maintenant - getattr(self, "_leger_regarde", 0) > 2:
+                self._leger_regarde = maintenant
+                try:
+                    date_leger = os.path.getmtime(os.path.join(src.DOSSIER, "mode_leger.json"))
+                except OSError:
+                    date_leger = None
+                if date_leger != getattr(self, "_leger_date", None):
+                    self._leger_date = date_leger
+                    leger_relire = True
+            if leger_relire or maintenant - getattr(self, "_leger_vu", 0) > 30:
                 self._leger_vu = maintenant
                 try:
                     with open(os.path.join(src.DOSSIER, "mode_leger.json"), encoding="utf-8") as f:
-                        self._leger = bool(json.load(f).get("actif"))
+                        etat_leger = json.load(f)
+                    # « Toujours » : ancien réacteur tout de suite ; « Jamais » : réacteur holographique tout de suite ;
+                    # « Automatique » : ce que Jarvis a décidé d'après la puissance du PC
+                    choix_leger = etat_leger.get("choix")
+                    self._leger = choix_leger == "toujours" or (choix_leger != "jamais" and bool(etat_leger.get("actif")))
                 except (OSError, ValueError):
                     self._leger = False
             if self._leger:

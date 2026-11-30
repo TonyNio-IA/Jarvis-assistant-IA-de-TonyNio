@@ -113,6 +113,9 @@ INTEGREES = (
     # 1.82 (rapports du 30/11/2026) : « déplace-moi la fenêtre », « …, je te confirme » à la fin, « le lit de ma musique »,
     # « ouvre mon dossier, mes films », « mets plus d'humour » entendu « mais plus du morts »
     (r"\bd[ée]place[- ]moi\b", "déplace"),
+    # 30/11/2026 (PC 5cb0fc) : « Rouvre mes notes » non compris ; « mes notes » = le Bloc-notes (seulement si c'est tout le nom de l'application)
+    (r"\b(?:r[ée]?)ouv(re|rez|rir)\b", r"ouv\1"),
+    (r"\b(ouvre|ouvrir|lance|lancer|affiche|montre)(?:[- ]moi)? (?:mes|mon|les|le|ma|la) notes?(\W*)$", r"\1 le bloc-notes\2"),
     # « écoute-moi » entendu « récoutez-moi-toi » (rapport du 30/11/2026, après 16 h)
     (r"^(\W*(?:jarvis\W+)?)r[ée]coute[sz]?[- ]moi(?:[- ]toi)?(\W*)$", r"\1écoute-moi\2"),
     (r"(\S),?\s+je (?:te |vous )?(?:le )?confirme\W*$", r"\1"),
@@ -127,6 +130,77 @@ INTEGREES = (
      r"(?:royauté|royaute|royot|rayotte|riotte|riote|ryot|right|rite) ?(?:gay|game|games|gaime|guet)\b", r"\1riot games"),
     (r"^(\W*(?:jarvis\W+)?(?:ouvre|ouvres|lance|lances|ferme|fermes|quitte|quittes|arrête|arrete)\s+)(?:l'application |l'appli |l')?(?:onglet )?"
      r"(?:op[ée]ras?\s*g|auberges?)\.?\s*x\b", r"\1opera gx"),
+    # 30/11/2026 : erreurs de Whisper relevées dans les 1 088 demandes gardées (banc d'essai de l'écoute)
+    # « quel est la capitale » : Whisper oublie le « le » de « quelle » ; « quel sont les profils »
+    (r"\bquel (est|était) (la|une|ma|ta|sa|cette|votre|notre)\b", r"quelle \1 \2"),
+    (r"\bquel sont\b", "quels sont"),
+    # « comment va-tu », « peut-tu »
+    (r"\bva-tu\b", "vas-tu"),
+    (r"\bpeut-tu\b", "peux-tu"),
+    # « appele-moi chef »
+    (r"\bappele[- ]moi\b", "appelle-moi"),
+    # « cherche » écrit « cherch », « chèche », « cherchant », « cherchez » en début de demande
+    (r"^(\W*(?:jarvis\W+)?)(?:cherch|chèche|chèches|cherchant|cherchez|cherches)\b", r"\1cherche"),
+    # « prends une voix de femme » écrit « voie » ; « la voix d'Henri » entendu « la voie d'un riz »
+    (r"\b(prends?|reprends?|remets?|mets|prendre|reprendre|change|garde) (une|la|ta|ma) voies? "
+     r"(?=de femmes?\b|d'hommes?\b|d'un riz\b|d'an ri\b|d'en ri\b|d'henri\b|masculine|féminine)", r"\1 \2 voix "),
+    (r"\bvoix d'(?:un riz|an ri|en ri|henry|hen ri)\b", "voix d'Henri"),
+    (r"\bvoix de (femme|homme)s\b", r"voix de \1"),
+    (r"\bvoix d'hommes\b", "voix d'homme"),
+    # « un minuteur de 3 minutes » entendu « 1 minute de 3 minutes »
+    (r"^(\W*(?:jarvis\W+)?(?:mets |lance |démarre )?)(?:1|un|une) minute de (\d+|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|quinze|vingt|trente) "
+     r"(secondes?|minutes?|heures?)\b", r"\1un minuteur de \2 \3"),
+    # « annule les minuteurs » entendu « annule des minutes » ; « où en sont les minuteurs » écrit « minutes-teurs »
+    (r"^(\W*(?:jarvis\W+)?)annule (?:des|les) minutes(\W*)$", r"\1annule les minuteurs\2"),
+    (r"\bminutes?-teurs?\b", "minuteurs"),
+    # « efface toute ta mémoire » entendu « il fasse tout ta mémoire » (Jarvis demande toujours confirmation)
+    (r"^(\W*(?:jarvis\W+)?)(?:il |et |y )?fasse toute? (ta|la|ma) mémoire\b", r"\1efface toute \2 mémoire"),
+    # « raconte-moi » entendu « arconté-moi »
+    (r"\barcont[ée]s?[- ]moi\b", "raconte-moi"),
+    # « combien d'heures » entendu « combien d'hors »
+    (r"\bcombien d'hors\b", "combien d'heures"),
+    # « quatre-vingts » entendu « 4 vingues »
+    (r"\b(?:4|quatre)[- ]?vingues?\b", "80"),
+    # « dicte » écrit « dict » en début de demande
+    (r"^(\W*(?:jarvis\W+)?)dict\b,?", r"\1dicte"),
+    # « ma clé API » entendu « ma clé à pays », « m'a clé à pays », « clé abbaye », « clé a b i »
+    (r"\bm'a cl[ée]\b", "ma clé"),
+    (r"\b(ma|ta|la|une|votre|mon) cl[ée] (?:à pays|a pays|à paye|abbaye|abaye|a b i|à b i|a p i|à p i)\b(?!\s+basque)", r"\1 clé API"),
+    # « recette de crêpes » écrit « recette de crape »
+    (r"\b(recettes? (?:de |des |pour (?:les |des )?)?)crapes?\b", r"\1crêpes"),
+    # « passe en mode enfant » entendu « pass à mode Anfang »
+    (r"\bmode an?fang\b", "mode enfant"),
+    (r"^(\W*(?:jarvis\W+)?)pass (à|en|au|sur)\b", r"\1passe \2"),
+    # « ouvre Amazon » entendu « ouvra ma zone » ; « mets YouTube Kids » entendu « may YouTube Kids »
+    (r"^(\W*(?:jarvis\W+)?)ouvr[ae] (?:ma zone|amazone)(\W*)$", r"\1ouvre amazon\2"),
+    (r"^(\W*(?:jarvis\W+)?)(?:may|mai) (youtube)\b", r"\1mets \2"),
+    # « annule le dentiste » entendu « un nu le dentiste »
+    (r"^(\W*(?:jarvis\W+)?)un nu (le|la|les|mon|ma|mes)\b", r"\1annule \2"),
+    # « combien de centimètres, dans 5 pouces » : la virgule gêne la conversion
+    (r"\b(combien (?:de|d') ?\w+),\s+(dans|en|pour)\b", r"\1 \2"),
+    # notes Obsidian (essais vocaux du 30/11/2026) : « cherche » entendu « searche » / « search », « écris » entendu « écride »,
+    # « dans mes notes » entendu « da-me-note », « d'amènote », « d'un minute », « dans mes nantes » ; « ma note » entendu « manotte »
+    (r"^(\W*(?:jarvis\W+)?)(?:searches?|search)\b", r"\1cherche"),
+    (r"^(\W*(?:jarvis\W+)?)[ée]cride\b", r"\1écris"),
+    (r"\b(cherche|note|ajoute|[ée]cris|[ée]crit|mets),?[\s-]+(?:da[- ]me[- ]notes?|d'am[eèé][- ]?notes?|d'un minutes?|da minutes?)\b",
+     r"\1 dans mes notes"),
+    (r"\bdans mes nantes\b", "dans mes notes"),
+    (r"\b(note|ajoute|[ée]cris|[ée]crit|mets|cherche)\s+(?:d'un |d'|de |du )\s*obsidian\b", r"\1 dans obsidian"),
+    (r"\bmanottes?\b", "ma note"),
+    # mémoire (30/11/2026) : « retiens que <prénom> est ma femme » entendu « retiens <prénom> et ma femme »
+    (r"^(\W*(?:jarvis\W+)?(?:retiens|souviens-toi|rappelle-toi|n'oublie pas)(?: que| qu'|que |qu')?\s*[\wÀ-ÿ'-]+) et "
+     r"((?:ma|mon) (?:femme|épouse|mari|fils|fille|fr[èe]re|s(?:œ|oe)ur|p[èe]re|m[èe]re|copine|copain|compagne|compagnon|"
+     r"cousin|cousine|oncle|tante|chienne?|chat|chatte|meilleure? amie?))(\W*)$", r"\1 est \2\3"),
+    # « mon fils va à la piscine tous les samedis » entendu « va la piscine, tous les samedi » (30/11/2026)
+    (r"\b(va|vont|vais|vas|allons|allez|aller) la (piscine|plage|messe|pêche|peche|chasse|boulangerie|pharmacie|poste|gare)\b",
+     r"\1 à la \2"),
+    (r"\bmes+eurs?\b", "mes sœurs"),          # « les prénoms de mes sœurs » entendu « de Messeur »
+    (r"\b(tous les) (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b", r"\1 \2s"),
+    (r"\b(\w+),\s+(tous les (?:lundis|mardis|mercredis|jeudis|vendredis|samedis|dimanches|jours|soirs|matins))\b", r"\1 \2"),
+    (r"\bobsidi(?:enne|ennes|ana|anne|annes|ans|en)\b", "obsidian"),
+    # « éteins le micro » entendu « et t'es le micro », « étène le micro », « était le micro » (toute la demande, 30/11/2026)
+    (r"^(\W*(?:jarvis\W+)?)(?:et t'es|et tes|et t'est|étène|éténe|étaine|éteine|était|été|et teins|et thé|éteint) "
+     r"(?:le |ton |mon )?micro(\W*)$", r"\1éteins le micro\2"),
 )
 
 # seulement dans une phrase de minuteur
@@ -192,14 +266,16 @@ def corriger(texte):
         if _ENSEIGNER.match(texte) or _OUBLIER.match(texte):
             return texte
         t = texte
+        # les corrections personnelles d'abord : le mot corrigé profite ensuite des corrections intégrées
+        for entendu, voulu in _lire():
+            # (sans tenir compte des majuscules : « Kérodi » en début de phrase est le même mot, 30/11/2026)
+            t = re.sub(r"(?<!\w)" + re.escape(entendu) + r"(?!\w)", voulu.replace("\\", r"\\"), t, flags=re.I)
         for motif, remplacement in INTEGREES:
             t = re.sub(motif, remplacement, t, flags=re.I)
         if re.search(r"\bminuteurs?\b|\bcombien de temps\b|\bo[uù] en sont\b", t, re.I):
             # minuteurs de cuisine : noms souvent mal entendus (« minuteur pas » pour « minuteur pâtes »)
             for motif, remplacement in MINUTEURS:
                 t = re.sub(motif, remplacement, t, flags=re.I)
-        for entendu, voulu in _lire():
-            t = re.sub(r"(?<!\w)" + re.escape(entendu) + r"(?!\w)", voulu, t)
         if t != texte:
             try:
                 print(f"(Corrigé : « {texte} » → « {t} »)")

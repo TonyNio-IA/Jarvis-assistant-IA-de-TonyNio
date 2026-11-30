@@ -33,8 +33,8 @@ verifier(m.tous()[0]["categorie"] == "Véhicules" and m.tous()[0]["source"] == "
 # ---------- retenir, catégories ----------
 exemples = {"mon fils adore les dinosaures": "Famille et proches", "on a décidé de refaire la terrasse en mai": "Projets et décisions",
             "j'ai rendez-vous chez le dentiste le 12": "Santé", "le code du portail est 4521": "Maison",
-            "mon film préféré est Retour vers le futur": "Goûts et loisirs", "je travaille chez Dupont": "Travail et études",
-            "le concert est le 14 juin": "Rendez-vous et dates", "la tondeuse est chez Paul": "Autre"}
+            "mon film préféré est Retour vers le futur": "Films, séries et musique", "je travaille chez Dupont": "Travail et études",
+            "le concert est le 14 juin": "Voyages et sorties", "la tondeuse est chez Paul": "Jardin"}   # (catégories plus fines, 30/11)
 for phrase, attendu in exemples.items():
     verifier(dire("retiens que " + phrase) == "C'est retenu." and m.categorie(phrase) == attendu, f"« {phrase} » -> {m.categorie(phrase)}")
 verifier(dire("retiens que le code du portail est 4521") == "Je l'avais déjà retenu.", "pas de doublon")
@@ -50,7 +50,7 @@ verifier(dire("qu'est-ce que tu sais sur mon vélo") is None, "« sais sur mon v
 r = dire("rappelle-moi ce qu'on avait décidé pour la terrasse")
 verifier(r and "terrasse en mai" in r, "ce qu'on avait décidé pour la terrasse : " + str(r))
 r = dire("qu'est-ce qu'on avait décidé pour le jardin")
-verifier(r == "Je n'ai rien retenu sur le jardin.", "rien sur le jardin : " + str(r))
+verifier(r and "tondeuse" in r, "le jardin a maintenant sa catégorie (la tondeuse) : " + str(r))
 r = dire("qu'est-ce que tu as retenu sur ma famille ?")
 verifier(r and "dinosaures" in r and "Clio" not in r, "par catégorie (ma famille) : " + str(r))
 r = dire("cherche dans ta mémoire le code du portail")

@@ -43,17 +43,49 @@ _retires_recents = []      # textes retirés pendant cette session : jamais ré�
 ecriture_ratee = False     # la dernière écriture de la mémoire a échoué (pour ne jamais annoncer une réussite)
 _transmis = set()          # faits déjà donnés à Claude dans la conversation en cours
 
-CATEGORIES = (             # (nom, mots qui la désignent) : la première qui convient ; sinon « Autre »
+CATEGORIES = (             # (nom, mots qui la désignent) : le premier thème qui convient ; sinon un thème créé par Jarvis
+    # (30/11/2026 : 8 thèmes ne suffisaient pas, tout finissait dans « Autre ». Les 8 anciens noms sont gardés.)
     ("Projets et décisions", r"projets?|d[ée]cid\w*|d[ée]cisions?|on a choisi|objectifs?|pr[ée]vu\w*|plans?|budget"),
-    ("Santé", r"m[ée]decins?|docteur|dentiste|m[ée]dicaments?|allergi\w*|ordonnance|pharmacie|h[ôo]pital|kin[ée]|lunettes"),
-    ("Véhicules", r"voitures?|motos?|v[ée]los?|camions?|scooter|plaque|contr[ôo]le technique|pneus?|essence|diesel|garagiste"),
-    ("Travail et études", r"travail\w*|boulot|bureau|patron|coll[èe]gues?|r[ée]unions?|clients?|[ée]cole|classe|devoirs|[ée]tudes|"
-                          r"m[ée]tier|entreprise|chantier|coll[èe]ge|lyc[ée]e|ma[îi]tresse|professeur"),
-    ("Famille et proches", r"femme|mari|fils|filles?|enfants?|p[èe]re|m[èe]re|papa|maman|fr[èe]res?|s[œo]e?urs?|amie?s?|copains?|"
-                           r"copines?|anniversaires?|mamie|papi|cousine?s?|oncle|tante|voisine?s?|chien|chat|b[ée]b[ée]"),
-    ("Maison", r"maison|appartement|jardin|cuisine|garage|cl[ée]s?|code|wi-?fi|box|poubelles?|loyer|chauffage|salon|chambre"),
-    ("Goûts et loisirs", r"aimes?|adores?|pr[ée]f[èe]re\w*|d[ée]testes?|favori\w*|pr[ée]f[ée]r[ée]\w*|jeux?|films?|s[ée]ries?|musique|"
-                         r"sport|foot|[ée]quipe|console|ps5|xbox|switch|couleur|plat|dessert"),
+    ("Santé", r"m[ée]decins?|docteur|dentiste|m[ée]dicaments?|allergi\w*|ordonnance|pharmacie|h[ôo]pital|kin[ée]|lunettes|"
+              r"vaccins?|maladie|malade|op[ée]r[ée]e?|op[ée]ration|traitement|ost[ée]o\w*|groupe sanguin|sant[ée]|cachets?"),
+    ("Moi", r"je suis n[ée]e?|ma date de naissance|mon anniversaire|je m'appelle|mon pr[ée]nom|mon nom de famille|j'habite|"
+            r"mon adresse|mon num[ée]ro de t[ée]l[ée]phone|mon num[ée]ro|ma taille|je mesure|ma pointure|mon poids|je p[èe]se|"
+            r"je suis (?:gauch\w*|droiti\w*|v[ée]g[ée]tarien\w*|v[ée]gan\w*)|mon signe astrologique"),
+    ("Animaux", r"chiens?|chats?|chiots?|chatons?|v[ée]t[ée]rinaire|v[ée]to|croquettes|lapins?|chevaux|cheval|hamsters?|"
+                r"poissons? rouges?|perruches?|tortues?|animaux|animal"),
+    ("Famille et proches", r"femme|mari|fils|filles?|enfants?|p[èe]re|m[èe]re|papa|maman|fr[èe]res?|s[œo]e?urs?|amie?s?|"
+                           r"copains?|copines?|anniversaires?|mamie|papi|grand-p[èe]re|grand-m[èe]re|cousine?s?|oncle|tante|"
+                           r"voisine?s?|b[ée]b[ée]|neveu|ni[èe]ce|parrain|marraine|[ée]pouse|[ée]poux|compagne|compagnon|beaux-parents|"
+                           r"belle-m[èe]re|beau-p[èe]re|famille"),
+    ("Véhicules", r"voitures?|motos?|v[ée]los?|camions?|scooter|plaque|contr[ôo]le technique|pneus?|essence|diesel|garagiste|"
+                  r"permis|carte grise|vidange|r[ée]vision|parking"),
+    ("Travail et études", r"travail\w*|boulot|bureau|patron|coll[èe]gues?|r[ée]unions?|clients?|[ée]cole|classe|devoirs|"
+                          r"[ée]tudes|m[ée]tier|entreprise|chantier|coll[èe]ge|lyc[ée]e|ma[îi]tresse|professeur|prof|"
+                          r"universit[ée]|fac|cantine|bulletin|cartable|stage"),
+    ("Argent et papiers", r"banques?|compte bancaire|imp[ôo]ts?|assurances?|mutuelle|factures?|abonnements?|cr[ée]dit|pr[êe]t|"
+                          r"salaire|retraite|caf|s[ée]cu|carte vitale|passeport|carte d'identit[ée]|papiers|contrat|notaire|"
+                          r"[ée]lectricit[ée]|edf|euros?|argent|[ée]pargne"),
+    ("Cuisine et repas", r"recettes?|plats?|g[âa]teaux?|p[âa]tes|desserts?|menus?|repas|ingr[ée]dients?|cuisson|cuisiner|"
+                         r"petit-d[ée]jeuner|d[îi]ner|d[ée]jeuner|go[ûu]ter|cr[êe]pes?|pizza"),
+    ("Jardin", r"jardin|potager|tomates|plantes?|arros\w*|tondeuse|pelouse|haie|piscine|fleurs?|graines?|semis|terrasse"),
+    ("Bricolage et artisans", r"bricol\w*|perceuse|outils?|peinture|travaux|plombier|[ée]lectricien|ma[çc]on|menuisier|"
+                              r"chauffagiste|artisans?|devis|[ée]tag[èe]re|vis|r[ée]paration|r[ée]parer"),
+    ("Maison", r"maison|appartement|cuisine|garage|cl[ée]s?|code|wi-?fi|box|poubelles?|loyer|chauffage|salon|chambre|"
+               r"grenier|cave|portail|volets?|alarme|chaudi[èe]re|frigo|lave-linge|lave-vaisselle"),
+    ("Courses", r"courses|supermarch[ée]|magasins?|acheter|achats?|leclerc|carrefour|lidl|intermarch[ée]|auchan|drive|march[ée]"),
+    ("Voyages et sorties", r"vacances|voyages?|h[ôo]tels?|avion|train|billets?|camping|plage|montagne|restaurants?|resto|"
+                           r"s[ée]jours?|r[ée]servations?|concerts?|spectacles?|mus[ée]e|parc|sorties?|week-end"),
+    ("Jeux vidéo", r"jeux? vid[ée]o|consoles?|ps5|ps4|playstation|xbox|switch|nintendo|gta|fortnite|minecraft|manettes?|steam|"
+                   r"league of legends|call of duty|roblox|zelda|mario|pok[ée]mon"),
+    ("Films, séries et musique", r"films?|s[ée]ries?|musiques?|chansons?|chanteurs?|chanteuses?|albums?|netflix|spotify|deezer|"
+                                 r"artistes?|cin[ée]ma|dessins? anim[ée]s?|acteurs?|actrices?"),
+    ("Sport", r"sports?|foot\w*|[ée]quipes?|match\w*|natation|running|course [àa] pied|muscu\w*|salle de sport|rugby|tennis|"
+              r"basket|judo|karat[ée]|danse|entra[îi]nements?|marathon|club"),
+    ("Informatique", r"pc|ordinateurs?|ordi|imprimantes?|t[ée]l[ée]s?|t[ée]l[ée]vision|tablettes?|t[ée]l[ée]phones?|portables?|"
+                     r"applis?|applications?|logiciels?|internet|mots? de passe|jarvis|obsidian|claude|gemini|souris|clavier|"
+                     r"[ée]cran|disque dur|cl[ée] usb"),
+    ("Goûts et loisirs", r"aimes?|adores?|pr[ée]f[èe]re\w*|d[ée]testes?|favori\w*|pr[ée]f[ée]r[ée]\w*|jeux?|loisirs?|"
+                         r"passions?|hobbys?|couleur|lecture|livres?|p[êe]che|randonn[ée]e"),
     ("Rendez-vous et dates", r"rendez-vous|rdv|dates?|janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|"
                              r"novembre|d[ée]cembre|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d+ ?h\b"),
 )
@@ -63,17 +95,93 @@ _PASSAGER = re.compile(r"\b(?:aujourd'hui|ce soir|ce matin|cet apr[èe]s-midi|ce
 
 
 _NOMS_CATEGORIE = (("Projets et décisions", r"projets?|d[ée]cisions?"), ("Santé", r"sant[ée]"),
-                   ("Véhicules", r"v[ée]hicules?"), ("Travail et études", r"travail|boulot|[ée]tudes"),
+                   ("Véhicules", r"v[ée]hicules?|voitures?"), ("Travail et études", r"travail|boulot|[ée]tudes|[ée]cole"),
                    ("Famille et proches", r"famille|proches"), ("Maison", r"maison"),
-                   ("Goûts et loisirs", r"go[ûu]ts?|loisirs?"), ("Rendez-vous et dates", r"rendez-vous|dates"))
+                   ("Goûts et loisirs", r"go[ûu]ts?|loisirs?"), ("Rendez-vous et dates", r"rendez-vous|dates"),
+                   ("Animaux", r"animaux|animal|chiens?|chats?"), ("Argent et papiers", r"argent|papiers|administratif|banque"),
+                   ("Cuisine et repas", r"cuisine|repas|recettes?"), ("Jardin", r"jardin"),
+                   ("Bricolage et artisans", r"bricolage|travaux|artisans?"), ("Courses", r"courses"),
+                   ("Voyages et sorties", r"voyages?|vacances|sorties?"), ("Jeux vidéo", r"jeux? vid[ée]o"),
+                   ("Films, séries et musique", r"films?|s[ée]ries?|musique"), ("Sport", r"sports?"),
+                   ("Informatique", r"informatique|ordinateur"))
+# Mots trop vagues pour donner leur nom à un thème créé par Jarvis
+_PAS_UN_THEME = set("toujours jamais quand comme faire avoir etre peut faut dans avec pour sont etait cette notre votre leurs "
+                    "aussi encore rien tout tous toutes chaque appel appelle appelait apres avant pendant depuis mettre "
+                    "derni premi petit grand grande bien beaucoup moins plus souvent parce quelque quelqu chose choses "
+                    "retie souvi demain aujou matin soir semaine annee heure heures minute".split())
+# Avant les mots-clés : « aller à la piscine » est du sport, pas le jardin (la piscine de la maison reste dans « Jardin »)
+_AVANT_TOUT = (("Sport", r"\b(?:va|vont|vais|vas|allons|allez|aller|fait|fais|font|faire)\s+(?:[àa] la |la |de la |du )?"
+                         r"(?:piscine|natation|nage)\b|\bpiscine (?:municipale|intercommunale)\b|\bcours de (?:natation|nage)\b|"
+                         r"\bnager\b"),)
+SEUIL_THEME_AUTO = 3       # Jarvis crée un thème quand au moins 3 souvenirs de « Autre » parlent de la même chose
 
 
 def categorie(texte):
     """La catégorie d'un fait, d'après ses mots (rangement dans les réglages et recherche par sujet)."""
+    for nom, mots in _AVANT_TOUT:
+        if re.search(mots, texte, re.I):
+            return nom
     for nom, mots in CATEGORIES:
         if re.search(r"\b(?:" + mots + r")\b", texte, re.I):
             return nom
     return "Autre"
+
+
+def theme_de(fait):
+    """Le thème d'un fait (dict) : celui que tu as choisi (en le déplaçant dans Obsidian), sinon celui de ses mots."""
+    return (fait.get("theme") or "").strip() or categorie(fait.get("texte", ""))
+
+
+def _mot_du_theme(textes, racine):
+    """Le mot complet le plus fréquent qui commence par cette racine (« piscine » pour « pisci »)."""
+    compte = {}
+    for texte in textes:
+        for mot in re.findall(r"[a-zà-ÿœ']+", texte.lower()):
+            mot = mot.split("'")[-1]
+            if _simple(mot).startswith(racine) and len(mot) >= 4:
+                compte[mot] = compte.get(mot, 0) + 1
+    if not compte:
+        return racine.capitalize()
+    mot = max(sorted(compte), key=lambda m: compte[m])
+    return mot[:1].upper() + mot[1:]
+
+
+def ranger(faits):
+    """[(thème, [faits])] dans l'ordre : thèmes connus, puis ceux que tu as créés, puis ceux que Jarvis crée tout seul
+    (au moins 3 souvenirs de « Autre » qui parlent de la même chose, ex. « Piscine »), puis « Autre ».
+    faits : des dicts {"texte", "theme"?}."""
+    rangs = {}
+    for f in faits:
+        rangs.setdefault(theme_de(f), []).append(f)
+    autres = rangs.pop("Autre", [])
+    crees = {}
+    if len(autres) >= SEUIL_THEME_AUTO:
+        vagues = set(_PAS_UN_THEME).union(*(_racines(w) for w in _PAS_UN_THEME))
+        restants = list(autres)
+        while True:
+            compte = {}
+            for f in restants:
+                for r in _racines(f["texte"]):
+                    if len(r) >= 4 and r not in vagues:
+                        compte.setdefault(r, []).append(f)
+            meilleurs = [(len(v), r) for r, v in compte.items() if len(v) >= SEUIL_THEME_AUTO]
+            if not meilleurs:
+                break
+            _, racine = max(meilleurs)
+            groupe = compte[racine]
+            nom = _mot_du_theme([f["texte"] for f in groupe], racine)
+            if nom in rangs or nom == "Autre":
+                nom += " (thème de Jarvis)"
+            crees[nom] = groupe
+            restants = [f for f in restants if f not in groupe]
+        autres = restants
+    connus = [nom for nom, _ in CATEGORIES]
+    ordre = ([n for n in connus if n in rangs] + sorted(n for n in rangs if n not in connus)
+             + sorted(crees))
+    resultat = [(n, rangs[n]) for n in ordre if n in rangs] + [(n, crees[n]) for n in sorted(crees)]
+    if autres:
+        resultat.append(("Autre", autres))
+    return resultat
 
 
 def _perime(fait, maintenant=None):
@@ -96,9 +204,37 @@ def _racines(texte):
 def tous():
     """Tous les faits, pour les réglages : [{texte, date, categorie, source, perime}], du plus récent au plus ancien."""
     with _verrou:
-        liste = [{"texte": f["texte"], "date": f.get("date", ""), "categorie": categorie(f["texte"]),
-                  "source": f.get("source", "toi"), "perime": _perime(f)} for f in _charger()["faits"]]
+        bruts = list(_charger()["faits"])
+        rang = {id(f): nom for nom, groupe in ranger(bruts) for f in groupe}
+        liste = [{"texte": f["texte"], "date": f.get("date", ""), "categorie": rang.get(id(f), "Autre"),
+                  "theme": f.get("theme", ""), "source": f.get("source", "toi"), "perime": _perime(f)} for f in bruts]
     return liste[::-1]
+
+
+def changer_theme(texte, theme):
+    """Range ce souvenir dans ce thème (choisi dans Obsidian). Le thème de ses mots ou « Autre » : plus de choix.
+    Renvoie True si c'est enregistré."""
+    theme = " ".join(str(theme or "").split())[:60]
+    with _verrou:
+        donnees = _charger()
+        for f in donnees["faits"]:
+            if f["texte"] == texte:
+                voulu = "" if theme in ("", categorie(texte)) else theme
+                if (f.get("theme") or "") == voulu:
+                    return True
+                ancien = f.get("theme")
+                if voulu:
+                    f["theme"] = voulu
+                else:
+                    f.pop("theme", None)
+                if not _enregistrer():
+                    if ancien:
+                        f["theme"] = ancien
+                    else:
+                        f.pop("theme", None)
+                    return False
+                return True
+    return False
 
 
 def sur(sujet):
@@ -111,6 +247,17 @@ def sur(sujet):
     trouves = []
     with _verrou:
         liste = _charger()["faits"]
+        rang = {}                     # thèmes choisis dans Obsidian ou créés par Jarvis : « ce que tu sais sur la piscine »
+        try:
+            connus = [n for n, _ in CATEGORIES]
+            for nom, groupe in ranger(list(liste)):
+                for g in groupe:
+                    rang[id(g)] = nom
+                propre = re.sub(r" \(thème de Jarvis\)$", "", nom)
+                if nom not in rangs and nom not in connus and _racines(propre) & cherche:
+                    rangs.append(nom)
+        except Exception:
+            pass
         try:                          # l'index SQLite retrouve aussi « voitures » pour « voiture », « cle » pour « clé »
             import jarvis_memoire_fts
             en_plus = set(jarvis_memoire_fts.indices_faits(sujet, [f["texte"] for f in liste]))
@@ -119,14 +266,28 @@ def sur(sujet):
         for i, f in enumerate(liste):
             if _perime(f):
                 continue
-            if cherche & _racines(f["texte"]) or categorie(f["texte"]) in rangs or i in en_plus:
+            if cherche & _racines(f["texte"]) or rang.get(id(f), theme_de(f)) in rangs or i in en_plus:
                 trouves.append(f["texte"])
     return trouves
+
+
+def _vers_obsidian(demarrage=False):
+    """Mémoire aussi dans Obsidian (s'il est installé et relié) : la note « Mémoire de Jarvis » suit chaque changement,
+    et Jarvis regarde si elle a été modifiée (voir jarvis_obsidian_memoire). Ne bloque jamais, ne lève jamais d'erreur."""
+    try:
+        import jarvis_obsidian_memoire
+        if demarrage:
+            jarvis_obsidian_memoire.demarrer()
+        else:
+            jarvis_obsidian_memoire.planifier()
+    except Exception as erreur:
+        print("Mémoire (Obsidian) :", erreur)
 
 
 def _charger():
     global _donnees
     if _donnees is None:
+        _vers_obsidian(demarrage=True)
         try:
             with open(FICHIER, encoding="utf-8") as f:
                 lu = json.load(f)
@@ -145,6 +306,7 @@ def _enregistrer():
             json.dump(_donnees, f, ensure_ascii=False, indent=1)
         os.replace(provisoire, FICHIER)
         ecriture_ratee = False
+        _vers_obsidian()
         return True
     except (OSError, TypeError, ValueError) as erreur:
         print("Mémoire : écriture impossible :", erreur)

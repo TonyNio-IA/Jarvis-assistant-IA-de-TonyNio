@@ -104,7 +104,7 @@ def _qui_a_repondu():
     return "gemini" if "gemini" in nom else "secours"
 
 
-VERSION = "1.82"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.83"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -3279,7 +3279,8 @@ def attendre_micro(entre_temps=None):
             pass
 
 
-_RALLUMER_MICRO = re.compile(r"\bjarvis\b.*\b(?:rallume|allume|réactive|reactive|remets|active)\b.*\bmicro\b"
+_RALLUMER_MICRO = re.compile(r"\bjarvis\b.*\b(?:rallume[sz]?|rallumer|allume[sz]?|allumer|r[ée]active[rz]?|r[ée]activer|remets?|remettre|rends[- ]moi|r[ée]tablis|r[ée]tablir|ouvre|ouvrir|active[rz]?)\b.*\bmicro\b"
+                             r"|\b(?:rallume[sz]?|rallumer|r[ée]active[rz]?|r[ée]activer)\s+(?:le|ton|mon|ce)\s+micro\b"   # 30/11/2026 (questionnaire) : sans « Jarvis » aussi, la phrase est sans équivoque
                              r"|\bjarvis\b.*\b(?:écoute|ecoute)[- ]moi\b"
                              r"|\bjarvis\b.*\b(?:recommence|reprends) (?:à|a) (?:écouter|ecouter)\b")
 
