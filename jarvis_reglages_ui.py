@@ -795,6 +795,36 @@ def _construire():
         cible.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 else 1), "units")
     racine.bind_all("<MouseWheel>", molette)
 
+    # 1.82 (problème signalé sur un portable 1366×768 : « les menus des réglages ne se déroulent pas ») : sans molette
+    # (pavé tactile mal reconnu, écran tactile), on ne pouvait pas faire défiler. Les fines barres se prennent maintenant
+    # à la souris (glisser ou cliquer), et Page préc. / Page suiv. / Début / Fin font défiler la page.
+    def barre_tirable(b, t):
+        b.configure(width=px(12), cursor="hand2")
+
+        def aller(e):
+            debut, fin = t.yview()
+            vue = fin - debut
+            if vue >= 0.999:
+                return
+            h = max(1, b.winfo_height())
+            t.yview_moveto(min(1.0 - vue, max(0.0, e.y / h - vue / 2)))
+        b.bind("<Button-1>", aller)
+        b.bind("<B1-Motion>", aller)
+    barre_tirable(barre, toile)
+    barre_tirable(menu_barre, menu_toile)
+
+    def touche_page(e):
+        if isinstance(racine.focus_get(), (tk.Entry, tk.Text)):
+            return
+        if e.keysym in ("Prior", "Next"):
+            toile.yview_scroll(-1 if e.keysym == "Prior" else 1, "pages")
+        elif e.keysym == "Home":
+            toile.yview_moveto(0)
+        elif e.keysym == "End":
+            toile.yview_moveto(1)
+    for k in ("<Prior>", "<Next>", "<Home>", "<End>"):
+        racine.bind_all(k, touche_page, add="+")
+
     fusion = {"dans": False, "saute": False}      # 1.78 : une catégorie réunit plusieurs anciennes pages
     masque = {"debut": None}
     # réglages « avancés » : cachés en mode Essentiel (le mode se change en bas du menu)
