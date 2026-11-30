@@ -247,7 +247,7 @@ _SIMPLES = (
     (re.compile(r"^Je n'ai rien trouvé(?P<x>[^.]{0,60})\.$"),
      ("Hélas, {titre}, je n'ai rien trouvé{x}.", "Je crains de n'avoir rien trouvé{x}, {titre}.", "Rien, {titre}. Je n'ai rien trouvé{x}."),
      ("Je n'ai rien trouvé{x}.", "Désolé, je n'ai rien trouvé{x}.")),
-    (re.compile(r"^Je n'arrive pas à joindre (?P<x>[^.:!?]{2,40})\.(?: Réessayez(?: plus tard| dans un instant| dans un moment)\.)?$"),
+    (re.compile(r"^Je n'arrive pas à joindre (?P<x>[^.:!?]{2,40}?)(?: pour le moment| pour l'instant| en ce moment| maintenant)?\.(?: Réessayez(?: plus tard| dans un instant| dans un moment)\.)?$"),
      ("Je crains de ne pouvoir joindre {x} pour le moment, {titre}.", "Hélas, {titre}, {x} reste muet. Réessayons dans un instant.", "{x} ne répond pas, {titre}. Un peu de patience."),
      ("Je n'arrive pas à joindre {x} pour le moment.", "{x} ne répond pas. Réessayons dans un instant.")),
     (re.compile(r"^Je n'ai pas compris[.!]?$"),

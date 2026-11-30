@@ -990,8 +990,12 @@ def _conversation(s):
     if re.fullmatch(r"(?:fais[- ]moi|dis[- ]moi|donne[- ]moi) un compliment|complimente[- ]moi", s):
         c = _piocher("compliment", _COMPLIMENTS)
         return _compliment_vous(c) if _vous() else c
-    if re.search(r"\b(?:raconte|dis|fais|donne|sors|balance)\b(?:-moi| moi)? (?:une |une petite |une bonne )?"
-                 r"(?:blague|histoire drole|plaisanterie|vanne)\b|^fais[- ]moi rire$|^une blague$|\b(?:connais|sais)[- ]tu une blague\b", s):
+    if re.search(r"\b(?:raconte|raconter|dis|dire|fais|faire|donne|donner|sors|sortir|balance|balancer)\b(?:-moi| moi)? "
+                 r"(?:une |une petite |une bonne |une autre |encore une )?(?:autre )?"
+                 r"(?:blague|histoire drole|plaisanterie|vanne)\b|^fais[- ]moi rire$|^(?:une |encore une )?(?:autre )?blague\W*$|"
+                 r"\b(?:connais|sais)[- ]tu une (?:autre )?blague\b|\bune autre blague\b|"
+                 r"\b(?:tu peux|peux[- ]tu|pourrais[- ]tu|tu pourrais|tu connais|tu as|t'as)\b.{0,12}\bblague\b", s) \
+            and not re.search(r"\b(?:enfants?|fils|fille|c'est quoi|qu'est-ce qu|pourquoi)\b", s):
         return _piocher("blague", _BLAGUES)
     if re.search(r"\b(?:raconte|dis|pose|donne|fais)\b(?:-moi| moi)? (?:une |une petite |une autre )?devinette\b|^une devinette$|"
                  r"\bune autre devinette\b", s):

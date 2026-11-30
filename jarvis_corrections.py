@@ -110,6 +110,15 @@ INTEGREES = (
     (r"^(\W*(?:jarvis\W+)?)(?:hit up|hit-up|et tape|hé tape)\s+(\d+|une?|deux|trois|quatre|cinq|six)(\W*)$", r"\1étape \2\3"),
     # « Jarvis » dit seul, entendu « J'avise », « J'arvisse », « Jean-Vice », « Jarvisse » (toute la demande)
     (r"^\W*(?:j'avise|j'arvisse?|jean-vice|jarvisse|jarvice|j'arvis)\W*$", "Jarvis"),
+    # 1.82 (rapports du 30/11/2026) : « déplace-moi la fenêtre », « …, je te confirme » à la fin, « le lit de ma musique »,
+    # « ouvre mon dossier, mes films », « mets plus d'humour » entendu « mais plus du morts »
+    (r"\bd[ée]place[- ]moi\b", "déplace"),
+    (r"(\S),?\s+je (?:te |vous )?(?:le )?confirme\W*$", r"\1"),
+    (r"^(\W*(?:jarvis\W+)?)(?:le |les |la )?(?:lit|lis|lie|lys|lise) (?:de |toute )?(?:ma|mes) musiques?\b", r"\1lis toute ma musique"),
+    (r"\b(dossier),\s+", r"\1 "),
+    (r"\b(ouvre|ouvrir|affiche|montre)(?:[- ]moi)? (?:mon|le|mes) dossiers? (?:de |des |mes )?(?:films?|vid[ée]os?)\b", r"\1 le dossier vidéos"),
+    (r"^(\W*(?:jarvis\W+)?)(?:mais|mets|met|mes|mettre) plus (?:du |de |d')?\s?(?:morts?|humeurs?|humours?|rumeur)\W*$", r"\1mets plus d'humour"),
+    (r"^(\W*(?:jarvis\W+)?)(?:mais|mets|met|mes|mettre) moins (?:du |de |d')?\s?(?:morts?|humeurs?|humours?|rumeur)\W*$", r"\1mets moins d'humour"),
     # « ouvre Riot Games » entendu « royauté gay », « right game » ; « ouvre Opera GX » entendu « auberge x », « opéra g x »
     # (seulement derrière « ouvre » ou « lance » : aucun autre sens possible)
     (r"^(\W*(?:jarvis\W+)?(?:ouvre|ouvres|lance|lances|ferme|fermes|quitte|quittes|arrête|arrete)\s+)(?:l'application |l'appli |le jeu |l')?"

@@ -538,7 +538,13 @@ def conversation(texte_demande, texte_reponse, par="", autre=""):
         restreinte = True
     prive = bool(_SECRET.search(str(texte_demande or "")) or _SECRET.search(str(texte_reponse or "")) or
                  _SUJET_PRIVE.search(str(texte_demande or "")) or _SUJET_PRIVE.search(str(autre or ""))
-                 or _REPONSE_PRIVEE.search(str(texte_reponse or "")) or _SUJET_PRIVE.search(str(texte_reponse or "")))
+                 or _REPONSE_PRIVEE.search(str(texte_reponse or "")))
+    if not prive and _SUJET_PRIVE.search(str(texte_reponse or "")):
+        # 1.82 : seul un mot de la réponse évoque l'agenda ou un mail (« un rendez-vous que la météo organise rarement »,
+        # dans une explication de l'arc-en-ciel) : on ne cache que les phrases qui en parlent, pas toute la réponse.
+        phrases = re.split(r"(?<=[.!?])\s+", str(texte_reponse))
+        texte_reponse = " ".join("[phrase sur un mail ou l'agenda : non jointe]" if _SUJET_PRIVE.search(p) else p
+                                 for p in phrases)
     if prive:
         texte_demande, autre = sans_contenu_prive(texte_demande), sans_contenu_prive(autre)
     infos = {"demande": anonymiser(texte_demande, 400),
@@ -1298,6 +1304,12 @@ def _envoyer(donnees):
             with urllib.request.urlopen(req, timeout=40) as r:
                 reponse_ = json.loads(r.read().decode("utf-8", "replace") or "{}")
             if reponse_.get("ok"):
+                if reponse_.get("chat"):           # 1.82 : le créateur a écrit à ce PC (même sans message de sa part)
+                    try:
+                        import jarvis_chat
+                        threading.Thread(target=jarvis_chat.synchroniser, daemon=True, name="chat-signal").start()
+                    except Exception as erreur:
+                        print("(Tchat après le signal :", type(erreur).__name__, ")")
                 return True
             print("(Rapports : envoi refusé :", reponse_.get("raison"), ")")
             _dernier_envoi["refus"] = True

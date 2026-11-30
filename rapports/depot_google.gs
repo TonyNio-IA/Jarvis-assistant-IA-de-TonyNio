@@ -204,6 +204,7 @@ function chatEnvoyer(id, d) {
 }
 
 function chatLire(id) {
+  PropertiesService.getScriptProperties().deleteProperty('chatpour_' + id);   // lu : plus rien n'attend
   var liste = chatMessages(id).slice(-CHAT_MAX_RENDUS).map(function (m) {
     return {date: m.date, sens: m.sens, texte: m.texte, numero: m.numero};
   });
@@ -229,6 +230,7 @@ function chatEffacer(id) {
   } finally {
     verrou.releaseLock();
   }
+  PropertiesService.getScriptProperties().deleteProperty('chatpour_' + id);
   return {ok: true, effaces: n};
 }
 
@@ -275,6 +277,7 @@ function chatAdmin(d) {
     if (!texte) return {ok: false, raison: 'vide'};
     var numero = chatNumero();
     chatFeuille('Messages').appendRow([new Date(), id, 'c', texte, numero, '']);
+    PropertiesService.getScriptProperties().setProperty('chatpour_' + id, '1');   // dit au PC, à son prochain signal
     chatRegler(id, 2, 'répondu');
     chatRegler(id, 4, new Date());
     return {ok: true, numero: numero};
@@ -436,7 +439,8 @@ function signal(id, d) {
   } finally {
     verrou.releaseLock();
   }
-  return {ok: true};
+  // 1.82 : le créateur a écrit à ce PC (même s'il n'a jamais écrit) : le PC va lire sa conversation
+  return {ok: true, chat: !!PropertiesService.getScriptProperties().getProperty('chatpour_' + id)};
 }
 
 function effacer(id) {

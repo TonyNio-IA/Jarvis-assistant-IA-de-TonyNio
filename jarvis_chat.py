@@ -220,19 +220,21 @@ def synchroniser():
         _ecrire_fichier(d)
     if avant != [(m["numero"], m["texte"]) for m in distants]:
         _prevenir()
+    premier = not any(m["sens"] == "u" for m in distants)  # 1.82 : le créateur peut écrire le premier
     for m in nouvelles:
         if time.time() - m["date"] < 7 * 86400:          # une vieille réponse retrouvée n'est pas redite
-            _annoncer(m)
+            _annoncer(m, premier)
     return nouvelles
 
 
-def _annoncer(m):
+def _annoncer(m, premier=False):
     texte = " ".join(m["texte"].split())
     if len(texte) > 240:
         texte = texte[:230].rsplit(" ", 1)[0] + "... La suite est dans les réglages, onglet Assistance."
     try:
         import jarvis_annonces
-        jarvis_annonces.signaler_local("chat-" + m["numero"], "Réponse du créateur de Jarvis : " + texte)
+        jarvis_annonces.signaler_local("chat-" + m["numero"], ("Message" if premier else "Réponse")
+                                       + " du créateur de Jarvis : " + texte)
     except Exception as erreur:
         print("(Tchat, présentation :", type(erreur).__name__, ")")
 

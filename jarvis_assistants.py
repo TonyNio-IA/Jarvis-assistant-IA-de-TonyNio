@@ -134,7 +134,11 @@ def consigne(longue=False):
     texte += ("Tu n'as pas accès à Internet ni à l'ordinateur : si on te demande une information très récente "
               "(actualités, météo, scores) ou une action sur l'ordinateur (modifier ou chercher un fichier, par exemple), "
               "dis simplement et gentiment que cette demande-là n'est pas possible pour le moment. Ne dis jamais que tu "
-              "ne sais pas ouvrir ou lancer des applications : Jarvis le fait lui-même.")
+              "ne sais pas ouvrir ou lancer des applications : Jarvis le fait lui-même. "
+              "Tu ne fais JAMAIS d'action toi-même : n'écris jamais que tu lances, ouvres, fermes, déplaces, mets de la "
+              "musique ou que c'est fait, car ce serait faux. Si on te demande une action, dis seulement que Jarvis "
+              "n'a pas compris la demande et propose une phrase plus simple (par exemple « mets ma musique », "
+              "« ferme toutes mes fenêtres », « ouvre mon dossier Images »).")
     try:                                             # le même caractère que Claude : un seul majordome pour tous les moteurs
         import jarvis_caractere
         import jarvis_contenu_externe
@@ -619,6 +623,29 @@ def utilisable_maintenant():
         return False
 
 
+# 1.82 (rapport du PC d8365c) : Gemini répondait « J'ai lancé toute ta musique », « Je ferme toutes tes fenêtres »
+# alors que rien n'était fait. Un assistant de secours n'agit jamais : une réponse qui prétend le contraire est remplacée.
+_FAUSSE_ACTION = re.compile(
+    r"^\W*(?:(?:c'est fait|voilà|voila|d'accord|ok|très bien|bien sûr|entendu)\W+)?(?:\w+\W+){0,2}?"
+    r"(?:je (?:lance|relance|ferme|ouvre|démarre|demarre|mets|met|joue|déplace|deplace|coupe|monte|baisse|supprime|éteins|"
+    r"redémarre|installe|vais (?:lancer|fermer|ouvrir|mettre|jouer|déplacer))|"
+    r"j'(?:ai (?:lancé|relancé|fermé|ouvert|démarré|mis|joué|déplacé|coupé|supprimé|éteint|installé)|ouvre|éteins|installe))\b",
+    re.I)
+_DEMANDE_ACTION = re.compile(r"\b(?:ouvre|ouvrir|lance|lancer|ferme|fermer|fermes|mets|mettre|met|joue|jouer|déplace|deplace|"
+                             r"déplacer|coupe|monte|baisse|supprime|éteins|redémarre|installe|musique|fenêtres?|fenetres?|"
+                             r"dossier|écran|ecran|navigateur|media player|lecteur)\b", re.I)
+PHRASE_ACTION_RATEE = ("Je n'ai pas su faire cela tout seul. Dis-le plus simplement, par exemple « mets ma musique », "
+                       "« ferme toutes mes fenêtres » ou « ouvre mon dossier Images ».")
+
+
+def sans_fausse_action(demande, reponse):
+    """La réponse d'un assistant de secours, sauf s'il prétend avoir agi sur le PC pour une demande d'action."""
+    r = str(reponse or "")
+    if _DEMANDE_ACTION.search(str(demande or "")) and _FAUSSE_ACTION.search(r):
+        return PHRASE_ACTION_RATEE
+    return r
+
+
 def demander(texte, longue=False):
     """Pose la question au premier assistant prêt, puis au suivant en cas de limite ou de panne.
     longue=True : un texte long (histoire). Renvoie (réponse, nom de l'assistant, erreur)."""
@@ -650,6 +677,8 @@ def demander(texte, longue=False):
                 reponse = _poser(c, texte, longue, historique)
                 journaliser(c, texte, reponse, "" if reponse else "réponse vide", time.time() - debut,
                             "histoire" if longue else "normal")
+                if reponse and not longue:
+                    reponse = sans_fausse_action(texte, reponse)
                 if reponse:
                     _retenir(texte, reponse)
                     if not longue:

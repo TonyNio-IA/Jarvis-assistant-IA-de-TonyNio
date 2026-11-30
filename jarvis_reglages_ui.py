@@ -799,7 +799,7 @@ def _construire():
     # (pavé tactile mal reconnu, écran tactile), on ne pouvait pas faire défiler. Les fines barres se prennent maintenant
     # à la souris (glisser ou cliquer), et Page préc. / Page suiv. / Début / Fin font défiler la page.
     def barre_tirable(b, t):
-        b.configure(width=px(12), cursor="hand2")
+        b.configure(width=px(12), height=1, cursor="hand2")      # la hauteur vient du pack (fill="y")
 
         def aller(e):
             debut, fin = t.yview()
