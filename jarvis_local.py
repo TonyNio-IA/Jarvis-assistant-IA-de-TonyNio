@@ -976,6 +976,18 @@ def _conversation(s):
     if re.fullmatch(r"(?:tu es la|t'es la|tu m'entends|tu m'entend|tu m'ecoutes|est[- ]ce que tu m'entends|"
                     r"tu es toujours la|allo|vous m'entendez|vous etes la)", s):
         return _tu("Oui, je suis là et je t'écoute.", "Oui, je suis là et je vous écoute.")
+    # « as-tu réussi à activer mon micro ? », « est-ce que mon micro marche ? » (rapport du 30/11/2026) : Jarvis
+    # vient d'entendre la question, donc le micro fonctionne ; il ne touche pas aux réglages de Windows.
+    if (re.search(r"\bmicro(?:phone)?s?\b(?![- ]?ondes?)", s) and not re.search(r"\b(?:ne|pas|plus|coupe|change|choisi|regle|quel|autre|casque)\b", s)
+            and re.search(r"\b(?:marche|marchent|fonctionne|fonctionnent|activ\w*|allum\w*|branch\w*)\b", s)
+            and re.search(r"(?:\bas[- ]tu\b|\btu as\b|\bavez[- ]vous\b|\bvous avez\b|\best[- ]ce\b|\best[- ]il\b|"
+                          r"\best bien\b|\bmarche\b|\bfonctionne\b|\breussi\b|\?$)", s)):
+        return _tu("Oui, ton micro fonctionne : c'est grâce à lui que je t'entends en ce moment. Je ne touche pas aux "
+                   "réglages de Windows. Si un autre programme n'arrive pas à s'en servir, dis : mon micro ne marche pas, "
+                   "et j'ouvre les réglages du son.",
+                   "Oui, votre micro fonctionne : c'est grâce à lui que je vous entends en ce moment. Je ne touche pas aux "
+                   "réglages de Windows. Si un autre programme n'arrive pas à s'en servir, dites : mon micro ne marche pas, "
+                   "et j'ouvre les réglages du son.")
     if re.fullmatch(r"(?:tu peux m'aider|peux[- ]tu m'aider|pouvez[- ]vous m'aider|j'ai besoin d'aide|j'ai besoin de toi)", s):
         return _tu("Bien sûr. Dis-moi ce dont tu as besoin, ou dis : qu'est-ce que tu sais faire, pour connaître mes commandes.",
                    "Bien sûr. Dites-moi ce dont vous avez besoin, ou dites : qu'est-ce que tu sais faire, pour connaître mes commandes.")

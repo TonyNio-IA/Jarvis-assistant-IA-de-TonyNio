@@ -318,10 +318,14 @@ def fenetre(boucle=True):
 
 
 # ---------- par la voix ----------
-_OBJET = re.compile(r"\b(?:gemini|ai studio|google ai|ia gratuite|intelligence artificielle gratuite|assistant (?:ia )?gratuit|"
+# « Gemini » mal entendu : Zemini, Jemini, Gemmini, Gimini... (rapport du 30/11/2026)
+_OBJET = re.compile(r"\b(?:gemini|[zjg]h?[ei]m+[ie]n[iy]e?|ai studio|google ai|ia gratuite|intelligence artificielle gratuite|assistant (?:ia )?gratuit|"
                     r"cle (?:api )?(?:gemini|google)|cerveau gratuit)\b")
 _VERBE = re.compile(r"\b(?:branch\w*|connect\w*|ajout\w*|configur\w*|install\w*|activ\w*|mett\w*|met|obten\w*|avoir|"
-                    r"guid\w*|aid\w*|explique\w*|montre\w*|veux|voudrais|cree\w*|creer|prendre|prends)\b")
+                    r"guid\w*|aid\w*|explique\w*|montre\w*|veux|voudrais|cree\w*|creer|prendre|prends|"
+                    r"lie|lies|lier|lieu|relie\w*|associ\w*|utilis\w*|synchronis\w*)\b")
+# « branche une IA gratuite » mal entendu « branche venir gratuit » : brancher + gratuit suffit
+_BRANCHER_GRATUIT = re.compile(r"\b(?:branch|connect|install|ajout|activ)\w*\b.{0,30}\bgratuite?s?\b")
 _AUTRES = re.compile(r"\b(?:chat ?gpt|openai|mistral|groq|deepseek|claude|copilot|ollama|grok)\b")
 
 
@@ -340,7 +344,7 @@ def _gemini_branche():
 
 def commande(t):
     s = _norm(t).replace("'", " ").replace("-", " ")
-    if not _OBJET.search(s) or not _VERBE.search(s) or _AUTRES.search(s):
+    if not ((_OBJET.search(s) and _VERBE.search(s)) or _BRANCHER_GRATUIT.search(s)) or _AUTRES.search(s):
         return None
     if re.search(r"\b(?:sur (?:mon|ton|le|cet) (?:pc|ordinateur)|en local|locale?|hors ligne|ollama)\b", s):
         return None                                   # l'IA qui tourne sur le PC : c'est jarvis_ia_locale
@@ -354,9 +358,16 @@ def commande(t):
     except Exception:
         pass
     if _QUESTION_ETAT.search(s):                      # « est-ce que Gemini est connecté ? » : une question, pas un ordre
+        try:
+            import jarvis_personnalite
+            vous = bool(jarvis_personnalite.vouvoiement())
+        except Exception:
+            vous = False
         if _gemini_branche():
-            return "Oui, Gemini est connecté. Tu peux me poser ta question."
-        return "Pas encore. Dis : branche Gemini, et je te guide pas à pas."
+            return ("Oui, Gemini est connecté. Vous pouvez me poser votre question." if vous
+                    else "Oui, Gemini est connecté. Tu peux me poser ta question.")
+        return ("Pas encore. Il suffit de dire : branche Gemini, et je vous guide pas à pas." if vous
+                else "Pas encore. Dis : branche Gemini, et je te guide pas à pas.")
     pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     subprocess.Popen([pythonw if os.path.exists(pythonw) else sys.executable, os.path.abspath(__file__)],
                      creationflags=_SANS_FENETRE)

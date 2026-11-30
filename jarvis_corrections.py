@@ -113,6 +113,8 @@ INTEGREES = (
     # 1.82 (rapports du 30/11/2026) : « déplace-moi la fenêtre », « …, je te confirme » à la fin, « le lit de ma musique »,
     # « ouvre mon dossier, mes films », « mets plus d'humour » entendu « mais plus du morts »
     (r"\bd[ée]place[- ]moi\b", "déplace"),
+    # « écoute-moi » entendu « récoutez-moi-toi » (rapport du 30/11/2026, après 16 h)
+    (r"^(\W*(?:jarvis\W+)?)r[ée]coute[sz]?[- ]moi(?:[- ]toi)?(\W*)$", r"\1écoute-moi\2"),
     (r"(\S),?\s+je (?:te |vous )?(?:le )?confirme\W*$", r"\1"),
     (r"^(\W*(?:jarvis\W+)?)(?:le |les |la )?(?:lit|lis|lie|lys|lise) (?:de |toute )?(?:ma|mes) musiques?\b", r"\1lis toute ma musique"),
     (r"\b(dossier),\s+", r"\1 "),
