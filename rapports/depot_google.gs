@@ -263,6 +263,8 @@ function chatAdmin(d) {
   if (!chatCleValide(d.cle)) return {ok: false, raison: 'cle'};
   var id = String(d.pc || '').replace(/[^a-f0-9]/gi, '').slice(0, 32);
   if (genre === 'admin_liste') return chatListe(d.tous === true);
+  if (genre === 'admin_messages') return adminMessages();          // outil du créateur v4 : idées et problèmes
+  if (genre === 'admin_fait') return adminFait(String(d.fichier || ''), String(d.version || '').slice(0, 20));
   if (id.length < 16) return {ok: false, raison: 'id'};
   if (genre === 'admin_conversation') {
     chatRegler(id, 4, new Date());
@@ -315,7 +317,9 @@ function chatListe(tous) {
   var pc = {};
   try {
     tableau().getSheetByName('PC').getDataRange().getValues().slice(1).forEach(function (r) {
-      pc[String(r[0])] = {signal: r[2] instanceof Date ? r[2].getTime() : 0, version: String(r[3] || ''), nom: String(r[6] || '')};
+      pc[String(r[0])] = {signal: r[2] instanceof Date ? r[2].getTime() : 0, version: String(r[3] || ''), nom: String(r[6] || ''),
+                          premier: r[1] instanceof Date ? r[1].getTime() : 0, windows: String(r[4] || ''), niveau: String(r[5] || ''),
+                          materiel: String(r[8] || ''), micro: String(r[9] || '')};
     });
   } catch (e) {}
   var messagesParPc = {};
@@ -325,14 +329,16 @@ function chatListe(tous) {
     var nonLus = (messagesParPc[id] || []).filter(function (m) { return m.sens === 'u' && m.date > (c.lu || 0); }).length;
     return {pc: id, numero: c.numero, etat: c.etat || '', bloque: !!c.bloque, messages: c.messages, non_lus: nonLus,
             dernier: c.dernier ? {date: c.dernier.date, sens: c.dernier.sens, texte: c.dernier.texte.slice(0, 200)} : null,
-            signal: p.signal || 0, version: p.version || c.version_message || '', nom: p.nom || ''};
+            signal: p.signal || 0, version: p.version || c.version_message || '', nom: p.nom || '',
+            premier: p.premier || 0, windows: p.windows || '', niveau: p.niveau || '', materiel: p.materiel || '', micro: p.micro || ''};
   });
   if (tous) {   // option « tous les PC » : aussi ceux du tableau qui n'ont jamais écrit (sans créer de conversation)
     Object.keys(pc).forEach(function (id) {
       if (!id || convs[id]) return;
       var p = pc[id];
       liste.push({pc: id, numero: court(id), etat: '', bloque: false, messages: 0, non_lus: 0, dernier: null,
-                  signal: p.signal || 0, version: p.version || '', nom: p.nom || ''});
+                  signal: p.signal || 0, version: p.version || '', nom: p.nom || '',
+                  premier: p.premier || 0, windows: p.windows || '', niveau: p.niveau || '', materiel: p.materiel || '', micro: p.micro || ''});
     });
   }
   return {ok: true, conversations: liste, maintenant: Date.now()};
@@ -395,7 +401,9 @@ function signal(id, d) {
     var ligne;
     if (trouve) {
       ligne = trouve.getRow();
-      f.getRange(ligne, 3, 1, 4).setValues([[maintenant, version, windows, niveau]]);
+      // un problème ou une idée n'envoie pas toujours Windows ni le niveau : on garde alors ce qui était connu
+      var avant = f.getRange(ligne, 4, 1, 3).getValues()[0];
+      f.getRange(ligne, 3, 1, 4).setValues([[maintenant, version || avant[0], windows || avant[1], niveau || avant[2]]]);
     } else {
       f.appendRow([id, maintenant, maintenant, version, windows, niveau]);
       ligne = f.getLastRow();
@@ -555,6 +563,28 @@ function rangerMessages() {
       f.appendRow([m.date, g[1], String(m.d.version || ''), court(m.d.id), String(m.d.texte || '').slice(0, 2000), '', m.nom]);
     });
   });
+}
+
+/** Outil du créateur v4 : les idées et problèmes (rangés d'abord dans l'onglet « Idées et problèmes »). */
+function adminMessages() {
+  rangerMessages();
+  var f = tableau().getSheetByName('Idées et problèmes');
+  if (!f || f.getLastRow() < 2) return {ok: true, messages: []};
+  var liste = f.getRange(2, 1, f.getLastRow() - 1, 7).getValues().map(function (v) {
+    return {t: v[0] instanceof Date ? v[0].getTime() : 0, genre: String(v[1] || ''), version: String(v[2] || ''),
+            pc: String(v[3] || ''), texte: String(v[4] || ''), fait: String(v[5] || ''), fichier: String(v[6] || '')};
+  });
+  return {ok: true, messages: liste};
+}
+
+/** Outil du créateur v4 : note « Fait dans la version » pour une idée ou un problème (vide pour l'effacer). */
+function adminFait(fichier, version) {
+  var f = tableau().getSheetByName('Idées et problèmes');
+  if (!f || !fichier) return {ok: false};
+  var c = f.getRange('G:G').createTextFinder(fichier).matchEntireCell(true).findNext();
+  if (!c) return {ok: false, raison: 'introuvable'};
+  f.getRange(c.getRow(), 6).setValue(version);
+  return {ok: true};
 }
 
 /** Un mail si, sur 7 jours, la dernière version fait nettement plus d'erreurs que la précédente. */

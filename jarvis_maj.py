@@ -818,7 +818,19 @@ PHRASES_DE_VERSION = {
     # 1.78 : dite une seule fois à tout le monde (sauf mode enfant / invité), puis le guide s'ouvre
     "1.78": ("Bonne nouvelle, tu as maintenant un cerveau gratuit pour Jarvis. Connecte Gemini dès à présent, "
              "je t'ouvre la fenêtre pour te guider."),
+    # 1.82 (choix de TonyNio, 30/11/2026) : même chose que la 1.78, mais seulement pour ceux qui n'ont pas encore Gemini
+    "1.82": ("Bonne nouvelle, tu as maintenant un cerveau gratuit pour Jarvis. Connecte Gemini dès à présent, "
+             "je t'ouvre la fenêtre pour te guider."),
 }
+
+
+def _gemini_connecte():
+    """Vrai si un compte Gemini est déjà enregistré sur ce PC."""
+    try:
+        import jarvis_assistants
+        return any(c.get("fournisseur") == "gemini" for c in jarvis_assistants.charger().get("comptes", []))
+    except Exception:
+        return False
 
 
 def _gemini_ou_claude_present():
@@ -849,7 +861,9 @@ def phrase_de_version(depuis, actuelle):
     if not franchies:
         return ""
     version = max(franchies, key=_nombres)
-    if version == "1.78":
+    if version == "1.82" and _gemini_connecte():
+        return ""                              # Gemini déjà connecté : pas de relance, la liste des nouveautés suffit
+    if version in ("1.78", "1.82"):
         # dite à TOUT LE MONDE (choix de TonyNio) : un compte Claude gratuit, ou un Gemini mal configuré, ne marche pas
         try:                                   # le guide s'ouvre juste après la phrase (une seule fois : le suivi est effacé)
             import threading

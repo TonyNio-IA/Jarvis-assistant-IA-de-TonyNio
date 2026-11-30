@@ -2559,7 +2559,8 @@ def traiter(demande, recognizer):
         reponse = jarvis_ecran.appliquer_copie(reponse)        # texte corrigé ou traduit -> presse-papiers
         reponse = re.sub(r"[*_#`>]", "", reponse)
         reponse = jarvis_memoire.appliquer_balises(reponse) or "C'est noté."
-        jarvis_memoire.noter_echange(derniers_textes[0] if derniers_textes else demande, reponse, "claude", demande)
+        # 1.82 : qui a vraiment répondu (Claude, Gemini ou autre assistant), sinon le rapport disait « Claude » pour Gemini
+        jarvis_memoire.noter_echange(derniers_textes[0] if derniers_textes else demande, reponse, par_ia or "claude", demande)
     derniere_reponse = reponse
     etat("erreur" if erreur else "reponse")
     if not erreur:

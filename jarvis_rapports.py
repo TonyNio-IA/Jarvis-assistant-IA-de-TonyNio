@@ -893,7 +893,24 @@ def _reglages():
             "modele_voix": _existe("vosk-model-spk-0.4"),
             "mode_nuit_auto": bool(jarvis_config.HEURES_NUIT), "point_du_jour": bool(jarvis_config.SUJETS),
             "couleurs_choisies": _existe("apparence.json"), "reglages_modifies": _existe("preferences.json"),
-            "assistants": _assistants_branches()}
+            "assistants": _assistants_branches(), "compte_claude": _compte_claude()}
+
+
+_COMPTE_CLAUDE = {"absent": "absent", "deconnecte": "pas relié", "sans_abonnement": "compte gratuit",
+                  "ok": "abonnement OK", "": "inconnu"}
+
+
+def _compte_claude():
+    """1.82 : l'état du compte Claude, en un mot (absent, pas relié, compte gratuit, abonnement OK, inconnu).
+    Rien du compte lui-même (ni adresse, ni nom). Utilise la vérification déjà faite par Jarvis (gardée 5 minutes)."""
+    try:
+        import sys
+        jc = sys.modules.get("jarvis_claude")
+        if jc is None:
+            return "absent" if not _claude_installe() else "inconnu"
+        return _COMPTE_CLAUDE.get(jc.etat_compte_claude(), "inconnu")
+    except Exception:
+        return "inconnu"
 
 
 def _assistants_branches():
