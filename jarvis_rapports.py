@@ -49,6 +49,7 @@ INTERVALLE_SIGNAL = 3600            # compteur anonyme : toutes les heures
 INTERVALLE_RAPPORT = 900            # rapport technique : tous les quarts d'heure, s'il y a du nouveau (1.75 ; avant : 1 heure)
 ESSAIS = 3                          # un envoi qui échoue est retenté 3 fois, puis abandonné
 JOURS_QUESTIONNAIRE = 7
+PAR_IA = ("claude", "gemini", "secours")     # 1.80 : qui a répondu quand ce n'est pas Jarvis seul
 DEMANDES_QUESTIONNAIRE = 15      # 1.79 : le questionnaire s'ouvre après 15 demandes à Jarvis
 JOURS_RAPPEL = 14                   # un seul rappel, deux semaines après un « non merci »
 MAX_EVENEMENTS = 3000
@@ -486,7 +487,7 @@ def reponse(texte_demande, par, duree, erreur=False, etape="", origine="pc", enf
     if erreur:
         infos["erreur"] = True
     noter("reponse", **infos)
-    if par == "claude" and not enfant:
+    if par in PAR_IA and not enfant:
         noter("demande_claude", demande=anonymiser(sans_contenu_prive(texte_demande), 200), categorie=cat,
               **({"origine": origine} if origine != "pc" else {}))
 
@@ -532,7 +533,7 @@ def conversation(texte_demande, texte_reponse, par="", autre=""):
                 return
         except Exception:
             pass
-        if par != "claude" and not _REP_ERREUR.search(str(texte_reponse or "")):
+        if par not in PAR_IA and not _REP_ERREUR.search(str(texte_reponse or "")):
             return
         restreinte = True
     prive = bool(_SECRET.search(str(texte_demande or "")) or _SECRET.search(str(texte_reponse or "")) or
@@ -544,7 +545,7 @@ def conversation(texte_demande, texte_reponse, par="", autre=""):
              "reponse": REPONSE_CACHEE if prive else anonymiser(texte_reponse, 600)}
     if prive and _REP_ECHEC.search(str(texte_reponse or "")):
         infos["echec"] = True       # 1.77 : la réponse reste cachée, mais on sait que Jarvis n'a pas su faire
-    if par in ("local", "claude"):
+    if par == "local" or par in PAR_IA:
         infos["par"] = par
     if autre and str(autre).strip().lower() != str(texte_demande).strip().lower():
         infos["autre"] = anonymiser(autre, 400)
@@ -1221,6 +1222,7 @@ def construire_rapport():
     reponses = par_genre["reponse"]
     local = [e["duree_s"] for e in reponses if e.get("par") == "local"]
     claude = [e["duree_s"] for e in reponses if e.get("par") == "claude"]
+    gemini = [e["duree_s"] for e in reponses if e.get("par") == "gemini"]      # 1.80 : réponses données par Gemini
     lents = sorted(reponses, key=lambda e: -e.get("duree_s", 0))[:10]
     groupes_erreurs = _grouper_erreurs(par_genre["erreur"])
     rapport = {
@@ -1229,7 +1231,7 @@ def construire_rapport():
         "periode": {"debut": min((e["t"] for e in ev), default=None), "fin": max((e["t"] for e in ev), default=None)},
         "materiel": _materiel(), "reglages": _reglages(), "appareils": _appareils(), "micro": _micro(),
         "ecoute": _bilan_ecoute(par_genre["ecoute"]),
-        "statistiques": {"demandes": len(reponses), "locales": len(local), "claude": len(claude),
+        "statistiques": {"demandes": len(reponses), "locales": len(local), "claude": len(claude), "gemini": len(gemini),
                          "en_erreur": sum(1 for e in reponses if e.get("erreur")),
                          "par_categorie": dict(collections.Counter(e.get("categorie") for e in reponses)),
                          "par_origine": dict(collections.Counter(e.get("origine", "pc") for e in reponses))},

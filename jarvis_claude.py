@@ -93,7 +93,18 @@ def rapport(nom, *args, **kwargs):
     except Exception as erreur_rapport:
         print("(Rapports :", nom, type(erreur_rapport).__name__, ")")
 
-VERSION = "1.79"              # numéro de version de Jarvis (même numéro que sur GitHub)
+_secours_dernier = {"nom": None}      # 1.80 : l'assistant de secours qui a répondu à la demande en cours (None : Claude)
+
+
+def _qui_a_repondu():
+    """« claude », « gemini » ou « secours » (un autre assistant) : pour les rapports."""
+    nom = (_secours_dernier.get("nom") or "").lower()
+    if not nom:
+        return "claude"
+    return "gemini" if "gemini" in nom else "secours"
+
+
+VERSION = "1.80"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -1647,6 +1658,7 @@ def demander_avec_secours(message, demande, longue=False, morceau=None):
                              else jarvis_assistants.demander(demande))
             if texte:
                 print("Secours :", nom)
+                _secours_dernier["nom"] = str(nom or "")
                 if os.path.exists(CLAUDE_EXE) and _une_fois_par_heure("secours_annonce", REDIRE_COMPTE_S):
                     return f"Claude n'est pas disponible, je passe par {nom}. {texte}", False   # dit une seule fois
                 return texte, False
@@ -2299,6 +2311,7 @@ def traiter(demande, recognizer):
     print("Demande :", demande)
     debut_traitement = time.time()
     rapport("demande", demande)                    # demandes refaites ou annulées juste après
+    _secours_dernier["nom"] = None                 # 1.80 : quel assistant de secours répondra (Gemini...), pour les rapports
     try:
         if not jarvis_enfant.actif():              # 1.79 : questionnaire au bout de 15 demandes (jamais en profil enfant)
             import jarvis_rapports_ui
@@ -2515,14 +2528,15 @@ def traiter(demande, recognizer):
     reponse, erreur = resultat.get("r", ("Claude ne m'a pas répondu.", True))
     print("Claude :", reponse)
     print(f"(Durées : {mesure}Claude {time.time() - debut_traitement:.1f} s)")
-    rapport("reponse", demande, "claude", time.time() - debut_traitement + whisper_ici, erreur=bool(erreur),
+    par_ia = _qui_a_repondu()
+    rapport("reponse", demande, par_ia, time.time() - debut_traitement + whisper_ici, erreur=bool(erreur),
             etape=f"whisper {whisper_ici:.1f} s, claude {time.time() - debut_traitement:.1f} s")
     if erreur:
         rapport("erreur", "claude", texte=str(reponse))
         try:        # 1.77 : la réponse dite est notée dans le rapport complet (jamais dans la mémoire), sinon on ne sait pas ce qui a été répondu
             import jarvis_rapports
             if not jarvis_enfant.actif() and not jarvis_memoire._invite():
-                jarvis_rapports.conversation(derniers_textes[0] if derniers_textes else demande, str(reponse), "claude", demande)
+                jarvis_rapports.conversation(derniers_textes[0] if derniers_textes else demande, str(reponse), par_ia, demande)
         except Exception as erreur_note:
             print("Rapport (réponse en erreur) :", erreur_note)
     if not erreur:
@@ -2683,6 +2697,7 @@ def raconter(message, demande, recognizer):
                     if jarvis_assistants.utilisable_maintenant():
                         texte_autre, _nom, _e = jarvis_assistants.demander(demande, True)
                         if texte_autre:
+                            _secours_dernier["nom"] = str(_nom or "")
                             reponse, erreur = texte_autre, False
                             recevoir(reponse)
                 except Exception as e_autre:

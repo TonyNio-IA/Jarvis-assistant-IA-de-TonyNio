@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.79**
+**Français : [README.md](README.md)** · **Current version: 1.80**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -50,6 +50,13 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.80
+
+- **YouTube and Google searches, fully local**: "fais une recherche sur YouTube sur ...", "cherche sur Google ...", "ouvre YouTube et mets ..." open the search directly, without going through Claude or Gemini.
+- **Better understood when the microphone mishears**: "je veux orange" or a misheard "reacteur" now changes the colour; "lance l'application YouTube" and "ouvre le site YouTube" open YouTube.
+- **Reports**: statistics now tell Gemini, Claude and Jarvis-only answers apart.
+- **Everything from 1.79**: microphone refused by Windows without a loop, "Est-ce que Gemini est connecté ?", questionnaire after 15 requests.
 
 ## New in 1.79
 

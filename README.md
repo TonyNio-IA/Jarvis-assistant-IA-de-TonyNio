@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.79**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.80**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -48,6 +48,13 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.80
+
+- **Recherches sur YouTube et Google, tout en local** : « fais une recherche sur YouTube sur … », « cherche sur Google … », « ouvre YouTube et mets … », « ouvre une page Google avec … » ouvrent directement la recherche, sans passer par Claude ni Gemini.
+- **Mieux compris quand le micro se trompe** : « je veux orange » ou « réacteur » mal entendu change bien la couleur ; « lance l'application YouTube » et « ouvre le site YouTube » ouvrent YouTube.
+- **Rapports** : les statistiques distinguent maintenant les réponses de Gemini, de Claude et de Jarvis seul (pour mieux voir ce qui reste à apprendre à Jarvis en local).
+- **Tout ce qui était dans la 1.79** : micro refusé par Windows sans boucle, « Est-ce que Gemini est connecté ? », questionnaire après 15 demandes.
 
 ## Nouveau en 1.79
 
@@ -849,6 +856,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.80 | Recherches YouTube / Google comprises en local (plus d'appel à Claude ni Gemini pour ça) ; « je veux orange » et « réacteur » mal entendus corrigés ; « lance l'application YouTube » ; statistiques Gemini / Claude / Jarvis seul ; reprend tout le contenu de la 1.79. |
 | 1.79 | Micro refusé par Windows : Jarvis reste ouvert, explique quoi faire et réessaie (plus de redémarrage en boucle) ; « est-ce que Gemini est connecté ? » répond au lieu de rouvrir le guide ; questionnaire après 15 demandes ; reprend tout le contenu de la 1.78. |
 | 1.78 | Gemini gratuit (onglet Assistants), Réglages en 8 catégories avec recherche et mode Essentiel/Avancé, routines vocales, nouvelle fenêtre d'installation avec conditions, diagnostic avec conseils, « tu veux X ou Y ? », recherche dans les rappels et la mission ; installateur : empreintes SHA-256 des modèles vocaux. |
 | 1.77 | Clé API facultative de la Console Claude ; profils, messages entre profils, rendez-vous, ouvrir un fichier dans un dossier, Windows Update (« mon PC est à jour ? »), installer VLC mieux compris ; mise à jour d'un jeu ≠ mise à jour de Jarvis ; Claude Code sans Git Bash. |

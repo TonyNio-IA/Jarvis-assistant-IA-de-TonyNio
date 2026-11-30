@@ -232,7 +232,7 @@ def navigateur_actif():
 # ---------- Recherche sur un site ----------
 
 _SITES = [
-    (r"youtube", "YouTube", "https://www.youtube.com/results?search_query={}"),
+    (r"you ?tube|tube", "YouTube", "https://www.youtube.com/results?search_query={}"),
     (r"amazon", "Amazon", "https://www.amazon.fr/s?k={}"),
     (r"google maps|maps|la carte|google map", "Google Maps", "https://www.google.com/maps/search/{}"),
     (r"google images|images", "Google Images", "https://www.google.com/search?tbm=isch&q={}"),
@@ -247,8 +247,54 @@ _RECHERCHE = re.compile(r"^\W*(?:jarvis\W+)?(?:cherche|recherche|cherches|trouve
                         r"(?:sur|dans|avec)\s+(?P<site>.+?)\W*$")
 
 
+_TOUS_SITES = "|".join(motif for motif, _, _ in _SITES)
+_SITE = r"(?:le |la |l')?(?:site )?(?:" + _TOUS_SITES + r")(?: \.fr| point fr)?"
+_VERBE_RECHERCHE = r"(?:cherche|cherches|recherche|recherches|trouve|trouves|regarde|regardes|montre|montres|affiche|affiches|mets|met|mettes)"
+_PREP_QUOI = r"(?:(?:sur|de|des|du|d'|pour|concernant|autour de|au sujet de|\u00e0 propos de|a propos de)\s+)?"
+# 1.80 : toutes les façons de demander une recherche sur un site (vues chez un utilisateur : « fais une recherche YouTube sur les
+# derniers glitches », « ouvre YouTube et mets les dernières vidéos », « ouvre une page Google avec . ») : la page de résultats
+# s'ouvre devant, sans passer par Claude ni Gemini (qui n'ont pas Internet).
+_RECHERCHES_SITE = [
+    # fais une recherche (sur) YouTube (sur / de / des) les derniers glitches
+    re.compile(r"^\W*(?:jarvis\W+)?(?:fais|fait|faire|lance|lances|lancer|effectue|effectues|effectuer)(?:-moi)? (?:une |la |des )?recherches? "
+               r"(?:(?:sur|dans|avec) )?(?P<site>" + _SITE + r")\s+" + _PREP_QUOI + r"(?P<quoi>.+?)\W*$"),
+    # fais une recherche sur les derniers glitches sur YouTube
+    re.compile(r"^\W*(?:jarvis\W+)?(?:fais|fait|faire|lance|lances|lancer|effectue|effectues|effectuer)(?:-moi)? (?:une |la |des )?recherches? "
+               r"(?:sur|de|des|du|pour|concernant) (?P<quoi>.+?)\s+(?:sur|dans|avec) (?P<site>" + _SITE + r")\W*$"),
+    # cherche sur YouTube les derniers glitches
+    re.compile(r"^\W*(?:jarvis\W+)?(?:cherche|cherches|recherche|recherches|trouve|trouves)(?:-moi)? (?:sur|dans) (?P<site>" + _SITE + r")\s+"
+               + _PREP_QUOI + r"(?P<quoi>.+?)\W*$"),
+    # ouvre YouTube et (que tu me) mets / cherche les derniers glitches
+    re.compile(r"^\W*(?:jarvis\W+)?(?:ouvre|ouvres|lance|lances)(?:-moi)? (?:une |la |l')?(?:page |onglet |fen\u00eatre )?(?:de |d')?(?P<site>" + _SITE
+               + r")\s+(?:et|puis) (?:que tu )?(?:me |moi )?" + _VERBE_RECHERCHE + r"(?:-moi)?\s+(?:une recherche )?" + _PREP_QUOI
+               + r"(?P<quoi>.+?)\W*$"),
+    # ouvre une page Google avec les derniers glitches
+    re.compile(r"^\W*(?:jarvis\W+)?(?:ouvre|ouvres|lance|lances)(?:-moi)? (?:une |la |un )?(?:page|onglet|fen\u00eatre)\s+(?:de |d')?(?P<site>" + _SITE
+               + r")\s+(?:avec|pour|sur|de|des|du|d')\s*(?P<quoi>.+?)\W*$"),
+]
+
+
+def _quoi_propre(quoi):
+    quoi = re.sub(r"^(?:des |de la |du |de l'|d'|les |le |la |l'|un |une )", "", quoi.strip(" .,!?"))
+    quoi = re.sub(r"\b(?:s'il te pla[i\u00ee]t|stp)\b", "", quoi).strip(" .,!?")
+    return quoi
+
+
 def commande_recherche(t):
-    m = _RECHERCHE.match(t.replace("’", "'"))
+    t = t.replace("\u2019", "'")
+    for motif in _RECHERCHES_SITE:
+        m = motif.match(t)
+        if not m:
+            continue
+        quoi = _quoi_propre(m.group("quoi"))
+        if not quoi or re.fullmatch(r"(?:le |un )?fichiers?|documents?|vid\u00e9os?|videos?", quoi):
+            continue
+        site = m.group("site").strip()
+        for motif_site, nom, adresse in _SITES:
+            if re.fullmatch(_SITE, site) and re.fullmatch(r"(?:le |la |l')?(?:site )?(?:" + motif_site + r")(?: \.fr| point fr)?", site):
+                ouvrir_devant(adresse.format(urllib.parse.quote(quoi)))
+                return f"Je cherche {quoi} sur {nom}."
+    m = _RECHERCHE.match(t.replace("'", "'"))
     if not m:
         return None
     site = m.group("site").strip()

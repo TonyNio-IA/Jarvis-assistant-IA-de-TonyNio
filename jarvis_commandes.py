@@ -1055,6 +1055,8 @@ def _commande_rappel(t):
 
 # Sites connus, ouverts quand aucune application de ce PC ne porte ce nom (« ouvre Amazon », « va sur le site de la CAF »)
 SITES_CONNUS = [
+    (r"you ?tube", "YouTube", "https://www.youtube.com"), (r"google", "Google", "https://www.google.com"),
+    (r"wikip[ée]dia", "Wikipédia", "https://fr.wikipedia.org"),
     (r"amazon", "Amazon", "https://www.amazon.fr"), (r"g ?mail|gmail", "Gmail", "https://mail.google.com"),
     (r"google maps|maps", "Google Maps", "https://www.google.com/maps"), (r"facebook", "Facebook", "https://www.facebook.com"),
     (r"instagram", "Instagram", "https://www.instagram.com"), (r"le ?bon ?coin|leboncoin", "Leboncoin", "https://www.leboncoin.fr"),
@@ -1847,7 +1849,7 @@ def _commande_musique(t):
 
 
 def _commande_musique_adulte(t):
-    if re.fullmatch(r"\W*(?:jarvis\W+)?(?:lance|lancer|mets|ouvre|démarre)\s+(?:le site\s+)?youtube\W*", t):
+    if re.fullmatch(r"\W*(?:jarvis\W+)?(?:lance|lancer|mets|ouvre|démarre)\s+(?:le site\s+|l'application\s+|l'appli\s+|l'app\s+|le logiciel\s+)?youtube\W*", t):
         return None                              # « lance YouTube » : on ouvre YouTube (plus bas), sans musique
     # « mets » est souvent entendu « mais », « mes » ou « les » : on le rétablit quand la
     # phrase parle clairement de musique (« mais de la musique », « mais 50 Cent sur YouTube »).
@@ -1997,8 +1999,26 @@ def _sans_remplissage(t):
     return court if court.strip(" ,.!?") else t
 
 
+_REACTEUR_ENTENDU = re.compile(r"\b(?:racteur|rappeur|raptor|rapteur|rateur|raqueteur|r\u00e9ateur|reateur|rack ?teur)s?\b")
+_ORANGE_ENTENDU = re.compile(r"\b(?:orages?|range|oranges|ouange)\b")
+
+
+def _reacteur_entendu(t):
+    """« mets le racteur en range », « pour la couleur du raptor, je veux orage » : le réacteur et la couleur orange, mal entendus
+    (1.80, vu chez une utilisatrice : la météo « aucun orage », ou un tracteur lancé à la place). Seulement quand la phrase parle
+    clairement du réacteur ou de sa couleur ; ailleurs, « orage » reste la météo."""
+    mal_entendu = _REACTEUR_ENTENDU.search(t)
+    parle_couleur = re.search(r"\bcouleur\b", t) and re.search(r"\b(?:je veux|je voudrais|mets|met|mettes|passe|change)\b", t)
+    if not (mal_entendu or re.search(r"\br\u00e9acteur\b", t) or parle_couleur):
+        return t
+    if mal_entendu and re.search(r"\b(?:en|un|au|couleur|passe|change)\b", t):
+        t = _REACTEUR_ENTENDU.sub("r\u00e9acteur", t)
+    return _ORANGE_ENTENDU.sub("orange", t)
+
+
 def _propre(brut):
     t = brut.lower().replace("’", "'").strip(" .!?")
+    t = _reacteur_entendu(t)
     t = _sans_remplissage(t)
     # « désactive » est souvent entendu « des actives » (« des actives le Bluetooth ») : sans ça, Jarvis
     # ferait l'inverse de la demande
@@ -2503,6 +2523,14 @@ def _commande_instantanee(textes, annoncer=None):
                 reponse = None
             if reponse:
                 return reponse
+    if not confirmation_en_attente():
+        # 1.80 : « ouvre YouTube et cherche des vidéos de chats », « ouvre une page Google avec . », « fais une recherche YouTube sur . » :
+        # une seule demande (la page de résultats), pas deux étapes ni un nouveau document
+        for brut in textes:
+            if brut:
+                reponse = jarvis_web.commande_recherche(_propre(brut))
+                if reponse:
+                    return reponse
     if not confirmation_en_attente() and any(deux_demandes(_propre(b)) for b in textes if b):
         return _plusieurs_etapes(textes, annoncer)
     if not confirmation_en_attente():

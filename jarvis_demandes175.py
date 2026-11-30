@@ -389,6 +389,8 @@ _GOOGLE_DOC = re.compile(r"\b(?:ouvre|ouvrir|cree|creer|lance|nouvelle|nouveau)\
 def google_doc(s):
     if not _GOOGLE_DOC.search(s):
         return None
+    if re.search(r"\bpage google\s+(?:avec|pour|sur|de|des|du|d')\b", s):
+        return None                  # « ouvre une page Google avec les derniers glitches » : une recherche (1.80), pas un document
     try:
         import webbrowser
         webbrowser.open("https://docs.new")

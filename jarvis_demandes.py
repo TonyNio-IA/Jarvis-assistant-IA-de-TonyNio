@@ -96,8 +96,13 @@ _COULEUR_VERBE = re.compile(r"\b(?:prefere|aime|veux|voudrais|mets|met|passe|cho
                             r"change)\w*\b")
 
 
+_COULEUR_NUE = re.compile(r"\b(?:je veux|je voudrais|veux|voudrais|mets|met|passe|prends|choisis)\s+(?:du |de la |le |la |en )?"
+                          r"(bleue?|verte?|rouge|violet(?:te)?|orange)\b")
+_CONTEXTE_COULEUR = re.compile(r"\b(?:reacteur|couleur|theme)\b")
+
+
 def couleur(s):
-    if not (_COULEUR.search(s) and _COULEUR_VERBE.search(s)):
+    if not ((_COULEUR.search(s) or (_CONTEXTE_COULEUR.search(s) and _COULEUR_NUE.search(s))) and _COULEUR_VERBE.search(s)):
         return None
     if re.search(r"\b(?:fond d'ecran|police|texte|lampe|lumiere|ampoule|tele|television|clavier|souris|ecriture|"
                  r"cheveux|voiture|robe|pull|peinture)\b", s):
