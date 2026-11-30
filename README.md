@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.80**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.82**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -49,6 +49,19 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.82
+
+- **Un vrai majordome britannique** : Jarvis a maintenant un caractère. Poli, distingué, au sarcasme discret, il s'adresse à toi par un titre (« Monsieur »…) ; le vouvoiement, le titre et le niveau d'humour se règlent par profil, et le profil enfant reste plus doux.
+- **Il vérifie lui-même ses missions** : quand une étape laisse un résultat visible sur le PC (un fichier, un dossier), Jarvis le contrôle avant de dire « terminé ». Sinon, la mission se met en pause et il te dit ce qu'il ne retrouve pas.
+- **Sécurité des contenus externes** : le texte d'une page web, d'une vidéo ou du presse-papiers est traité comme une information, jamais comme un ordre. Une phrase piégée est signalée et Jarvis ne mémorise rien ni ne touche au presse-papiers à cause d'elle.
+- **Tes documents, avec références** : « indexe mes documents », puis « cherche dans mes documents le contrat de la voiture » : Jarvis te donne le fichier, la page (ou la diapositive, la feuille, les lignes) et un court extrait. Formats : texte, Word, Excel, PowerPoint, PDF. Tout reste sur ton PC. Pour lire les PDF sur un PC déjà installé, relance l'installateur et choisis « 1, mettre à jour ou réparer ».
+- **Mémoire des décisions** : « note cette décision : on prend la Clio parce qu'elle consomme moins », puis « pourquoi avait-on choisi la Clio ? ». Si un nouveau souvenir en contredit un ancien, Jarvis te le dit et garde les deux jusqu'à ce que tu choisisses (« remplace l'ancien » / « garde l'ancien »).
+- **Alertes proactives** : Internet coupé depuis plusieurs minutes, erreur grave de disque signalée par Windows, mission interrompue. Une seule fois, jamais la nuit, trois par jour au plus ; tout est gardé dans le centre de notifications (« mes notifications »). « Désactive les alertes proactives » les coupe.
+- **Ta musique, sans YouTube** : « mets ma musique », « lis toute ma musique », « mets Barbara de ma musique » lancent les fichiers de ton dossier Musique avec le lecteur de Windows.
+- **Une fenêtre sur l'autre écran**, « ferme toutes mes fenêtres » (avec confirmation), « ouvre mon dossier », « relance ta mise à jour » / « pourquoi ta mise à jour a échoué », notes de patch d'un jeu.
+- **Petites corrections** : « ferme la fenêtre » quand aucune fenêtre n'est ouverte répond maintenant « Aucune fenêtre n'est active. » au lieu de partir chez Claude.
+- **Tout ce qui était dans la 1.80.**
 
 ## Nouveau en 1.80
 
@@ -857,6 +870,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.82 | Majordome britannique ; vérification des missions par Jarvis ; sécurité des contenus externes ; documents locaux avec références ; mémoire des décisions et des contradictions ; alertes proactives et centre de notifications ; musique du dossier Musique ; une fenêtre sur l'autre écran ; « ferme toutes mes fenêtres » ; « relance ta mise à jour » ; reprend tout le contenu de la 1.80. |
 | 1.80 | Recherches YouTube / Google comprises en local (plus d'appel à Claude ni Gemini pour ça) ; « je veux orange » et « réacteur » mal entendus corrigés ; « lance l'application YouTube » ; statistiques Gemini / Claude / Jarvis seul ; reprend tout le contenu de la 1.79. |
 | 1.79 | Micro refusé par Windows : Jarvis reste ouvert, explique quoi faire et réessaie (plus de redémarrage en boucle) ; « est-ce que Gemini est connecté ? » répond au lieu de rouvrir le guide ; questionnaire après 15 demandes ; reprend tout le contenu de la 1.78. |
 | 1.78 | Gemini gratuit (onglet Assistants), Réglages en 8 catégories avec recherche et mode Essentiel/Avancé, routines vocales, nouvelle fenêtre d'installation avec conditions, diagnostic avec conseils, « tu veux X ou Y ? », recherche dans les rappels et la mission ; installateur : empreintes SHA-256 des modèles vocaux. |

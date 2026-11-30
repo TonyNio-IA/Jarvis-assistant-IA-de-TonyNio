@@ -13,6 +13,12 @@ def verif(nom, cond):
 A.FICHIER_VUES = os.path.join(tempfile.mkdtemp(), "v.json")
 A.FICHIER_HISTORIQUE = os.path.join(tempfile.mkdtemp(), "h.json")
 A._presenter_si_calme = lambda: None          # pas de voix pendant l'essai
+# présence simulée : l'essai ne dépend plus du clavier de la personne devant le PC
+R.secondes_sans_clavier = lambda: 10_000
+R._session.update(ecoute_s=25 * 60, niveau_max=0.0005, phrase=0, jarvis=0)
+verif("personne au clavier : rien", R.alerte_micro() is None)
+R._session.update(ecoute_s=0, niveau_max=0.0, phrase=0, jarvis=0)
+R.secondes_sans_clavier = lambda: 0
 verif("rien au départ", R.alerte_micro() is None)
 R._session.update(ecoute_s=25 * 60, niveau_max=0.0005, phrase=0, jarvis=0)
 a = R.alerte_micro(); verif("micro muet", a and a[0].startswith("alerte-micro-muet-"))

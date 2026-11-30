@@ -93,6 +93,11 @@ def demande(brut):
         for ligne in liste:
             if re.search(ligne[0], s):
                 return ligne[1]
+    # 1.81 : « relance ta mise à jour », « pourquoi ta mise à jour a échoué » = la mise à jour de Jarvis, pas celle d'un jeu
+    if re.search(r"\b(?:ta|ton|tes|votre|vos)\s+(?:(?:derniere|nouvelle)\s+)?(?:mises? a jour|maj|installation)\b", s) or \
+            re.search(r"\b(?:relance\w*|reessa\w*|recommenc\w*|retent\w*)\s+(?:la |cette |une )?(?:mises? a jour|maj)\s*$", s) or \
+            re.search(r"\b(?:mises? a jour|maj)\s+(?:a |ont |n'a pas |n'ont pas |ne )?(?:echou\w*|rate\w*|plant\w*|bloqu\w*|march\w*|fonction\w*)", s):
+        return None
     s = re.sub(r"\b(?:dernier|derniere|derniers|dernieres|nouvelle|nouvelles|nouveau|recente?s?|recents?|officiel(?:le)?s?|"
                r"complete?s?|toute?s?)\b", " ", s)
     s = re.sub(r"\s+(?:s'il te plait|s'il vous plait|stp|svp|merci)\b.*$", "", s)

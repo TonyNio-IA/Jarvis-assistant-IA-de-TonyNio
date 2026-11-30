@@ -255,6 +255,68 @@ def placer(hwnd, cote):
     user32.SetWindowPos(hwnd, None, x, y, l, h, 0x0004 | 0x0040)
 
 
+class _InfoEcran(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_ulong), ("ecran", ctypes.wintypes.RECT), ("travail", ctypes.wintypes.RECT),
+                ("drapeaux", ctypes.c_ulong)]
+
+
+def ecrans():
+    """Les zones de travail des écrans, de gauche à droite : [(gauche, haut, droite, bas, identifiant)]."""
+    liste = []
+    rappel_type = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
+
+    def rappel(ecran, dc, rect, donnees):
+        info = _InfoEcran()
+        info.cbSize = ctypes.sizeof(_InfoEcran)
+        if user32.GetMonitorInfoW(ctypes.c_void_p(ecran), ctypes.byref(info)):
+            z = info.travail
+            liste.append((z.left, z.top, z.right, z.bottom, ecran))
+        return 1
+
+    user32.EnumDisplayMonitors.argtypes = [ctypes.c_void_p, ctypes.c_void_p, rappel_type, ctypes.c_void_p]
+    user32.EnumDisplayMonitors(None, None, rappel_type(rappel), None)
+    liste.sort(key=lambda e: (e[0], e[1]))
+    return liste
+
+
+def vers_autre_ecran(hwnd, sens="autre"):
+    """Envoie la fenêtre sur un autre écran, à la même place relative et à la même taille (agrandie, elle reste agrandie).
+    sens : « autre » (l'écran suivant, en boucle), « droite » ou « gauche ». Renvoie « ok », « un_seul » ou « deja »."""
+    zones = ecrans()
+    if len(zones) < 2:
+        return "un_seul"
+    user32.MonitorFromWindow.restype = ctypes.c_void_p
+    user32.MonitorFromWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    courant = user32.MonitorFromWindow(hwnd, 2)          # l'écran le plus proche, même si la fenêtre est à cheval
+    i = next((k for k, z in enumerate(zones) if z[4] == courant), 0)
+    if sens == "droite":
+        j = i + 1
+    elif sens == "gauche":
+        j = i - 1
+    else:
+        j = (i + 1) % len(zones)
+    if not 0 <= j < len(zones):
+        return "deja"
+    maximisee = bool(user32.IsZoomed(hwnd))
+    premier_plan(hwnd)
+    if maximisee:
+        user32.ShowWindow(hwnd, 9)
+        time.sleep(0.05)
+    r = ctypes.wintypes.RECT()
+    user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(r))
+    a, n = zones[i], zones[j]
+    la, ha, ln, hn = a[2] - a[0], a[3] - a[1], n[2] - n[0], n[3] - n[1]
+    largeur = max(200, min(ln, round((r.right - r.left) * ln / max(la, 1))))
+    hauteur = max(150, min(hn, round((r.bottom - r.top) * hn / max(ha, 1))))
+    x = n[0] + min(max(0, round((r.left - a[0]) * ln / max(la, 1))), ln - largeur)
+    y = n[1] + min(max(0, round((r.top - a[1]) * hn / max(ha, 1))), hn - hauteur)
+    user32.SetWindowPos(hwnd, None, x, y, largeur, hauteur, 0x0004 | 0x0040)
+    if maximisee:
+        time.sleep(0.05)
+        user32.ShowWindow(hwnd, 3)
+    return "ok"
+
+
 def afficher_bureau():
     _touche(0x5B, 0x44)                           # Windows + D
 
@@ -275,11 +337,18 @@ _DEVANT = r"\b(mets|mettre|met|passe|affiche|montre|ramène|remets)\b.*\b(au pre
 _FERMER = r"\b(ferme|fermer|fermes)\b"
 _BUREAU = r"\b(affiche|montre|montre-moi|reviens)\b.*\bbureau\b|\b(réduis|cache|minimise) tout\b"
 _SUIVANTE = r"\b(change de fenêtre|fenêtre (suivante|précédente)|autre fenêtre)\b"
+# 1.81 : « sur l'autre écran », « sur mon deuxième écran », « vers l'écran de droite », « à l'écran de gauche »
+_AUTRE_ECRAN = (r"(?:(?:sur|vers|dans|à|a)\s+)?(?:(?:l'|le |mon |ton |un |cet |ce )\s*)?(?:autre|deuxième|deuxieme|second|seconde|2e|2ème|"
+                r"suivant|secondaire)\s+(?:écran|ecran|moniteur)\b|"
+                r"(?:(?:sur|vers|dans|à|a)\s+)?(?:l'|le |mon |ton )\s*(?:écran|ecran|moniteur)\s+(?:de |à |a |du côté )?(?:droite|gauche)\b|"
+                r"(?:(?:sur|vers|à|a)\s+)?(?:l'|le )?(?:écran|ecran|moniteur)\s+(?:de |à |a )(?:droite|gauche)\b")
+_VERBE_ECRAN = r"\b(mets|mettre|met|place|placer|déplace|déplacer|deplace|envoie|envoyer|passe|passer|bouge|bouger|pousse|transfère|transfere|glisse|ramène)\b"
 _AUTRE_SUJET = r"\b(son|volume|musique|luminosité|chanson|vidéo|texte|police|image|photo|prix|minuteur|rappel)\b"
 # Mots qui ne font pas partie du nom de l'application
 _MOTS_COMMANDE = (r"\b(jarvis|est-ce que|tu peux|peux-tu|s'il te plaît|stp|moi|agrandis|agrandir|agrandit|maximise|maximiser|"
                   r"réduis|réduire|réduit|minimise|minimiser|restaure|restaurer|mets|mettre|met|passe|passer|affiche|"
-                  r"montre|ramène|remets|place|placer|déplace|cale|colle|ouvre|ferme|fermer|fermes|"
+                  r"montre|ramène|remets|place|placer|déplace|déplacer|deplace|envoie|envoyer|bouge|bouger|pousse|transfère|"
+                  r"transfere|glisse|cale|colle|ouvre|ferme|fermer|fermes|"
                   r"en plein écran|plein écran|en grand écran|grand écran|en grande fenêtre|en grand fenêtre|"
                   r"grande fenêtre|en grande|en grand|en entier|en petit|dans la barre des tâches|taille normale|"
                   r"à gauche|à droite|en haut|en bas|au premier plan|devant|en avant|"
@@ -319,6 +388,19 @@ def commande(t):
     if re.search(_SUIVANTE, t):
         fenetre_precedente()
         return "C'est fait."
+    ecran = re.search(_AUTRE_ECRAN, t)                 # 1.81 : « déplace la fenêtre sur l'autre écran »
+    if ecran and re.search(_VERBE_ECRAN, t):
+        sens = "droite" if re.search(r"\bdroite\b", t) else "gauche" if re.search(r"\bgauche\b", t) else "autre"
+        hwnd, nom = _cible(t[:ecran.start()] + " " + t[ecran.end():])
+        if hwnd is None:
+            return None if nom is None else "Aucune fenêtre n'est active."
+        resultat = vers_autre_ecran(hwnd, sens)
+        if resultat == "un_seul":
+            return "Je ne vois qu'un seul écran sur ce PC : je ne peux pas déplacer la fenêtre."
+        if resultat == "deja":
+            return f"{nom or 'La fenêtre'} est déjà sur l'écran de {'droite' if sens == 'droite' else 'gauche'}."
+        return f"C'est fait, {nom or 'la fenêtre'} est sur l'autre écran." if sens == "autre" else \
+            f"C'est fait, {nom or 'la fenêtre'} est sur l'écran de {sens}."
     for motif, action, phrase in ((_PLACER, None, None), (_AGRANDIR, agrandir, "J'agrandis {}."),
                                   (_DEVANT, premier_plan, "Voilà {}."), (_REDUIRE, reduire, "Je réduis {}."),
                                   (_RESTAURER, restaurer, "C'est fait pour {}."), (_FERMER, fermer, "Je ferme {}.")):
@@ -328,7 +410,9 @@ def commande(t):
         hwnd, nom = _cible(t, SEUIL_FERMER if action is fermer else SEUIL)
         if hwnd is None:
             # nom inconnu : Claude s'en occupe ; aucune fenêtre active : on le dit
-            return None if nom is None else ("Aucune fenêtre n'est active." if action is not fermer else None)
+            # « ferme la fenêtre » sans fenêtre active : on le dit aussi (sinon la demande partait chez Claude)
+            return None if nom is None else (
+                "Aucune fenêtre n'est active." if action is not fermer or re.search(r"\b(fenêtre|fenetre)\b", t) else None)
         if motif is _PLACER:
             cote = {"à gauche": "gauche", "à droite": "droite", "en haut": "haut", "en bas": "bas"}[
                 re.search(r"à gauche|à droite|en haut|en bas", t).group(0)]

@@ -471,16 +471,24 @@ _BALISE = re.compile(r"^\s*(RETENIR|OUBLIER)\s*:\s*(.+?)\s*$", re.I | re.M)
 def appliquer_balises(reponse):
     """Claude peut finir sa réponse par « RETENIR: ... » ou « OUBLIER: ... » :
     la mémoire est mise à jour et ces lignes sont retirées de ce que Jarvis dit."""
+    try:                       # la demande portait sur un contenu venu d'Internet ou suspect : rien n'est mémorisé
+        import jarvis_contenu_externe
+        if _BALISE.search(reponse) and jarvis_contenu_externe.risque_recent():
+            return (_BALISE.sub("", reponse).strip() + " Je n'ai rien retenu : la demande portait sur un contenu externe.").strip()
+    except Exception as erreur:
+        print("Contenu externe :", erreur)
+    avertissements = []
     for action, texte in _BALISE.findall(reponse):
         if action.upper() == "RETENIR":
             if retenir(texte, source="jarvis"):
                 print("Mémoire : retenu :", texte)
+                avertissements.append(_avertir_contradiction(texte))
         else:
             retire = oublier(texte)
             print("Mémoire : oublié :", retire or "(rien ne correspondait)")
     with _verrou:
         _non_transmis.clear()          # Claude vient de les écrire lui-même : il les connaît
-    return _BALISE.sub("", reponse).strip()
+    return (_BALISE.sub("", reponse).strip() + "".join(avertissements)).strip()
 
 
 # ---------- Commandes à la voix ----------
@@ -511,6 +519,16 @@ _CORRIGER_SOUVENIR = re.compile(        # « corrige ce souvenir : … », « en
     r"(?:retiens|souviens-toi|note|rappelle-toi|m[ée]morise)\s+(?:plut[ôo]t\s+|bien\s+)?(?:que\s+|qu'))(.+)$", re.I | re.S)
 _CORRECTION_SEULE = re.compile(         # « finalement, je préfère le format 12 heures » (sans « retiens »)
     r"^\W*(?:en fait|finalement|plut[ôo]t|maintenant|d[ée]sormais|tout compte fait|non)\b[\s,]+(.{8,})$", re.I | re.S)
+def _avertir_contradiction(fait):
+    """Phrase d'avertissement si le nouveau souvenir en contredit un ancien (jarvis_decisions), sinon vide."""
+    try:
+        import jarvis_decisions
+        return jarvis_decisions.avertir(fait)
+    except Exception as erreur:
+        print("Mémoire (contradictions) :", erreur)
+        return ""
+
+
 _ECRITURE_RATEE = "Je n'ai pas pu l'enregistrer : le fichier de ma mémoire est inaccessible sur ce PC."
 
 
@@ -652,5 +670,6 @@ def commande(brut):
         if len(fait.split()) < 2:
             return None
         r = retenir(fait)
-        return "dire", ("C'est retenu." if r else _ECRITURE_RATEE if r is None else "Je l'avais déjà retenu.")
+        suite = _avertir_contradiction(fait) if r else ""
+        return "dire", ("C'est retenu." + suite if r else _ECRITURE_RATEE if r is None else "Je l'avais déjà retenu.")
     return None

@@ -218,6 +218,15 @@ def signaler_local(identifiant, texte):
     return True
 
 
+def consigner(identifiant, texte):
+    """Garde une notification dans le centre (Réglages, onglet « Notifications ») sans la dire : alerte de nuit, information
+    déjà annoncée ailleurs (1.82). Sans effet en mode enfant ou invité, ou si les annonces sont coupées."""
+    if not _actif():
+        return False
+    _noter(str(identifiant), re.sub(r"\s+", " ", str(texte)).strip()[:MAX_TEXTE])
+    return True
+
+
 def _presenter_si_calme():
     """Si Jarvis est au repos depuis un moment, l'annonce s'affiche et se dit tout de suite (sinon, après sa prochaine
     réponse). Ainsi, même quelqu'un dont Jarvis ne reconnaît jamais le mot « Jarvis » la reçoit."""

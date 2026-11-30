@@ -237,8 +237,10 @@ def complement(t):
             if video:
                 if len(video) > 3 * TEXTE_MAX:
                     video = video[:3 * TEXTE_MAX] + " […]"
-                note += ("(Transcription de la vidéo YouTube ouverte chez " + jarvis_config.NOM
-                         + ", entre les trois guillemets : \"\"\"" + video + "\"\"\") ")
+                import jarvis_contenu_externe
+                bloc, _ = jarvis_contenu_externe.encadrer(
+                    video, "video", "Transcription de la vidéo YouTube ouverte chez " + jarvis_config.NOM)
+                note += bloc
                 return note
     except Exception as erreur:
         print("Transcription de la vidéo impossible :", erreur)
@@ -252,8 +254,10 @@ def complement(t):
             if page:
                 if len(page) > TEXTE_MAX:
                     page = page[:TEXTE_MAX] + " […]"
-                note += ("(Texte de la page ouverte dans le navigateur de " + jarvis_config.NOM
-                         + ", entre les trois guillemets : \"\"\"" + page + "\"\"\") ")
+                import jarvis_contenu_externe
+                bloc, _ = jarvis_contenu_externe.encadrer(
+                    page, "page", "Texte de la page ouverte dans le navigateur de " + jarvis_config.NOM)
+                note += bloc
     except Exception as erreur:
         print("Texte de la page impossible :", erreur)
     if re.search(_COPIE, t):
@@ -263,7 +267,9 @@ def complement(t):
         if texte:
             if len(texte) > TEXTE_MAX:
                 texte = texte[:TEXTE_MAX] + " […]"
-            note += "(Texte copié par " + jarvis_config.NOM + ", entre les trois guillemets : \"\"\"" + texte + "\"\"\") "
+            import jarvis_contenu_externe
+            bloc, _ = jarvis_contenu_externe.encadrer(texte, "presse-papiers", "Texte copié par " + jarvis_config.NOM)
+            note += bloc
         else:
             note += "(Le presse-papiers de " + jarvis_config.NOM + " ne contient aucun texte.) "
     return note
@@ -276,6 +282,13 @@ def appliquer_copie(reponse):
     if not m:
         return reponse
     reste = _BALISE.sub(" ", reponse).strip()
+    try:                       # un contenu venu d'Internet ou suspect ne doit pas pouvoir écrire dans le presse-papiers
+        import jarvis_contenu_externe
+        if jarvis_contenu_externe.risque_recent():
+            return ((reste + " ") if reste else "") + ("Je n'ai pas touché à ton presse-papiers : le texte venait d'un "
+                                                       "contenu externe que je ne dois pas suivre à l'aveugle.")
+    except Exception as erreur:
+        print("Contenu externe :", erreur)
     if ecrire_presse_papiers(m.group(1).strip()):
         print("Presse-papiers : texte remplacé (%d caractères)." % len(m.group(1).strip()))
         return reste or "C'est fait, le texte est dans le presse-papiers : tu peux le coller."

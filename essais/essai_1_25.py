@@ -116,7 +116,7 @@ if os.path.exists(p.FICHIER):
 for phrase, attendu, consigne in [
         ("comment tu me parles ?", r"style habituel", r"^$"),
         ("réponds-moi plus brièvement", r"plus bref", r"très courtes"),
-        ("sois plus drôle", r"plus drôle", r"humour bienveillant"),
+        ("sois plus drôle", r"fantaisie", r"Façon de parler"),
         ("vouvoie-moi", r"vouvoierai", r"Vouvoie-la"),
         ("quel est ton style avec moi ?", r"réponses courtes.*humour.*vouvoiement", r"Vouvoie-la"),
         ("donne-moi des réponses plus détaillées", r"détaillées", r"plus détaillées"),

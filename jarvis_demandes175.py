@@ -252,6 +252,9 @@ _NOUVEAUTES = re.compile(r"\b(?:quoi de neuf|qu'est[- ]ce qui a change|qu'est[- 
 def nouveautes(s):
     if not _NOUVEAUTES.search(s) or re.search(r"\b(?:actualite|info|journal|jeu|film|serie|iphone|windows|youtube)\b", s):
         return None
+    # 1.81 : « les nouveautés de la mise à jour de Minecraft » = un jeu, pas Jarvis
+    if re.search(r"\b(?:mises? a jour|patch\w*|maj|updates?)\s+(?:de|du|des|d')\s*(?:la |le |l'|les )?(?!jarvis\b|toi\b)\w", s):
+        return None
     try:
         import jarvis_claude
         version = jarvis_claude.VERSION
@@ -587,6 +590,15 @@ def ouvrir_par_nom(s):
     if not m:
         return None
     genre, nom = m.group(1), (m.group(2) or "").strip()
+    # 1.81 : « ouvre mon dossier » tout court : on demande lequel (avant, Jarvis cherchait une application « dossier »)
+    if _norm_nom(nom) in ("dossier", "dossiers", "repertoire", "un dossier", "mon dossier", "le dossier", "fichier", "un fichier",
+                          "mon fichier", "le fichier", "document", "un document", "mon document") and not genre:
+        return ("Quel dossier veux-tu ouvrir ? Redis-moi son nom, par exemple : ouvre mon dossier documents, "
+                "ou ouvre le dossier factures.") if "dossier" in nom or "repertoire" in nom else \
+               "Quel fichier veux-tu ouvrir ? Redis-moi son nom, par exemple : ouvre le fichier facture."
+    # 1.81 : « ouvre mon dossier téléchargements / documents » : ce sont les dossiers habituels eux-mêmes, pas un dossier à chercher dedans
+    if genre in ("dossier", "repertoire") and _norm_nom(nom) in ("telechargements", "telechargement", "documents", "bureau"):
+        return None
     if not nom or nom in _PAS_NOMS or any(nom.startswith(p + " ") for p in ("sur ", "la ")):
         return None
     _GENRES_NOMS = ("facture", "devis", "contrat", "cv", "courrier", "lettre", "tableau")

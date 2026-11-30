@@ -130,7 +130,7 @@ dites = []
 w.patienter = dites.append
 for question, mot in (("qui est Victor Hugo", "écrivain"), ("c'est quoi la photosynthèse", "lumi"), ("qui était Napoléon Bonaparte", "empereur"),
                       ("c'est quoi un trou noir", "gravit")):
-    rep = w.repondre(question)
+    rep = w.repondre(question) or (__import__("time").sleep(3) or w.repondre(question))   # Internet lent : un 2e essai
     verifier(f"Wikipédia répond : « {question} »", rep and mot in rep.lower() and rep.endswith("Wikipédia."), (rep or "")[:120])
     print("      ->", (rep or "")[:200])
 verifier("Wikipédia : un sujet inventé ne donne rien", w.repondre("qui est Zorglubtrifouillis Bérangerprout") is None)

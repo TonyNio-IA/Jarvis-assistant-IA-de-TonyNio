@@ -919,11 +919,43 @@ _MAJ_SANS_AMBIGUITE = re.compile(r"\b(?:mets|met|mette|mettes|metz|mettez)[- ]+(
                                  r"|\bmettons(?:[- ]nous)?\s+[àa]\s+jour\s*$")
 
 
+# 1.81 - Rapport du 30/11/2026 : « relance ta mise à jour » et « pourquoi ta mise à jour a échoué » partaient chercher les
+# notes de mise à jour d'un jeu. Ici, « ta mise à jour » = celle de Jarvis.
+_SA_MAJ = r"(?:ta|ton|tes|votre|sa|cette|la|notre)\s+(?:(?:derni[èe]re|nouvelle|premi[èe]re|seconde|deuxi[èe]me)\s+)?(?:mises? [àa] jour|maj|installation)(?!\s+(?:de|du|des|d['’])\s*(?!jarvis\b)\w)"
+_RELANCE_MAJ = re.compile(r"\b(?:relance\w*|r[ée]essa\w*|r[ée]essay\w*|recommenc\w*|refais|refaire|retent\w*|relan[cç]\w*)\b.*\b"
+                          + _SA_MAJ + r"\b|\b(?:relance\w*|r[ée]essa\w*|r[ée]essay\w*|recommenc\w*|retent\w*)\b.*\b(?:te mettre|te remettre|mettre) [àa] jour\b")
+_PROBLEME_MAJ = re.compile(r"\b" + _SA_MAJ + r"\b.*\b(?:[ée]chou\w*|rat[ée]\w*|plant\w*|bloqu\w*|coinc\w*|plante|"
+                           r"(?:ne|n') ?(?:\w+ )?(?:marche|fonctionne|passe|se fait|se lance|s'installe|s'est (?:pas )?install)\w*|"
+                           r"n'a pas (?:march|fonction|abouti|pass)\w*|mal pass[ée]e?|pas (?:march|fonction)\w*)"
+                           r"|\b(?:pourquoi|comment)\b.*\b(?:tu|jarvis)\b.*\b(?:n'arrives? pas|ne (?:peux|veux|r[ée]ussis)\w* pas|"
+                           r"ne te mets pas)\b.*\b(?:mettre|[àa]) (?:[àa] )?jour\b")
+
+
+def explication_echec_maj():
+    """Pourquoi la mise à jour de Jarvis n'a pas abouti, d'après le journal des essais ratés (sans rien inventer)."""
+    d = _lire_echecs()
+    n = int(d.get("echecs", 0) or 0)
+    if n:
+        vers = d.get("vers", "?")
+        cause = ("le téléchargement a échoué : souvent la connexion Internet, ou un antivirus qui supprime le fichier"
+                 if d.get("dernier") == "telechargement" else
+                 "l'installation s'est lancée sans aller au bout : souvent Windows ou un antivirus qui bloque le fichier")
+        return (f"La mise à jour vers la version {vers} a raté {n} fois ; dernière cause notée : {cause}. "
+                "Dis « mets-toi à jour » pour réessayer. Si ça rate encore, je t'ouvre la marche à suivre pour la débloquer.")
+    return ("Je n'ai noté aucun essai raté de mise à jour récemment. Le détail est dans le fichier installation.log, "
+            "dans mon dossier. Dis « mets-toi à jour » pour réessayer.")
+
+
 def commande(t, demander_confirmation):
     """Renvoie la phrase à dire, ou None. demander_confirmation(action) prépare l'attente d'un « oui »."""
     t = t.replace("’", "'")
     if (_AUTRE_MAJ.search(t) and not _MAJ_DE_JARVIS.search(t) and not _MAJ_SANS_AMBIGUITE.search(t)):
         return None
+    tm = t.lower()
+    if _PROBLEME_MAJ.search(tm) and not _RELANCE_MAJ.search(tm):
+        return explication_echec_maj()
+    if _RELANCE_MAJ.search(tm):
+        t = "mets-toi à jour"
     if _METS_A_JOUR.search(t):
         try:
             trouve = verifier()
@@ -946,6 +978,6 @@ def commande(t, demander_confirmation):
     if _VERSION.search(t) and not re.search(r"\b(windows|python|chrome|navigateur|pc|ordinateur)\b", t):
         reponse = f"Je suis Jarvis, version {version_actuelle()}."
         if disponible:
-            reponse += f" La version {disponible[0]} est disponible : dis, mets-toi à jour, pour l'installer."
+            reponse += f" La version {disponible[0]} est disponible : dis « mets-toi à jour » pour l'installer."
         return reponse
     return None

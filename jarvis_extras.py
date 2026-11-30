@@ -237,8 +237,11 @@ def _fermer_tout():
 
 
 def commande_ferme_tout(t, demander_confirmation):
-    if not re.search(r"^\W*(?:jarvis\W+)?(?:ferme|fermer|quitte)\s+(?:tout|toutes? les fen[eê]tres|toutes? les applications?"
-                     r"|tous les programmes)\W*$", t):
+    # 1.81 : aussi « ferme toutes mes fenêtres », « ferme toutes les fenêtres ouvertes », « ferme tout ce qui est ouvert »
+    if not re.search(r"^\W*(?:jarvis\W+)?(?:(?:peux-tu|tu peux|pourrais-tu|tu pourrais)\s+)?(?:ferme|fermer|fermes|quitte|quitter)\s+"
+                     r"(?:(?:moi\s+)?tout(?:\s+ce qui (?:est|est ouvert|s'affiche|tourne)(?:\s+ouvert)?|\s+ce qui est ouvert)?"
+                     r"|(?:toutes?|tous)\s+(?:(?:les|mes|ces|vos|tes)\s+)?(?:fen[eê]tres?|applications?|applis?|programmes?|logiciels?)"
+                     r"(?:\s+ouverte?s?)?)(?:\s+(?:s'il te pla[iî]t|stp|maintenant))?\W*$", t):
         return None
     demander_confirmation(_fermer_tout)
     return "Tu veux que je ferme toutes les fenêtres ? Dis oui pour confirmer."

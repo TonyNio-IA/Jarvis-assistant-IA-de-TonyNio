@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.80**
+**Français : [README.md](README.md)** · **Current version: 1.82**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -51,6 +51,19 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.82
+
+- **A proper British butler**: Jarvis now has a character. Polite, distinguished, with a discreet dry wit, he addresses you with a title ("Sir"...); formal "vous", title and humour level are set per profile, and the child profile stays gentler.
+- **He checks his own missions**: when a step leaves a visible result on the PC (a file, a folder), Jarvis verifies it before saying "done". Otherwise the mission pauses and he tells you what he cannot find.
+- **Safety for external content**: text from a web page, a video or the clipboard is treated as information, never as an order. A booby-trapped sentence is flagged, and Jarvis neither memorises anything nor touches the clipboard because of it.
+- **Your documents, with references**: "indexe mes documents", then "cherche dans mes documents le contrat de la voiture": Jarvis gives the file, the page (or slide, sheet, lines) and a short excerpt. Formats: text, Word, Excel, PowerPoint, PDF. Everything stays on your PC. To read PDFs on an already installed PC, run the installer again and choose "1, mettre a jour ou reparer".
+- **Memory of decisions**: "note cette decision : ..." then "pourquoi avait-on choisi ...". If a new memory contradicts an old one, Jarvis tells you and keeps both until you choose ("remplace l'ancien" / "garde l'ancien").
+- **Proactive alerts**: Internet down for several minutes, a serious disk error reported by Windows, an interrupted mission. Said once, never at night, three a day at most; everything is kept in the notification centre ("mes notifications"). "Desactive les alertes proactives" turns them off.
+- **Your music, without YouTube**: "mets ma musique", "lis toute ma musique" play the files in your Music folder with the Windows player.
+- **A window on the other screen**, "ferme toutes mes fenetres" (with confirmation), "ouvre mon dossier", "relance ta mise a jour", game patch notes.
+- **Small fixes**: "ferme la fenetre" when no window is open now answers "Aucune fenetre n'est active." instead of going to Claude.
+- **Everything from 1.80.**
 
 ## New in 1.80
 

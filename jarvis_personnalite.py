@@ -34,6 +34,15 @@ _MOINS_HUMOUR = re.compile(r"\b(?:moins d'humour|sans humour|pas d'humour|arr[ê
 _VOUS = re.compile(r"\b(?:vouvoie[- ]moi|tu peux me vouvoyer|vouvoyez[- ]moi)\b")
 _TU = re.compile(r"\b(?:tutoie[- ]moi|tu peux me tutoyer|tutoyez[- ]moi|on peut se tutoyer)\b")
 _ETAT = re.compile(r"\b(?:comment tu me parles|quel est ton style|ton style avec moi|comment tu me r[ée]ponds)\b")
+_SANS_HUMOUR = re.compile(r"\b(?:sans humour|pas d'humour|arr[êe]te (?:les blagues|l'humour|de blaguer)|"
+                          r"sois (?:plus )?s[ée]rieux(?:se)?|humour (?:z[ée]ro|sobre|coup[ée]))\b")
+_NIVEAU_DISCRET = re.compile(r"\bhumour (?:tr[èe]s )?discret\b")
+_NIVEAU_PSR = re.compile(r"\bhumour pince[- ]sans[- ]rire\b")
+_NIVEAU_MAX = re.compile(r"\b(?:humour (?:impertinent|au maximum|maximum|à fond)|sois impertinent|mets l'humour (?:au "
+                         r"maximum|à fond))\b")
+_TITRE = re.compile(r"^(?:appelle[- ]moi|tu peux m'appeler|appelez[- ]moi)\s+(?!un\b|une\b|le\b|la\b|les\b|mon\b|ma\b|"
+                    r"mes\b|des\b|quand\b|d[èe]s\b|demain\b|ce\b|cet\b|cette\b)(?P<titre>[\w'’ -]{2,25})$")
+_TITRE_ETAT = re.compile(r"\b(?:comment tu m'appelles|comment tu m'appelle|comment est-ce que tu m'appelles)\b")
 _NORMAL = re.compile(r"\b(?:reprends? ton style (?:normal|habituel)|parle[- ]moi normalement|redeviens normal|"
                      r"style (?:normal|par d[ée]faut))\b")
 
@@ -87,8 +96,17 @@ def _regler(**valeurs):
 
 
 def vouvoiement():
-    """True / False si la personne l'a choisi, None sinon (on garde alors le choix de l'accueil)."""
-    return reglages().get("vous")
+    """True / False si la personne l'a choisi, None sinon (on garde alors le choix de l'accueil).
+    Le majordome vouvoie par défaut (jarvis_caractere) : sans choix de la personne, il vouvoie."""
+    v = reglages().get("vous")
+    if v is None:
+        try:
+            import jarvis_caractere
+            if jarvis_caractere.actif() and jarvis_caractere.vouvoie():
+                return True
+        except Exception:
+            pass
+    return v
 
 
 def consigne():
@@ -120,6 +138,15 @@ def _etat():
         morceaux.append("plus d'humour" if r["humour"] == "plus" else "un ton sérieux")
     if r.get("vous") is not None:
         morceaux.append("le vouvoiement" if r["vous"] else "le tutoiement")
+    try:
+        import jarvis_caractere
+        if jarvis_caractere.actif():
+            niv = jarvis_caractere.NIVEAUX[jarvis_caractere.niveau()]
+            return (f"Je suis votre majordome, avec un humour {niv}, et je vous appelle « {jarvis_caractere.titre()} »."
+                    + (" " + "Avec vous, j'utilise " + ", ".join(morceaux) + "." if morceaux else "")
+                    + " Vous pouvez me demander plus ou moins d'humour, ou de vous appeler autrement.")
+    except Exception:
+        pass
     if not morceaux:
         return "Je te parle avec mon style habituel. Tu peux me demander des réponses plus courtes, plus détaillées, " \
                "plus ou moins d'humour."
@@ -130,8 +157,32 @@ def commande(t):
     t = re.sub(r"^\W*(?:jarvis\W+)?", "", t.replace("’", "'")).strip(" .!?")
     if _ETAT.search(t):
         return _etat()
+    tm = t.lower()
+    if _TITRE_ETAT.search(tm):
+        import jarvis_caractere
+        return f"Je vous appelle « {jarvis_caractere.titre()} »." if jarvis_caractere.vouvoie() else \
+            f"Je t'appelle « {jarvis_caractere.titre()} »."
+    m = _TITRE.search(tm)
+    if m:
+        titre = m.group("titre").strip(" -'’")
+        if titre:
+            titre = titre[:1].upper() + titre[1:]
+            _regler(titre=titre)
+            return f"Très bien, {titre}."
+    if _SANS_HUMOUR.search(tm):
+        _regler(niveau=0, humour="moins")
+        return "Très bien, je serai tout à fait sérieux."
+    if _NIVEAU_DISCRET.search(tm):
+        _regler(niveau=1, humour=None)
+        return "Entendu, un humour très discret."
+    if _NIVEAU_PSR.search(tm):
+        _regler(niveau=2, humour=None)
+        return "Parfait, l'humour pince-sans-rire, comme il se doit."
+    if _NIVEAU_MAX.search(tm):
+        _regler(niveau=3, humour="plus")
+        return "Comme vous voudrez. Je m'autoriserai quelques impertinences."
     if _NORMAL.search(t):
-        _regler(longueur=None, humour=None, vous=None)
+        _regler(longueur=None, humour=None, vous=None, niveau=None, titre=None)
         return "D'accord, je reprends mon style habituel."
     if _VOUS.search(t):
         _regler(vous=True)
@@ -145,10 +196,11 @@ def commande(t):
     if _LONG.search(t):
         _regler(longueur="long")
         return "D'accord, je te donnerai des réponses plus détaillées."
-    if _MOINS_HUMOUR.search(t):
-        _regler(humour="moins")
-        return "D'accord, je reste sérieux."
-    if _PLUS_HUMOUR.search(t):
-        _regler(humour="plus")
-        return "Avec plaisir, je vais essayer d'être plus drôle !"
+    if _MOINS_HUMOUR.search(t) or _PLUS_HUMOUR.search(t):
+        import jarvis_caractere
+        n = jarvis_caractere.niveau() + (1 if _PLUS_HUMOUR.search(t) else -1)
+        n = max(0, min(3, n))
+        _regler(niveau=n, humour="plus" if n == 3 else "moins" if n == 0 else None)
+        return {0: "D'accord, je reste sérieux.", 1: "D'accord, je serai plus discret.",
+                2: "Entendu, un humour mesuré.", 3: "Avec plaisir, je m'autorise un peu plus de fantaisie."}[n]
     return None

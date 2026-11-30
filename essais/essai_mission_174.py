@@ -99,7 +99,7 @@ r = action()
 verifier("lancement : réponse", "C'est parti" in r, r)
 d = M._lire()
 verifier("mission terminée", d["etat"] == "terminee" and d["i"] == 4 and len(d["resultats"]) == 4, str(d))
-verifier("compte rendu dit", dits and dits[-1].startswith("Mission terminée") and "Étape 4" in dits[-1], str(dits))
+verifier("compte rendu dit", dits and dits[-1].startswith(("Mission terminée", "Mission exécutée")) and "Étape 4" in dits[-1], str(dits))
 verifier("rapport écrit", os.path.exists(os.path.join(M._base_forcee, "mission_rapport.txt")))
 verifier("chaque étape reçoit son numéro et ce qui est déjà fait",
          "étape 2 sur 4" in appels[2][0] and "J'ai listé 120 fichiers." in appels[2][0], appels[2][0][:200])
@@ -107,11 +107,11 @@ verifier("étape : outils habituels (pas de restriction)", appels[1][1] is None)
 for phrase in ["fais-moi le compte rendu de la mission", "donne-moi le bilan de la mission", "compte rendu de la mission",
                "quel est le résultat de la mission", "fais-moi un compte rendu"]:
     r, _ = demander(phrase)
-    verifier("rapport : " + phrase, r and "Mission terminée" in r and "Étape 1" in r, str(r))
+    verifier("rapport : " + phrase, r and ("Mission terminée" in r or "Mission exécutée" in r) and "Étape 1" in r, str(r))
 for phrase in ["où en est la mission", "où en est la mission ?", "et la mission, ça avance ?", "où en es-tu de la mission",
                "donne-moi l'état de la mission"]:
     r, _ = demander(phrase)
-    verifier("état terminée : " + phrase, r and "terminée" in r, str(r))
+    verifier("état terminée : " + phrase, r and ("terminée" in r or "exécutée" in r), str(r))
 
 # --- 4. une étape bloquée : pause, puis reprise après autorisation
 repartir()

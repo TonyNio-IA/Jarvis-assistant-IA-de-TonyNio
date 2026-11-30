@@ -51,7 +51,13 @@ _motif = "arret"                # pourquoi on coupe : "arret" ou "pause"
 def _claude(demande, delai=DELAI_ETAPE, outils=None):
     """(texte, erreur) : un appel à Claude Code, avec le garde-fou des permissions."""
     import jarvis_claude
-    return jarvis_claude.demander_mission(demande, CONSIGNES_MISSION, delai, outils)
+    try:
+        import jarvis_caractere
+        import jarvis_contenu_externe
+        consignes = CONSIGNES_MISSION + jarvis_caractere.consigne("mission") + jarvis_contenu_externe.consigne()
+    except Exception:
+        consignes = CONSIGNES_MISSION
+    return jarvis_claude.demander_mission(demande, consignes, delai, outils)
 
 
 def _arreter_claude():
@@ -168,11 +174,69 @@ def _lire_plan(texte):
     return etapes[:NB_ETAPES_MAX]
 
 
+def _lire_plan_verifs(texte):
+    """(étapes, critères) : un critère de vérification par étape (dictionnaire propre, ou None quand l'étape ne laisse
+    rien à contrôler sur le PC). Les anciens plans, faits de simples phrases, restent acceptés."""
+    import jarvis_verif_mission as V
+    etapes, verifs = [], []
+    m = re.search(r"\[.*\]", str(texte or ""), re.S)
+    donnees = None
+    if m:
+        try:
+            donnees = json.loads(m.group(0))
+        except Exception:
+            donnees = None
+    if isinstance(donnees, list):
+        for e in donnees:
+            if isinstance(e, dict):
+                phrase = str(e.get("etape") or e.get("étape") or e.get("tache") or "").strip()
+                critere = V.nettoyer(e.get("verification") or e.get("vérification") or e.get("verif"))
+            elif isinstance(e, (str, int, float)):
+                phrase, critere = str(e).strip(), None
+            else:
+                continue
+            if len(phrase) > 3:
+                etapes.append(_court(re.sub(r"^\d+\s*[.)]\s*", "", phrase), 160))
+                verifs.append(critere)
+    if not etapes:
+        etapes = _lire_plan(texte)
+        verifs = [None] * len(etapes)
+    return etapes[:NB_ETAPES_MAX], verifs[:NB_ETAPES_MAX]
+
+
+def _controler(critere):
+    """(True|False|None, détail) : Jarvis regarde lui-même, en lecture seule, si le résultat de l'étape existe."""
+    if not critere:
+        return None, ""
+    try:
+        import jarvis_verif_mission as V
+        return V.verifier(critere)
+    except Exception as erreur:
+        return None, f"contrôle impossible ({erreur})"
+
+
+def _critere(d, i):
+    v = d.get("verifs")
+    return v[i] if isinstance(v, list) and 0 <= i < len(v) else None
+
+
+def _entete_fin(d):
+    """Comment parler d'une mission exécutée : « terminée » seulement quand Jarvis a tout vérifié lui-même."""
+    v = d.get("verification")
+    if v == "complete":
+        return "terminée et vérifiée"
+    if v == "partielle":
+        return "exécutée, mais vérifiée en partie seulement"
+    return "exécutée, mais non vérifiée"
+
+
 # ---------------------------------------------------------------- exécution
 def _rapport(d):
     morceaux = []
+    ctrl = d.get("controles") or []
     for i, (e, r) in enumerate(zip(d["etapes"], d["resultats"]), 1):
-        morceaux.append(f"Étape {i} ({e}) : {r}")
+        marque = " [vérifié par Jarvis]" if i - 1 < len(ctrl) and ctrl[i - 1] == "ok" else " [non vérifiable : repose sur Claude]"
+        morceaux.append(f"Étape {i} ({e}) : {r}{marque}")
     return "\n".join(morceaux)
 
 
@@ -183,7 +247,8 @@ def _terminer(d, etat_final, phrase):
     _ecrire(d)
     try:
         with open(_fichier("mission_rapport.txt"), "w", encoding="utf-8") as f:
-            f.write(f"Mission : {d['objectif']}\nÉtat : {etat_final}\n\n{d['rapport']}\n")
+            f.write(f"Mission : {d['objectif']}\nÉtat : {etat_final}\nVérification par Jarvis : "
+                    f"{d.get('verification', 'non faite')}\n\n{d['rapport']}\n")
     except OSError:
         pass
     _dire(phrase)
@@ -233,11 +298,43 @@ def _boucle():
             _dire(f"La mission est en pause à l'étape {i + 1} sur {n}. Une action est bloquée : {d['raison']} "
                   "Si tu es d'accord, dis : oui, j'autorise, puis : reprends la mission.")
             return
+        controle, detail = _controler(_critere(d, i))
+        if controle is False:
+            texte2, erreur2 = _claude(
+                demande + f"\nAttention : je viens de contrôler moi-même et ce n'est pas le cas : {detail}. Corrige-le "
+                "maintenant, ou explique pourquoi c'est impossible (commence alors par BLOQUÉ :).", DELAI_ETAPE)
+            if _arret.is_set():
+                _fin_demandee(d)
+                return
+            if not erreur2 and texte2 and not re.match(r"\W*bloqu", _simple(texte2)):
+                texte = texte2
+                controle, detail = _controler(_critere(d, i))
+            if controle is False:
+                d["etat"], d["raison"] = "pause", f"Je ne retrouve pas le résultat de l'étape : {detail}."
+                _ecrire(d)
+                _dire(f"La mission est en pause à l'étape {i + 1} sur {n}. Claude dit avoir terminé, mais j'ai contrôlé : "
+                      f"{detail}. Dis : reprends la mission, pour que je réessaie.")
+                return
+        ctrl = list(d.get("controles") or [])
+        ctrl = (ctrl + ["nv"] * len(d["resultats"]))[:len(d["resultats"])]
         d["resultats"].append(_court(texte, 220))
+        ctrl.append("ok" if controle else "nv")
+        d["controles"] = ctrl
         d["i"] = i + 1
         _ecrire(d)
     resume = " ".join(f"Étape {k + 1} : {_court(r, 90)}" for k, r in enumerate(d["resultats"]))
-    _terminer(d, "terminee", f"Mission terminée : {d['objectif']}. {resume}")
+    ctrl = d.get("controles") or []
+    verifiees = sum(1 for c in ctrl if c == "ok")
+    d["verification"] = "complete" if verifiees == n else ("partielle" if verifiees else "aucune")
+    if verifiees == n:
+        phrase = f"Mission terminée et vérifiée : {d['objectif']}. {resume}"
+    elif verifiees:
+        phrase = (f"Mission exécutée : {d['objectif']}. J'ai vérifié moi-même {verifiees} étape{'s' if verifiees > 1 else ''} "
+                  f"sur {n} ; les autres reposent sur le compte rendu de Claude. {resume}")
+    else:
+        phrase = (f"Mission exécutée, mais je n'ai rien pu vérifier moi-même : {d['objectif']}. Les résultats reposent "
+                  f"sur le compte rendu de Claude. {resume}")
+    _terminer(d, "terminee", phrase)
 
 
 def _demarrer_fil():
@@ -281,16 +378,25 @@ def _preparer(objectif, demander_confirmation):
                 ". Dis : arrête la mission, ou attends son compte rendu.")
     texte, erreur = _claude(
         "Découpe cet objectif en 2 à 6 étapes courtes, concrètes et dans l'ordre, faisables sur un PC Windows. Ne fais "
-        "rien maintenant : propose seulement le plan. Réponds uniquement par un tableau JSON de phrases, par exemple "
-        f'["étape 1", "étape 2"].\nObjectif : {objectif}', DELAI_PLAN, "Read")
+        "rien maintenant : propose seulement le plan. Réponds uniquement par un tableau JSON. Chaque élément est une phrase "
+        "ou, quand l'étape laisse un résultat visible sur le PC, un objet {\"etape\": \"phrase\", \"verification\": {...}} "
+        "que Jarvis contrôlera lui-même. Types de verification : fichier_existe, dossier_existe, dossier_contient "
+        "(avec min et motif), fichier_non_vide, fichier_contient (avec texte), absent ; le champ chemin peut commencer par "
+        "{Bureau}, {Documents}, {Téléchargements}, {Images}, {Musique} ou {Vidéos} et utilise des barres obliques. Exemple : "
+        '["Lister les photos", {"etape": "Ranger les photos dans un dossier Vacances", "verification": '
+        '{"type": "dossier_contient", "chemin": "{Images}/Vacances", "min": 1}}].'
+        f"\nObjectif : {objectif}", DELAI_PLAN, "Read")
     if erreur or not texte:
         return texte or "Je n'ai pas réussi à préparer le plan. Redis-le-moi dans un instant."
-    etapes = _lire_plan(texte)
+    etapes, verifs = _lire_plan_verifs(texte)
     if not etapes:
         return "Je n'ai pas compris comment découper cette mission. Redis-la-moi autrement."
-    _ecrire({"objectif": _court(objectif, 200), "etapes": etapes, "resultats": [], "i": 0, "etat": "plan",
-             "cree": time.time()})
+    _ecrire({"objectif": _court(objectif, 200), "etapes": etapes, "verifs": verifs, "controles": [], "resultats": [],
+             "i": 0, "etat": "plan", "cree": time.time()})
     lecture = " ".join(f"Étape {k + 1} : {e}." for k, e in enumerate(etapes))
+    nb = sum(1 for v in verifs if v)
+    if nb:
+        lecture += f" Je vérifierai moi-même {nb} étape{'s' if nb > 1 else ''} sur le PC."
     if demander_confirmation:
         demander_confirmation(_lancer)
     return (f"Voici le plan en {len(etapes)} étape{'s' if len(etapes) > 1 else ''}. {lecture} "
@@ -339,8 +445,10 @@ def commande(t, demander_confirmation=None):
         d = etat()
         if not d or not d.get("resultats"):
             return "Aucune mission à te raconter pour l'instant." if "mission" in s else None
-        entete = {"terminee": "Mission terminée", "arretee": "Mission arrêtée", "pause": "Mission en pause",
+        entete = {"terminee": "Mission " + _entete_fin(d), "arretee": "Mission arrêtée", "pause": "Mission en pause",
                   "en cours": "Mission en cours"}.get(d["etat"], "Mission")
+        if d["etat"] == "terminee" and d.get("verification") == "complete":
+            entete = "Mission terminée"
         return f"{entete} : {d['objectif']}. " + " ".join(
             f"Étape {k + 1} : {_court(r, 120)}" for k, r in enumerate(d["resultats"]))
     if _ETAT.search(s):
@@ -349,7 +457,8 @@ def commande(t, demander_confirmation=None):
             return "Aucune mission en cours."
         n = len(d["etapes"])
         if d["etat"] == "terminee":
-            return f"La mission « {_court(d['objectif'], 80)} » est terminée. Dis : fais-moi le compte rendu de la mission."
+            return (f"La mission « {_court(d['objectif'], 80)} » est {_entete_fin(d)}. "
+                    "Dis : fais-moi le compte rendu de la mission.")
         if d["etat"] == "arretee":
             return "La dernière mission a été arrêtée."
         if d["etat"] == "pause":

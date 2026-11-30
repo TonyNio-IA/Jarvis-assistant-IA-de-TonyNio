@@ -1895,6 +1895,13 @@ def _commande_musique_adulte(t):
 def _commande_memoire(brut):
     """« retiens que... », « qu'est-ce que tu as retenu ? », « oublie que... » (voir jarvis_memoire)."""
     global _attente
+    try:                                        # décisions et contradictions (1.82)
+        decision = __import__("jarvis_decisions").commande(brut)
+    except Exception as erreur:
+        print("Décisions :", erreur)
+        decision = None
+    if decision:
+        return decision
     resultat = jarvis_memoire.commande(brut)
     if resultat is None:
         return None
@@ -1933,6 +1940,9 @@ def _commande_notes(t, brut):
     m = re.match(r"\W*(?:prends note|ajoute une note|note|notes)\b[\s:,]*(?:que |qu')?(.+)",
                  brut.strip(), re.I | re.S)
     if not m or len(m.group(1).split()) < 2:
+        return None
+    # 1.81 : « notes de patch de Fortnite » demande les nouveautés d'un jeu : ce n'est pas une note à enregistrer
+    if re.match(r"\W*notes\s+(?:de|du|des)\s+(?:patch|mises?\s+[àa]\s+jour|version|la mise|la version|maj)\b", brut.strip(), re.I):
         return None
     contenu = m.group(1).strip()
     with open(FICHIER_NOTES, "a", encoding="utf-8") as f:
@@ -2446,6 +2456,11 @@ def commande_instantanee(textes, annoncer=None):
         jarvis_comprendre.noter_sujet(textes, reponse, _propre)
     except Exception as erreur:
         print("Suivi de la conversation :", erreur)
+    try:                                           # le caractère de Jarvis : les petites réponses fréquentes en majordome
+        import jarvis_caractere
+        reponse = jarvis_caractere.habiller(reponse)
+    except Exception as erreur:
+        print("Caractère :", erreur)
     return reponse
 
 
@@ -2513,9 +2528,12 @@ def _commande_instantanee(textes, annoncer=None):
                            or __import__("jarvis_regles").commande(t, demander_confirmation)
                            or __import__("jarvis_regles").refus_local(t)
                            or __import__("jarvis_jeux").commande(t)
+                           or __import__("jarvis_decisions").commande(brut)                    # décisions et contradictions (1.82)
                            or __import__("jarvis_permissions").commande(t, demander_confirmation)
                            or __import__("jarvis_modules").commande(t, demander_confirmation)
                            or __import__("jarvis_mission").commande(t, demander_confirmation)
+                           or __import__("jarvis_musique_locale").commande(
+                               t, enfant=jarvis_enfant.actif(), invite=jarvis_extras.invite())   # « mets ma musique » (1.81)
                            or __import__("jarvis_demandes").commande(t)
                            or __import__("jarvis_demandes175").commande(t, brut))
             except Exception as erreur:
@@ -2604,6 +2622,10 @@ def _commande_instantanee(textes, annoncer=None):
                                                                         invite=jarvis_extras.invite()),   # « qu'est-ce que j'ai manqué ? » (1.78)
                              lambda: __import__("jarvis_recherche_locale").commande(t, enfant=jarvis_enfant.actif(),
                                                                           invite=jarvis_extras.invite()),   # « as-tu un rappel pour le garage ? » (1.78)
+                             lambda: __import__("jarvis_alertes").commande(t, enfant=jarvis_enfant.actif(),
+                                                                         invite=jarvis_extras.invite()),   # « mes notifications » (1.82)
+                             lambda: __import__("jarvis_documents").commande(t, demander_confirmation, enfant=jarvis_enfant.actif(),
+                                                                          invite=jarvis_extras.invite()),   # « cherche dans mes documents » (1.82)
                              lambda: _commande_reglage_micro(t, annoncer),
                              lambda: commande_micro(t),
                              lambda: commande_choix_micro(t),

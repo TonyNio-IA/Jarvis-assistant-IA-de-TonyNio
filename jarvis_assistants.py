@@ -135,6 +135,12 @@ def consigne(longue=False):
               "(actualités, météo, scores) ou une action sur l'ordinateur (modifier ou chercher un fichier, par exemple), "
               "dis simplement et gentiment que cette demande-là n'est pas possible pour le moment. Ne dis jamais que tu "
               "ne sais pas ouvrir ou lancer des applications : Jarvis le fait lui-même.")
+    try:                                             # le même caractère que Claude : un seul majordome pour tous les moteurs
+        import jarvis_caractere
+        import jarvis_contenu_externe
+        texte += jarvis_caractere.consigne("assistant") + jarvis_contenu_externe.consigne()
+    except Exception as e:
+        print("Caractère illisible :", e)
     return texte
 
 
@@ -202,6 +208,18 @@ def sauver(d):
     """Écrit les réglages d'un coup (fichier temporaire puis remplacement : jamais de fichier à moitié écrit)."""
     with _verrou:
         try:
+            # Garde-fou 1.81 : si le nombre de comptes diminue, on garde d'abord une copie de secours
+            try:
+                if os.path.exists(FICHIER):
+                    with open(FICHIER, encoding="utf-8") as f0:
+                        ancien = json.load(f0)
+                    n_ancien = len([c for c in ancien.get("comptes", []) if isinstance(c, dict)])
+                    n_nouveau = len([c for c in (d.get("comptes") or []) if isinstance(c, dict)])
+                    if n_nouveau < n_ancien:
+                        import shutil
+                        shutil.copy2(FICHIER, FICHIER + ".bak")
+            except Exception:
+                pass
             tmp = FICHIER + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False, indent=1)

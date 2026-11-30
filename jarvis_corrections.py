@@ -190,7 +190,10 @@ def corriger(texte):
         for entendu, voulu in _lire():
             t = re.sub(r"(?<!\w)" + re.escape(entendu) + r"(?!\w)", voulu, t)
         if t != texte:
-            print(f"(Corrigé : « {texte} » → « {t} »)")
+            try:
+                print(f"(Corrigé : « {texte} » → « {t} »)")
+            except Exception:
+                pass    # console sans accents (cp1252) : la trace ne doit jamais faire perdre la correction
         return t
     except Exception as erreur:
         print("Corrections :", erreur)

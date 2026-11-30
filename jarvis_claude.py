@@ -104,7 +104,7 @@ def _qui_a_repondu():
     return "gemini" if "gemini" in nom else "secours"
 
 
-VERSION = "1.80"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.82"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -1226,7 +1226,19 @@ class ClaudeContinu:
             memoire = ""
         # tutoiement / vouvoiement : le choix de la personne (jarvis_personnalite) passe avant celui de l'accueil
         accueil = jarvis_accueil.consigne() if jarvis_personnalite.vouvoiement() is None else ""
-        return (CONSIGNES + accueil + jarvis_profils.consigne() + jarvis_personnalite.consigne()
+        try:
+            import jarvis_caractere
+            caractere = jarvis_caractere.consigne("claude")
+        except Exception as erreur:
+            print("Caractère illisible :", erreur)
+            caractere = ""
+        try:
+            import jarvis_contenu_externe
+            securite = jarvis_contenu_externe.consigne()
+        except Exception as erreur:
+            print("Sécurité des contenus externes illisible :", erreur)
+            securite = ""
+        return (CONSIGNES + securite + accueil + jarvis_profils.consigne() + jarvis_personnalite.consigne() + caractere
                 + ("\n\n" + memoire if memoire else ""))
 
     def demarrer(self):
@@ -3311,12 +3323,18 @@ def main():
     except Exception as erreur_raccourci:
         print("Raccourci clavier :", erreur_raccourci)
     jarvis_commandes.precharger_applications()
-    jarvis_vigilance.surveiller(lambda texte: point_pret.put((texte, "alerte")))   # vigilance Météo-France
+    jarvis_vigilance.surveiller(lambda texte: (point_pret.put((texte, "alerte")),
+                                                     __import__("jarvis_alertes").garder("meteo", texte)))   # vigilance Météo-France
     try:
         import jarvis_disque                          # disque presque plein : prévenu rarement (voir jarvis_disque)
-        jarvis_disque.surveiller(lambda texte: point_pret.put((texte, "rappel")))
+        jarvis_disque.surveiller(lambda texte: (point_pret.put((texte, "rappel")),
+                                                __import__("jarvis_alertes").garder("disque", texte)))
     except Exception as erreur:
         print("Disque :", type(erreur).__name__, erreur)
+    try:                                          # alertes proactives : Internet, Windows, mission interrompue (1.82)
+        __import__("jarvis_alertes").surveiller()
+    except Exception as erreur:
+        print("Alertes :", erreur)
     jarvis_extras.appliquer_couleur()            # couleurs du réacteur choisies par l'utilisateur
     jarvis_extras.surveiller_anniversaires(lambda texte: point_pret.put((texte, "rappel")))
     jarvis_foyer.surveiller_calendrier(lambda texte: point_pret.put((texte, "rappel")))   # calendrier familial
