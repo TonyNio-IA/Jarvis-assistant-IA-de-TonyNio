@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-JARVIS - autres assistants IA (BÊTA) : un repli quand Claude n'est pas là ou a atteint sa limite.
+JARVIS - autres assistants IA : un repli quand Claude n'est pas là ou a atteint sa limite.
 
 Claude Code reste l'assistant principal. Ce module ne sert que si Claude est absent, déconnecté ou à court de quota :
 la demande passe alors au premier assistant connecté de la liste, puis au suivant s'il atteint à son tour sa limite.

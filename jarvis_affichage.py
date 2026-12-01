@@ -567,22 +567,61 @@ class Affichage:
                     (None, None, None),
                     (24, "", "Menu de Jarvis…")]
         coupe = jarvis_claude.micro_coupe
-        # d'abord les gestes de tous les jours, puis les Réglages, puis écrire au créateur, Arrêter en dernier
-        return [(1, "", "Nouvelle conversation"),
-                (4, "" if coupe else "", "Rallumer le micro" if coupe else "Couper le micro"),
-                (None, None, None),
-                (3, "", "Réglages"),
-                (7, "\ue8f2", "Assistance"),
-                (None, None, None),
+        # 1.84 : rangé en rubriques (choix 0 = titre de rubrique, None = séparateur) : les gestes de tous les jours, les
+        # Réglages et leurs raccourcis, l'aide ; « Arrêter Jarvis » tout en bas, à part
+        # (1.84 : « Nouvelle conversation » n'est plus dans le menu : on le dit à la voix, « Jarvis, nouvelle conversation »)
+        return [(0, None, "MICRO"),
+                (4, "\ue720" if coupe else "\ue74f", "Rallumer le micro" if coupe else "Couper le micro"),
+                (0, None, "RÉGLAGES"),
+                (3, "\ue713", "Tous les réglages"),
+                (8, "\ue774", "Assistants IA"),
+                (9, "\ue8f1", "Mémoire de Jarvis"),
+                (10, "\ue790", "Apparence"),
+                (0, None, "AIDE"),
+                (7, "\ue8f2", "Écrire au créateur"),
                 (5, "\ue7ba", "Signaler un problème"),
                 (6, "\uea80", "Proposer une amélioration"),
                 (None, None, None),
-                (2, "", "Arrêter Jarvis")]
+                (2, "\ue7e8", "Arrêter Jarvis")]
+
+    def _menu_vedettes(self):
+        """Ce qu'on met en avant dans le menu : Gemini pas connecté, Obsidian pas relié (relu toutes les 20 s)."""
+        maintenant = time.time()
+        cache = self.__dict__.get("_vedettes")
+        if cache and maintenant - cache[0] < 20:
+            return cache[1]
+        vedettes = {}
+        try:
+            import jarvis_enfant
+            import jarvis_extras
+            if not (jarvis_enfant.actif() or jarvis_extras.invite()):
+                import jarvis_assistants
+                if not any(c.get("fournisseur") == "gemini" for c in jarvis_assistants.charger().get("comptes", [])):
+                    vedettes[8] = "GRATUIT"
+                import jarvis_obsidian
+                ob = jarvis_obsidian.reglages()
+                if not (ob.get("actif") and os.path.isdir(ob.get("dossier") or "")):
+                    vedettes[9] = "NOUVEAU"
+        except Exception as erreur:
+            print("Menu (mises en avant) :", erreur)
+        self._vedettes = (maintenant, vedettes)
+        return vedettes
+
+    def _hauteurs_menu(self, entrees):
+        """Hauteur de chaque ligne du menu ; resserrées si la fenêtre est trop petite (ancien réacteur, grande échelle)."""
+        s = self.s
+        hauteurs = [(12 * s if choix is None else 22 * s if choix == 0 else 29 * s) for choix, _, _ in entrees]
+        dispo = self.h - 62 * s
+        total = sum(hauteurs)
+        if total > dispo:
+            f = max(0.7, dispo / total)
+            hauteurs = [h * f for h in hauteurs]
+        return hauteurs
 
     def _ouvrir_menu(self, pos, mode=None):
         s = self.s
-        largeur, haut_ligne = 214 * s, 30 * s
-        hauteur = 34 * s + sum(9 * s if i is None else haut_ligne for i, _, _ in self._entrees_menu(mode or "")) + 8 * s
+        largeur = (214 if mode == "edition" else 236) * s
+        hauteur = 44 * s + sum(self._hauteurs_menu(self._entrees_menu(mode or ""))) + 10 * s
         x = max(4 * s, min(pos[0], self.w - largeur - 4 * s))
         y = max(4 * s, min(pos[1], self.h - hauteur - 4 * s))
         self._menu_ouvert = {"rect": pygame.Rect(int(x), int(y), int(largeur), int(hauteur)), "depuis": time.time(),
@@ -636,45 +675,103 @@ class Affichage:
             self._menu_ouvert = None
             return
         apparition = min(1.0, (time.time() - menu["depuis"]) / 0.15)
+        douce = (1 - (1 - apparition) ** 3)
         r = menu["rect"].copy()
-        r.y += int((1 - apparition) * 8 * s)
+        r.y += int((1 - douce) * 8 * s)
         if not hasattr(self, "police_icone"):
             self.police_icone = pygame.font.SysFont("segoemdl2assets", int(12 * s))
             self.police_menu = pygame.font.SysFont("segoeui", int(11.5 * s))
             self.police_menu_titre = pygame.font.SysFont("segoeui", int(9.5 * s), bold=True)
-        arrondi = int(10 * s)
-        pygame.draw.rect(surf, tuple(int(c) for c in _melange(self.fond, (0, 0, 0), 0.3)), r.move(0, int(3 * s)),
-                         border_radius=arrondi)                                          # ombre
-        pygame.draw.rect(surf, tuple(int(c) for c in _melange(self.fond, teinte(1.0), 0.12)), r, border_radius=arrondi)
-        pygame.draw.rect(surf, teinte(0.45), r, max(1, int(1.2 * s)), border_radius=arrondi)
-        # en-tête : « JARVIS » et la version, avec un petit trait lumineux
-        titre = self._texte(self.police_menu_titre, f"JARVIS  ·  VERSION {jarvis_claude.VERSION}", teinte(0.75))
-        surf.blit(titre, (r.x + 14 * s, r.y + 10 * s))
-        pygame.draw.line(surf, teinte(0.9), (r.x + 14 * s, r.y + 27 * s), (r.x + 44 * s, r.y + 27 * s), max(1, int(2 * s)))
-        pygame.draw.line(surf, teinte(0.18), (r.x + 46 * s, r.y + 27 * s), (r.right - 14 * s, r.y + 27 * s), 1)
+        police_hud = self._police_hud(9.5 * s)
+        police_rubrique = self._police_hud(8.2 * s)
+        police_pastille = self._police_hud(7.2 * s)
+        arrondi = int(12 * s)
+        fond_verre = tuple(int(c) for c in _melange(self.fond, teinte(1.0), 0.07))
+        # 1) ombre douce, puis une plaque de verre sombre qui s'éclaire vers le haut (comme les fenêtres du réacteur)
+        for i in range(4, 0, -1):
+            pygame.draw.rect(surf, tuple(int(c) for c in _melange(self.fond, (0, 0, 0), 0.12 * (5 - i))),
+                             r.inflate(int(i * 2 * s), int(i * 2 * s)).move(0, int(3 * s)), border_radius=arrondi + int(i * s))
+        pygame.draw.rect(surf, fond_verre, r, border_radius=arrondi)
+        haut_clair = _melange_ent(fond_verre, teinte(1.0), 0.10)
+        for yy in range(int(70 * s)):
+            f = (1 - yy / (70 * s)) ** 2
+            pygame.draw.line(surf, _melange_ent(fond_verre, haut_clair, f), (r.x + arrondi // 2, r.y + 2 + yy),
+                             (r.right - arrondi // 2, r.y + 2 + yy))
+        pygame.draw.rect(surf, teinte(0.55), r, max(1, int(1.2 * s)), border_radius=arrondi)
+        n_reflet = 20                                       # reflet lumineux sur le bord du haut
+        for i in range(n_reflet):
+            u = i / n_reflet
+            f = max(0.0, 1 - abs(u - 0.35) / 0.45) ** 1.5
+            pygame.draw.line(surf, teinte(0.55 + 0.45 * f, blanc if f > 0.6 else None),
+                             (r.x + arrondi + (r.width - 2 * arrondi) * u, r.y),
+                             (r.x + arrondi + (r.width - 2 * arrondi) * (u + 1 / n_reflet), r.y), max(1, int(1.2 * s)))
+        if getattr(self, "_holo_doux", False):              # Mode Holo : le bord rayonne doucement sur le Bureau
+            lum = self._lum
+            pygame.draw.rect(lum, teinte(0.30 * douce), r.inflate(int(6 * s), int(6 * s)), max(3, int(5 * s)),
+                             border_radius=arrondi + int(3 * s))
+        # 2) en-tête : un petit réacteur, « JARVIS » et la version
+        cx_l, cy_l = r.x + 22 * s, r.y + 22 * s
+        pygame.draw.circle(surf, teinte(0.18), (cx_l, cy_l), 9 * s)
+        pygame.draw.circle(surf, teinte(0.85), (cx_l, cy_l), 9 * s, max(1, int(1.2 * s)))
+        orbite = pygame.Rect(0, 0, int(26 * s), int(8 * s))
+        orbite.center = (int(cx_l), int(cy_l))
+        pygame.draw.ellipse(surf, teinte(0.7, blanc), orbite, max(1, int(s)))
+        pygame.draw.circle(surf, teinte(1.0, blanc), (cx_l, cy_l), 3 * s)
+        titre = self._texte(police_hud, "J A R V I S", teinte(0.95, blanc))
+        surf.blit(titre, titre.get_rect(midleft=(r.x + 40 * s, cy_l - 1 * s)))
+        version = self._texte(police_rubrique, "VERSION " + str(jarvis_claude.VERSION), teinte(0.55))
+        surf.blit(version, version.get_rect(midright=(r.right - 14 * s, cy_l)))
+        pygame.draw.line(surf, teinte(0.9), (r.x + 14 * s, r.y + 38 * s), (r.x + 52 * s, r.y + 38 * s), max(1, int(2 * s)))
+        for i in range(12):
+            u0, u1 = i / 12, (i + 1) / 12
+            pygame.draw.line(surf, teinte(0.35 * (1 - u0)), (r.x + 54 * s + (r.width - 68 * s) * u0, r.y + 38 * s),
+                             (r.x + 54 * s + (r.width - 68 * s) * u1, r.y + 38 * s), 1)
+        # 3) les entrées, rangées par rubriques
         souris = pygame.mouse.get_pos()
-        y = r.y + 34 * s
+        vedettes = self._menu_vedettes() if menu.get("mode") != "edition" else {}
+        y = r.y + 44 * s
         zones = []
-        for choix, icone, libelle in self._entrees_menu():
+        entrees = self._entrees_menu()
+        for (choix, icone, libelle), haut in zip(entrees, self._hauteurs_menu(entrees)):
             if choix is None:
-                pygame.draw.line(surf, teinte(0.18), (r.x + 14 * s, y + 4 * s), (r.right - 14 * s, y + 4 * s), 1)
-                y += 9 * s
+                pygame.draw.line(surf, teinte(0.20), (r.x + 14 * s, y + haut / 2), (r.right - 14 * s, y + haut / 2), 1)
+                y += haut
                 continue
-            zone = pygame.Rect(int(r.x + 6 * s), int(y), int(r.width - 12 * s), int(30 * s))
+            if choix == 0:                                   # titre de rubrique, petit et espacé
+                rub = self._texte(police_rubrique, libelle, teinte(0.62))
+                surf.blit(rub, rub.get_rect(bottomleft=(r.x + 16 * s, y + haut - 5 * s)))
+                y += haut
+                continue
+            zone = pygame.Rect(int(r.x + 7 * s), int(y), int(r.width - 14 * s), int(haut - 2 * s))
             zones.append((choix, zone))
             survol = zone.collidepoint(souris)
             rouge = choix == 2
+            vedette = vedettes.get(choix)
             if survol:
-                fond_survol = (120, 30, 40) if rouge else teinte(0.22)
-                pygame.draw.rect(surf, fond_survol, zone, border_radius=int(6 * s))
-                pygame.draw.line(surf, (255, 90, 90) if rouge else teinte(1.0), (zone.x + 2 * s, zone.y + 8 * s),
-                                 (zone.x + 2 * s, zone.bottom - 8 * s), max(2, int(2.5 * s)))
-            couleur = (255, 130, 130) if rouge else (blanc if survol else teinte(0.85, blanc))
-            ic = self._texte(self.police_icone, icone, (255, 110, 110) if rouge else teinte(1.0 if survol else 0.8))
-            surf.blit(ic, ic.get_rect(center=(zone.x + 20 * s, zone.centery)))
+                accent = (255, 90, 90) if rouge else teinte(1.0)
+                fond_survol = (95, 26, 36) if rouge else teinte(0.20)
+                pygame.draw.rect(surf, fond_survol, zone, border_radius=int(8 * s))
+                for xx in range(int(zone.width * 0.5)):          # la lumière du trait se diffuse vers la droite
+                    f = (1 - xx / (zone.width * 0.5)) ** 2
+                    pygame.draw.line(surf, _melange_ent(fond_survol, accent, 0.25 * f), (zone.x + xx, zone.y + 4 * s),
+                                     (zone.x + xx, zone.bottom - 4 * s))
+                pygame.draw.rect(surf, _melange_ent(fond_survol, accent, 0.55), zone, max(1, int(s)), border_radius=int(8 * s))
+                pygame.draw.line(surf, accent, (zone.x + 3 * s, zone.y + 7 * s), (zone.x + 3 * s, zone.bottom - 7 * s),
+                                 max(2, int(2.5 * s)))
+            elif vedette:                                     # mis en avant : un contour qui respire doucement
+                k = 0.5 + 0.5 * math.sin(time.time() * 3.0)
+                pygame.draw.rect(surf, teinte(0.25 + 0.35 * k), zone, max(1, int(s)), border_radius=int(8 * s))
+            couleur = (255, 130, 130) if rouge else (blanc if survol or vedette else teinte(0.88, blanc))
+            ic = self._texte(self.police_icone, icone, (255, 110, 110) if rouge else teinte(1.0 if survol or vedette else 0.8))
+            surf.blit(ic, ic.get_rect(center=(zone.x + 21 * s, zone.centery)))
             lib = self._texte(self.police_menu, libelle, couleur)
-            surf.blit(lib, lib.get_rect(midleft=(zone.x + 38 * s, zone.centery)))
-            y += 30 * s
+            surf.blit(lib, lib.get_rect(midleft=(zone.x + 40 * s, zone.centery)))
+            if vedette:                                       # petite pastille « GRATUIT » / « NOUVEAU »
+                txt = self._texte(police_pastille, vedette, (10, 12, 18))
+                pastille = txt.get_rect(midright=(zone.right - 12 * s, zone.centery)).inflate(int(10 * s), int(5 * s))
+                pygame.draw.rect(surf, teinte(1.0, blanc), pastille, border_radius=pastille.height // 2)
+                surf.blit(txt, txt.get_rect(center=pastille.center))
+            y += haut
         menu["zones"] = zones
 
     def _menu(self, choix):
@@ -685,10 +782,10 @@ class Affichage:
                 jarvis_reglages_ui.ouvrir()
             except Exception as erreur:
                 print("Réglages indisponibles :", erreur)
-        elif choix == 7:                          # Assistance : les Réglages, ouverts directement sur cet onglet
+        elif choix in (7, 8, 9, 10):              # un raccourci : les Réglages, ouverts directement sur cette page
             try:
                 import jarvis_reglages_ui
-                jarvis_reglages_ui._fenetre["page"] = "Assistance"
+                jarvis_reglages_ui._fenetre["page"] = {7: "Assistance", 8: "Assistants", 9: "Mémoire", 10: "Apparence"}[choix]
                 jarvis_reglages_ui.ouvrir()
             except Exception as erreur:
                 print("Réglages indisponibles :", erreur)
@@ -1289,6 +1386,10 @@ class Affichage:
                 zd = getattr(self, "_zone_discussion", None)
                 if zd is not None:
                     zones.append((zd.left, zd.top, zd.right, zd.bottom))
+                menu_o = getattr(self, "_menu_ouvert", None)
+                if menu_o is not None:
+                    mr = menu_o["rect"]
+                    zones.append((mr.left, mr.top - int(10 * self.s), mr.right, mr.bottom + int(4 * self.s)))
             self._compo.zones_lisibles = zones
             if self._compo.afficher(self.ecran, lum, self._verre if lum is not None else None,
                                     _melange_ent((4, 8, 14), self.couleur, 0.06),

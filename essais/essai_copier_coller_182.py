@@ -35,7 +35,7 @@ libelles = [l for c, _, l in a._entrees_menu() if c]
 verif("menu d'édition : Coller, Copier, Couper, Tout effacer", libelles[:4] == ["Coller", "Copier", "Couper", "Tout effacer"], libelles)
 verif("… et un accès au menu de Jarvis", "Menu de Jarvis…" in libelles)
 a._ouvrir_menu((300, 400))
-verif("ailleurs : le menu habituel (Réglages…)", "Réglages" in [l for c, _, l in a._entrees_menu() if c])
+verif("ailleurs : le menu habituel (Réglages…)", "Tous les réglages" in [l for c, _, l in a._entrees_menu() if c])
 
 
 def choisir(choix):

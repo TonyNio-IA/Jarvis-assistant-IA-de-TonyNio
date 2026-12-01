@@ -278,7 +278,7 @@ _AU_REVOIR = re.compile(r"^\W*(?:jarvis\W+)?(?:au revoir|revoir|à plus tard|a p
                         r"à toute|bonne journée|bonne soirée|ciao|tchao|bye|bye bye)(?:\W+jarvis)?\W*$")
 _DORS = re.compile(r"^\W*(?:jarvis\W+)?(?:ferme-toi|éteins-toi|va dormir|va te coucher|dors|endors-toi|ferme jarvis|"
                    r"quitte jarvis|éteins jarvis|arrête jarvis|ferme-toi jarvis|éteins-toi jarvis)(?:\W+jarvis)?\W*$")
-_REVEIL = re.compile(r"^\W*(?:jarvis\W+)?(?:réveille-toi|tu es là|t'es là|es-tu là|tu dors|tu m'entends|tu m'écoutes)(?:\W+jarvis)?\W*\??$")
+_REVEIL = re.compile(r"^\W*(?:(?:jarvis\W*){1,3}|(?:jarvis\W+)?(?:réveille-toi|tu es là|t'es là|es-tu là|tu dors|tu m'entends|tu m'écoutes)(?:\W+jarvis)?\W*\??)$")   # 1.84 : « Jarvis, Jarvis. » (le nom seul, une à trois fois)
 _VERBE_SEUL = re.compile(r"^\W*(?:jarvis\W+)?(ferme|ouvre|lance|mets|cherche|monte|baisse|coupe|joue|affiche)\W*$")
 _PERROQUET = re.compile(r"^\W*(?:jarvis\W+)?(?:répète|repete|répètes|réplique|redis|dis)\s+(?:après moi|comme moi|"
                         r"ce que je (?:vais dire|vais te dire|dis|te dis|viens de dire)|la phrase que je vais dire)\W*$")

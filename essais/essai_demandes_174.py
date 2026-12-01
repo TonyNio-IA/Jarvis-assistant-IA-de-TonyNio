@@ -166,7 +166,7 @@ verifier(r and "mets alors on danse" in r.lower(), "chanter -> propose de la met
 verifier(rep("envoie un iMessage à ma femme") and "iMessage n'existe pas" in rep("envoie un iMessage à ma femme"), "iMessage : honnête")
 vide()
 r = rep("garde le micro ouvert pour une vraie conversation")
-verifier(r and pages == ["Conversation vocale bêta"], "conversation continue -> page bêta")
+verifier(r and pages == ["Conversation vocale"], "conversation continue -> page Conversation vocale")
 r = rep("n'écoute que quand c'est moi qui parle")
 verifier(r and "pas encore" in r, "n'écoute que moi : réponse honnête")
 vide()

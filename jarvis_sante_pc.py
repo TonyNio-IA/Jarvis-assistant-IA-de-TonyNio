@@ -595,11 +595,142 @@ _DEMARRAGE_RETIRER = re.compile(r"\b(?:enleve|retire|desactive|annule|supprime|e
                                 r"|\b(?:ne (?:lance|demarre) plus|ne se lance plus)\b(?P<nom2>.{0,40})")
 
 
+# ---------- virus (1.84, rapport du 01/12/2026 : « J'ai un virus sur mon ordinateur, peut-on l'enlever ? » partait vers Claude) ----------
+# Jarvis ne lance ni ne règle rien lui-même : il ouvre la page « Protection contre les virus et menaces » de Sécurité Windows,
+# où la personne lance l'analyse (Jarvis n'a pas le droit de toucher à la sécurité, voir jarvis_permissions).
+_MENACE = (r"(?:virus|malware|maliciel|logiciels? malveillants?|programmes? malveillants?|cheval de troie|chevaux de troie|"
+           r"trojan|ransomware|rancongiciel|spyware|logiciels? espions?|adware|vers? informatiques?)")
+_VIRUS = re.compile(
+    r"\b(?:j'ai|j'aurais|je pense avoir|je crois avoir|il y a|y a|y'a|on a|j ai)\b.{0,25}\b" + _MENACE +
+    r"|\b(?:mon|ma|le|la|cet|cette|ce) " + _PC + r"\b.{0,25}\b(?:a|aurait|attrape|chope|choppe|contient|est infecte|est contamine)\b.{0,20}" + _MENACE +
+    r"|\b(?:mon|ma|le|la) " + _PC + r" (?:est|serait) (?:infecte|contamine|vérole|verole)\b"
+    r"|\b(?:enleve|enlever|retire|retirer|supprime|supprimer|elimine|eliminer|nettoie|nettoyer|vire|virer|detruis|detruire|"
+    r"cherche|chercher|trouve|trouver|detecte|detecter|verifie|verifier|scanne|scanner|analyse|analyser|traque|traquer)[rsz]?\b.{0,30}\b" + _MENACE +
+    r"|\b(?:analyse|scan|verification|recherche|detection) (?:anti[- ]?virus|antivirale?|de virus|des virus|virale)\b"
+    r"|\b(?:ouvre|lance|demarre|active|affiche|montre)[rsz]?\b.{0,12}\b(?:l'|mon |le |ton )?(?:anti[- ]?virus|windows defender|defender|"
+    r"securite (?:de )?windows|protection contre les virus)\b"
+    r"|\b(?:est-ce que|est ce que|est-ce qu'|est ce qu')?\s*(?:j'ai|il y a|mon " + _PC + r" a)\b.{0,10}\bun " + _MENACE + r"\s*\?*$"
+    r"|\bpirate\b.{0,15}\b(?:mon|ma|le) " + _PC + r"\b|\b(?:mon|ma|le) " + _PC + r" (?:est|a ete|s'est fait) pirate\b")
+_PAS_INFORMATIQUE = re.compile(r"\b(?:grippe|covid|corona\w*|rhume|gastro|biologie|sante humaine|vaccin\w*|medecin|malade|fievre|"
+                               r"blague|devinette|chanson|film|jeu video|c'est quoi un virus|qu'est-ce qu'un virus|comment (?:fonctionne|marche) un virus)\b")
+
+
+def virus():
+    ouvert = False
+    for adresse in ("windowsdefender://threat", "windowsdefender:"):
+        try:
+            os.startfile(adresse)
+            ouvert = True
+            break
+        except Exception:
+            continue
+    if ouvert:
+        tu = ("J'ouvre la protection contre les virus de Windows. Clique sur « Analyse rapide » pour vérifier ton PC ; "
+              "si Windows trouve une menace, il te propose de la supprimer. Si tu utilises un autre antivirus, comme Avast ou Norton, "
+              "lance plutôt son analyse. Et ne donne jamais tes mots de passe à quelqu'un qui t'appelle pour un virus.")
+        vous = ("J'ouvre la protection contre les virus de Windows. Cliquez sur « Analyse rapide » pour vérifier votre PC ; "
+                "si Windows trouve une menace, il vous propose de la supprimer. Si vous utilisez un autre antivirus, comme Avast ou Norton, "
+                "lancez plutôt son analyse. Et ne donnez jamais vos mots de passe à quelqu'un qui vous appelle pour un virus.")
+    else:
+        tu = ("Je n'arrive pas à ouvrir Sécurité Windows. Tape « Sécurité Windows » dans le menu Démarrer, puis "
+              "« Protection contre les virus et menaces », et lance une analyse rapide.")
+        vous = ("Je n'arrive pas à ouvrir Sécurité Windows. Tapez « Sécurité Windows » dans le menu Démarrer, puis "
+                "« Protection contre les virus et menaces », et lancez une analyse rapide.")
+    return vous if _vous() else tu
+
+
+def est_virus(s):
+    return bool(_VIRUS.search(s)) and not _PAS_INFORMATIQUE.search(s)
+
+
+# ---------- santé de la batterie (1.84, rapport du 01/12/2026 : « faire un bilan de ma batterie » partait vers Gemini, qui répondait « impossible ») ----------
+# Le niveau de charge existait déjà (jarvis_local) ; ici : l'USURE. Windows sait la dire : « powercfg /batteryreport » écrit un rapport
+# (capacité d'origine, capacité à pleine charge, nombre de cycles). Lecture seule, sans droits d'administrateur, rien n'est modifié.
+_BATTERIE = re.compile(r"\bbatterie\b")
+_BATTERIE_SANTE = re.compile(
+    r"\b(?:sante|usure|use|usee|uses|usees|fatigue|fatiguee|vieille|vieillit|vieillie|vieillissement|capacite|cycles?|bilan|diagnostic|"
+    r"rapport|longevite|degradee|abimee|fichue|foutue|morte|hs|bonne|bon etat|mauvais etat|en forme|tient encore|tient toujours|"
+    r"a remplacer|faut[- ]il la remplacer|dois[- ]je la remplacer|remplacer)\b")
+_BATTERIE_AUTRE = re.compile(r"\b(?:telephone|portable de|tablette|manette|casque|souris|clavier|telecommande|montre|voiture|auto|moto|velo|"
+                             r"trottinette|enceinte|camera|drone|musique|chanson|solo|cuisine|groupe|rock|joue|joueur|jouer|"
+                             r"comment (?:changer|remplacer)|tuto\w*)\b")
+
+
+def est_batterie_sante(s):
+    return bool(_BATTERIE.search(s) and _BATTERIE_SANTE.search(s) and not _BATTERIE_AUTRE.search(s))
+
+
+def _lire_rapport_batterie():
+    """(capacité d'origine, capacité à pleine charge, cycles) en mWh, ou None si Windows ne donne rien."""
+    import tempfile
+    import xml.etree.ElementTree as ET
+    fichier = os.path.join(tempfile.gettempdir(), "jarvis_rapport_batterie.xml")
+    try:
+        os.remove(fichier)
+    except OSError:
+        pass
+    try:
+        subprocess.run(["powercfg", "/batteryreport", "/xml", "/output", fichier, "/duration", "1"],
+                       capture_output=True, timeout=30, creationflags=0x08000000)
+        if not os.path.isfile(fichier):
+            return None
+        valeurs = {}
+        for el in ET.parse(fichier).getroot().iter():
+            nom = el.tag.split("}")[-1]
+            if nom in ("DesignCapacity", "FullChargeCapacity", "CycleCount") and nom not in valeurs:
+                try:
+                    valeurs[nom] = int((el.text or "0").strip())
+                except ValueError:
+                    pass
+        origine, pleine = valeurs.get("DesignCapacity", 0), valeurs.get("FullChargeCapacity", 0)
+        if origine <= 0 or pleine <= 0:
+            return None
+        return origine, pleine, valeurs.get("CycleCount", 0)
+    except Exception:
+        return None
+    finally:
+        try:
+            os.remove(fichier)
+        except OSError:
+            pass
+
+
+def batterie_sante():
+    try:
+        presente = psutil.sensors_battery() is not None
+    except Exception:
+        presente = True
+    if not presente:
+        return _dire("Ce PC n'a pas de batterie : il est branché sur le secteur, il n'y a donc rien à vérifier.")
+    rapport = _lire_rapport_batterie()
+    if not rapport:
+        return _dire("Windows ne me donne pas le rapport de la batterie de ce PC, je ne peux pas dire dans quel état elle est. "
+                     "Tu peux essayer toi-même : ouvre le Terminal et tape « powercfg /batteryreport ».")
+    origine, pleine, cycles = rapport
+    pourcent = min(100, round(pleine * 100 / origine))
+    if pourcent >= 85:
+        verdict = "Elle est en très bonne santé."
+    elif pourcent >= 70:
+        verdict = "Elle est un peu usée, mais c'est normal avec le temps. Rien d'urgent."
+    elif pourcent >= 50:
+        verdict = "Elle est assez usée : elle tiendra moins longtemps qu'avant. Pense à la faire remplacer si l'autonomie te gêne."
+    else:
+        verdict = "Elle est très usée : il vaut mieux la faire remplacer."
+    texte = f"Ta batterie garde {pourcent} % de sa capacité d'origine ({pleine // 1000} sur {origine // 1000} wattheures). " + verdict
+    if cycles > 0:
+        texte += f" Elle a fait {cycles} cycles de charge."
+    return _dire(texte)
+
+
 def commande(t):
     """La réponse à dire, ou None si la demande n'est pas l'une de celles-ci."""
     s = _simple(t)
     if not s or len(s.split()) > 30:
         return None
+    if est_virus(s):
+        return virus()
+    if est_batterie_sante(s):
+        return batterie_sante()
     if _DEMARRAGE_RETIRER.search(s):
         return demarrage(s)                    # le nom est cherché dans toute la phrase
     if _DEMARRAGE_LISTE.search(s):

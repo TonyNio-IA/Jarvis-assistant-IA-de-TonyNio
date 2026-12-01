@@ -1,7 +1,7 @@
 """
-JARVIS - mode conversation vocale (BÊTA, publié en 1.70, réservé à l'abonnement Claude Pro ou supérieur).
+JARVIS - mode conversation vocale (publié en 1.70, réservé à l'abonnement Claude Pro ou supérieur).
 
-Un interrupteur dans les Réglages (onglet « Conversation vocale (bêta) »), éteint par défaut, qui ne s'allume
+Un interrupteur dans les Réglages (« Voix et son », partie « Conversation vocale »), éteint par défaut, qui ne s'allume
 que si un abonnement Claude Pro est détecté (claude auth status). Éteint, Jarvis se comporte exactement comme avant :
 rien de ce fichier n'est utilisé. Allumé, trois choses changent :
 
@@ -14,7 +14,7 @@ rien de ce fichier n'est utilisé. Allumé, trois choses changent :
 3. La conversation reste ouverte plus longtemps après chaque réponse (SESSION secondes), et, si on le
    demande (SANS_NOM), Jarvis répond aussi sans qu'on dise « Jarvis ».
 
-Les réglages ci-dessous sont modifiables dans Réglages > Conversation vocale (bêta).
+Les réglages ci-dessous sont modifiables dans Réglages > Voix et son > Conversation vocale.
 """
 
 import collections

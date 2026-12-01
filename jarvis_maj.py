@@ -807,6 +807,7 @@ def nouveautes_de(version, notes=None, maximum=3):
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
 # Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
+    "1.84": ("Mes réglages sont refaits à neuf, et ma mémoire Obsidian est mise en avant. Pour le reste, demande-moi : quoi de neuf ?"),
     "1.83": ("J'ai un nouveau réacteur holographique en 3D, et je peux maintenant ranger ma mémoire dans Obsidian. Pour le reste, demande-moi : quoi de neuf ?"),
     "1.72": ("Bonne nouvelle : le créateur de Jarvis répond maintenant en direct. Dis : Jarvis, envoie un message à ton "
              "créateur. Tu peux aussi lui écrire dans les réglages, onglet Assistance."),
@@ -862,6 +863,13 @@ def phrase_de_version(depuis, actuelle):
     if not franchies:
         return ""
     version = max(franchies, key=_nombres)
+    if version == "1.84":
+        # phrase choisie par TonyNio (01/12/2026) ; « Mise à jour terminée : je suis maintenant en version 1.84. » est dit avant
+        if _vous():
+            return ("Mes réglages sont refaits à neuf, et ma mémoire Obsidian est mise en avant. "
+                    "Pour le reste, demandez-moi : quoi de neuf ?")
+        return ("Mes réglages sont refaits à neuf, et ma mémoire Obsidian est mise en avant. "
+                "Pour le reste, demande-moi : quoi de neuf ?")
     if version == "1.83":
         # phrase choisie par TonyNio (30/11/2026) ; « Mise à jour terminée : je suis maintenant en version 1.83. » est dit avant
         vous = _vous()

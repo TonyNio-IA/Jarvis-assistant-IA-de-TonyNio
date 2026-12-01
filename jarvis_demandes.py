@@ -344,7 +344,7 @@ def divers(s):
                    "connecté » de Windows peut afficher les SMS d'un iPhone relié en Bluetooth.")
     if re.search(r"\b(?:garde|laisse|reste)\b.{0,12}\b(?:micro|ecoute)\b.{0,20}\b(?:ouvert|allume|actif)\b|"
                  r"\bvraie conversation\b|\bconversation (?:continue|sans (?:dire|repeter) jarvis)\b", s):
-        _ouvrir_reglages("Conversation vocale bêta")
+        _ouvrir_reglages("Conversation vocale")
         return _tv("C'est le mode conversation vocale, encore en essai : il garde l'écoute ouverte après chaque réponse et "
                    "tu peux me couper la parole. Il demande un abonnement Claude Pro. J'ouvre la page dans mes réglages.",
                    "C'est le mode conversation vocale, encore en essai : il garde l'écoute ouverte après chaque réponse et "

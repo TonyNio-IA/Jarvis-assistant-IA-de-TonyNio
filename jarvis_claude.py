@@ -49,6 +49,7 @@ import numpy as np
 import sounddevice as sd
 from vosk import Model, KaldiRecognizer
 
+import jarvis_tk_sur  # noqa: F401  (dès le départ : toutes les fenêtres Tk de Jarvis protégées contre les libérations entre fils)
 import jarvis_systeme
 import jarvis_voix
 import jarvis_comprendre
@@ -104,7 +105,7 @@ def _qui_a_repondu():
     return "gemini" if "gemini" in nom else "secours"
 
 
-VERSION = "1.83"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.84"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -1507,7 +1508,7 @@ SANS_CLAUDE_COURT = ("Je ne sais pas encore faire ça sans Claude. Dis « qu'est
 SANS_CLAUDE_COURT_ACTION = "Je ne sais pas faire ça sans Claude : c'est une action sur ton PC."
 
 
-# --- Secours (BÊTA) : un autre assistant, seulement si Claude est absent, déconnecté ou à sa limite -------------
+# --- Secours : un autre assistant, seulement si Claude est absent, déconnecté ou à sa limite -------------
 _CLAUDE_INDISPONIBLE = ("Claude a rencontré un problème avec cette demande.", "Je n'arrive pas à joindre Claude.",
                         "Cette demande a besoin de Claude, que je n'ai pas sur ce PC.", SANS_CLAUDE_COURT,
                         SANS_CLAUDE_COURT_ACTION)

@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import jarvis_sante_pc as sp
 
 ETIQ = {}
-for nom in ("bilan", "accelerer", "consommation_jarvis", "gourmands", "composant_faible", "configuration", "demarrage"):
+for nom in ("bilan", "accelerer", "consommation_jarvis", "gourmands", "composant_faible", "configuration", "demarrage", "virus"):
     ETIQ[nom] = (lambda n: (lambda *a, **k: n))(nom)
     setattr(sp, nom, ETIQ[nom])
 sp._dire = lambda x: x
@@ -73,12 +73,30 @@ ATTENDU = {
         "quels programmes se lancent au démarrage", "liste les programmes au démarrage", "enlève Spotify du démarrage",
         "désactive Teams au démarrage", "ne lance plus Discord au démarrage",
     ],
+    "virus": [   # 1.84 : vu dans un rapport du 01/12/2026, plus toutes les variantes imaginables
+        "J'ai un virus sur mon ordinateur peut-on enlever ?", "j'ai un virus sur mon ordinateur peux-tu l'enlever",
+        "j'ai un virus", "j'ai peut-être un virus", "je crois que j'ai un virus", "je pense avoir un virus sur mon PC",
+        "il y a un virus sur mon PC", "y a un virus sur mon ordi", "est-ce que j'ai un virus ?", "est-ce que mon PC a un virus",
+        "mon PC a un virus", "mon ordinateur a attrapé un virus", "mon ordi a chopé un virus", "mon PC est infecté",
+        "mon ordinateur est contaminé", "mon PC est vérolé", "enlève le virus", "supprime les virus de mon PC",
+        "retire ce virus", "élimine les virus", "nettoie les virus de mon ordinateur", "cherche les virus sur mon PC",
+        "vérifie s'il y a des virus", "vérifie si j'ai un virus", "scanne mon PC pour les virus", "analyse mon ordinateur pour trouver des virus",
+        "détecte les virus", "fais une analyse antivirus", "lance une analyse antivirus", "lance un scan antivirus",
+        "fais un scan antivirus de mon PC", "lance l'antivirus", "ouvre l'antivirus", "ouvre Windows Defender",
+        "ouvre la sécurité Windows", "ouvre la protection contre les virus", "lance Windows Defender",
+        "j'ai un malware", "j'ai un cheval de Troie", "supprime le logiciel malveillant", "j'ai un logiciel espion",
+        "il y a un ransomware sur mon PC", "mon PC a été piraté", "on a piraté mon ordinateur", "recherche de virus sur mon PC",
+        "Jarvis, j'ai un virus, aide-moi", "peux-tu enlever le virus de mon ordinateur", "tu peux vérifier si j'ai des virus",
+    ],
 }
 PIEGES = [
     "parle plus vite", "parle plus lentement", "mets de la musique plus fort", "ouvre le bilan de ma banque",
     "quelle est la santé de mon chien", "comment va ma femme", "comment va ma mère", "fais un bilan de ma journée",
     "mon fils est lent", "accélère la musique", "tu peux me donner la météo", "ouvre Chrome", "combien de mémoire a ma clé USB",
     "la santé est importante", "c'est quoi un processeur", "il rame sur la rivière", "bonne santé", "mon PC",
+    "j'ai le virus de la grippe", "c'est quoi un virus", "raconte-moi une blague sur les virus", "le covid est un virus",
+    "comment fonctionne un virus", "mon fils a attrapé un virus, il a de la fièvre", "le virus de la gastro",
+    "ouvre la sécurité sociale", "ouvre le site de la sécurité routière",
 ]
 
 mal = []

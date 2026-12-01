@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.83**
+**Français : [README.md](README.md)** · **Current version: 1.84**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -51,6 +51,16 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.84
+
+- **Settings rebuilt to match the holographic reactor**: dark glass window with edges tinted by the theme colour, a small reactor in the header, a home page, and better organised sections so you get lost less (Voice and sound, Appearance, People, Privacy, My PC, Help, About). **AI assistants** and **Memory** (Obsidian) are put forward, at the top of the list. The Essential / Advanced menu sits at the top right and fits without scrolling. The word "beta" is gone for AI assistants and for Voice conversation.
+- **A rebuilt right-click menu**: the same dark glass, organised by sections (everyday actions, Settings and their shortcuts, help), "Stop Jarvis" at the very bottom, apart. "New conversation" is no longer in it: say it aloud, "Jarvis, nouvelle conversation".
+- **Battery health, entirely local**: "Jarvis, quelle est la santé de ma batterie ?" (or wear, capacity, cycles, should it be replaced): he reads Windows' official battery report and tells how much of the original capacity is left, without going through Claude or Gemini. On a PC with no battery, he says so.
+- **Viruses, entirely local**: "Jarvis, est-ce que j'ai un virus ?" opens Windows protection and explains what to do, even without Claude.
+- **"Jarvis, Jarvis."**: his name said alone, once to three times, now gets "Je suis là, je vous écoute" instead of going off to an assistant.
+- **A Jarvis crash avoided**: a closed window (settings, reports...) can no longer bring Jarvis down when Windows frees pieces of the interface from another thread ("the Tcl interpreter is leaked...").
+- **Everything from 1.83.**
 
 ## New in 1.83
 

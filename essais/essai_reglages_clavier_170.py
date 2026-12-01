@@ -16,7 +16,7 @@ def verifier(nom, cond, detail=""):
     print(("  ok   " if cond else "  NON  "), nom, ("| " + str(detail)) if detail and not cond else "")
 
 
-NOMS = ["Voix et son", "Assistants", "Personnes", "Vie privée", "Apparence", "Mon PC", "Aide", "À propos"]      # 1.78 : 8 catégories
+NOMS = ["Accueil", "Assistants IA", "Mémoire", "Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "À propos"]      # 1.84 : 10 catégories
 vrai_tk = ui.tk.Tk if hasattr(ui, "tk") else None
 import tkinter
 _init = tkinter.Tk.__init__
@@ -49,8 +49,7 @@ def essai():
         lignes = [w for w in tous if isinstance(w, tkinter.Canvas) and str(w.cget("takefocus")) == "1"]
         res["n_lignes"] = len(lignes)
         textes = [str(w.cget("text")) for w in tous if isinstance(w, tkinter.Label)]
-        res["familles"] = [t for t in ("AUDIO ET VOIX", "ASSISTANTS", "PERSONNES", "MÉMOIRE ET\nCONFIDENTIALITÉ",
-                                       "APPARENCE\nET SYSTÈME", "AIDE") if t in textes]
+        res["familles"] = [t for t in ("L'ESSENTIEL", "PERSONNALISER", "LE FOYER", "SYSTÈME ET AIDE") if t in textes]   # 1.84
         lignes[0].focus_force()
         r.update()
         res["focus0"] = r.focus_get() is lignes[0]
@@ -69,14 +68,14 @@ def essai():
 r.after(0, essai)
 fait.wait(15)
 verifier("aucune erreur", "erreur" not in res, res.get("erreur"))
-verifier("8 catégories atteignables au clavier (1.78)", res.get("n_lignes") == 8, res.get("n_lignes"))
-verifier("plus de titres de familles : 8 catégories seulement (1.78)", len(res.get("familles", [])) == 0, res.get("familles"))
+verifier("10 catégories atteignables au clavier (1.84)", res.get("n_lignes") == 10, res.get("n_lignes"))
+verifier("4 titres de familles (1.84)", len(res.get("familles", [])) == 4, res.get("familles"))
 verifier("une rubrique prend le focus", res.get("focus0"))
 verifier("Bas passe à la rubrique suivante", res.get("bas"))
 verifier("contour visible au focus", res.get("contour"))
 src = open(ui.__file__, encoding="utf-8").read()
 verifier("les 8 noms de catégories sont là, et les anciens noms ouvrent toujours la bonne catégorie (commandes à la voix)", all(f'"{n}"' in src for n in NOMS) and '"Rapports"' in src and "CAT_DE" in src)
-verifier("la page d'ouverture reste Apparence", 'aller(depart if depart in CAT_DE else "Apparence")' in src)
+verifier("la page d'ouverture est l'Accueil (1.84)", 'aller(depart if depart in CAT_DE else "Accueil")' in src)
 print(f"\n{len(BONS)} réussis, {len(RATES)} ratés.")
 sys.stdout.flush()
 os._exit(1 if RATES else 0)

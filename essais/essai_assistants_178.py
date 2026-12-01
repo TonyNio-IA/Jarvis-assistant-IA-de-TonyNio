@@ -97,7 +97,7 @@ def essai():
         r.update()
         c2 = [cv.itemcget(s, "fill") for s in cv.find_all() if cv.type(s) == "line"] if cv else []
         verifier("la lumière se déplace", c1 != c2)
-        entree = ui_onglet("Assistants")
+        entree = ui_onglet("Assistants IA")
         verifier("entrée « Assistants » du menu : lumière", entree is not None)
         # l'entrée « Assistants » est la page courante : on va ailleurs pour la voir briller
         verifier("autres assistants repliés", etiquette("Voir les autres assistants") is not None
@@ -122,7 +122,7 @@ def essai():
         d["consentement"] = True
         d.setdefault("comptes", []).append({"id": "gemini-1", "fournisseur": "gemini", "nom": "", "cle": "", "actif": True})
         ja.sauver(d)
-        ui_montrer("Assistants")
+        ui_montrer("Assistants IA")
         r.update()
         verifier("carte Gemini : ✓ Connecté", any(x.startswith("✓ Connecté") for x in textes()))
         verifier("plus de liseré lumineux", segments() is None)
@@ -146,7 +146,7 @@ def ui_onglet(nom):
 
 
 def entree_calme():
-    w = ui_onglet("Assistants")
+    w = ui_onglet("Assistants IA")
     return w is not None and str(w.cget("highlightbackground")).lower() == str(ui.FOND_MENU).lower() if hasattr(ui, "FOND_MENU") else True
 
 

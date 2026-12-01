@@ -134,11 +134,13 @@ def _poser_theme(nom):
     def c(s_, v_):
         return "#%02x%02x%02x" % tuple(int(x * 255) for x in colorsys.hsv_to_rgb(h, s_, v_))
     global FOND, PANNEAU, PANNEAU2, BORD, SURVOL, ASCENS, OFF, CREUX, ENCRE, ACCENT, TEXTE, DISCRET
-    FOND, PANNEAU, PANNEAU2 = c(sb, .10), c(sb, .15), c(sb, .21)
-    BORD, SURVOL, ASCENS = c(sb * .95, .28), c(sb, .38), c(sb * .8, .50)
-    OFF, CREUX, ENCRE = c(sb * .6, .32), c(sb, .23), c(sb, .13)
+    # 1.84 : verre holographique, en accord avec le réacteur : fond très profond, cartes de verre sombre aux bords
+    # teintés par la couleur du thème, accent lumineux
+    FOND, PANNEAU, PANNEAU2 = c(sb, .065), c(sb, .095), c(sb * 0.95, .145)
+    BORD, SURVOL, ASCENS = c(min(0.75, sb + 0.12), .30), c(sb, .36), c(sb * .8, .52)
+    OFF, CREUX, ENCRE = c(sb * .6, .27), c(sb, .20), c(sb, .085)
     ACCENT = c(min(0.6, 0.2 + sat * 0.5), 1.0)
-    TEXTE, DISCRET = c(0.07, .97), c(0.2, .75)
+    TEXTE, DISCRET = c(0.05, .98), c(0.18, .76)
 POLICE = ("Segoe UI", 10)
 POLICE_TITRE = ("Segoe UI Semibold", 11)
 
@@ -200,11 +202,11 @@ REGLAGES = [
     ("volume_bip", "Son", "Volume du bip de réveil", "nombre", "jarvis_voix", "VOLUME_BIP", (0.05, 1.0, 0.05, "")),
     ("volume_fin", "Son", "Son de fin d'écoute (part du bip)", "nombre", "jarvis_voix", "VOLUME_FIN_ECOUTE", (0.0, 1.5, 0.05, "")),
     ("delai_suite", "Son", "Enchaîner sans redire « Jarvis » pendant", "nombre", "jarvis_claude", "DELAI_SUITE", (3, 20, 1, "s")),
-    ("conversation", "Conversation vocale bêta", "Mode conversation vocale (essai)", "bool", "jarvis_conversation", "ACTIF", None),
-    ("conv_hesitation", "Conversation vocale bêta", "Conversation : petits mots d'attente (« Alors… »)", "bool", "jarvis_conversation", "HESITATION", None),
-    ("conv_casque", "Conversation vocale bêta", "Conversation : j'écoute avec", "choix", "jarvis_conversation", "CASQUE", [("des haut-parleurs", False), ("un casque", True)]),
-    ("conv_session", "Conversation vocale bêta", "Conversation : rester à l'écoute pendant", "nombre", "jarvis_conversation", "SESSION", (10, 120, 5, "s")),
-    ("conv_sans_nom", "Conversation vocale bêta", "Conversation : répondre même sans « Jarvis »", "bool", "jarvis_conversation", "SANS_NOM", None),
+    ("conversation", "Conversation vocale", "Mode conversation vocale", "bool", "jarvis_conversation", "ACTIF", None),
+    ("conv_hesitation", "Conversation vocale", "Conversation : petits mots d'attente (« Alors… »)", "bool", "jarvis_conversation", "HESITATION", None),
+    ("conv_casque", "Conversation vocale", "Conversation : j'écoute avec", "choix", "jarvis_conversation", "CASQUE", [("des haut-parleurs", False), ("un casque", True)]),
+    ("conv_session", "Conversation vocale", "Conversation : rester à l'écoute pendant", "nombre", "jarvis_conversation", "SESSION", (10, 120, 5, "s")),
+    ("conv_sans_nom", "Conversation vocale", "Conversation : répondre même sans « Jarvis »", "bool", "jarvis_conversation", "SANS_NOM", None),
     ("deux_voix", "Profils", "Histoires à deux voix", "bool", "jarvis_enfant", "DEUX_VOIX", None),
     ("variation", "Son", "Voix légèrement variée d'une phrase à l'autre", "bool", "jarvis_voix", "VARIATION_VOIX", None),
     ("francais", "Profils", "Vidéos des enfants : en français seulement", "bool", "jarvis_enfant", "FRANCAIS_SEULEMENT", None),
@@ -215,7 +217,7 @@ JAUGES_POSSIBLES = (("CPU", "Processeur"), ("RAM", "Mémoire"), ("GPU", "Carte g
 
 # Une courte phrase grise sous les réglages qui ne s'expliquent pas tout seuls
 AIDES = {
-    "conversation": "Mode en essai (bêta). Jarvis dit sa réponse pendant que Claude l'écrit, et tu peux lui couper la parole "
+    "conversation": "Jarvis dit sa réponse pendant que Claude l'écrit, et tu peux lui couper la parole "
                     "en parlant, sans dire « stop » ni « Jarvis ». Éteint, Jarvis fonctionne comme avant.",
     "conv_casque": "Avec des haut-parleurs, Jarvis ne prend jamais sa propre voix pour la tienne (la coupure est un peu "
                    "moins immédiate). Avec un casque, ta voix seule suffit.",
@@ -658,6 +660,11 @@ def _melange(a, b, f):
     return tuple(a[i] + (b[i] - a[i]) * f for i in range(3))
 
 
+def _melange_ent(a, b, f):
+    """Le même mélange, en nombres entiers (ce que pygame attend)."""
+    return tuple(max(0, min(255, int(v))) for v in _melange(a, b, f))
+
+
 def _degrade(palette, t):
     n = len(palette)
     i = int(t) % n
@@ -722,6 +729,13 @@ def _construire():
         pass
 
     accent = {"c": ACCENT}
+    try:                                           # 1.84 : la police des cadrans du réacteur (Bahnschrift), si Windows l'a
+        import tkinter.font as _tkf
+        _familles = set(_tkf.families(racine))
+    except Exception:
+        _familles = set()
+    HUD = "Bahnschrift SemiBold" if "Bahnschrift SemiBold" in _familles else (
+        "Bahnschrift" if "Bahnschrift" in _familles else "Segoe UI Semibold")
     plies = {"ouverts": {"Couleurs et reflets": True}, "edition": None, "cache": (0.0, {})}   # 1.78 : sections ouvertes d'Apparence, thème en cours d'édition
 
     def toutes_palettes():
@@ -738,9 +752,33 @@ def _construire():
     entete = tk.Canvas(racine, height=px(74), bg=FOND, highlightthickness=0)
     entete.pack(fill="x")
     import jarvis_claude
-    entete.create_text(px(28), px(28), text="J A R V I S", anchor="w", fill=TEXTE, font=("Segoe UI Light", 20))
-    entete.create_text(px(30), px(54), text="Réglages · version " + jarvis_claude.VERSION + " · tout s'applique tout de suite, "
-                       "sauf mention « au prochain démarrage »", anchor="w", fill=DISCRET, font=POLICE)
+
+    def logo_holo(couleur):
+        """Le petit réacteur de l'en-tête : globe de verre, anneau en orbite et cœur lumineux (comme le vrai)."""
+        L_ = px(44)
+
+        def dessin(sf, k):
+            pg = __import__("pygame")
+            c_ = L_ * k // 2
+            fond_ = _rgb(FOND)
+            for i_ in range(10, 0, -1):                       # lueur douce autour du globe
+                pg.draw.circle(sf, _melange_ent(fond_, couleur, 0.05 * (11 - i_) / 10), (c_, c_), int((0.30 + 0.02 * i_) * L_ * k))
+            pg.draw.circle(sf, _melange_ent(fond_, couleur, 0.16), (c_, c_), int(0.33 * L_ * k))
+            pg.draw.circle(sf, _melange_ent(fond_, couleur, 0.85), (c_, c_), int(0.33 * L_ * k), max(1, int(1.3 * k)))
+            pg.draw.circle(sf, _melange_ent(fond_, couleur, 0.45), (c_, c_), int(0.22 * L_ * k), max(1, k))
+            r_ = pg.Rect(0, 0, int(0.94 * L_ * k), int(0.30 * L_ * k))
+            r_.center = (c_, c_)
+            pg.draw.ellipse(sf, _melange_ent(couleur, (255, 255, 255), 0.25), r_, max(1, int(1.2 * k)))
+            for i_ in range(6, 0, -1):
+                pg.draw.circle(sf, _melange_ent(couleur, (255, 255, 255), 0.15 * (7 - i_)), (c_, c_), int(0.025 * i_ * L_ * k))
+        return _image_aa(L_, L_, FOND, dessin, ("logo_holo", tuple(couleur), FOND))
+
+    def entete_fixe(couleur):
+        entete.delete("fixe")
+        entete.create_image(px(22), px(37), image=logo_holo(couleur), anchor="w", tags="fixe")
+        entete.create_text(px(74), px(27), text="J A R V I S", anchor="w", fill=TEXTE, font=(HUD, 18), tags="fixe")
+        entete.create_text(px(75), px(51), text="RÉGLAGES   ·   VERSION " + jarvis_claude.VERSION, anchor="w",
+                           fill=DISCRET, font=(HUD, 9), tags="fixe")
 
     corps = tk.Frame(racine, bg=FOND)
     corps.pack(fill="both", expand=True, padx=16, pady=(4, 14))
@@ -749,7 +787,7 @@ def _construire():
     # Sur un petit écran ou dans une fenêtre réduite, tous les onglets ne tiennent pas : la colonne défile
     # (molette sur la colonne, ou clic sur un onglet qui se remet de lui-même en vue), avec une fine barre.
     menu_barre = tk.Canvas(menu_cadre, width=px(6), bg=FOND, highlightthickness=0)
-    menu_toile = tk.Canvas(menu_cadre, width=px(150), bg=FOND, highlightthickness=0)
+    menu_toile = tk.Canvas(menu_cadre, width=px(176), bg=FOND, highlightthickness=0)
     menu_barre.pack(side="right", fill="y", pady=4)
     menu_toile.pack(side="left", fill="y")
     menu = tk.Frame(menu_toile, bg=FOND)
@@ -853,7 +891,7 @@ def _construire():
     masque = {"debut": None}
     # réglages « avancés » : cachés en mode Essentiel (le mode se change en bas du menu)
     AVANCEES = {"Couleurs et reflets", "Vie du réacteur", "Mode discret", "Jauges", "Écoute", "Diagnostic", "Vitesse",
-                "Désinstallation", "Dernières demandes"}
+                "Désinstallation"}
 
     def mode_avance():
         return bool(_lire().get("mode_avance", False))
@@ -912,7 +950,7 @@ def _construire():
 
     def titre(texte, sous=""):
         fin_masque()
-        tk.Label(page, text=texte, bg=PANNEAU, fg=TEXTE, font=("Segoe UI Semibold", 15)).pack(anchor="w", padx=22, pady=(18, 0))
+        tk.Label(page, text=texte, bg=PANNEAU, fg=TEXTE, font=(HUD, 17)).pack(anchor="w", padx=22, pady=(18, 0))
         if sous:
             tk.Label(page, text=sous, bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(2, 8))
 
@@ -922,14 +960,30 @@ def _construire():
             masque["debut"] = len(page.winfo_children())      # tout ce qui suit, jusqu'à la section suivante, est effacé
             return
         ligne_s = tk.Frame(page, bg=PANNEAU)
-        ligne_s.pack(anchor="w", fill="x", padx=22, pady=(16, 4))
-        Lb, Hb = px(5), px(14)
+        ligne_s.pack(anchor="w", fill="x", padx=22, pady=(18, 5))
+        Lb, Hb = px(8), px(8)
 
-        def dessin_s(sf, k):
-            __import__("pygame").draw.rect(sf, _rgb(accent["c"]), (0, 0, Lb * k, Hb * k), border_radius=px(2.5) * k)
-        barre = tk.Label(ligne_s, image=_image_aa(Lb, Hb, PANNEAU, dessin_s, ("section", accent["c"], PANNEAU)), bg=PANNEAU, bd=0)
-        barre.pack(side="left", padx=(0, 8))
-        tk.Label(ligne_s, text=texte.upper(), bg=PANNEAU, fg=accent["c"], font=("Segoe UI Semibold", 9)).pack(side="left")
+        def dessin_s(sf, k):                      # un petit losange lumineux, comme les repères du réacteur
+            pg = __import__("pygame")
+            m_ = Lb * k / 2
+            pg.draw.polygon(sf, _rgb(accent["c"]), [(m_, 0), (Lb * k, m_), (m_, Hb * k), (0, m_)])
+        barre = tk.Label(ligne_s, image=_image_aa(Lb, Hb, PANNEAU, dessin_s, ("section2", accent["c"], PANNEAU)), bg=PANNEAU, bd=0)
+        barre.pack(side="left", padx=(0, 9))
+        tk.Label(ligne_s, text=texte.upper(), bg=PANNEAU, fg=accent["c"], font=(HUD, 9)).pack(side="left")
+        trait = tk.Canvas(ligne_s, height=px(8), bg=PANNEAU, highlightthickness=0)
+        trait.pack(side="left", fill="x", expand=True, padx=(px(10), px(4)))
+
+        def dessin_trait(_e=None, tr=trait):          # une ligne qui s'éteint vers la droite (titres du réacteur)
+            try:
+                tr.delete("all")
+                w_ = tr.winfo_width()
+                n_ = 16
+                for i_ in range(n_):
+                    tr.create_line(w_ * i_ / n_, px(4), w_ * (i_ + 1) / n_ + 1, px(4),
+                                   fill=_hex(_melange(_rgb(PANNEAU), _rgb(accent["c"]), 0.55 * (1 - i_ / n_) ** 1.4)))
+            except tk.TclError:
+                pass
+        trait.bind("<Configure>", dessin_trait)
 
     def carte(parent):
         """Une carte aux coins arrondis, avec une ombre dessous et un reflet dessus (effet de relief)."""
@@ -966,27 +1020,29 @@ def _construire():
             ombre = _hex(_melange(_rgb(PANNEAU), (0, 0, 0), 0.55))
             lumiere = _hex(_melange(_rgb(PANNEAU2), (255, 255, 255), 0.16))
 
+            acc_ = _rgb(accent["c"])
+
             def dessin(sf, k, w=w, h=h):
+                # 1.84 : une plaque de verre sombre, comme les fenêtres du réacteur : ombre douce, bord fin teinté par la
+                # couleur du thème, reflet lumineux sur le haut qui s'éteint vers les côtés
                 pygame_ = __import__("pygame")
-                pygame_.draw.rect(sf, _rgb(ombre), (2 * k, px(5) * k, (w - 4) * k, (h - px(5) - 1) * k), border_radius=px(13) * k)
-                pygame_.draw.rect(sf, _rgb(PANNEAU2), (k, k, (w - 3) * k, (h - px(5) - 1) * k), border_radius=px(13) * k)
-                pygame_.draw.rect(sf, _rgb(BORD), (k, k, (w - 3) * k, (h - px(5) - 1) * k), width=max(1, k), border_radius=px(13) * k)
-                # effet verre : reflet translucide sur le haut de la carte, bord haut brillant, liseré clair en bas
                 x0_, y0_, ww_, hh_ = k, k, (w - 3) * k, (h - px(5) - 1) * k
-                masque = pygame_.Surface((w * k, h * k), pygame_.SRCALPHA)
-                pygame_.draw.rect(masque, (255, 255, 255, 255), (x0_, y0_, ww_, hh_), border_radius=px(13) * k)
-                reflet = pygame_.Surface((w * k, h * k), pygame_.SRCALPHA)
-                haut_reflet = px(5) * k
-                for yy in range(haut_reflet):
-                    alpha = int(150 * (1 - yy / haut_reflet) ** 1.2)
-                    pygame_.draw.line(reflet, (255, 255, 255, alpha), (0, y0_ + yy), (w * k, y0_ + yy))
-                reflet.blit(masque, (0, 0), special_flags=pygame_.BLEND_RGBA_MULT)
-                sf.blit(reflet, (0, 0))
-                pygame_.draw.line(sf, _rgb(_hex(_melange(_rgb(PANNEAU2), (255, 255, 255), 0.6))),
-                                  (px(15) * k, 2 * k), ((w - px(15)) * k, 2 * k), max(1, k))
-                pygame_.draw.line(sf, _rgb(_hex(_melange(_rgb(PANNEAU2), (255, 255, 255), 0.12))),
-                                  (px(15) * k, y0_ + hh_ - 2 * k), ((w - px(15)) * k, y0_ + hh_ - 2 * k), max(1, k))
-            img = _image_aa(w, h, PANNEAU, dessin, ("carte2", w, h, PANNEAU, PANNEAU2, BORD))
+                rr_ = px(11) * k
+                pygame_.draw.rect(sf, _rgb(ombre), (2 * k, px(4) * k, (w - 4) * k, (h - px(5)) * k), border_radius=rr_)
+                pygame_.draw.rect(sf, _rgb(PANNEAU2), (x0_, y0_, ww_, hh_), border_radius=rr_)
+                haut_ = _melange(_rgb(PANNEAU2), acc_, 0.07)            # le haut un peu plus lumineux (verre éclairé)
+                for yy in range(int(hh_ * 0.5)):
+                    f_ = (1 - yy / (hh_ * 0.5)) ** 2
+                    pygame_.draw.line(sf, _melange_ent(_rgb(PANNEAU2), haut_, f_), (x0_ + rr_ // 2, y0_ + yy),
+                                      (x0_ + ww_ - rr_ // 2, y0_ + yy))
+                pygame_.draw.rect(sf, _melange_ent(_rgb(BORD), acc_, 0.22), (x0_, y0_, ww_, hh_), width=max(1, k), border_radius=rr_)
+                n_ = 24                                                   # reflet du haut : fort au milieu-gauche
+                for i_ in range(n_):
+                    u_ = i_ / n_
+                    f_ = max(0.0, 1 - abs(u_ - 0.35) / 0.45) ** 1.5
+                    pygame_.draw.line(sf, _melange_ent(_melange(_rgb(BORD), acc_, 0.22), _melange(acc_, (255, 255, 255), 0.5), 0.55 * f_),
+                                      (x0_ + rr_ + (ww_ - 2 * rr_) * u_, y0_), (x0_ + rr_ + (ww_ - 2 * rr_) * (u_ + 1 / n_), y0_), max(1, k))
+            img = _image_aa(w, h, PANNEAU, dessin, ("carte3", w, h, PANNEAU, PANNEAU2, BORD, accent["c"]))
             haut.create_image(0, 0, anchor="nw", image=img, tags="fond")
             haut.tag_lower("fond")
         cadre.bind("<Configure>", redessiner)
@@ -1004,17 +1060,26 @@ def _construire():
         H_b = px(34)
 
         def image_bouton(survole):
-            base = accent["c"] if fort else BORD
-            col = (_hex(_melange(_rgb(accent["c"]), (255, 255, 255), 0.25)) if fort else SURVOL) if survole else base
-            haut_c = _hex(_melange(_rgb(col), (255, 255, 255), 0.18))
-            bas_c = _hex(_melange(_rgb(col), (0, 0, 0), 0.35))
+            # 1.84 : bouton principal lumineux (couleur du thème) ; les autres en verre, bord teinté, qui s'allume au survol
+            acc_ = _rgb(accent["c"])
+            if fort:
+                col = _melange(acc_, (255, 255, 255), 0.22 if survole else 0.0)
+                bord_c = _melange(acc_, (255, 255, 255), 0.55)
+            else:
+                col = _melange(_rgb(fond_parent), acc_, 0.20 if survole else 0.09)
+                bord_c = _melange(_rgb(BORD), acc_, 0.75 if survole else 0.35)
+            haut_c = _melange(col, (255, 255, 255), 0.22)
+            bas_c = _melange(col, (0, 0, 0), 0.40)
 
             def dessin(sf, k):
                 pg = __import__("pygame")
-                pg.draw.rect(sf, _rgb(bas_c), (k, 2 * k, (L_b - 2) * k, (H_b - 2) * k), border_radius=px(10) * k)
-                pg.draw.rect(sf, _rgb(col), (k, k, (L_b - 2) * k, (H_b - px(3)) * k), border_radius=px(10) * k)
-                pg.draw.line(sf, _rgb(haut_c), (px(9) * k, 2 * k), ((L_b - px(9)) * k, 2 * k), k)
-            return _image_aa(L_b, H_b, fond_parent, dessin, ("bouton", L_b, col, fond_parent))
+                rr_ = px(9) * k
+                pg.draw.rect(sf, tuple(int(v) for v in bas_c), (k, 2 * k, (L_b - 2) * k, (H_b - 2) * k), border_radius=rr_)
+                pg.draw.rect(sf, tuple(int(v) for v in col), (k, k, (L_b - 2) * k, (H_b - px(3)) * k), border_radius=rr_)
+                pg.draw.rect(sf, tuple(int(v) for v in bord_c), (k, k, (L_b - 2) * k, (H_b - px(3)) * k), width=max(1, k),
+                             border_radius=rr_)
+                pg.draw.line(sf, tuple(int(v) for v in haut_c), (px(10) * k, 2 * k), ((L_b - px(10)) * k, 2 * k), k)
+            return _image_aa(L_b, H_b, fond_parent, dessin, ("bouton3", L_b, fort, survole, accent["c"], fond_parent, BORD))
         b = tk.Label(parent, text=texte, image=image_bouton(False), compound="center", bg=fond_parent,
                      fg=ENCRE if fort else TEXTE, font=police_b, padx=0, pady=0, bd=0, cursor="hand2")
         b.bind("<Button-1>", lambda e: action())
@@ -1033,6 +1098,8 @@ def _construire():
 
             def dessin(sf, k):
                 pg = __import__("pygame")
+                if etat["v"]:                              # allumé : un halo de la couleur du thème autour du rail
+                    pg.draw.rect(sf, _melange_ent(_rgb(PANNEAU2), _rgb(fond), 0.35), (0, 0, L_ * k, H_ * k), border_radius=H_ * k // 2)
                 pg.draw.rect(sf, _rgb(fond), (2 * k, 2 * k, (L_ - 4) * k, (H_ - 4) * k), border_radius=H_ * k // 2)
                 x_ = (L_ - px(12) if etat["v"] else px(12)) * k
                 y_ = H_ * k // 2
@@ -1135,10 +1202,16 @@ def _construire():
 
             def dessin(sf, k):
                 pg = __import__("pygame")
-                pg.draw.rect(sf, _rgb(bas_c), (k, 2 * k, (L_o - 2) * k, (H_o - 2) * k), border_radius=px(10) * k)
-                pg.draw.rect(sf, _rgb(col), (k, k, (L_o - 2) * k, (H_o - px(3)) * k), border_radius=px(10) * k)
-                pg.draw.line(sf, _rgb(haut_c), (px(9) * k, 2 * k), ((L_o - px(9)) * k, 2 * k), k)
-            return _image_aa(L_o, H_o, fond_p, dessin, ("choix", L_o, col, fond_p))
+                acc_ = _rgb(accent["c"])
+                fond_c = _melange_ent(_rgb(fond_p), acc_, 0.18 if survole else 0.08)
+                pg.draw.rect(sf, _rgb(bas_c), (k, 2 * k, (L_o - 2) * k, (H_o - 2) * k), border_radius=px(9) * k)
+                pg.draw.rect(sf, fond_c, (k, k, (L_o - 2) * k, (H_o - px(3)) * k), border_radius=px(9) * k)
+                pg.draw.rect(sf, _melange_ent(_rgb(BORD), acc_, 0.7 if survole else 0.35), (k, k, (L_o - 2) * k, (H_o - px(3)) * k),
+                             width=max(1, k), border_radius=px(9) * k)
+                xc_, yc_ = (L_o - px(15)) * k, (H_o // 2 - px(1)) * k       # une petite flèche : la liste se déroule
+                d_ = px(4) * k
+                pg.draw.polygon(sf, acc_, [(xc_ - d_, yc_ - d_ // 2), (xc_ + d_, yc_ - d_ // 2), (xc_, yc_ + d_ // 2 + k)])
+            return _image_aa(L_o, H_o, fond_p, dessin, ("choix3", L_o, col, fond_p, accent["c"], survole))
         o.configure(bg=fond_p, fg=TEXTE, activebackground=fond_p, activeforeground=TEXTE, highlightthickness=0,
                     bd=0, relief="flat", font=POLICE, indicatoron=0, padx=0, pady=0,
                     image=image_o(False), compound="center")
@@ -1568,12 +1641,7 @@ def _construire():
 
     def page_conversation():
         vider()
-        cadre_titre = tk.Frame(page, bg=PANNEAU)
-        cadre_titre.pack(anchor="w", padx=22, pady=(18, 0))
-        for morceau, couleur in (("Conversation vocale (", TEXTE), ("bêta", "#ff1a1a"), (")", TEXTE)):
-            tk.Label(cadre_titre, text=morceau, bg=PANNEAU, fg=couleur, font=("Segoe UI Semibold", 15)).pack(side="left")
-        tk.Label(page, text="Parler à Jarvis comme à une personne. Mode en essai (bêta).", bg=PANNEAU, fg=DISCRET, font=POLICE,
-                 wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(2, 8))
+        titre("Conversation vocale", "Parler à Jarvis comme à une personne.")
         tk.Label(page, text="Allumé, Jarvis dit sa réponse pendant que Claude l'écrit, et tu peux lui couper la parole "
                             "simplement en parlant. Éteint, Jarvis fonctionne exactement comme avant.",
                  bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(0, 8))
@@ -1604,7 +1672,7 @@ def _construire():
                      bascule_conversation).pack(side="right", padx=12)
         for c in ("conv_hesitation", "conv_casque", "conv_session", "conv_sans_nom"):
             r = next(x for x in REGLAGES if x[0] == c)
-            reglage(c, r[2], r[3], r[6], "Conversation vocale bêta")
+            reglage(c, r[2], r[3], r[6], "Conversation vocale")
         try:
             import jarvis_claude
             if getattr(jarvis_claude, "micro_coupe", False):
@@ -1613,7 +1681,7 @@ def _construire():
                          wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
         except Exception:
             pass
-        remise_page("Conversation vocale bêta", (), page_conversation)
+        remise_page("Conversation vocale", (), page_conversation)
 
     def page_alertes():
         vider()
@@ -1684,61 +1752,10 @@ def _construire():
 
     def page_historique():
         vider()
-        titre("Historique", "Ce que Jarvis a retenu, puis les dernières demandes et ses réponses. Tout reste sur ce PC.")
-        section("Ce que Jarvis a retenu")
-        try:
-            import jarvis_memoire
-            invite = jarvis_memoire._invite()
-        except Exception as erreur:
-            jarvis_memoire, invite = None, False
-            print("Réglages (mémoire) :", erreur)
-        if invite:                                  # mode invité : la mémoire du foyer ne se montre pas
-            tk.Label(page, text="Mode invité : la mémoire n'est pas affichée.", bg=PANNEAU, fg=DISCRET,
-                     font=POLICE).pack(anchor="w", padx=22)
-        elif jarvis_memoire is not None:
-            cadre = ligne()
-            saisie = tk.StringVar(racine)
-
-            def ajouter(*_):
-                texte = saisie.get().strip()
-                if len(texte.split()) >= 2:
-                    jarvis_memoire.retenir(texte)
-                    page_historique()
-
-            bouton(cadre, "Retenir", ajouter).pack(side="right", padx=12, pady=8)
-            champ = tk.Entry(cadre, textvariable=saisie, bg=BORD, fg=TEXTE, insertbackground=TEXTE, relief="flat",
-                             font=POLICE, highlightthickness=1, highlightbackground=SURVOL, highlightcolor=accent["c"])
-            champ.pack(side="left", fill="x", expand=True, padx=12, pady=8, ipady=5)
-            champ.bind("<Return>", ajouter)
-            faits = jarvis_memoire.tous()
-            if not faits:
-                tk.Label(page, text="Rien pour l'instant. Dis « Jarvis, retiens que… », ou écris-le dans la case.",
-                         bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22)
-
-            def oublier(texte):
-                jarvis_memoire.oublier_exact(texte)
-                page_historique()
-
-            noms = []
-            for f in faits:
-                if f["categorie"] not in noms:
-                    noms.append(f["categorie"])
-            ordre = [nom for nom, _ in jarvis_memoire.ranger([dict(f) for f in faits])]
-            for nom in sorted(noms, key=lambda n: ordre.index(n) if n in ordre else len(ordre)):
-                du_rang = [f for f in faits if f["categorie"] == nom]
-                if not du_rang:
-                    continue
-                tk.Label(page, text=f"{nom.upper()}  ({len(du_rang)})", bg=PANNEAU, fg=accent["c"],
-                         font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=22, pady=(10, 2))
-                for f in du_rang:
-                    cadre = ligne()
-                    bouton(cadre, "Oublier", lambda t=f["texte"]: oublier(t)).pack(side="right", padx=12, pady=6)
-                    note = ("   (ancien : Jarvis ne le rappelle plus)" if f["perime"]
-                            else "   (retenu par Jarvis de lui-même)" if f["source"] == "jarvis" else "")
-                    _texte_souple(tk.Label(cadre, text=f["texte"] + note, wraplength=px(400), justify="left", anchor="w",
-                                           bg=PANNEAU2, fg=DISCRET if f["perime"] else TEXTE, font=POLICE))
+        titre("Historique", "Tes dernières demandes et les réponses de Jarvis. Tout reste sur ce PC. "
+                            "(Ce que Jarvis a retenu est dans la catégorie « Mémoire ».)")
         section("Dernières demandes")
-        echanges = historique()
+        echanges = historique(30)          # (1.84 : les 30 dernières suffisent, la page s'ouvre plus vite)
         if not echanges:
             tk.Label(page, text="Rien pour l'instant.", bg=PANNEAU, fg=DISCRET, font=POLICE).pack(anchor="w", padx=22)
         for demande, reponse in echanges:
@@ -2146,6 +2163,68 @@ def _construire():
         except Exception as erreur:
             print("Réglages (mails) :", erreur)
         section("Notes Obsidian")
+        carte("Notes Obsidian : la mémoire de Jarvis", "Relier Obsidian, le guide et l'aide sont maintenant dans la "
+              "catégorie « Mémoire ».", "Ouvrir Mémoire", lambda: aller("Mémoire"), False)
+        section("Navigateur")
+        try:
+            import jarvis_web
+            nav = jarvis_web.navigateur_par_defaut()
+            carte(nav["nom"], "C'est le navigateur choisi dans Windows. Jarvis l'utilise pour « ouvre le navigateur » "
+                              "et « où j'en étais ? ».",
+                  "Changer dans Windows", lambda: os.startfile("ms-settings:defaultapps"), False)
+        except Exception as erreur:
+            print("Réglages (navigateur) :", erreur)
+        bas = tk.Frame(page, bg=PANNEAU)
+        bas.pack(fill="x", padx=18, pady=(14, 4))
+        bouton(bas, "Actualiser", page_comptes).pack(side="left")
+        tk.Label(page, text="À la voix : « relie mon agenda », « relie mes mails ».", bg=PANNEAU, fg=DISCRET,
+                 font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
+
+    def carte_action(texte, sous, libelle, action, fort):
+        """Une carte : un titre, une phrase grise et un bouton à droite."""
+        cadre = ligne()
+        gauche = tk.Frame(cadre, bg=PANNEAU2)
+        gauche.pack(side="left", padx=12, pady=9)
+        tk.Label(gauche, text=texte, bg=PANNEAU2, fg=TEXTE, font=("Segoe UI Semibold", 10), wraplength=px(300),
+                 justify="left").pack(anchor="w")
+        if sous:
+            tk.Label(gauche, text=sous, bg=PANNEAU2, fg=DISCRET, font=POLICE, wraplength=px(300),
+                     justify="left").pack(anchor="w")
+        bouton(cadre, libelle, action, fort=fort).pack(side="right", padx=12, pady=8)
+
+    def obsidian_relie():
+        try:
+            import jarvis_obsidian
+            ob_ = jarvis_obsidian.reglages()
+            return bool(ob_["actif"]) and os.path.isdir(ob_["dossier"])
+        except Exception:
+            return False
+
+    def ouvrir_memoire_obsidian():
+        """Ouvre l'accueil de la mémoire dans Obsidian (sans bloquer la fenêtre : la mémoire se met à jour avant)."""
+        def tache():
+            try:
+                import jarvis_obsidian_memoire
+                if jarvis_obsidian_memoire.ouvrir() is None:
+                    racine.after(0, lambda: messagebox.showinfo(
+                        "Jarvis", "La mémoire n'est pas encore dans Obsidian : relie d'abord ton coffre (bouton « Me guider "
+                                  "pas à pas »).", parent=racine))
+            except Exception as erreur:
+                print("Réglages (ouvrir la mémoire) :", erreur)
+        threading.Thread(target=tache, daemon=True).start()
+
+    def bloc_obsidian():
+        carte = carte_action
+        try:
+            import jarvis_enfant
+            if jarvis_enfant.actif() or jarvis_extras.invite():
+                section("Obsidian : le cerveau de Jarvis")
+                tk.Label(page, text="Réservé aux parents : ne s'ouvre pas en mode enfant ni en mode invité.", bg=PANNEAU,
+                         fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=6)
+                return
+        except Exception:
+            pass
+        section("Réglages d'Obsidian")
         try:
             import jarvis_obsidian
             ob = jarvis_obsidian.reglages()
@@ -2172,9 +2251,9 @@ def _construire():
             def revenir():
                 """La page est refaite : on reste sur le réglage Obsidian (sinon elle remonte tout en haut)."""
                 try:
-                    aller("Comptes", "Notes Obsidian : Jarvis écrit et cherche dans mes notes")
+                    aller("Mémoire", "Notes Obsidian : Jarvis écrit et cherche dans mes notes")
                 except Exception:
-                    page_comptes()
+                    page_memoire()
 
             def guide_obsidian():
                 """Le guide pas à pas (fenêtre à part) ; quand il active les notes, la page se met à jour toute seule."""
@@ -2235,20 +2314,177 @@ def _construire():
                       "Changer de dossier", changer_dossier, not present)
         except Exception as erreur:
             print("Réglages (Obsidian) :", erreur)
-        section("Navigateur")
+
+    def bloc_retenu():
+        section("Ce que Jarvis a retenu")
         try:
-            import jarvis_web
-            nav = jarvis_web.navigateur_par_defaut()
-            carte(nav["nom"], "C'est le navigateur choisi dans Windows. Jarvis l'utilise pour « ouvre le navigateur » "
-                              "et « où j'en étais ? ».",
-                  "Changer dans Windows", lambda: os.startfile("ms-settings:defaultapps"), False)
+            import jarvis_memoire
+            invite = jarvis_memoire._invite()
         except Exception as erreur:
-            print("Réglages (navigateur) :", erreur)
-        bas = tk.Frame(page, bg=PANNEAU)
-        bas.pack(fill="x", padx=18, pady=(14, 4))
-        bouton(bas, "Actualiser", page_comptes).pack(side="left")
-        tk.Label(page, text="À la voix : « relie mon agenda », « relie mes mails ».", bg=PANNEAU, fg=DISCRET,
-                 font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
+            jarvis_memoire, invite = None, False
+            print("Réglages (mémoire) :", erreur)
+        if invite:                                  # mode invité : la mémoire du foyer ne se montre pas
+            tk.Label(page, text="Mode invité : la mémoire n'est pas affichée.", bg=PANNEAU, fg=DISCRET,
+                     font=POLICE).pack(anchor="w", padx=22)
+        elif jarvis_memoire is not None:
+            cadre = ligne()
+            saisie = tk.StringVar(racine)
+
+            def ajouter(*_):
+                texte = saisie.get().strip()
+                if len(texte.split()) >= 2:
+                    jarvis_memoire.retenir(texte)
+                    page_memoire()
+
+            bouton(cadre, "Retenir", ajouter).pack(side="right", padx=12, pady=8)
+            champ = tk.Entry(cadre, textvariable=saisie, bg=BORD, fg=TEXTE, insertbackground=TEXTE, relief="flat",
+                             font=POLICE, highlightthickness=1, highlightbackground=SURVOL, highlightcolor=accent["c"])
+            champ.pack(side="left", fill="x", expand=True, padx=12, pady=8, ipady=5)
+            champ.bind("<Return>", ajouter)
+            faits = jarvis_memoire.tous()
+            if not faits:
+                tk.Label(page, text="Rien pour l'instant. Dis « Jarvis, retiens que… », ou écris-le dans la case.",
+                         bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22)
+
+            def oublier(texte):
+                jarvis_memoire.oublier_exact(texte)
+                page_memoire()
+
+            noms = []
+            for f in faits:
+                if f["categorie"] not in noms:
+                    noms.append(f["categorie"])
+            ordre = [nom for nom, _ in jarvis_memoire.ranger([dict(f) for f in faits])]
+            for nom in sorted(noms, key=lambda n: ordre.index(n) if n in ordre else len(ordre)):
+                du_rang = [f for f in faits if f["categorie"] == nom]
+                if not du_rang:
+                    continue
+                tk.Label(page, text=f"{nom.upper()}  ({len(du_rang)})", bg=PANNEAU, fg=accent["c"],
+                         font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=22, pady=(10, 2))
+                for f in du_rang:
+                    cadre = ligne()
+                    bouton(cadre, "Oublier", lambda t=f["texte"]: oublier(t)).pack(side="right", padx=12, pady=6)
+                    note = ("   (ancien : Jarvis ne le rappelle plus)" if f["perime"]
+                            else "   (retenu par Jarvis de lui-même)" if f["source"] == "jarvis" else "")
+                    _texte_souple(tk.Label(cadre, text=f["texte"] + note, wraplength=px(400), justify="left", anchor="w",
+                                           bg=PANNEAU2, fg=DISCRET if f["perime"] else TEXTE, font=POLICE))
+
+    def page_memoire():
+        vider()
+        titre("Mémoire de Jarvis", "Ce que Jarvis retient de toi et de ta famille. Avec Obsidian, sa mémoire devient un "
+                                   "vrai cerveau de notes : tu peux la lire, la modifier, et voir en graphique comment "
+                                   "tout est relié.")
+        relie = obsidian_relie()
+        vedette = carte_lumineuse("obsidian") if not relie else tk.Frame(ligne(), bg=PANNEAU2)
+        if relie:
+            vedette.pack(fill="x", padx=12, pady=9)
+        tk.Label(vedette, text="Obsidian : le cerveau de Jarvis", bg=PANNEAU2, fg=TEXTE, font=(HUD, 14)).pack(anchor="w")
+        tk.Label(vedette, text=("✓ Relié : sa mémoire est rangée dans ton coffre, une note par thème, une par personne ou "
+                                "chose qu'il connaît, et un journal de ce qu'il apprend chaque jour."
+                                if relie else
+                                "Pas encore relié. Obsidian est gratuit : avec lui, tu vois tout ce que Jarvis sait, tu le "
+                                "corriges en écrivant, et la vue graphique montre la toile de ses souvenirs."),
+                 bg=PANNEAU2, fg="#5FBF7F" if relie else TEXTE, font=("Segoe UI Semibold", 10) if relie else POLICE,
+                 wraplength=px(470), justify="left").pack(anchor="w", pady=(3, 0))
+        rv = tk.Frame(vedette, bg=PANNEAU2)
+        rv.pack(anchor="w", pady=(10, 0))
+        if relie:
+            bouton(rv, "Ouvrir sa mémoire dans Obsidian", ouvrir_memoire_obsidian, fort=True).pack(side="left", padx=(0, 8))
+            bouton(rv, "Comment ça marche", lambda: __import__("jarvis_aide_obsidian").ouvrir()).pack(side="left")
+        else:
+            bouton(rv, "Me guider pas à pas", lambda: __import__("jarvis_guide_obsidian").ouvrir(), fort=True).pack(side="left")
+        bloc_obsidian()
+        bloc_retenu()
+
+    def page_accueil():
+        vider()
+        try:
+            qui = jarvis_profils.prenom_actif() or ""
+        except Exception:
+            qui = ""
+        titre("Bonjour" + (" " + qui if qui else ""),
+              "Tous les réglages de Jarvis, rangés par thème. Commence par les deux essentiels : son cerveau (les "
+              "assistants IA) et sa mémoire.")
+        try:
+            import jarvis_enfant
+            reserve = jarvis_enfant.actif() or jarvis_extras.invite()
+        except Exception:
+            reserve = False
+        section("L'essentiel")
+        try:
+            import jarvis_assistants as ja_
+            gemini_ok = any(c_.get("fournisseur") == "gemini" for c_ in ja_.charger().get("comptes", []))
+        except Exception:
+            gemini_ok = True
+        ca = carte_lumineuse("gemini") if (not gemini_ok and not reserve) else tk.Frame(ligne(), bg=PANNEAU2)
+        if gemini_ok or reserve:
+            ca.pack(fill="x", padx=12, pady=9)
+        tk.Label(ca, text="Assistants IA : le cerveau de Jarvis", bg=PANNEAU2, fg=TEXTE, font=(HUD, 14)).pack(anchor="w")
+        tk.Label(ca, text=("✓ Gemini est connecté. Claude, s'il est installé, reste le premier interrogé."
+                           if gemini_ok else
+                           "Gemini n'est pas encore connecté : c'est gratuit, et je te guide pas à pas. Sans assistant "
+                           "IA, Jarvis ne fait que les commandes simples."),
+                 bg=PANNEAU2, fg="#5FBF7F" if gemini_ok else TEXTE, font=("Segoe UI Semibold", 10) if gemini_ok else POLICE,
+                 wraplength=px(470), justify="left").pack(anchor="w", pady=(3, 0))
+        ra = tk.Frame(ca, bg=PANNEAU2)
+        ra.pack(anchor="w", pady=(10, 0))
+        if not gemini_ok and not reserve:
+            bouton(ra, "Connecter Gemini", lambda: __import__("jarvis_guide_ia").ouvrir(), fort=True).pack(side="left", padx=(0, 8))
+        bouton(ra, "Ouvrir Assistants IA", lambda: aller("Assistants"), fort=gemini_ok).pack(side="left")
+        relie = obsidian_relie()
+        co = carte_lumineuse("obsidian") if (not relie and not reserve) else tk.Frame(ligne(), bg=PANNEAU2)
+        if relie or reserve:
+            co.pack(fill="x", padx=12, pady=9)
+        tk.Label(co, text="Mémoire de Jarvis, dans Obsidian", bg=PANNEAU2, fg=TEXTE, font=(HUD, 14)).pack(anchor="w")
+        tk.Label(co, text=("✓ Obsidian est relié : la mémoire de Jarvis est un cerveau de notes, que tu peux lire et "
+                           "modifier." if relie else
+                           "Nouveau : relie Obsidian (gratuit), et la mémoire de Jarvis devient un vrai cerveau de notes "
+                           "que tu peux lire, corriger et voir en graphique."),
+                 bg=PANNEAU2, fg="#5FBF7F" if relie else TEXTE, font=("Segoe UI Semibold", 10) if relie else POLICE,
+                 wraplength=px(470), justify="left").pack(anchor="w", pady=(3, 0))
+        ro = tk.Frame(co, bg=PANNEAU2)
+        ro.pack(anchor="w", pady=(10, 0))
+        if relie:
+            bouton(ro, "Ouvrir sa mémoire", ouvrir_memoire_obsidian, fort=True).pack(side="left", padx=(0, 8))
+        elif not reserve:
+            bouton(ro, "Me guider pas à pas", lambda: __import__("jarvis_guide_obsidian").ouvrir(), fort=True).pack(side="left", padx=(0, 8))
+        bouton(ro, "Ouvrir Mémoire", lambda: aller("Mémoire")).pack(side="left")
+        section("Tous les réglages")
+        grille = tk.Frame(page, bg=PANNEAU)
+        grille.pack(fill="x", padx=px(20), pady=(2, 10))
+        for col_ in (0, 1):
+            grille.columnconfigure(col_, weight=1, uniform="tuiles")
+        RESUMES = (("Voix et son", "La voix de Jarvis, le micro, les bips, la conversation vocale."),
+                   ("Apparence", "Le thème du réacteur, ses couleurs, sa taille, le mode nuit, les alertes météo."),
+                   ("Personnes", "Les profils de la famille, le mode enfant, l'agenda et les mails."),
+                   ("Vie privée", "L'historique des demandes, les rapports envoyés au créateur."),
+                   ("Mon PC", "Le démarrage, la vitesse (Mode léger), la sauvegarde, la santé du PC."),
+                   ("Aide", "Écrire au créateur, toutes les commandes vocales."),
+                   ("À propos", "La version, les mises à jour, la désinstallation."))
+        for i_, (cat_, resume) in enumerate(RESUMES):
+            tuile = tk.Frame(grille, bg=PANNEAU2, highlightthickness=1, highlightbackground=_hex(_melange(_rgb(BORD), _rgb(accent["c"]), 0.25)),
+                             cursor="hand2")
+            tuile.grid(row=i_ // 2, column=i_ % 2, sticky="nsew", padx=px(4), pady=px(4))
+            haut_t = tk.Frame(tuile, bg=PANNEAU2, cursor="hand2")
+            haut_t.pack(fill="x", padx=12, pady=(10, 0))
+            ic_t = tk.Label(haut_t, text=icones.get(cat_, ""), bg=PANNEAU2, fg=accent["c"], font=("Segoe MDL2 Assets", 13), cursor="hand2")
+            ic_t.pack(side="left")
+            nom_t = tk.Label(haut_t, text=LIBELLES.get(cat_, cat_), bg=PANNEAU2, fg=TEXTE, font=(HUD, 12), cursor="hand2")
+            nom_t.pack(side="left", padx=(8, 0))
+            fl_t = tk.Label(haut_t, text="›", bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 14), cursor="hand2")
+            fl_t.pack(side="right")
+            res_t = tk.Label(tuile, text=resume, bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 9), justify="left", anchor="w",
+                             cursor="hand2")
+            res_t.pack(fill="x", padx=12, pady=(3, 11))
+            res_t.bind("<Configure>", lambda e, l_=res_t: _plier(l_, max(px(80), e.width - 4)), add="+")
+            for w_ in (tuile, haut_t, ic_t, nom_t, fl_t, res_t):
+                w_.bind("<Button-1>", lambda e, c_=cat_: aller(c_))
+                w_.bind("<Enter>", lambda e, tu_=tuile, f_=fl_t: (tu_.configure(highlightbackground=accent["c"]), f_.configure(fg=accent["c"])))
+                w_.bind("<Leave>", lambda e, tu_=tuile, f_=fl_t: (tu_.configure(highlightbackground=_hex(_melange(_rgb(BORD), _rgb(accent["c"]), 0.25))),
+                                                                  f_.configure(fg=DISCRET)))
+        tk.Label(page, text="Astuce : tape un mot dans « Rechercher un réglage », en haut à gauche, pour aller tout droit au "
+                            "bon endroit. Tout s'applique tout de suite, sauf mention « au prochain démarrage ».",
+                 bg=PANNEAU, fg=DISCRET, font=("Segoe UI", 9), wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(4, 14))
 
     claude_en_cours = {"v": False}
 
@@ -2400,7 +2636,7 @@ def _construire():
         page_assistants()
 
     def page_assistants():
-        """BÊTA - connecter d'autres assistants IA (secours quand Claude n'est pas là ou a atteint sa limite)."""
+        """Connecter d'autres assistants IA (secours quand Claude n'est pas là ou a atteint sa limite)."""
         import webbrowser
         import time as _t
         import jarvis_assistants as ja
@@ -2446,7 +2682,6 @@ def _construire():
 
         gemini_ok = any(c.get("fournisseur") == "gemini" for c in d.get("comptes", []))
         lueur["gemini_absent"] = not gemini_ok
-        lueur["cv"] = None
         section("Gemini : l'assistant gratuit pour commencer")
         if gemini_ok:
             cg = tk.Frame(ligne(), bg=PANNEAU2)
@@ -2480,15 +2715,6 @@ def _construire():
         tk.Label(page, text="Pour profiter de tout le potentiel de Claude, il faut l'abonnement Claude Pro. Jarvis a "
                             "été développé à la base pour Claude.", bg=PANNEAU, fg=DISCRET, font=POLICE,
                  wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(2, 8))
-
-        # --- l'avertissement bêta
-        section("Les autres assistants (bêta)")
-        cb = tk.Frame(ligne(), bg=PANNEAU2)
-        cb.pack(fill="x", padx=12, pady=9)
-        texte(cb, "VERSION DE TEST (BÊTA)", fort=True, couleur="#E8A33D")
-        texte(cb, "Cette partie est nouvelle : il peut y avoir des problèmes. Si quelque chose ne marche pas, rien "
-                  "n'est cassé : Claude continue de fonctionner comme avant, et tu peux retirer un assistant à tout "
-                  "moment. Dis-le-moi si tu rencontres un souci.", haut=2)
 
         section("Comment ça marche")
         cc = tk.Frame(ligne(), bg=PANNEAU2)
@@ -2980,16 +3206,20 @@ def _construire():
         fil.bind("<Destroy>", fermeture, add="+")
 
     # 1.78 : 8 catégories, chacune réunit d'anciennes pages (leurs noms restent valables pour ouvrir un réglage)
-    originales = {"Son": page_son, "Conversation vocale bêta": page_conversation, "Profils": page_profils,
+    # 1.84 : 10 catégories rangées en 4 familles ; une page d'accueil ; Assistants IA et Mémoire en tête
+    originales = {"Accueil": page_accueil, "Mémoire": page_memoire, "Son": page_son,
+                  "Conversation vocale": page_conversation, "Profils": page_profils,
                   "Comptes": page_comptes, "Historique": page_historique, "Rapports": page_rapports,
                   "Apparence": page_apparence, "Alertes": page_alertes, "Système": page_systeme, "Santé": page_sante,
                   "Aide": page_aide, "Assistance": page_assistance, "À propos": page_a_propos}
-    GROUPES = [("Voix et son", ("Son", "Conversation vocale bêta")), ("Assistants", ("Assistants",)),
-               ("Personnes", ("Profils", "Comptes")), ("Vie privée", ("Historique", "Rapports")),
-               ("Apparence", ("Apparence", "Alertes")), ("Mon PC", ("Système", "Santé")),
-               ("Aide", ("Assistance", "Aide")), ("À propos", ("À propos",))]
+    GROUPES = [("Accueil", ("Accueil",)), ("Assistants", ("Assistants",)), ("Mémoire", ("Mémoire",)),
+               ("Voix et son", ("Son", "Conversation vocale")), ("Apparence", ("Apparence", "Alertes")),
+               ("Personnes", ("Profils", "Comptes")), ("Vie privée", ("Rapports", "Historique")),
+               ("Mon PC", ("Système", "Santé")), ("Aide", ("Assistance", "Aide")), ("À propos", ("À propos",))]
     CAT_DE = {sous: cat for cat, subs in GROUPES for sous in subs}
-    CAT_DE.update({"Claude": "Assistants", "Réacteur": "Apparence"})
+    CAT_DE.update({"Claude": "Assistants", "Réacteur": "Apparence", "Conversation vocale bêta": "Voix et son",
+                   "Obsidian": "Mémoire"})
+    LIBELLES = {"Assistants": "Assistants IA"}         # le nom montré dans le menu (le nom interne ne change pas)
     marques = {}                                   # début de chaque ancienne page dans la page de sa catégorie
 
     def fabrique(subs):
@@ -3016,25 +3246,28 @@ def _construire():
                 return orig(*a, **k)
             return categories[CAT_DE[sous]]()
         return w
-    page_son, page_conversation, page_profils = _envelopper("Son"), _envelopper("Conversation vocale bêta"), _envelopper("Profils")
+    page_accueil, page_memoire = _envelopper("Accueil"), _envelopper("Mémoire")
+    page_son, page_conversation, page_profils = _envelopper("Son"), _envelopper("Conversation vocale"), _envelopper("Profils")
     page_comptes, page_historique, page_rapports = _envelopper("Comptes"), _envelopper("Historique"), _envelopper("Rapports")
     page_apparence, page_alertes, page_systeme = _envelopper("Apparence"), _envelopper("Alertes"), _envelopper("Système")
     page_sante, page_aide, page_assistance = _envelopper("Santé"), _envelopper("Aide"), _envelopper("Assistance")
     page_a_propos = _envelopper("À propos")
     pages = [(cat, categories[cat]) for cat, _ in GROUPES]
-    FAMILLES = {}
+    FAMILLES = {"Assistants": "L'ESSENTIEL", "Voix et son": "PERSONNALISER", "Personnes": "LE FOYER",
+                "Mon PC": "SYSTÈME ET AIDE"}
     DEBUTS_FAMILLE = tuple(FAMILLES)
     onglets = {}
 
     # une icône Windows (police Segoe MDL2 Assets) devant chaque rubrique
     icones = {"Apparence": "", "Son": "", "Alertes": "", "Profils": "", "Aide": "",
               "Historique": "", "Santé": "", "Système": "", "À propos": "", "Rapports": "\ue939",
-              "Comptes": "\ue715", "Assistance": "\ue8f2", "Claude": "\ue8bd", "Assistants": "\ue774", "Conversation vocale bêta": "\ue720"}
+              "Comptes": "\ue715", "Assistance": "\ue8f2", "Claude": "\ue8bd", "Assistants": "\ue774", "Conversation vocale": "\ue720"}
 
     icones["Réacteur"] = ""
     icones.update({"Voix et son": icones["Son"], "Personnes": icones["Profils"], "Vie privée": icones["Historique"],
                    "Mon PC": icones["Système"]})
 
+    icones.update({"Accueil": "\ue80f", "Mémoire": "\ue8f1"})
     courant = {"nom": None, "f": None}
 
     def dessin_claude(c, fond):
@@ -3055,22 +3288,27 @@ def _construire():
 
     def style_ligne(n, actif, survole=False):
         ligne_menu, _, ic, lib = onglets[n]
-        w, h = max(ligne_menu.winfo_width(), px(142)), px(40)
-        fond = _hex(_melange(_rgb(PANNEAU2), _rgb(accent["c"]), 0.22)) if actif else (PANNEAU2 if survole else FOND)
+        w, h = max(ligne_menu.winfo_width(), px(168)), max(ligne_menu.winfo_height(), HL)
+        fond = _hex(_melange(_rgb(PANNEAU2), _rgb(accent["c"]), 0.20)) if actif else (PANNEAU2 if survole else FOND)
         ligne_menu.delete("pilule")
         if actif or survole:
-            contour_p = _hex(_melange(_rgb(fond), _rgb(accent["c"]), 0.45))
+            contour_p = _hex(_melange(_rgb(fond), _rgb(accent["c"]), 0.55))
 
             def dessin(sf, k):
+                # 1.84 : la rubrique choisie est une plaque de verre éclairée par la gauche, avec un trait lumineux
                 pg = __import__("pygame")
-                pg.draw.rect(sf, _rgb(fond), (px(2) * k, px(2) * k, (w - px(4)) * k, (h - px(4)) * k), border_radius=px(11) * k)
+                acc_ = _rgb(accent["c"])
+                pg.draw.rect(sf, _rgb(fond), (px(2) * k, px(2) * k, (w - px(4)) * k, (h - px(4)) * k), border_radius=px(10) * k)
                 if actif:
+                    larg_ = (w - px(4)) * k
+                    for xx in range(int(larg_ * 0.6)):           # la lumière du trait se diffuse dans la plaque
+                        f_ = (1 - xx / (larg_ * 0.6)) ** 2
+                        pg.draw.line(sf, _melange_ent(_rgb(fond), acc_, 0.22 * f_), (px(2) * k + xx, px(6) * k),
+                                     (px(2) * k + xx, (h - px(6)) * k))
                     pg.draw.rect(sf, _rgb(contour_p), (px(2) * k, px(2) * k, (w - px(4)) * k, (h - px(4)) * k),
-                                 width=max(1, k), border_radius=px(11) * k)
-                    pg.draw.line(sf, _rgb(accent["c"]), (px(9) * k, px(12) * k), (px(9) * k, (h - px(12)) * k), px(3) * k)
-                    pg.draw.circle(sf, _rgb(accent["c"]), (px(9) * k, px(12) * k), px(1.5) * k)
-                    pg.draw.circle(sf, _rgb(accent["c"]), (px(9) * k, (h - px(12)) * k), px(1.5) * k)
-            img = _image_aa(w, h, FOND, dessin, ("pilule", w, h, actif, fond, FOND, accent["c"]))
+                                 width=max(1, k), border_radius=px(10) * k)
+                    pg.draw.line(sf, _melange_ent(acc_, (255, 255, 255), 0.3), (px(7) * k, px(10) * k), (px(7) * k, (h - px(10)) * k), px(3) * k)
+            img = _image_aa(w, h, FOND, dessin, ("pilule3", w, h, actif, fond, FOND, accent["c"]))
             ligne_menu.create_image(0, 0, anchor="nw", image=img, tags="pilule")
             ligne_menu.tag_lower("pilule")
         ic.configure(bg=fond)
@@ -3111,7 +3349,13 @@ def _construire():
                 return os.path.getmtime(ch)
             except OSError:
                 return 0
-        return (date(FICHIER), date(jarvis_config.chemin("config.json")), theme_pose["nom"], mode_avance())
+        try:                       # 1.84 : l'Accueil montre Gemini et Obsidian : leur état change -> la page est refaite
+            import jarvis_assistants as ja_s
+            import jarvis_obsidian as jo_s
+            autres = (date(ja_s.FICHIER), date(jo_s.FICHIER))
+        except Exception:
+            autres = ()
+        return (date(FICHIER), date(jarvis_config.chemin("config.json")), theme_pose["nom"], mode_avance()) + autres
 
     def montrer(nom, fonction):
         nonlocal page
@@ -3290,11 +3534,12 @@ def _construire():
               ("Rapports envoyés au créateur, confidentialité, conditions d'utilisation, accord", "Rapports"),
               ("Effacer mes données envoyées", "Rapports"),
               ("Mes enregistrements de voix", "Rapports"),
-              ("Ce que Jarvis a retenu : mémoire, historique", "Historique"),
+              ("Ce que Jarvis a retenu : mémoire, oublier, retenir", "Mémoire"),
+              ("Mémoire de Jarvis dans Obsidian : cerveau, notes, vue graphique", "Mémoire"),
               ("Dernières demandes", "Historique"),
               ("Profils de la famille, mode enfant, invité", "Profils"),
               ("Agenda, boîte mail, navigateur : relier mes comptes", "Comptes"),
-              ("Notes Obsidian : Jarvis écrit et cherche dans mes notes", "Comptes"),
+              ("Notes Obsidian : Jarvis écrit et cherche dans mes notes", "Mémoire"),
               ("Claude : abonnement Pro, connecter mon compte, installer Claude", "Assistants"),
               ("Gemini : l'assistant gratuit mais limité, clé, guide pas à pas", "Assistants"),
               ("Groq, Mistral et autres assistants IA, clé", "Assistants"),
@@ -3303,7 +3548,7 @@ def _construire():
               ("Écrire au créateur de Jarvis, assistance, notifications, annonces", "Assistance"),
               ("Toutes les commandes vocales", "Aide"),
               ("Micro, volume, voix de Jarvis, vitesse de parole", "Son"),
-              ("Conversation vocale (bêta)", "Conversation vocale bêta"))
+              ("Conversation vocale : parler à Jarvis comme à une personne", "Conversation vocale"))
 
     def index_recherche():
         for e in REGLAGES:
@@ -3388,39 +3633,30 @@ def _construire():
     champ_recherche.bind("<Escape>", recherche_vidée)
 
     # petit écran : les lignes du menu sont plus basses, pour que « Mode : Essentiel / Avancé » reste visible sans défiler
-    HL = px(31) if int(racine.winfo_screenheight() * 0.82) < px(640) else px(40)
+    PETIT = int(racine.winfo_screenheight() * 0.82) < px(640)
+    HL = px(29) if PETIT else px(36)       # (1.84 : petit écran : lignes basses et pas de titres de familles)
     YL = HL // 2
     for nom, fonction in pages:
-        if nom in DEBUTS_FAMILLE:
-            if nom != pages[0][0]:
-                tk.Frame(menu, bg=BORD, height=1).pack(fill="x", padx=px(14), pady=(px(4), px(1)))
-            tk.Label(menu, text=FAMILLES[nom], bg=FOND, fg=DISCRET, font=("Segoe UI Semibold", 8), anchor="w",
-                     justify="left", wraplength=px(128)).pack(fill="x", padx=px(16), pady=(px(4), px(1)))
+        if nom in DEBUTS_FAMILLE and not PETIT:
+            tk.Label(menu, text=FAMILLES[nom], bg=FOND, fg=DISCRET, font=(HUD, 8), anchor="w",
+                     justify="left", wraplength=px(150)).pack(fill="x", padx=px(14), pady=(px(7), px(1)))
         # au clavier : Tab ou Haut/Bas d'une rubrique à l'autre (contour de la couleur d'accent), Entrée ou Espace l'ouvre
-        ligne_menu = tk.Canvas(menu, bg=FOND, width=px(142), height=HL, highlightthickness=2, cursor="hand2",
+        ligne_menu = tk.Canvas(menu, bg=FOND, width=px(168), height=HL, highlightthickness=2, cursor="hand2",
                                takefocus=1, highlightbackground=FOND, highlightcolor=ACCENT)
         if nom == "Claude":
             ic = tk.Canvas(ligne_menu, width=px(24), height=px(24), bg=FOND, highlightthickness=0, cursor="hand2")
         else:
             ic = tk.Label(ligne_menu, text=icones.get(nom, ""), bg=FOND, fg=DISCRET, font=("Segoe MDL2 Assets", 12), width=2)
-        if nom == "Conversation vocale bêta":      # « Conversation vocale » sur deux lignes, « (bêta) » en rouge vif
-            lib = tk.Label(ligne_menu, text="Conversation\nvocale", anchor="w", justify="left", bg=FOND, fg=DISCRET,
-                           font=("Segoe UI", 9), width=11)
-            hauteur_nom = px(34)
-            pastille_beta = tk.Label(ligne_menu, text="(bêta)", bg=FOND, fg="#ff1a1a", font=("Segoe UI Semibold", 8))
-            ligne_menu.create_window(px(52) + px(44), YL + px(8), window=pastille_beta, anchor="w")
-            lib._pastille = pastille_beta
-            pastille_beta.bind("<Button-1>", lambda e, n=nom, f=fonction: montrer(n, f))
-        elif len(nom) > 14:            # un nom long passe sur deux lignes, plus petit
+        if len(LIBELLES.get(nom, nom)) > 14:            # un nom long passe sur deux lignes, plus petit
             premier, _, reste = nom.partition(" ")
             lib = tk.Label(ligne_menu, text=premier + "\n" + reste, anchor="w", justify="left", bg=FOND, fg=DISCRET,
                            font=("Segoe UI", 9), width=11)
             hauteur_nom = px(34)
         else:
-            lib = tk.Label(ligne_menu, text=nom, anchor="w", bg=FOND, fg=DISCRET, font=("Segoe UI", 11), width=11)
+            lib = tk.Label(ligne_menu, text=LIBELLES.get(nom, nom), anchor="w", bg=FOND, fg=DISCRET, font=("Segoe UI", 11), width=11)
             hauteur_nom = px(24)
         ligne_menu.create_window(px(30), YL, window=ic)
-        ligne_menu.create_window(px(52), YL, window=lib, anchor="w", width=px(80), height=min(hauteur_nom, HL - px(2)))
+        ligne_menu.create_window(px(52), YL, window=lib, anchor="w", width=px(108), height=min(hauteur_nom, HL - px(2)))
         for w in (ligne_menu, ic, lib):
             w.bind("<Button-1>", lambda e, n=nom, f=fonction: montrer(n, f))
             w.bind("<Enter>", lambda e, n=nom: courant["nom"] != n and style_ligne(n, False, True))
@@ -3433,13 +3669,14 @@ def _construire():
         ligne_menu.bind("<Down>", lambda e: (e.widget.tk_focusNext().focus_set(), "break")[1])
         ligne_menu.bind("<Up>", lambda e: (e.widget.tk_focusPrev().focus_set(), "break")[1])
 
-    # --- Essentiel / Avancé ---
-    tk.Frame(menu, bg=BORD, height=1).pack(fill="x", padx=px(14), pady=(px(10), px(4)))
-    etiquette_mode = tk.Label(menu, text="", bg=FOND, fg=TEXTE, font=("Segoe UI Semibold", 9), cursor="hand2", anchor="w")
-    etiquette_mode.pack(fill="x", padx=px(16))
-    aide_mode = tk.Label(menu, text="", bg=FOND, fg=DISCRET, font=("Segoe UI", 8), wraplength=px(122), justify="left",
-                         anchor="w", cursor="hand2")
-    aide_mode.pack(fill="x", padx=px(16), pady=(0, px(6)))
+    # --- Essentiel / Avancé : en haut à droite de la fenêtre (1.84 : le menu tient en entier, sans défiler) ---
+    bloc_mode = tk.Frame(entete, bg=FOND, cursor="hand2")
+    bloc_mode.place(relx=1.0, x=-px(26), y=px(18), anchor="ne")
+    etiquette_mode = tk.Label(bloc_mode, text="", bg=FOND, fg=TEXTE, font=(HUD, 10), cursor="hand2", anchor="e")
+    etiquette_mode.pack(anchor="e")
+    aide_mode = tk.Label(bloc_mode, text="", bg=FOND, fg=DISCRET, font=("Segoe UI", 8), justify="right",
+                         anchor="e", cursor="hand2")
+    aide_mode.pack(anchor="e")
 
     def texte_mode():
         if mode_avance():
@@ -3462,6 +3699,10 @@ def _construire():
     texte_mode()
     etiquette_mode.bind("<Button-1>", basculer_mode)
     aide_mode.bind("<Button-1>", basculer_mode)
+    bloc_mode.bind("<Button-1>", basculer_mode)
+    for _w in (etiquette_mode, aide_mode):
+        _w.bind("<Enter>", lambda e: etiquette_mode.configure(fg=accent["c"]), add="+")
+        _w.bind("<Leave>", lambda e: etiquette_mode.configure(fg=TEXTE), add="+")
 
     # --- Le thème du réacteur change : toute la fenêtre prend les nouvelles couleurs ---
     OPTIONS_COULEUR = ("bg", "fg", "highlightbackground", "highlightcolor", "activebackground", "activeforeground",
@@ -3505,26 +3746,26 @@ def _construire():
     debut = time.time()
     tic = {"n": 0}
 
-    lueur = {"gemini_absent": False, "cv": None, "segs": [], "dim": (0, 0), "menu": False, "etait": False}
+    lueur = {"gemini_absent": False, "obsidian_absent": False, "cartes": [], "menu": False, "etait": False}
 
-    def carte_lumineuse():
-        """Cadre dont le contour est parcouru par une lumière douce (même effet que le réacteur).
+    def carte_lumineuse(genre="gemini"):
+        """Cadre dont le contour est parcouru par une lumière douce (même effet que le réacteur), tant que ce qu'il
+        propose n'est pas fait (genre « gemini » : Gemini pas connecté ; « obsidian » : Obsidian pas relié).
         Renvoie le cadre intérieur, déjà placé dans la page."""
         cv = tk.Canvas(page, bg=PANNEAU, highlightthickness=0, height=px(60))
         cv.pack(fill="x", padx=px(10), pady=px(6))
         inner = tk.Frame(cv, bg=PANNEAU2)
         fen = cv.create_window(px(5), px(5), window=inner, anchor="nw")
-        lueur["cv"] = cv
-        lueur["segs"] = []
-        lueur["dim"] = (0, 0)
+        etat = {"cv": cv, "segs": [], "dim": (0, 0), "genre": genre}
+        lueur["cartes"].append(etat)
 
         def refaire(w, h):
-            if lueur["dim"] == (w, h) and lueur["segs"]:
+            if etat["dim"] == (w, h) and etat["segs"]:
                 return
-            for s in lueur["segs"]:
+            for s in etat["segs"]:
                 cv.delete(s)
-            lueur["segs"] = []
-            lueur["dim"] = (w, h)
+            etat["segs"] = []
+            etat["dim"] = (w, h)
             x0, y0, x1, y1 = 2, 2, w - 3, h - 3
             cote = [x1 - x0, y1 - y0, x1 - x0, y1 - y0]
             per = float(sum(cote))
@@ -3544,7 +3785,7 @@ def _construire():
             n = 72
             for i in range(n):
                 p, q = pt(i * per / n), pt((i + 1) * per / n)
-                lueur["segs"].append(cv.create_line(p[0], p[1], q[0], q[1], width=4, fill=PANNEAU, capstyle="round"))
+                etat["segs"].append(cv.create_line(p[0], p[1], q[0], q[1], width=4, fill=PANNEAU, capstyle="round"))
 
         def ajuster(_e=None):
             try:
@@ -3580,7 +3821,7 @@ def _construire():
                 lm.delete("lueurm")
                 lueur["menu_segs"] = []
             return
-        w, h = max(lm.winfo_width(), px(142)), max(lm.winfo_height(), px(40))
+        w, h = max(lm.winfo_width(), px(168)), max(lm.winfo_height(), HL)
         if not segs or lueur.get("menu_dim") != (w, h):
             lm.delete("lueurm")
             segs = lueur["menu_segs"] = []
@@ -3638,16 +3879,25 @@ def _construire():
                     ic_.configure(fg=DISCRET)
                     lib_.configure(fg=DISCRET)
                 lueur["menu"] = False
-        cv = lueur["cv"]
-        if cv is not None:
+        if tic["n"] % 20 == 1:
+            lueur["obsidian_absent"] = not obsidian_relie()
+        vivantes = []
+        for etat in lueur["cartes"]:
+            cv = etat["cv"]
             try:
                 vivant = bool(cv.winfo_exists())
             except Exception:
                 vivant = False
             if not vivant:
-                lueur["cv"] = None
-            elif absent:
-                segs = lueur["segs"]
+                continue
+            vivantes.append(etat)
+            allume = absent if etat["genre"] == "gemini" else lueur["obsidian_absent"]
+            try:
+                visible = bool(cv.winfo_ismapped())
+            except Exception:
+                visible = False
+            if allume and visible:
+                segs = etat["segs"]
                 n = len(segs)
                 acc = _rgb(accent["c"])
                 base = _melange(_rgb(PANNEAU), acc, 0.30 + 0.12 * math.sin(t * 2.2))      # le contour « respire »
@@ -3663,13 +3913,25 @@ def _construire():
                         d_ = ((tete - pos) if sens > 0 else (pos - tete)) % 1.0
                         col = _melange(col, cc, max(0.0, 1.0 - d_ / larg) ** 1.5)
                     cv.itemconfigure(s, fill=_hex(col))
+            elif not allume and etat.get("eteint") is not True:      # c'est fait : le contour redevient calme
+                for s in etat["segs"]:
+                    cv.itemconfigure(s, fill=_hex(_melange(_rgb(PANNEAU), _rgb(accent["c"]), 0.35)))
+            etat["eteint"] = not allume
+        lueur["cartes"] = vivantes
         if lueur["etait"] and not absent and courant.get("nom") == "Assistants" \
                 and not assistants_etat["fournisseur"] and not assistants_etat["occupe"]:
             place = toile.yview()[0]            # Gemini vient d'être branché (ailleurs) : la page se met à jour
             page_assistants()
             racine.update_idletasks()
             toile.yview_moveto(place)
+        elif courant.get("nom") in ("Accueil", "Mémoire") and (
+                (lueur["etait"] and not absent) or (lueur.get("ob_etait") and not lueur["obsidian_absent"])):
+            place = toile.yview()[0]            # 1.84 : Gemini branché ou Obsidian relié ailleurs : la page se met à jour
+            montrer(courant["nom"], courant["f"])
+            racine.update_idletasks()
+            toile.yview_moveto(place)
         lueur["etait"] = absent
+        lueur["ob_etait"] = lueur["obsidian_absent"]
 
     # fluidité (1.82) : l'animation (aperçu du réacteur, reflets) ne doit jamais ralentir les clics.
     # Pendant qu'on clique, fait défiler ou tape, elle se met en pause un court instant, et son rythme s'adapte
@@ -3734,7 +3996,12 @@ def _construire():
         m = _module("reacteur")
         cycle = max(1.0, float(getattr(m, "CYCLE_VEILLE", 12) if m else 12))
         couleur = _degrade(palette, t / cycle)
-        # en-tête : une ligne fine et un reflet qui la parcourt
+        # en-tête : le petit réacteur (dessiné de nouveau seulement si la couleur ou le thème change), une ligne fine
+        # et un reflet qui la parcourt
+        cle_entete = (tuple(int(v_ / 24) for v_ in couleur), FOND, TEXTE)
+        if tic.get("cle_entete") != cle_entete:
+            tic["cle_entete"] = cle_entete
+            entete_fixe(tuple(int(v_) for v_ in couleur))
         largeur = max(10, entete.winfo_width())
         entete.delete("anim")
         bas = px(70)
@@ -3810,7 +4077,7 @@ def _construire():
         depart = "Assistants"
     if depart == "Réacteur":                               # (1.78) fusionné dans Apparence
         depart = "Apparence"
-    aller(depart if depart in CAT_DE else "Apparence")
+    aller(depart if depart in CAT_DE else "Accueil")
     if _fenetre.get("fermer_apres"):                       # (essais automatiques)
         racine.after(int(_fenetre.pop("fermer_apres") * 1000), racine.destroy)
     animer()
@@ -3865,18 +4132,18 @@ def commande(t):
         # « déconnecte-toi de mon Claude », « change de compte Claude » : jamais fait à la voix, on montre le bouton
         _fenetre["page"] = "Assistants"
         ouvrir()
-        return ("J'ouvre mes réglages, onglet Assistants : Claude est tout en haut. Clique sur Changer de compte "
+        return ("J'ouvre mes réglages, page Assistants IA : Claude est dans la page. Clique sur Changer de compte "
                 "pour te déconnecter ou relier un autre compte.")
     if _ASSISTANTS.search(t):
         _fenetre["page"] = "Assistants"
         ouvrir()
-        return ("J'ouvre mes réglages, onglet Assistants. Les assistants gratuits sont en haut de la liste : "
+        return ("J'ouvre mes réglages, page Assistants IA. Gemini, gratuit, est tout en haut ; "
                 "Gemini et Groq se branchent sans carte bancaire.")
     if _CLAUDE_REGLAGE.search(t):
         # « installe Claude », « connecte Claude » : mes réglages s'ouvrent directement sur l'onglet Assistants (Claude en haut)
         _fenetre["page"] = "Assistants"
         ouvrir()
-        return ("J'ouvre mes réglages, onglet Assistants : Claude est tout en haut. Clique sur Installer Claude, "
+        return ("J'ouvre mes réglages, page Assistants IA : Claude est dans la page. Clique sur Installer Claude, "
                 "puis sur Connecter mon compte.")
     if not _OUVRIR.search(t):
         return None

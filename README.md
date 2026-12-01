@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.83**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.84**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -49,6 +49,16 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.84
+
+- **Des Réglages refaits à neuf, en harmonie avec le réacteur holographique** : fenêtre en verre sombre aux bords teintés par la couleur du thème, un petit réacteur dans l'en-tête, une page d'accueil, et des rubriques mieux rangées pour qu'on s'y perde moins (Voix et son, Apparence, Personnes, Vie privée, Mon PC, Aide, À propos). **Assistants IA** et **Mémoire** (Obsidian) sont mis en avant, en tête de liste. Le menu Essentiel / Avancé se trouve en haut à droite et tient en entier, sans défiler. Le mot « bêta » disparaît pour Assistants IA et pour Conversation vocale.
+- **Un menu du clic droit refait** : même verre sombre, rangé par rubriques (les gestes de tous les jours, les Réglages et leurs raccourcis, l'aide), « Arrêter Jarvis » tout en bas, à part. « Nouvelle conversation » n'y est plus : on le dit à la voix, « Jarvis, nouvelle conversation ».
+- **La santé de la batterie, tout en local** : « Jarvis, quelle est la santé de ma batterie ? » (ou usure, capacité, cycles, faut-il la remplacer) : il lit le rapport officiel de Windows et dit ce qu'il reste de la capacité d'origine, sans passer par Claude ni Gemini. Sur un PC sans batterie, il le dit.
+- **Les virus, tout en local** : « Jarvis, est-ce que j'ai un virus ? » ouvre la protection de Windows et explique quoi faire, même sans Claude.
+- **« Jarvis, Jarvis. »** : le nom dit seul, une à trois fois, fait répondre « Je suis là, je vous écoute » au lieu de partir vers un assistant.
+- **Un arrêt de Jarvis évité** : une fenêtre fermée (réglages, rapports…) ne peut plus faire tomber Jarvis quand Windows libère ses morceaux d'interface depuis un autre fil (« the Tcl interpreter is leaked… »).
+- **Tout ce qui était dans la 1.83.**
 
 ## Nouveau en 1.83
 
@@ -847,7 +857,7 @@ Facultatif : avec une clé de l'API officielle de Météo-France (portail-api.me
 | `jarvis_tts.py` | La voix Windows de secours |
 | `jarvis_config.py` | La lecture des réglages personnels (`config.json`) |
 | `config.exemple.json` | Le modèle de réglages personnels à copier |
-| `installation-stable.txt` | Une ligne : la version sur laquelle démarre une nouvelle installation, actuellement la 1.72 (les mises à jour vont toujours vers la dernière version) |
+| `installation-stable.txt` | Une ligne : la version sur laquelle démarre une nouvelle installation, actuellement la 1.79 (les mises à jour vont toujours vers la dernière version) |
 | `installateur/` | L'installateur : `Installer-Jarvis.bat` fait tout le travail ; `lanceur.cs` est le petit programme `.exe` qui porte l'icône du réacteur et lance ce `.bat` ; `Lisez-moi-si-Windows-bloque.txt` est l'aide en cas de blocage par Windows |
 | `requirements.txt` | Les modules Python nécessaires |
 | `LICENSE.md` | La licence (PolyForm Strict 1.0.0) |
@@ -884,6 +894,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.84 | Réglages refaits à neuf (verre holographique, rubriques mieux rangées, Assistants IA et Mémoire Obsidian en tête, plus de « bêta ») ; menu du clic droit refait ; santé de la batterie et virus en local ; « Jarvis, Jarvis. » ; arrêt de Jarvis évité (interpréteur Tcl) ; reprend tout le contenu de la 1.83. |
 | 1.83 | Réacteur holographique en 3D (globe de verre, plateforme, fenêtres en verre) ; ancien réacteur gardé pour les PC modestes (Mode léger) ; mémoire de Jarvis rangée dans Obsidian (thèmes, personnes, journal, vue graphique) ; corrections tirées des rapports ; reprend tout le contenu de la 1.82. |
 | 1.82 | Majordome britannique ; vérification des missions par Jarvis ; sécurité des contenus externes ; documents locaux avec références ; mémoire des décisions et des contradictions ; alertes proactives et centre de notifications ; musique du dossier Musique ; une fenêtre sur l'autre écran ; « ferme toutes mes fenêtres » ; « relance ta mise à jour » ; reprend tout le contenu de la 1.80. |
 | 1.80 | Recherches YouTube / Google comprises en local (plus d'appel à Claude ni Gemini pour ça) ; « je veux orange » et « réacteur » mal entendus corrigés ; « lance l'application YouTube » ; statistiques Gemini / Claude / Jarvis seul ; reprend tout le contenu de la 1.79. |

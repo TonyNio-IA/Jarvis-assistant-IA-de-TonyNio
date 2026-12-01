@@ -34,7 +34,7 @@ res["ouverture"] = time.time() - t0
 time.sleep(1.5)
 r = res["racine"]
 fait = threading.Event()
-CATS = ["Voix et son", "Assistants", "Personnes", "Vie privée", "Apparence", "Mon PC", "Aide", "À propos"]
+CATS = ["Accueil", "Assistants IA", "Mémoire", "Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "À propos"]
 import profile as _pf
 PROFIL = _pf.Profile() if "--profil" in sys.argv else None
 

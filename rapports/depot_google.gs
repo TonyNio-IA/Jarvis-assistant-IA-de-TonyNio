@@ -298,8 +298,8 @@ function chatAdmin(d) {
 
 /** Une ligne par conversation, avec l'état de Jarvis d'après le tableau des utilisateurs. */
 function chatListe(tous) {
-  var convs = {};
-  chatMessages(null).forEach(function (m) {
+  var convs = {}, tousMessages = chatMessages(null);   // lu une seule fois (01/12/2026)
+  tousMessages.forEach(function (m) {
     var c = convs[m.id] = convs[m.id] || {pc: m.id, numero: court(m.id), messages: 0, dernier: null, version_message: ''};
     c.messages++;
     c.dernier = m;
@@ -326,7 +326,7 @@ function chatListe(tous) {
     });
   } catch (e) {}
   var messagesParPc = {};
-  chatMessages(null).forEach(function (m) { (messagesParPc[m.id] = messagesParPc[m.id] || []).push(m); });
+  tousMessages.forEach(function (m) { (messagesParPc[m.id] = messagesParPc[m.id] || []).push(m); });
   var liste = Object.keys(convs).map(function (id) {
     var c = convs[id], p = pc[id] || {};
     var nonLus = (messagesParPc[id] || []).filter(function (m) { return m.sens === 'u' && m.date > (c.lu || 0); }).length;
@@ -453,6 +453,17 @@ function effacer(id) {
   var f = tableau().getSheetByName('PC');
   var trouve = f.getRange('A:A').createTextFinder(id).matchEntireCell(true).findNext();
   if (trouve) f.deleteRow(trouve.getRow());
+  // 01/12/2026 : les idées et problèmes recopiés dans l'onglet « Idées et problèmes » partent aussi
+  // (colonne G = nom du fichier, qui contient le numéro complet du PC)
+  try {
+    var ip = tableau().getSheetByName('Idées et problèmes');
+    if (ip) {
+      ip.getRange('G:G').createTextFinder(id).matchEntireCell(false).findAll()
+        .map(function (c) { return c.getRow(); }).filter(function (l) { return l > 1; })
+        .sort(function (a, b) { return b - a; })
+        .forEach(function (l) { ip.deleteRow(l); n++; });
+    }
+  } catch (e) {}
   try { n += chatEffacer(id).effaces; } catch (e) {}
   return {ok: true, effaces: n};
 }

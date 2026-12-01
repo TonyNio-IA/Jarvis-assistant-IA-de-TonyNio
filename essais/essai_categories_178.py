@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""1.78 : les Réglages en 8 catégories, la recherche, le mode Essentiel / Avancé, les anciens noms de pages.
+"""1.78 (1.84 : 10 catégories) : les Réglages en catégories, la recherche, le mode Essentiel / Avancé, les anciens noms de pages.
 Fenêtre isolée, preferences.json provisoire : tes vrais réglages ne sont pas touchés."""
 import os, sys, tempfile, threading, time, traceback
 sys.stdout.reconfigure(encoding="utf-8")
@@ -35,7 +35,7 @@ for _ in range(80):
 time.sleep(2.0)
 r = res.get("racine")
 fait = threading.Event()
-CATEGORIES = ["Voix et son", "Assistants", "Personnes", "Vie privée", "Apparence", "Mon PC", "Aide", "À propos"]
+CATEGORIES = ["Accueil", "Assistants IA", "Mémoire", "Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "À propos"]
 
 
 def tous():
@@ -90,7 +90,7 @@ def essai():
     try:
         r.update()
         noms = [str(w.cget("text")).replace("\n", " ") for w in menu_labels()]
-        verifier("le menu a exactement les 8 catégories, dans l'ordre", noms == CATEGORIES, noms)
+        verifier("le menu a exactement les 10 catégories, dans l'ordre", noms == CATEGORIES, noms)
         # ancien nom « Rapports » : on arrive sur Vie privée, avec Historique ET Rapports
         verifier("ancien nom « Rapports » : la page Historique est là (même catégorie)", a_texte("Historique"))
         verifier("ancien nom « Rapports » : la page Rapports est là", a_texte("Rapports"))
@@ -112,10 +112,14 @@ def essai():
         verifier("le choix est enregistré", ui._lire().get("mode_avance") is True, ui._lire())
         # sections avancées, ailleurs
         cliquer(etiquette("Vie privée"))
-        verifier("Avancé : « Dernières demandes » visible", any(t.strip().upper() == "DERNIÈRES DEMANDES" for t in textes()))
+        verifier("Vie privée : « Dernières demandes » visible", any(t.strip().upper() == "DERNIÈRES DEMANDES" for t in textes()))
         cliquer(etiquette("Mode : Avancé"))
-        verifier("Essentiel : « Dernières demandes » caché", not any(t.strip().upper() == "DERNIÈRES DEMANDES" for t in textes()))
-        verifier("Essentiel : « Ce que Jarvis a retenu » reste", any("CE QUE JARVIS A RETENU" in t.upper() for t in textes()))
+        verifier("Essentiel : « Dernières demandes » reste visible (1.84)", any(t.strip().upper() == "DERNIÈRES DEMANDES" for t in textes()))
+        cliquer(etiquette("Mémoire"))
+        verifier("Mémoire : « Ce que Jarvis a retenu »", any("CE QUE JARVIS A RETENU" in t.upper() for t in textes()))
+        verifier("Mémoire : la carte Obsidian", a_texte("Obsidian : le cerveau de Jarvis"))
+        cliquer(etiquette("Accueil"))
+        verifier("Accueil : les deux essentiels", a_texte("Assistants IA : le cerveau de Jarvis") and a_texte("Mémoire de Jarvis, dans Obsidian"))
         verifier("Essentiel : le bouton « Remettre cette page par défaut » ne disparaît pas ou n'existe pas ailleurs",
                  True)
         # Recherche
@@ -143,7 +147,7 @@ def essai():
         verifier("Aide : Assistance puis les commandes", a_texte("Assistance") and a_texte("Aide"))
         cliquer(etiquette("Personnes"))
         verifier("Personnes : Profils puis Comptes", a_texte("Profils") and a_texte("Comptes"))
-        cliquer(etiquette("Assistants"))
+        cliquer(etiquette("Assistants IA"))
         verifier("Assistants : toujours la carte Gemini", a_texte("Gemini (Google)"))
         cliquer(etiquette("À propos"))
         verifier("À propos : la page s'ouvre", a_texte("À propos"))
