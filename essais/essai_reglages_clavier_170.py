@@ -50,6 +50,8 @@ def essai():
         res["n_lignes"] = len(lignes)
         textes = [str(w.cget("text")) for w in tous if isinstance(w, tkinter.Label)]
         res["familles"] = [t for t in ("L'ESSENTIEL", "PERSONNALISER", "LE FOYER", "SYSTÈME ET AIDE") if t in textes]   # 1.84
+        # petit écran : pas de titres de familles (voulu, comme dans jarvis_reglages_ui)
+        res["petit"] = int(r.winfo_screenheight() * 0.82) < int(round(640 * max(1.0, r.winfo_fpixels("1i") / 96.0)))
         lignes[0].focus_force()
         r.update()
         res["focus0"] = r.focus_get() is lignes[0]
@@ -69,7 +71,8 @@ r.after(0, essai)
 fait.wait(15)
 verifier("aucune erreur", "erreur" not in res, res.get("erreur"))
 verifier("10 catégories atteignables au clavier (1.84)", res.get("n_lignes") == 10, res.get("n_lignes"))
-verifier("4 titres de familles (1.84)", len(res.get("familles", [])) == 4, res.get("familles"))
+verifier("4 titres de familles, ou aucun sur un petit écran (1.84)",
+         len(res.get("familles", [])) == (0 if res.get("petit") else 4), (res.get("familles"), res.get("petit")))
 verifier("une rubrique prend le focus", res.get("focus0"))
 verifier("Bas passe à la rubrique suivante", res.get("bas"))
 verifier("contour visible au focus", res.get("contour"))
