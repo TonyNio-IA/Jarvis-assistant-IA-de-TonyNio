@@ -152,7 +152,8 @@ else:
     os.environ["JARVIS_HWND"] = str(hwnd)
     try:
         lu = B.lister()
-        verif("reel: boutons lus", lu["titre"] == TITRE and "OK" in lu["boutons"] and "Annuler" in lu["boutons"], str(lu))
+        verif("reel: boutons lus", lu["titre"] == TITRE and "OK" in lu["boutons"]
+              and ("Annuler" in lu["boutons"] or "Cancel" in lu["boutons"]), str(lu))   # Windows en anglais (GitHub)
         ok = B.cliquer(hwnd, "OK")
         time.sleep(1)
         verif("reel: clic fait", ok[0] and retour.get("r") == 1, str((ok, retour)))
