@@ -1330,6 +1330,51 @@ function Installer-Claude {
     Connecter-Claude
 }
 
+function Raccourcis-Obsidian {
+    $bureaux = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory'),
+                 (Join-Path $env:USERPROFILE 'OneDrive\Desktop'), (Join-Path $env:USERPROFILE 'OneDrive\Bureau')) |
+               Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique
+    @($bureaux | ForEach-Object { Get-ChildItem -LiteralPath $_ -Filter 'Obsidian*.lnk' -ErrorAction SilentlyContinue } | ForEach-Object { $_.FullName })
+}
+
+function Installer-Obsidian($dossier) {
+    # 1.85 (TonyNio, 01/12/2026) : Obsidian, le carnet de notes de Jarvis, s'installe avec Jarvis, avant son premier
+    # lancement. Au démarrage, Jarvis crée son coffre « Notes de Jarvis ». Gratuit (usage personnel), sans compte.
+    # En cas d'échec, Jarvis réessaie tout seul plus tard (jarvis_obsidian_auto).
+    $exe = Join-Path $env:LOCALAPPDATA 'Programs\Obsidian\Obsidian.exe'
+    if (Test-Path -LiteralPath $exe) { Bon "Obsidian déjà installé."; return }
+    if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+        Attention "Obsidian n'a pas pu être installé (le gestionnaire winget de Windows manque) : Jarvis réessaiera tout seul plus tard."
+        return
+    }
+    $avant = Raccourcis-Obsidian
+    Dire "  Installation d'Obsidian, le carnet de notes de Jarvis (gratuit, une à trois minutes)..."
+    $sortie = Join-Path $TEMP 'obsidian-installation.txt'
+    try {
+        $p = Start-Process -FilePath winget.exe -ArgumentList 'install','--id','Obsidian.Obsidian','-e','--silent','--scope','user',
+             '--accept-package-agreements','--accept-source-agreements' -WindowStyle Hidden -PassThru -RedirectStandardOutput $sortie
+        Patienter $p
+        Get-Content -LiteralPath $sortie -Encoding UTF8 -ErrorAction SilentlyContinue | Select-Object -Last 5 | ForEach-Object { Journal "obsidian | $_" }
+    } catch { Journal "Obsidian : $($_.Exception.Message)" }
+    # sur un petit PC, Obsidian.exe arrive après la réponse de winget : on l'attend jusqu'à 3 minutes
+    $fin = (Get-Date).AddMinutes(3)
+    while (-not (Test-Path -LiteralPath $exe) -and (Get-Date) -lt $fin) { Start-Sleep -Milliseconds 500; Pomper }
+    if (-not (Test-Path -LiteralPath $exe)) {
+        Attention "Obsidian n'a pas pu être installé maintenant : Jarvis réessaiera tout seul plus tard."
+        return
+    }
+    Noter 'ObsidianInstalle'
+    Start-Sleep -Seconds 2
+    foreach ($lien in (Raccourcis-Obsidian)) {           # pas de raccourci sur le Bureau : on n'y va pas fouiner
+        if ($avant -notcontains $lien) { Remove-Item -LiteralPath $lien -Force -ErrorAction SilentlyContinue }
+    }
+    try {                                                 # Jarvis sait que c'est lui qui l'a installé
+        $suivi = '{"etat": "installe", "essais": 0, "resultat": "ok (installateur)", "dernier": ' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + '}'
+        [IO.File]::WriteAllText((Join-Path $dossier 'obsidian_auto.json'), $suivi, $UTF8)
+    } catch {}
+    Bon "Obsidian installé."
+}
+
 function Claude-Connecte {
     # « claude auth status » répond en JSON ; on n'en garde que « connecté ou non » (rien n'est affiché ni gardé)
     $ErrorActionPreference = 'SilentlyContinue'
@@ -1639,6 +1684,8 @@ function Installer($dossierExistant) {
     Ecrire-Reglages $dossier $prenom $ville $codePostal $voix $vous
     if (-not $maj -and $REPONSES.ContainsKey('JARVIS_RAPPORT')) { Ecrire-Rapport $dossier $REPONSES['JARVIS_RAPPORT'] }
     if (-not $maj -and -not $avecClaude -and -not (Test-Path -LiteralPath $CLAUDE_EXE)) { Ecrire-Repere-Gemini $dossier }
+
+    Installer-Obsidian $dossier
 
     # 8. Claude
     if ($avecClaude -and -not $maj) { Titre "Claude"; Installer-Claude }

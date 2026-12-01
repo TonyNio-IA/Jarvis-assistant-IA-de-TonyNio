@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.84**
+**Français : [README.md](README.md)** · **Current version: 1.85**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -51,6 +51,22 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 1.85
+
+- **Verified in-depth research**: "Jarvis, fais une recherche approfondie sur…": every claim comes with its page and a quote, which Jarvis checks himself, word for word, before saying it. The full result stays in Documents\Rapports de Jarvis.
+- **Prices, news, comparisons, local and free**: "quel est le prix de la PS5 ?", "les actualités sur la PS5", "compare la PS5 et la Xbox". And "surveille les prix de la PS5 pour moi": Jarvis tells you what is new (turn it on in Settings).
+- **Scheduled routines**: "programme la routine du matin à 7 h 30 tous les jours" (turn it on in Settings).
+- **A second wake name**: "appelle-toi Max"; "Jarvis" always works.
+- **Window buttons**: "quels sont les boutons ?", "clique sur Suivant": Jarvis clicks only after your "oui", and never on Delete, Pay, Send or Install.
+- **Choice of microphone and speakers** in Settings; if the microphone refuses to open, Jarvis tries the other ways to open it by himself.
+- **Obsidian installed with Jarvis**: the installer installs Obsidian (no desktop shortcut), Jarvis creates its vault at startup, and uninstalling Jarvis also removes Obsidian (your notes are kept). Uninstall is also available in Essential mode.
+- **Modest PCs** (Celeron, Atom, Pentium…): the old reactor and light mode are chosen automatically.
+- **Many more requests understood without an assistant**, seen in the reports: music, microphone, voice, informal "tu", "stop calling me Sir", Music / Pictures / Videos folders, This PC, Gmail…
+- **Better organised Settings**: Voice and sound (with the wake name), Appearance (old or new reactor), My PC (alerts and automations), Help (what's new in 1.85).
+- **Questionnaire rebuilt**: simple questions, offered only once after 15 exchanges, even to those who had already sent it.
+- **More useful reports** (depending on the chosen level, always cleaned): what helps understand a display, sound, Obsidian or update problem; in the full report, which part of Jarvis answered, the response time and the last lines of the log. Details in [the privacy page](docs/confidentialite.md) (French).
+- **Everything from 1.84.**
 
 ## New in 1.84
 

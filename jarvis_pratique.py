@@ -669,7 +669,7 @@ _RACCOURCIS = [
     (r"(?:annule|annuler)(?: ça| ca| la dernière action| la derniere action| la frappe| ce que j'ai fait)|"
      r"(?:fais )?(?:contrôle|controle|ctrl) z", (CTRL, 0x5A), "Annulé."),
     (r"(?:refais|refaire|rétablis|retablis)(?: ça| ca| la dernière action)?|(?:fais )?(?:contrôle|controle|ctrl) y",
-     (CTRL, 0x59), "C'est fait."),
+     (CTRL, 0x59), "Je refais."),
     (r"(?:enregistre|enregistrer|sauvegarde|sauvegarder)(?: ça| ca| le fichier| le document| mon travail)?",
      (CTRL, 0x53), "Enregistré."),
     (r"(?:sélectionne|selectionne|sélectionner) tout(?: le texte)?|tout sélectionner|tout selectionner",

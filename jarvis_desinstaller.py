@@ -42,6 +42,7 @@ FICHIERS_PERSONNELS = ("config.json", "ville.txt", "memoire.json", "rappels.json
             "bonjour_ouverture.json", "jeux_autorisation.json", "permissions.json", "historique_actions.db", "memoire_index.db", "mission.json", "mission_rapport.txt", "modules_etat.json")
 DOSSIERS_PERSONNELS = ("profils", "tele", "mot_appel", "tablette")   # tablette : historique et réglages de la tablette
 CLAUDE_EXE = os.path.expanduser(r"~\.local\bin\claude.exe")
+OBSIDIAN_EXE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Obsidian", "Obsidian.exe")
 
 FOND, PANNEAU, PANNEAU2 = "#05090e", "#0b121b", "#111b27"
 TEXTE, DISCRET, ALERTE = "#d7e3f4", "#7d8ca3", "#ff5d6c"
@@ -95,11 +96,12 @@ def _documents():
 
 def trace():
     """Ce que l'installateur a noté avoir installé lui-même : {"python": bool, "vc": bool, "claude": bool}."""
-    notes = {"python": False, "vc": False, "claude": False}
+    notes = {"python": False, "vc": False, "claude": False, "obsidian": False}
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, CLE_REGISTRE) as cle:
-            for nom, valeur in (("python", "PythonInstalle"), ("vc", "VCInstalle"), ("claude", "ClaudeInstalle")):
+            for nom, valeur in (("python", "PythonInstalle"), ("vc", "VCInstalle"), ("claude", "ClaudeInstalle"),
+                                ("obsidian", "ObsidianInstalle")):
                 try:
                     notes[nom] = str(winreg.QueryValueEx(cle, valeur)[0]) == "1"
                 except OSError:
@@ -144,7 +146,22 @@ def composants():
                             (winreg.HKEY_LOCAL_MACHINE, desinstall, winreg.KEY_WOW64_32KEY)],
                            r"^Microsoft Visual C\+\+ 20\d\d(-20\d\d)? Redistributable \(x64\)"):
         liste.append(("vc", "Les composants Microsoft Visual C++ (Windows demandera ton autorisation)", notes["vc"]))
+    # 1.85 (TonyNio, 01/12/2026) : Obsidian, que Jarvis installe tout seul, part avec lui ; les notes restent
+    if _programme_installe([(winreg.HKEY_CURRENT_USER, desinstall, 0)], r"^Obsidian\b") or os.path.exists(OBSIDIAN_EXE):
+        liste.append(("obsidian", "Obsidian, le logiciel de notes (tes notes et le coffre « Notes de Jarvis » ne sont "
+                                  "pas effacés)", notes.get("obsidian") or obsidian_par_jarvis()))
     return liste
+
+
+def obsidian_par_jarvis(fichier=None):
+    """Vrai si c'est Jarvis qui a installé Obsidian (suivi noté par jarvis_obsidian_auto)."""
+    try:
+        with open(fichier or jarvis_config.chemin("obsidian_auto.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        return isinstance(d, dict) and (d.get("etat") == "installe" or int(d.get("essais", 0) or 0) > 0
+                                        or str(d.get("resultat", "")).startswith("ok"))
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 def personnels_presents(dossier=None):
@@ -397,6 +414,30 @@ if ($p.python) {
     } else { Probleme "Python : désinstalleur introuvable (Paramètres de Windows, Applications, Applications installées)" }
 }
 
+# 5 bis. Obsidian (son désinstalleur officiel) ; les notes et les coffres ne sont jamais effacés
+if ($p.obsidian) {
+    $motifO = '^Obsidian\b'
+    $cleO = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    $e = Get-ItemProperty $cleO -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match $motifO -and $_.QuietUninstallString } | Select-Object -First 1
+    if ($e) {
+        Dire "Désinstallation d'Obsidian (tes notes sont gardées)..."
+        Get-Process -Name Obsidian -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+        Start-Sleep -Seconds 1
+        [void](Lancer-Desinstalleur $e)
+        # 1.85 (PC de test) : le désinstalleur d'Obsidian se recopie et finit en arrière-plan ; il a rendu la main
+        # avant d'avoir fini, et Jarvis concluait trop tôt à un échec. On attend qu'il ait fini (2 minutes au plus).
+        $exeO = Join-Path $env:LOCALAPPDATA 'Programs\Obsidian\Obsidian.exe'
+        $finO = (Get-Date).AddMinutes(2)
+        while ((Get-Date) -lt $finO -and ((Test-Path -LiteralPath $exeO) -or
+               (Get-ItemProperty $cleO -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match $motifO }))) {
+            Start-Sleep -Milliseconds 500
+        }
+        if (Get-ItemProperty $cleO -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match $motifO }) {
+            Probleme "Obsidian n'a pas pu être désinstallé : Paramètres de Windows, Applications, Applications installées"
+        } else { Fait "Obsidian (tes notes sont gardées)" }
+    } else { Probleme "Obsidian : désinstalleur introuvable (Paramètres de Windows, Applications, Applications installées)" }
+}
+
 # 6. Composants Microsoft Visual C++ (Windows demande l'autorisation)
 if ($p.vc) {
     $motif = '^Microsoft Visual C\+\+ 20\d\d(-20\d\d)? Redistributable \(x64\)'
@@ -448,13 +489,14 @@ exit $(if ($problemes.Count) { 2 } else { 0 })
 def preparer(garder_dans=None, fichier_zip=None, retirer=(), supprimer_extras=False, dossier=None, liens=None,
              autres=None, cle="HKCU:\\" + CLE_REGISTRE, silencieux=False, resultat=None):
     """Écrit le programme de désinstallation et son plan dans le dossier temporaire. Renvoie la commande à lancer.
-    retirer : parmi « python », « vc », « claude ». Les autres paramètres servent aux essais (dossier factice)."""
+    retirer : parmi « python », « vc », « claude », « obsidian ». Les autres paramètres servent aux essais (dossier factice)."""
     travail = tempfile.mkdtemp(prefix="Jarvis-desinstallation-")
     if autres is None:
         autres = traces_diverses() + (extras_personnels() if supprimer_extras else [])
     plan = {"dossier": dossier or jarvis_config.DOSSIER, "raccourcis": raccourcis() if liens is None else list(liens),
             "autres": list(autres), "cle": cle, "garde": garder_dans or "", "zip": fichier_zip or "",
             "python": "python" in retirer, "vc": "vc" in retirer, "claude": "claude" in retirer,
+            "obsidian": "obsidian" in retirer,
             "silencieux": bool(silencieux), "resultat": resultat or "", "taches": dossier is None}
     script, fichier_plan = os.path.join(travail, "desinstaller.ps1"), os.path.join(travail, "plan.json")
     with open(script, "w", encoding="utf-8-sig") as f:          # avec BOM : PowerShell lit bien les accents

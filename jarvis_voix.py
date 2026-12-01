@@ -221,6 +221,24 @@ def _decoder(fichier):
     return np.concatenate(morceaux).astype(np.int16)
 
 
+def _jouer_sd(echantillons, freq, quoi="voix"):
+    """sd.play sur la sortie choisie dans les Reglages (1.85) : "voix" ou "sons" (bips, carillons, alertes).
+    Rien de choisi, appareil debranche ou refus : la sortie de Windows, comme avant."""
+    peripherique = None
+    try:
+        import jarvis_audio_choix
+        peripherique = jarvis_audio_choix.index_sons() if quoi == "sons" else jarvis_audio_choix.index_voix()
+    except Exception:
+        peripherique = None
+    if peripherique is not None:
+        try:
+            sd.play(echantillons, freq, device=peripherique)
+            return
+        except Exception as erreur:
+            print("Sortie choisie indisponible (", erreur, ") : sortie de Windows.")
+    sd.play(echantillons, freq)
+
+
 def _jouer_echantillons(echantillons, freq=FREQ, interruption=None):
     """Joue le son. Si « interruption() » devient vraie, coupe et renvoie True."""
     global niveau, spectre
@@ -238,7 +256,7 @@ def _jouer_echantillons(echantillons, freq=FREQ, interruption=None):
         spectres = None
     duree = len(echantillons) / freq
     try:
-        sd.play(echantillons, freq)
+        _jouer_sd(echantillons, freq, "voix")
     except sd.PortAudioError as erreur:
         # la sortie son a changé depuis le lancement (casque débranché, enceinte Bluetooth...) : la liste des
         # appareils est relue, puis un second essai (vu le 30/11 : « Invalid device », Jarvis muet)
@@ -246,7 +264,7 @@ def _jouer_echantillons(echantillons, freq=FREQ, interruption=None):
         try:
             sd._terminate()
             sd._initialize()
-            sd.play(echantillons, freq)
+            _jouer_sd(echantillons, freq, "voix")
         except Exception:
             raise erreur
     debut = time.time()
@@ -329,7 +347,7 @@ def bip(attendre=True, toujours=False):
             t = np.linspace(0, duree, int(freq * duree), endpoint=False)
             enveloppe = np.minimum(1, np.minimum(t / 0.008, (duree - t) / 0.03))
             notes.append(VOLUME_BIP * np.sin(2 * np.pi * hz * t) * enveloppe)
-        sd.play(np.concatenate(notes).astype(np.float32), freq)
+        _jouer_sd(np.concatenate(notes).astype(np.float32), freq, "sons")
         if attendre:
             sd.wait()
     except Exception as erreur:
@@ -352,7 +370,7 @@ def bip_fin_ecoute():
             t = np.linspace(0, duree, int(freq * duree), endpoint=False)
             enveloppe = np.minimum(1, t / 0.005) * np.exp(-t * 22)        # attaque douce, s'éteint vite
             notes.append(VOLUME_FIN_ECOUTE * VOLUME_BIP * np.sin(2 * np.pi * hz * t) * enveloppe)
-        sd.play(np.concatenate(notes).astype(np.float32), freq)
+        _jouer_sd(np.concatenate(notes).astype(np.float32), freq, "sons")
     except Exception as erreur:
         print("Son de fin d'écoute impossible :", erreur)
 
@@ -371,7 +389,7 @@ def son_fini():
             t = np.linspace(0, duree, int(freq * duree), endpoint=False)
             enveloppe = np.minimum(1, t / 0.006) * np.exp(-t * 9)
             notes.append(0.25 * np.sin(2 * np.pi * hz * t) * enveloppe)
-        sd.play(np.concatenate(notes).astype(np.float32), freq)
+        _jouer_sd(np.concatenate(notes).astype(np.float32), freq, "sons")
         sd.wait()
     except Exception as erreur:
         print("Son de fin impossible :", erreur)

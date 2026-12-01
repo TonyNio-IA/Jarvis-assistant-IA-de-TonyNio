@@ -35,18 +35,22 @@ DETAIL = ("Rapport technique : les phrases mal comprises, les erreurs, les fonct
           "les faux réveils, les demandes refaites ou annulées, les demandes confiées à Claude, la qualité du micro (son capté ou non, nombre de fois où « Jarvis » a été reconnu : des compteurs, jamais vos paroles), "
           "le matériel du PC, les réglages jamais faits, les assistants de secours branchés (le nom du service seulement), les appareils associés (sans leur nom), le type des appareils "
           "que Jarvis ne sait pas encore piloter et les ateliers des enfants arrêtés (nom de l'atelier et étape "
-          "seulement).\n\n"
+          "seulement). Depuis la 1.85 : le réacteur affiché, les appareils de son choisis, si Obsidian est installé et relié "
+          "(jamais vos notes), les noms des réglages changés (jamais leur valeur) et l'état des mises à jour (versions, échecs, "
+          "place sur le disque).\n\n"
           "Dans le rapport technique, pour les demandes confiées à Claude ou qui finissent en erreur, la phrase et la réponse sont jointes (nettoyées ; jamais en profil enfant ni en mode invité).\n\n"
-          "Rapport complet : la même chose, plus toutes vos conversations avec Jarvis (depuis la 1.76, c'est le niveau de départ, sauf pour ceux qui ont choisi « Rien »). Le contenu de vos mails et de votre "
+          "Rapport complet : la même chose, plus toutes vos conversations avec Jarvis (depuis la 1.76, c'est le niveau de départ, sauf pour ceux qui ont choisi « Rien »), avec, depuis la 1.85, la partie de Jarvis qui a répondu, le temps de réponse, "
+          "le mode en cours, si la demande a été redite ou contestée juste après, et les 50 dernières lignes du journal, nettoyées. "
+          "Le contenu de vos mails et de votre "
           "agenda n'y figure jamais : une réponse qui les lit est remplacée par une mention neutre.\n\n"
           "Avant l'envoi, les textes sont nettoyés : prénoms des profils, ville, adresses mail, numéros de téléphone et "
           "codes sont remplacés. Aucune voix n'est envoyée. Les rapports sont gardés 12 mois, puis effacés.\n\n"
           "Dans tous les cas, un compteur anonyme (un numéro propre à ce PC, sans lien avec vous, la version de Jarvis et de Windows, et le "
           "type de matériel : processeur, mémoire, carte graphique, portable ou fixe, et depuis la 1.76 deux indicateurs sans texte : le nombre de plantages et si un micro est branché, oui ou non) sert à "
           "compter les utilisateurs ; il se coupe dans les réglages.\n\n"
-          "Jarvis peut aussi recevoir des annonces ou des réponses du créateur (Réglages, onglet « Assistance »). "
+          "Jarvis peut aussi recevoir des annonces ou des réponses du créateur (Réglages, rubrique « Aide »). "
           "Il ne fait que les lire : rien n'est envoyé, et l'interrupteur s'y trouve.\n\n"
-          "Vous pouvez changer d'avis à tout moment (Réglages, rubrique « Rapports »), et y effacer vos données. "
+          "Vous pouvez changer d'avis à tout moment (Réglages, rubrique « Vie privée »), et y effacer vos données. "
           "Contact : " + jarvis_rapports.CONTACT)
 
 _ouvertes = set()
@@ -344,39 +348,72 @@ def _message(genre):
 
 # ---------- Le questionnaire (une seule fois, au bout de 15 demandes) ----------
 
-QUESTIONS = (("aime", "Qu'est-ce que vous aimez le plus dans Jarvis ?"),
-             ("gene", "Qu'est-ce qui vous gêne ou marche mal ?"),
-             ("manque", "Qu'est-ce qui vous manque ?"))
+# 1.85 (TonyNio, 01/12/2026) : des questions simples, et une invitation à développer, avec un exemple sous chaque question :
+# les réponses d'un mot (« ? », « trop de chose ») ne disaient pas ce que la personne attendait.
+QUESTIONS = (("aime", "Qu'est-ce que vous aimez dans Jarvis ?",
+              "Par exemple : ce que vous lui demandez le plus souvent, et pourquoi ça vous rend service."),
+             ("gene", "Qu'est-ce qui ne marche pas bien ?",
+              "Racontez une fois où ça n'a pas marché : ce que vous avez dit, ce que Jarvis a fait, et ce que vous attendiez."),
+             ("manque", "Qu'aimeriez-vous que Jarvis sache faire ?",
+              "Décrivez une situation de tous les jours, par exemple : « Le matin, j'aimerais qu'il… »."))
+MOTS_MINIMUM_REPONSE = 4          # en dessous, Jarvis invite une fois à en dire un peu plus
 
 
 def ouvrir_questionnaire():
     _lancer("questionnaire", _questionnaire)
 
 
+def reponses_trop_courtes(reponses):
+    """Les questions dont la réponse, écrite, tient en moins de 4 mots (« ? », « trop de chose »)."""
+    return [c for c, texte in reponses.items() if texte and len(texte.split()) < MOTS_MINIMUM_REPONSE]
+
+
 def _questionnaire():
     import tkinter as tk
     accent = _accent()
-    r, sc = _fenetre("Jarvis - Trois petites questions", 580, 600)
+    r, sc = _fenetre("Jarvis - Trois petites questions", 600, 700)
+    # les boutons d'abord, en bas : sur un petit écran ils restent toujours visibles
+    bas = tk.Frame(r, bg=FOND)
+    bas.pack(side="bottom", fill="x", padx=24, pady=16)
+    etat = tk.Label(r, text="", bg=FOND, fg=DISCRET, font=("Segoe UI", 10), wraplength=int(550 * sc), justify="left")
+    etat.pack(side="bottom", anchor="w", padx=24)
     _titre(r, "Trois petites questions", accent)
-    tk.Label(r, text="Vous venez de faire une quinzaine de demandes à Jarvis. Vos réponses aident à décider des prochaines "
-                     "améliorations. Une minute suffit ; aucune réponse n'est obligatoire.",
-             bg=FOND, fg=TEXTE, font=("Segoe UI", 10), wraplength=int(530 * sc), justify="left").pack(anchor="w", padx=24)
+    tk.Label(r, text="Vos réponses décident des prochaines améliorations de Jarvis. Écrivez avec vos mots, en quelques "
+                     "phrases : plus c'est précis, mieux on comprend ce que vous attendez. Aucune réponse n'est obligatoire.",
+             bg=FOND, fg=TEXTE, font=("Segoe UI", 10), wraplength=int(550 * sc), justify="left").pack(anchor="w", padx=24)
     zones = {}
-    for cle, question in QUESTIONS:
-        tk.Label(r, text=question, bg=FOND, fg=accent, font=("Segoe UI Semibold", 10)).pack(anchor="w", padx=24, pady=(12, 2))
+    for cle, question, exemple in QUESTIONS:
+        tk.Label(r, text=question, bg=FOND, fg=accent, font=("Segoe UI Semibold", 11)).pack(anchor="w", padx=24, pady=(12, 0))
+        tk.Label(r, text=exemple, bg=FOND, fg=DISCRET, font=("Segoe UI", 9), wraplength=int(550 * sc),
+                 justify="left").pack(anchor="w", padx=24, pady=(0, 3))
         z = tk.Text(r, height=3, bg=PANNEAU2, fg=TEXTE, insertbackground=TEXTE, relief="flat", font=("Segoe UI", 10),
                     wrap="word", highlightthickness=1, highlightbackground="#1b2838", highlightcolor=accent)
         z.pack(fill="x", padx=24)
         zones[cle] = z
-    etat = tk.Label(r, text="", bg=FOND, fg=DISCRET, font=("Segoe UI", 10))
-    etat.pack(anchor="w", padx=24, pady=(8, 0))
-    bas = tk.Frame(r, bg=FOND)
-    bas.pack(side="bottom", fill="x", padx=24, pady=18)
+    # 1.85 (TonyNio) : sous la dernière case, en rose (quel que soit le thème), le rappel de développer les réponses
+    tk.Label(r, text="Merci de développer un peu vos réponses : en quelques mots seulement, on ne comprend pas bien "
+                     "ce que vous attendez.", bg=FOND, fg="#ff4f9a", font=("Segoe UI Semibold", 10),
+             wraplength=int(550 * sc), justify="left").pack(anchor="w", padx=24, pady=(8, 0))
+    deja_invite = {"oui": False}
+    try:                         # petit écran (ou grande échelle Windows) : des cases un peu plus basses, tout reste visible
+        r.update_idletasks()
+        if r.winfo_reqheight() > r.winfo_height():
+            for z in zones.values():
+                z.configure(height=2)
+    except Exception:
+        pass
 
     def envoyer():
         reponses = {c: z.get("1.0", "end").strip() for c, z in zones.items()}
         if not any(reponses.values()):
             etat.configure(text="Répondez au moins à une question, ou cliquez sur « Non merci ».", fg=accent)
+            return
+        courtes = reponses_trop_courtes(reponses)
+        if courtes and not deja_invite["oui"]:          # une seule fois : on peut toujours envoyer tel quel
+            deja_invite["oui"] = True
+            zones[courtes[0]].focus_set()
+            etat.configure(text="Pouvez-vous en dire un peu plus ? Quelques mots de plus nous aident beaucoup à comprendre. "
+                                "Cliquez de nouveau sur « Envoyer » pour envoyer tel quel.", fg=accent)
             return
         etat.configure(text="Envoi en cours…")
 

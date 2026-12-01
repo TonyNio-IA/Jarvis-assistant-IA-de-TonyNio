@@ -965,12 +965,12 @@ def _conversation(s):
     if re.fullmatch(r"(?:qui es[- ]tu|tu es qui|tu es quoi|qui est jarvis|c'est quoi jarvis|qu'est[- ]ce que tu es|"
                     r"comment tu t'appelles|comment t'appelles[- ]tu|tu t'appelles comment|quel est ton nom|presente[- ]toi|"
                     r"presentez[- ]vous|comment vous appelez[- ]vous|qui etes[- ]vous)", s):
-        return ("Je m'appelle Jarvis, ton assistant vocal. Je tourne sur ton PC : je réponds à l'heure, à la météo, aux "
+        return __import__("jarvis_nom_appel").se_presenter(("Je m'appelle Jarvis, ton assistant vocal. Je tourne sur ton PC : je réponds à l'heure, à la météo, aux "
                 "calculs, je gère tes minuteurs, tes rappels, ta musique, tes applications et tes fenêtres. "
                 "Dis : qu'est-ce que tu sais faire, pour en savoir plus.") if not _vous() else (
                 "Je m'appelle Jarvis, votre assistant vocal. Je tourne sur votre PC : je réponds à l'heure, à la météo, "
                 "aux calculs, je gère vos minuteurs, vos rappels, votre musique, vos applications et vos fenêtres. "
-                "Dites : qu'est-ce que tu sais faire, pour en savoir plus.")
+                "Dites : qu'est-ce que tu sais faire, pour en savoir plus."))
     if re.fullmatch(r"bonne (?:journee|soiree|apres[- ]midi|matinee|semaine|fin de journee|week[- ]end)(?: jarvis)?", s):
         return _tu("Merci, à toi aussi !", "Merci, à vous aussi !")
     if re.fullmatch(r"(?:tu es la|t'es la|tu m'entends|tu m'entend|tu m'ecoutes|est[- ]ce que tu m'entends|"

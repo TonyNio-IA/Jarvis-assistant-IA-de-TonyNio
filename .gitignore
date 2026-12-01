@@ -105,3 +105,17 @@ guide_gemini.flag
 usb-test-178/
 usb-test-178.zip
 essais/tous_les_essais.json
+alertes.json
+alertes.json.tmp
+audio_choix.json
+audio_choix.json.tmp
+obsidian_auto.json
+obsidian_auto.json.tmp
+routines_prog.json
+routines_prog.json.tmp
+veille.json
+veille.json.tmp
+taches_fond.json
+taches_fond.json.tmp
+nom_appel.json
+nom_appel.json.tmp

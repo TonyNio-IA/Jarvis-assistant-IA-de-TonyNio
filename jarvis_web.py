@@ -318,11 +318,11 @@ _NAVIGATION = [
     # « fait défiler », « c'est défilé », « ces défilés » : façons dont « fais défiler » est souvent entendu
     (r"(?:fais |fait |faire |c'est |ces |ses |sais |s'est )?(?:défiler|défile|defile|defiler|défilé|défilés|défilée)"
      r"(?: la page| encore| un peu)?(?: vers le bas| en bas)?|descends|descend|descends la page|plus bas|"
-     r"page vers le bas|(?:fais|fait) descendre(?: la page)?", (0x22,), "C'est fait."),
+     r"page vers le bas|(?:fais|fait) descendre(?: la page)?", (0x22,), "Je fais défiler."),
     # « remont », « re monte », « romande », « romante » : façons dont « remonte » est souvent entendu
     (r"(?:fais |fait |faire )?(?:défiler|défile|defile|défilé)(?: la page)? vers le haut|remonte|remontes|remont|"
      r"re monte|romande|romante|remonte la page|remonte un peu|plus haut|page vers le haut|"
-     r"(?:fais|fait) remonter(?: la page)?", (0x21,), "C'est fait."),
+     r"(?:fais|fait) remonter(?: la page)?", (0x21,), "Je remonte la page."),
     (r"(?:va |remonte |retourne )?(?:tout en haut|en haut de la page|au début de la page|au debut de la page)",
      (0x24,), "Je remonte en haut."),
     (r"(?:va |descends )?(?:tout en bas|en bas de la page|à la fin de la page|a la fin de la page)", (0x23,),

@@ -493,7 +493,7 @@ def repondre(textes, propre, demander_confirmation=None):
     for t in versions:
         for motif, tu, vous in _CAUSETTE:
             if motif.search(t):
-                return _tu(tu, vous)
+                return __import__("jarvis_nom_appel").se_presenter(_tu(tu, vous))   # nom perso (1.85)
         r = _traduction(t)
         if r:
             return r

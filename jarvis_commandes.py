@@ -386,11 +386,17 @@ def _commande_ville(brut):
     nom, indice = _separer_indice(nom)           # « Saint-Martin, dans la Manche » : la ville et son département
     if (not nom and not code) or len(nom.split()) > 5 or len(indice.split()) > 6:
         return None
-    try:
-        choix = _commune_code_postal(nom, code) if code else None
-        if not choix and nom:
-            choix = _chercher_ville(nom, indice)
-    except Exception:
+    choix = None
+    for essai in range(2):                       # 1.85 : un service en ligne qui hoquette est réessayé une fois
+        try:
+            choix = _commune_code_postal(nom, code) if code else None
+            if not choix and nom:
+                choix = _chercher_ville(nom, indice)
+            break
+        except Exception:
+            if essai == 0:
+                time.sleep(1)
+                continue
         return "Je n'arrive pas à vérifier cette ville pour le moment. Réessaie quand la connexion sera revenue."
     if not choix and not nom:
         return f"Plusieurs communes ont le code postal {code}. Dis-moi aussi le nom de la ville, par exemple : ma ville est Toulouse, 31000."
@@ -479,8 +485,13 @@ def _commande_meteo(t, brut):
 # ---------- Volume et lecture ----------
 
 def _volume():
-    from pycaw.pycaw import AudioUtilities
-    return AudioUtilities.GetSpeakers().EndpointVolume
+    """Le volume du haut-parleur choisi dans les Reglages (1.85), sinon celui de Windows."""
+    try:
+        import jarvis_audio_choix
+        return jarvis_audio_choix.volume_choisi()
+    except Exception:
+        from pycaw.pycaw import AudioUtilities
+        return AudioUtilities.GetSpeakers().EndpointVolume
 
 
 _PLUS_MOINS_FORT = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:mets|met|parle|parles|mets le son|mets le volume)\s+)?"
@@ -570,7 +581,7 @@ def _commande_lecture(t):
             or re.search(rf"\b{media}\b.*\b(en pause|sur pause)\b", t) \
             or re.search(r"^(mets (en |sur )?pause|pause|lecture|reprends)$", t):
         _touche(0xB3)
-        return "C'est fait."
+        return "Je l'ai lancé, mais je ne peux pas le confirmer."
     return None
 
 
@@ -1500,8 +1511,9 @@ def _executer_alimentation(action):
     if action == "maj":
         return jarvis_maj.installer()
     if action == "effacer_memoire":
-        jarvis_memoire.tout_effacer()
-        return "C'est fait, ma mémoire est vide."
+        if not jarvis_memoire.tout_effacer():
+            return "Je n\'ai pas réussi à vider ma mémoire : le fichier n\'a pas pu être mis à jour."
+        return "C\'est fait, ma mémoire est vide."
     if action == "bonne_nuit":
         programmes = [p for _, p, _ in A_FERMER if p != NAVIGATEUR] + [p for p, _ in _navigateurs_a_fermer()]
         for programme in dict.fromkeys(programmes):
@@ -1773,7 +1785,7 @@ def taper(texte, pause=None):
 def _commande_dictee(t, brut):
     if re.match(r"\W*(appuie sur|tape|fais) entrée\W*$", t) or re.match(r"\W*(valide|envoie)\W*$", t):
         _touche(0x0D)
-        return "C'est fait."
+        return "Je l'ai lancé, mais je ne peux pas le confirmer."
     # « tap » : c'est ainsi que « tape » est parfois entendu
     # « dicte » est parfois entendu « dites » (mais « dites-moi » est une question, pas une dictée)
     m = re.match(r"\W*(?:dicte|dictes|dictée|dicter|dites(?![- ]?(?:moi|nous)\b)|saisis|tape|tapes|tap|écris ceci|ecris ceci|"
@@ -2079,7 +2091,12 @@ def mot_court(texte):
     t = _propre(texte).strip(" ,;:")
     if len(t.split()) >= 2 and t != texte.lower().strip(" ,;:.!?"):
         return True                               # « Lisa » corrigé en « lis ça » : une vraie commande
-    return t in MOTS_COURTS or jarvis_pratique.rapide(t) or jarvis_web.rapide(t)
+    if t in MOTS_COURTS or jarvis_pratique.rapide(t) or jarvis_web.rapide(t):
+        return True
+    try:                                           # « orange. », « musique. » : vus sur le Drive le 01/12/2026 (1.85)
+        return __import__("jarvis_demandes185").reecrire(t) is not None
+    except Exception:
+        return False
 
 
 MODE_LEGER = False      # PC lent (décidé par jarvis_claude) : plus de commandes prises sans Whisper
@@ -2289,7 +2306,7 @@ def _commande_reglage_micro(t, annoncer):
                 time.sleep(0.05)
             choix, phrase = reglage_selon_bruit(niveaux)
             if choix:
-                jarvis_reglages_ui.regler("micro", choix)
+                jarvis_reglages_ui.regler("micro", choix, annulable=True)
                 print(f"(Micro réglé sur « {choix} » d'après le bruit de la pièce.)")
         except Exception as erreur:
             print("Réglage du micro :", type(erreur).__name__, erreur)
@@ -2319,7 +2336,9 @@ def commande_micro(t):
         deja = not jarvis_claude.micro_coupe
         jarvis_claude.regler_micro(False)
         print("(Micro rallumé.)")
-        reponse = "Mon micro est déjà allumé, je t'écoute." if deja else "C'est fait, je t'écoute de nouveau."
+        reponse = ("Mon micro est déjà allumé, je t'écoute." if deja else
+                   ("C'est fait, je t'écoute de nouveau." if not jarvis_claude.micro_coupe else
+                    "Je l'ai lancé, mais le micro est toujours coupé : ça n'a pas marché."))
         import jarvis_voix
         if jarvis_voix.mode_nuit():
             reponse += " Je réponds par écrit parce que je suis en mode nuit : dis « désactive le mode nuit » pour que je reparle."
@@ -2458,13 +2477,19 @@ def _commande_message_createur(t, brut):
     return "Oui, je t'écoute."
 
 
+DERNIER_MODULE = {"nom": ""}      # 1.85 : quelle partie de Jarvis a répondu (pour le rapport complet)
+
+
 def commande_instantanee(textes, annoncer=None):
     """Comme _commande_instantanee, avec le suivi de la conversation : « et demain ? » juste après la date ou la
     météo devient la demande complète (voir jarvis_comprendre.suivi)."""
     if dictee_createur_en_attente():             # « Oui, je t'écoute. » : cette phrase est le message
         return _suite_dictee_createur(textes)
     textes = jarvis_comprendre.suivi(textes, _propre) or textes
+    DERNIER_MODULE["nom"] = ""
     reponse = _commande_instantanee(textes, annoncer)
+    if reponse and not DERNIER_MODULE["nom"]:
+        DERNIER_MODULE["nom"] = "commandes"
     try:                                           # historique des actions (« qu'est-ce que tu as fait ? »)
         import jarvis_permissions
         brut = next((b for b in textes if b), "")
@@ -2542,21 +2567,39 @@ def _commande_instantanee(textes, annoncer=None):
                 continue
             t = _propre(brut)
             try:
-                reponse = (__import__("jarvis_proche").suite(t)                      # réponse à « tu veux X ou Y ? » (1.78)
-                           or __import__("jarvis_routines").commande(t, lambda ph: commande_instantanee([ph], annoncer),
-                                                                  confirmation_en_attente, enfant=jarvis_enfant.actif(),
-                                                                  invite=jarvis_extras.invite())     # routines vocales (1.78)
-                           or __import__("jarvis_regles").commande(t, demander_confirmation)
-                           or __import__("jarvis_regles").refus_local(t)
-                           or __import__("jarvis_jeux").commande(t)
-                           or __import__("jarvis_decisions").commande(brut)                    # décisions et contradictions (1.82)
-                           or __import__("jarvis_permissions").commande(t, demander_confirmation)
-                           or __import__("jarvis_modules").commande(t, demander_confirmation)
-                           or __import__("jarvis_mission").commande(t, demander_confirmation)
-                           or __import__("jarvis_musique_locale").commande(
-                               t, enfant=jarvis_enfant.actif(), invite=jarvis_extras.invite())   # « mets ma musique » (1.81)
-                           or __import__("jarvis_demandes").commande(t)
-                           or __import__("jarvis_demandes175").commande(t, brut))
+                # 1.85 : les mêmes commandes, dans le même ordre, mais Jarvis retient laquelle a répondu (rapport complet)
+                enfant_, invite_ = jarvis_enfant.actif(), jarvis_extras.invite()
+                chaine = (
+                    ("proche", lambda: __import__("jarvis_proche").suite(t)),                  # réponse à « tu veux X ou Y ? » (1.78)
+                    ("dossier_rapports", lambda: __import__("jarvis_dossier_rapports").commande(t, enfant=enfant_, invite=invite_)),
+                    ("veille", lambda: __import__("jarvis_veille").commande(t, enfant=enfant_, invite=invite_)),
+                    ("nom_appel", lambda: __import__("jarvis_nom_appel").commande(t, enfant=enfant_, invite=invite_)),
+                    ("boutons", lambda: __import__("jarvis_boutons").commande(t, enfant=enfant_, invite=invite_)),
+                    ("recherche_web", lambda: __import__("jarvis_recherche_web").commande(t, enfant=enfant_)),
+                    ("routines_prog", lambda: __import__("jarvis_routines_prog").commande(t, enfant=enfant_, invite=invite_)),
+                    ("routines", lambda: __import__("jarvis_routines").commande(
+                        t, lambda ph: commande_instantanee([ph], annoncer), confirmation_en_attente, enfant=enfant_,
+                        invite=invite_)),
+                    ("regles", lambda: __import__("jarvis_regles").commande(t, demander_confirmation)),
+                    ("regles_refus", lambda: __import__("jarvis_regles").refus_local(t)),
+                    ("jeux", lambda: __import__("jarvis_jeux").commande(t)),
+                    ("decisions", lambda: __import__("jarvis_decisions").commande(brut)),        # décisions et contradictions (1.82)
+                    ("permissions", lambda: __import__("jarvis_permissions").commande(t, demander_confirmation)),
+                    ("modules", lambda: __import__("jarvis_modules").commande(t, demander_confirmation)),
+                    ("mission", lambda: __import__("jarvis_mission").commande(t, demander_confirmation)),
+                    ("demandes185", lambda: __import__("jarvis_demandes185").commande(
+                        t, lambda ph: _commande_instantanee([ph], annoncer))),                 # variantes vues sur le Drive (1.85)
+                    ("musique_locale", lambda: __import__("jarvis_musique_locale").commande(t, enfant=enfant_, invite=invite_)),
+                    ("demandes", lambda: __import__("jarvis_demandes").commande(t)),
+                    ("demandes175", lambda: __import__("jarvis_demandes175").commande(t, brut)),
+                )
+                reponse = None
+                for nom_module, appel in chaine:
+                    reponse = appel()
+                    if reponse:
+                        if not DERNIER_MODULE.get("nom"):
+                            DERNIER_MODULE["nom"] = nom_module
+                        break
             except Exception as erreur:
                 print("Demandes (1.74/1.75) :", erreur)
                 reponse = None

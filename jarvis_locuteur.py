@@ -566,7 +566,11 @@ def commande(t, demander_confirmation=None):
         _enregistrer(actif)
         oublier_echantillons(actif)
         _apprentissage.update(profil=None, reste=0)
-        return "C'est fait, j'ai oublié ta voix."
+        with _verrou:
+            reste_la = actif in _charger()
+        if reste_la:
+            return "Je l\'ai lancé, mais ta voix est toujours enregistrée."
+        return "C\'est fait, j\'ai oublié ta voix."
     if re.search(r"\b(reconnais|connais|sais)\b", t):
         nombre = len(_charger().get(actif) or [])
         if nombre >= 3:

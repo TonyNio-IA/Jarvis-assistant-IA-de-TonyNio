@@ -81,7 +81,9 @@ def commande(t, demander_confirmation=None, enfant=False, invite=False):
 
         def faire():
             jarvis_annonces.effacer()
-            return "C'est fait, j'ai effacé tes notifications."
+            if jarvis_annonces.historique():
+                return "Je l\'ai lancé, mais il reste des notifications."
+            return "C\'est fait, j\'ai effacé tes notifications."
         if demander_confirmation:
             demander_confirmation(faire)
             return _tv(f"J'efface tes {total} notification{'s' if total > 1 else ''} ? Dis oui.",
@@ -89,7 +91,9 @@ def commande(t, demander_confirmation=None, enfant=False, invite=False):
         return faire()
     if not manque and _LUES.search(n):
         jarvis_annonces.marquer_lu()
-        return "C'est fait, tes notifications sont marquées comme lues."
+        if jarvis_annonces.non_lues():
+            return "Je l\'ai lancé, mais des notifications ne sont pas marquées comme lues."
+        return "C\'est fait, tes notifications sont marquées comme lues."
     historique = jarvis_annonces.historique()                       # la plus récente en premier
     if not historique:
         return _tv("Tu n'as aucune notification.", "Vous n'avez aucune notification.")

@@ -255,6 +255,58 @@ def placer(hwnd, cote):
     user32.SetWindowPos(hwnd, None, x, y, l, h, 0x0004 | 0x0040)
 
 
+# ----- 1.85 : Jarvis regarde si l'action a vraiment eu lieu avant de dire « c'est fait » -----
+
+PHRASE_NON_VERIFIE = "Je l'ai lancé, mais je ne peux pas le confirmer."
+
+
+def _constate(verifie, attente=1.5):
+    """True : le contrôle voit l'état voulu (on attend un peu qu'il arrive). False : il ne le voit pas.
+    None : impossible à contrôler (Windows ne répond pas, fenêtre disparue...)."""
+    fin = time.time() + attente
+    try:
+        while True:
+            if verifie():
+                return True
+            if time.time() >= fin:
+                return False
+            time.sleep(0.1)
+    except Exception:
+        return None
+
+
+def _controle_placement(hwnd, cote):
+    zone = ctypes.wintypes.RECT()
+    user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(zone), 0)
+    r = ctypes.wintypes.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.byref(r)):
+        raise OSError("fenêtre illisible")
+    largeur, hauteur = zone.right - zone.left, zone.bottom - zone.top
+    if cote in ("gauche", "droite"):
+        return (r.right - r.left) <= largeur * 0.6
+    return (r.bottom - r.top) <= hauteur * 0.6
+
+
+_CONTROLES = {}     # action -> contrôle (rempli plus bas, une fois les actions définies)
+
+
+def verifier_action(action, hwnd, nom, phrase_ok, *args):
+    """Phrase à dire pour une action de fenêtre : la phrase d'origine si le contrôle la confirme, un échec clair
+    si la fenêtre n'a pas changé, ou « je ne peux pas le confirmer » quand on ne peut pas regarder."""
+    controle = _CONTROLES.get(action)
+    if controle is None:
+        return phrase_ok
+    etat = _constate(lambda: controle(hwnd, *args))
+    if etat is True:
+        return phrase_ok
+    nom = nom or "la fenêtre"
+    if etat is None:
+        return PHRASE_NON_VERIFIE
+    if action is fermer:
+        return f"Je l'ai demandé, mais {nom} est encore ouverte : elle te propose peut-être d'enregistrer."
+    return f"Je l'ai demandé, mais {nom} n'a pas changé : ça n'a pas marché."
+
+
 class _InfoEcran(ctypes.Structure):
     _fields_ = [("cbSize", ctypes.c_ulong), ("ecran", ctypes.wintypes.RECT), ("travail", ctypes.wintypes.RECT),
                 ("drapeaux", ctypes.c_ulong)]
@@ -325,6 +377,21 @@ def fenetre_precedente():
     _touche(0x12, 0x09)                           # Alt + Tab
 
 
+def _premier_plan():
+    return user32.GetForegroundWindow()
+
+
+def _classe(hwnd):
+    tampon = ctypes.create_unicode_buffer(64)
+    if not hwnd or not user32.GetClassNameW(hwnd, tampon, 64):
+        raise OSError("classe illisible")
+    return tampon.value
+
+
+def _bureau_visible():
+    return _classe(_premier_plan()) in ("WorkerW", "Progman")
+
+
 # ---------- Commandes à la voix ----------
 
 _AGRANDIR = (r"\b(agrandis|agrandir|agrandit|maximise|maximiser)\b|"
@@ -383,24 +450,38 @@ def commande(t):
     if re.search(_AUTRE_SUJET, t):
         return None
     if re.search(_BUREAU, t):
-        afficher_bureau()
-        return "Voilà le bureau."
+        afficher_bureau()                              # 1.85 : on regarde si le bureau est bien devant
+        etat = _constate(_bureau_visible)
+        if etat is None:
+            return PHRASE_NON_VERIFIE
+        return "Voilà le bureau." if etat else "Je l'ai demandé, mais le bureau ne s'est pas affiché : ça n'a pas marché."
     if re.search(_SUIVANTE, t):
-        fenetre_precedente()
-        return "C'est fait."
+        try:
+            avant = _premier_plan()
+        except Exception:
+            avant = None
+        fenetre_precedente()                           # 1.85 : on regarde si une autre fenêtre est passée devant
+        etat = None if avant is None else _constate(lambda: _premier_plan() not in (0, None, avant))
+        if etat is None:
+            return PHRASE_NON_VERIFIE
+        return "C'est fait." if etat else "Je l'ai demandé, mais la fenêtre de devant n'a pas changé : ça n'a pas marché."
     ecran = re.search(_AUTRE_ECRAN, t)                 # 1.81 : « déplace la fenêtre sur l'autre écran »
     if ecran and re.search(_VERBE_ECRAN, t):
         sens = "droite" if re.search(r"\bdroite\b", t) else "gauche" if re.search(r"\bgauche\b", t) else "autre"
         hwnd, nom = _cible(t[:ecran.start()] + " " + t[ecran.end():])
         if hwnd is None:
             return None if nom is None else "Aucune fenêtre n'est active."
+        avant = _ecran_de(hwnd)
         resultat = vers_autre_ecran(hwnd, sens)
+        if resultat == "ok":                           # 1.85 : on regarde sur quel écran la fenêtre est vraiment
+            return verifier_action(vers_autre_ecran, hwnd, nom, (
+                f"C'est fait, {nom or 'la fenêtre'} est sur l'autre écran." if sens == "autre" else
+                f"C'est fait, {nom or 'la fenêtre'} est sur l'écran de {sens}."), avant)
         if resultat == "un_seul":
             return "Je ne vois qu'un seul écran sur ce PC : je ne peux pas déplacer la fenêtre."
         if resultat == "deja":
             return f"{nom or 'La fenêtre'} est déjà sur l'écran de {'droite' if sens == 'droite' else 'gauche'}."
-        return f"C'est fait, {nom or 'la fenêtre'} est sur l'autre écran." if sens == "autre" else \
-            f"C'est fait, {nom or 'la fenêtre'} est sur l'écran de {sens}."
+        return PHRASE_NON_VERIFIE
     for motif, action, phrase in ((_PLACER, None, None), (_AGRANDIR, agrandir, "J'agrandis {}."),
                                   (_DEVANT, premier_plan, "Voilà {}."), (_REDUIRE, reduire, "Je réduis {}."),
                                   (_RESTAURER, restaurer, "C'est fait pour {}."), (_FERMER, fermer, "Je ferme {}.")):
@@ -417,11 +498,28 @@ def commande(t):
             cote = {"à gauche": "gauche", "à droite": "droite", "en haut": "haut", "en bas": "bas"}[
                 re.search(r"à gauche|à droite|en haut|en bas", t).group(0)]
             placer(hwnd, cote)
-            return f"C'est fait, {nom} est {'en ' + cote if cote in ('haut', 'bas') else 'à ' + cote}."
+            return verifier_action(placer, hwnd, nom, f"C'est fait, {nom} est {'en ' + cote if cote in ('haut', 'bas') else 'à ' + cote}.", cote)
         # « ferme » tout seul ne ferme rien : il faut dire quoi (« la fenêtre », « ça », un nom d'application)
         if action is fermer and hwnd == active() and not re.search(
                 r"\b(fenêtre|ça|ca|cela|application|appli)\b", t) and trouver_nom(t, SEUIL_FERMER) is None:
             return None
         action(hwnd)
-        return phrase.format(nom)
+        return verifier_action(action, hwnd, nom, phrase.format(nom))
     return None
+
+
+def _ecran_de(hwnd):
+    user32.MonitorFromWindow.restype = ctypes.c_void_p
+    user32.MonitorFromWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    return user32.MonitorFromWindow(hwnd, 2)
+
+
+_CONTROLES.update({
+    vers_autre_ecran: lambda h, avant: _ecran_de(h) != avant,
+    agrandir: lambda h: bool(user32.IsZoomed(h)),
+    reduire: lambda h: bool(user32.IsIconic(h)),
+    restaurer: lambda h: not user32.IsIconic(h) and not user32.IsZoomed(h),
+    premier_plan: lambda h: user32.GetForegroundWindow() == h,
+    fermer: lambda h: not user32.IsWindow(h),
+    placer: _controle_placement,
+})

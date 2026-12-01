@@ -13,9 +13,21 @@ PROVISOIRE = os.path.join(tempfile.gettempdir(), "essai_preferences.json")
 ATTENDU = os.path.join(tempfile.gettempdir(), "essai_preferences_attendu.json")
 
 
+def isoler():
+    """Les reglages gardes ailleurs que dans preferences.json (alertes, routines programmees) vont aussi dans des
+    fichiers provisoires : l'essai ne touche jamais aux vrais fichiers de Jarvis."""
+    import jarvis_alertes
+    import jarvis_routines_prog
+    jarvis_alertes._fichier_force = os.path.join(tempfile.gettempdir(), "essai_alertes.json")
+    jarvis_routines_prog.FICHIER = os.path.join(tempfile.gettempdir(), "essai_routines_prog.json")
+    import jarvis_veille
+    jarvis_veille.FICHIER = os.path.join(tempfile.gettempdir(), "essai_veille.json")
+
+
 def phase_a():
     import jarvis_reglages_ui as r
     r.FICHIER = PROVISOIRE
+    isoler()
     if os.path.exists(PROVISOIRE):
         os.remove(PROVISOIRE)
     r.charger()
@@ -47,6 +59,7 @@ def phase_a():
 def phase_b():
     import jarvis_reglages_ui as r
     r.FICHIER = PROVISOIRE
+    isoler()
     r.charger()
     with open(ATTENDU, encoding="utf-8") as f:
         attendu = json.load(f)

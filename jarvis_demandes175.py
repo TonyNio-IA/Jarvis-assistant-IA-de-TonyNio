@@ -609,6 +609,24 @@ def ouvrir_par_nom(s):
     # 1.81 : « ouvre mon dossier téléchargements / documents » : ce sont les dossiers habituels eux-mêmes, pas un dossier à chercher dedans
     if genre in ("dossier", "repertoire") and _norm_nom(nom) in ("telechargements", "telechargement", "documents", "bureau"):
         return None
+    # 1.85 (PC 9283e4, Drive du 01/12/2026) : « ouvre mon dossier musique » proposait trois dossiers « musique » d'un
+    # programme (plugins) au lieu du dossier Musique de Windows. Musique, Images et Vidéos : le dossier de Windows lui-même
+    # (même s'il a été déplacé, dans Documents ou OneDrive par exemple).
+    speciaux = {"musique": ("shell:My Music", "Musique"), "musiques": ("shell:My Music", "Musique"),
+                "ma musique": ("shell:My Music", "Musique"), "mes musiques": ("shell:My Music", "Musique"),
+                "images": ("shell:My Pictures", "Images"), "image": ("shell:My Pictures", "Images"),
+                "mes images": ("shell:My Pictures", "Images"), "photos": ("shell:My Pictures", "Images"),
+                "mes photos": ("shell:My Pictures", "Images"), "photo": ("shell:My Pictures", "Images"),
+                "videos": ("shell:My Video", "Vidéos"), "video": ("shell:My Video", "Vidéos"),
+                "mes videos": ("shell:My Video", "Vidéos")}
+    if genre in ("dossier", "repertoire") and _norm_nom(nom) in speciaux:
+        lien, nom_aff = speciaux[_norm_nom(nom)]
+        import os
+        try:
+            os.startfile(lien)
+            return f"J'ouvre le dossier {nom_aff} de Windows."
+        except Exception:
+            pass                                   # sinon, la recherche habituelle ci-dessous
     if not nom or nom in _PAS_NOMS or any(nom.startswith(p + " ") for p in ("sur ", "la ")):
         return None
     _GENRES_NOMS = ("facture", "devis", "contrat", "cv", "courrier", "lettre", "tableau")

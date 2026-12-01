@@ -212,7 +212,15 @@ REGLAGES = [
     ("francais", "Profils", "Vidéos des enfants : en français seulement", "bool", "jarvis_enfant", "FRANCAIS_SEULEMENT", None),
     ("alertes", "Alertes", "Annoncer les alertes météo", "bool", "jarvis_vigilance", "ACTIVE", None),
     ("niveau_alertes", "Alertes", "À partir de la vigilance", "choix", "jarvis_vigilance", "NIVEAU_MIN", [("jaune", 2), ("orange", 3), ("rouge", 4)]),
+    ("alertes_materiel", "Alertes", "Me prévenir à la voix quand le PC est trop sollicité", "bool", "jarvis_alertes", "MATERIEL_AFFICHE", None),
+    ("routines_prog", "Alertes", "Lancer mes routines toutes seules (heure, démarrage, retour après un silence)", "bool",
+     "jarvis_routines_prog", "ACTIF_AFFICHE", None),
+    ("veille", "Alertes", "Surveiller pour moi des sujets d'actualité (5 au plus)", "bool", "jarvis_veille", "ACTIF_AFFICHE", None),
+    ("boutons_windows", "Système", "Lire et cliquer les boutons des fenêtres Windows (avec ton accord à chaque clic)", "bool",
+     "jarvis_boutons", "ACTIF", None),
 ]
+# Réglages gardés PAR PROFIL dans leur propre fichier (jamais dans preferences.json) : clé -> module qui a regler_actif/actif
+PAR_PROFIL = {"routines_prog": "jarvis_routines_prog", "veille": "jarvis_veille"}
 JAUGES_POSSIBLES = (("CPU", "Processeur"), ("RAM", "Mémoire"), ("GPU", "Carte graphique"), ("NET", "Réseau"), ("TMP", "Température"))
 
 # Une courte phrase grise sous les réglages qui ne s'expliquent pas tout seuls
@@ -231,7 +239,18 @@ AIDES = {
                    "long, plus la conversation est naturelle, mais Jarvis risque de prendre pour lui une phrase dite à quelqu'un "
                    "d'autre. Il n'écoute jamais de suite quand le PC joue du son.",
     "volume_fin": "Réglé en part du bip de réveil : tout à gauche, ce son est muet.",
+    "routines_prog": "Une routine peut partir à une heure précise, au démarrage de Jarvis ou à ton retour. Jarvis annonce toujours ce "
+                     "qu'il lance, même pendant les heures calmes. Propre à chaque profil, jamais en mode enfant ni invité. Éteint tant que tu ne l'as pas activé. "
+                     "Programme à la voix : « programme la routine du matin à 7 h 30 tous les jours ».",
+    "boutons_windows": "« Quels sont les boutons ? » : Jarvis lit ceux de la fenêtre au premier plan. « Clique sur Suivant » : il te "
+                       "demande « oui » avant CHAQUE clic. Jamais Supprimer, Envoyer, Payer ni Installer, même si tu l'acceptes. "
+                       "Rien en mode enfant ou invité. Activé par défaut.",
+    "veille": "Jarvis regarde de temps en temps les actualités d'Internet sur tes sujets (« surveille les prix des PS5 pour moi ») et te dit "
+              "le nouveau à ta prochaine demande : le titre et le journal, rien d'autre. Propre à chaque profil, jamais en mode enfant "
+              "ni invité, jamais pendant les heures calmes. Éteinte tant que tu ne l'as pas activée.",
     "niveau_alertes": "« jaune » annonce tout, « rouge » seulement les alertes les plus graves.",
+    "alertes_materiel": "Jarvis te dit quel programme ralentit le PC (processeur à fond depuis 5 minutes, mémoire presque pleine). "
+                        "Au plus deux fois par jour, jamais la nuit. Coupé tant que tu ne l'as pas activé.",
 }
 # Comment afficher la valeur d'un curseur : "pour_cent" (0,72 -> 72 %), "plage" (sa place entre le mini et le maxi), "px"
 FORMATS = {
@@ -270,6 +289,17 @@ def valeur(cle):
 
 def _appliquer(cle, val):
     """Applique un réglage tout de suite (sans l'enregistrer)."""
+    if cle in PAR_PROFIL:                               # 1.85 : l'état est gardé par profil (routines_prog.json, veille.json)
+        m = _module(PAR_PROFIL[cle])
+        if m is not None:
+            m.regler_actif(bool(val))
+        return
+    if cle == "alertes_materiel":                       # 1.85 : l'état est gardé par jarvis_alertes (coupé par défaut)
+        m = _module("jarvis_alertes")
+        if m is not None:
+            m.regler(actif_=bool(val), genre="materiel")
+            m.MATERIEL_AFFICHE = bool(val)
+        return
     for c, _, _, genre, mod, attr, options in REGLAGES:
         if c == cle:
             m = _module(mod)
@@ -301,12 +331,56 @@ def _appliquer(cle, val):
             m.JAUGES = tuple(val)
 
 
-def regler(cle, val):
-    """Applique et enregistre un réglage."""
+def regler(cle, val, annulable=False):
+    """Applique et enregistre un réglage. annulable=True : quand c'est Jarvis qui change le réglage (à la voix),
+    « annule ta dernière action » le remet comme avant (1.85)."""
+    avant = choix_actuel(cle) if annulable else None
     _appliquer(cle, val)
+    if annulable and avant is not None and avant != val:
+        try:
+            import jarvis_permissions
+            jarvis_permissions.enregistrer_annulation(f"le réglage « {cle} » est revenu comme avant",
+                                                      lambda: regler(cle, avant))
+        except Exception as erreur:
+            print("Retour en arrière (réglage) :", erreur)
+    if cle == "nuit_auto" and _profil_secondaire():
+        _ecrire_nuit_profil(val)
+        return
+    if cle in PAR_PROFIL:                         # gardé par profil dans son propre fichier, jamais dans le fichier commun
+        return
     donnees = _lire()
     donnees[cle] = val
     _ecrire(donnees)
+
+
+def _profil_secondaire():
+    """Identifiant du profil en cours s'il n'est pas le principal, sinon None."""
+    try:
+        import jarvis_profils
+        return jarvis_profils.actif()
+    except Exception:
+        return None
+
+
+def _ecrire_nuit_profil(val):
+    """Heures calmes d'un profil secondaire : rangees dans son entree de profils.json (jamais publie)."""
+    import jarvis_profils
+    profils = jarvis_profils._lire()
+    ident = jarvis_profils.actif()
+    if ident in profils:
+        profils[ident]["nuit_auto"] = val
+        jarvis_profils._ecrire(profils)
+
+
+def appliquer_nuit_profil():
+    """Au changement de profil : applique les heures calmes de CE profil (desactivees tant qu'il n'a rien choisi)."""
+    ident = _profil_secondaire()
+    if ident is None:
+        val = _lire().get("nuit_auto", DEFAUTS.get("nuit_auto", "non"))
+    else:
+        import jarvis_profils
+        val = jarvis_profils._lire().get(ident, {}).get("nuit_auto", "non")
+    jarvis_config.HEURES_NUIT = NUIT_AUTO.get(val)
 
 
 def charger():
@@ -323,12 +397,17 @@ def charger():
             DEFAUTS["jauges"] = list(m.JAUGES)
         _charge = True
     for cle, val in _lire().items():
-        if cle == "mode_avance":                  # Essentiel / Avancé : une présentation, pas un réglage à appliquer
+        if cle == "mode_avance" or cle in PAR_PROFIL:   # (routines_prog, veille : par profil, pas ici)
             continue
         try:
             _appliquer(cle, val)
         except Exception as erreur:
             print("Réglage ignoré :", cle, erreur)
+    for nom_module in PAR_PROFIL.values():        # le réglage montré est celui du profil en cours
+        try:
+            _module(nom_module).actualiser_affichage()
+        except Exception:
+            pass
 
 
 def par_defaut():
@@ -354,6 +433,14 @@ def par_defaut():
 
 
 def choix_actuel(cle):
+    if cle == "nuit_auto" and _profil_secondaire():
+        import jarvis_profils
+        return jarvis_profils._lire().get(_profil_secondaire(), {}).get("nuit_auto", "non")
+    if cle in PAR_PROFIL:
+        try:
+            return bool(_module(PAR_PROFIL[cle]).actif())
+        except Exception:
+            return False
     val = _lire().get(cle)
     return val if val is not None else DEFAUTS.get(cle)
 
@@ -427,6 +514,21 @@ def restaurer(chemin):
 # ---------- Aide ----------
 
 AIDE = [
+    ("Nouveau (1.85)", "« appelle-toi Max »", "Un autre nom pour me réveiller, en plus de « Jarvis ». Jarvis apprend comment "
+     "tu le dis, puis le teste. Aussi dans Réglages, rubrique Voix et son, partie Mot d'appel."),
+    ("Nouveau (1.85)", "« quel est le prix de la PS5 ? », « compare la PS5 et la Xbox Series X »",
+     "Une fourchette de prix et les différences, avec les sources. Le tableau s'affiche et reste dans le dossier des rapports."),
+    ("Nouveau (1.85)", "« les actualités sur la PS5 »", "Les dernières nouvelles d'un sujet, avec leur date."),
+    ("Nouveau (1.85)", "« surveille les prix de la PS5 pour moi »",
+     "Jarvis regarde de temps en temps et te dit ce qui est nouveau (à allumer d'abord dans les Réglages)."),
+    ("Nouveau (1.85)", "« programme la routine du matin à 7 h 30 tous les jours »",
+     "Une routine part toute seule à l'heure dite (à allumer d'abord dans les Réglages)."),
+    ("Nouveau (1.85)", "« quels sont les boutons ? », « clique sur Suivant »",
+     "Jarvis lit les boutons de la fenêtre devant toi et clique après ton « oui »."),
+    ("Nouveau (1.85)", "« note dans mes notes : … »", "Dans Obsidian, si les notes sont reliées (rubrique Mémoire)."),
+    ("Nouveau (1.85)", "« change de micro », « état de la batterie », « tutoie-moi », « arrête de m'appeler Monsieur »", ""),
+    ("Nouveau (1.85)", "« active le mode léger », « désactive le mode léger »",
+     "Le mode léger garde l'ancien réacteur et répond plus vite aux commandes simples sur les PC peu puissants."),
     ("Bases", "« Jarvis », puis ta demande", "Un bip : Jarvis écoute. Un son léger : il a entendu."),
     ("Bases", "« Jarvis, stop » / « tais-toi »", "Il se tait. Dire « Jarvis » pendant qu'il parle lui coupe la parole."),
     ("Bases", "« Jarvis, répète »", "Redit la dernière réponse."),
@@ -438,11 +540,11 @@ AIDE = [
     ("Bases", "« oui » / « non » après « Tu voulais dire… ? »",
      "Quand une phrase ressemble de très près à une commande connue, Jarvis la propose au lieu de se tromper."),
     ("Bases", "« premiers pas »", "Rouvre la fenêtre de bienvenue : comment me parler et quoi essayer."),
-    ("Bases", "« fais un diagnostic »", "Vérifie le micro, le son, Whisper, Claude et la connexion (onglet Santé)."),
-    ("Bases", "« envoie ton rapport »", "Envoie tout de suite le rapport, si les rapports sont allumés (page Rapports)."),
+    ("Bases", "« fais un diagnostic »", "Vérifie le micro, le son, Whisper, Claude et la connexion (Réglages, rubrique Mon PC, partie Santé)."),
+    ("Bases", "« envoie ton rapport »", "Envoie tout de suite le rapport, si les rapports sont allumés (Réglages, rubrique Vie privée)."),
     ("Bases", "« envoie un message à ton créateur »",
      "Jarvis répond « Oui, je t'écoute » : ta phrase suivante part au créateur de Jarvis. Sa réponse arrive dans Réglages, "
-     "onglet Assistance (où tu peux aussi lui écrire), et Jarvis te la lit. « non, laisse tomber » annule."),
+     "rubrique Aide (où tu peux aussi lui écrire), et Jarvis te la lit. « non, laisse tomber » annule."),
     ("Bases", "« réessaie les assistants »", "Remet en service les assistants mis en pause après une limite, ou dit pourquoi ils ne répondent pas."),
     ("Bases", "Suivre les nouveautés de Jarvis",
      "Sur la page GitHub du projet, clique sur « Watch », puis « Custom », puis coche « Releases » : GitHub te prévient à chaque nouvelle "
@@ -508,7 +610,7 @@ AIDE = [
     ("Cuisine", "« donne-moi la recette des crêpes étape par étape »", "Puis « étape suivante », « répète l'étape »."),
     ("Mémoire", "« retiens que… », « qu'est-ce que tu as retenu ? », « oublie que… »", ""),
     ("Mémoire", "« qu'est-ce que tu as retenu sur ma voiture ? », « rappelle-moi ce qu'on avait décidé pour la terrasse »",
-     "Jarvis cherche dans ce qu'il a retenu. Tout se voit et se corrige dans Réglages, onglet Historique."),
+     "Jarvis cherche dans ce qu'il a retenu. Tout se voit et se corrige dans Réglages, rubrique Mémoire."),
     ("Modes", "« active le mode nuit »", "Réponses écrites, sans voix ni bip (les rappels sonnent)."),
     ("Modes", "« active le mode cinéma », « active le mode invité »", ""),
     ("Modes", "« mets le réacteur en bleu »", "Thèmes : Vice City, Iron Man, Océan, Forêt, Aurore, Galaxie, bleu, vert, rouge, violet, orange."),
@@ -890,8 +992,8 @@ def _construire():
     fusion = {"dans": False, "saute": False}      # 1.78 : une catégorie réunit plusieurs anciennes pages
     masque = {"debut": None}
     # réglages « avancés » : cachés en mode Essentiel (le mode se change en bas du menu)
-    AVANCEES = {"Couleurs et reflets", "Vie du réacteur", "Mode discret", "Jauges", "Écoute", "Diagnostic", "Vitesse",
-                "Désinstallation"}
+    # 1.85 (TonyNio, 01/12/2026) : « Désinstallation » est visible aussi en mode Essentiel : c'est important
+    AVANCEES = {"Choix des appareils", "Couleurs et reflets", "Vie du réacteur", "Mode discret", "Jauges", "Écoute", "Diagnostic", "Vitesse"}
 
     def mode_avance():
         return bool(_lire().get("mode_avance", False))
@@ -1557,6 +1659,14 @@ def _construire():
                ("discret", "delai_discret", "taille_discrete", "panneau_compact"))
         groupe("Jauges", remplir_jauges, ("icones", "jauges"))
         groupe("Taille et place", remplir_taille, ("taille", "devant"))
+        section("Ancien ou nouveau réacteur")
+        tk.Label(page, text="C'est le mode léger qui décide : activé, l'ancien réacteur ; désactivé, le réacteur "
+                            "holographique en 3D. Le même réglage est dans Mon PC, partie Vitesse.",
+                 bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(0, 4))
+        try:
+            carte_mode_leger()
+        except Exception as erreur:
+            print("Réglages (mode léger) :", erreur)
         remise_page(("Apparence", "Réacteur"), ("nuit_auto", "jauges"), page_apparence)
 
     def page_reacteur():                  # (ancien onglet, fusionné dans Apparence)
@@ -1621,9 +1731,156 @@ def _construire():
             nom_micro = "Aucun micro trouvé"
         tk.Label(gauche, text=nom_micro, bg=PANNEAU2, fg=TEXTE, font=("Segoe UI Semibold", 10), wraplength=px(300),
                  justify="left").pack(anchor="w")
-        tk.Label(gauche, text="Jarvis utilise toujours le micro par défaut de Windows, et suit tout de suite un changement.",
+        tk.Label(gauche, text="Le micro qu'utilise Jarvis en ce moment. Pour en choisir un autre que celui de Windows : "
+                              "« Choix des appareils », juste en dessous.",
                  bg=PANNEAU2, fg=DISCRET, font=POLICE, wraplength=px(300), justify="left").pack(anchor="w")
         bouton(cadre, "Changer dans Windows", lambda: os.startfile("ms-settings:sound")).pack(side="right", padx=12, pady=8)
+        section("Choix des appareils")
+        import jarvis_audio_choix as _ac
+        WINDOWS_T, MEME_T = "Celui de Windows", "Comme la voix"
+        etats = {}
+
+        def _etat_texte():
+            for cle_, lbl_ in list(etats.items()):
+                try:
+                    lbl_.configure(text=_ac.texte_etat(cle_))
+                except tk.TclError:
+                    etats.pop(cle_, None)
+
+        def appareil(libelle, cle_, noms, premier):
+            """Une ligne : le nom de l'appareil choisi et la liste des appareils branchés."""
+            cadre_ = ligne()
+            gauche_ = tk.Frame(cadre_, bg=PANNEAU2)
+            gauche_.pack(side="left", padx=12, pady=9)
+            tk.Label(gauche_, text=libelle, bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(anchor="w")
+            etats[cle_] = tk.Label(gauche_, text=_ac.texte_etat(cle_), bg=PANNEAU2, fg=DISCRET, font=POLICE,
+                                   wraplength=px(300), justify="left")
+            etats[cle_].pack(anchor="w")
+            valeur_ = _ac.choix(cle_)
+            tous_ = list(noms)
+            if valeur_ not in ("", _ac.MEME, _ac.WINDOWS) and valeur_ not in tous_:
+                tous_.append(valeur_)                    # choisi mais plus branché : on le montre quand même
+            court_ = {}                                  # le nom montré (court) -> le vrai nom
+            for n_ in tous_:
+                c_ = n_ if len(n_) <= 24 else n_[:23] + "…"
+                while c_ in court_:
+                    c_ += "'"
+                court_[c_] = n_
+            options_ = list(premier) + list(court_)
+            if valeur_ in ("", _ac.MEME):
+                courant_ = options_[0]
+            elif valeur_ == _ac.WINDOWS:
+                courant_ = WINDOWS_T
+            else:
+                courant_ = next(c_ for c_, n_ in court_.items() if n_ == valeur_)
+
+            def change_(nom_):
+                if nom_ == MEME_T:
+                    _ac.regler(cle_, _ac.MEME)
+                elif nom_ == WINDOWS_T:
+                    _ac.regler(cle_, "" if cle_ != "sons" else _ac.WINDOWS)
+                else:
+                    _ac.regler(cle_, court_.get(nom_, nom_))
+                _etat_texte()
+                if cle_ == "voix":                       # le curseur de volume appartient au haut-parleur choisi
+                    racine.after(80, page_son)
+            choix(cadre_, courant_, options_, change_).pack(side="right", padx=12, pady=4)
+            return cadre_
+
+        try:
+            micros_, parleurs_ = _ac.lister_micros(), _ac.lister_haut_parleurs()
+        except Exception:
+            micros_, parleurs_ = [], []
+
+        # le micro : liste, bouton de test, barre de niveau
+        cm_ = appareil("Micro", "micro", micros_, [WINDOWS_T])
+        barre_ = tk.Canvas(page, height=1, bg=PANNEAU, highlightthickness=0)     # grandit au premier test (pas de vide avant)
+        niveau_txt_ = tk.Label(page, text="", bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left")
+
+        def tester_micro_():
+            niveau_txt_.configure(text="Parle un peu : j'écoute le micro pendant deux secondes...")
+            barre_.delete("all")
+
+            def mesurer():
+                n_ = _ac.niveau_micro(2.0)
+                try:
+                    racine.after(0, lambda: montrer_niveau_(n_))
+                except Exception:
+                    pass
+            threading.Thread(target=mesurer, daemon=True).start()
+
+        def montrer_niveau_(n_):
+            try:
+                barre_.delete("all")
+                if n_ is None:
+                    niveau_txt_.configure(text="Ce micro ne répond pas. Essaie un autre, ou vérifie qu'il est branché.")
+                    return
+                barre_.configure(height=px(12))
+                largeur_ = max(px(120), barre_.winfo_width() - 4)
+                barre_.create_rectangle(2, 2, largeur_, px(10), outline=DISCRET)
+                barre_.create_rectangle(2, 2, 2 + int((largeur_ - 2) * n_ / 100), px(10), fill=accent["c"], outline="")
+                niveau_txt_.configure(text=("Niveau du micro : %d %%. " % n_) + (
+                    "Je ne t'entends presque pas : parle plus fort ou rapproche-toi." if n_ < 8 else
+                    "C'est bon, je t'entends bien." if n_ < 85 else "Le son est très fort : éloigne-toi un peu."))
+            except tk.TclError:
+                pass
+        bouton(cm_, "Tester", tester_micro_).pack(side="right", padx=4, pady=8)
+        barre_.pack(anchor="w", fill="x", padx=22, pady=(2, 0))
+        niveau_txt_.pack(anchor="w", padx=22, pady=(0, 2))
+
+        # le haut-parleur de la voix : liste, test, volume de CE haut-parleur
+        ch_ = appareil("Haut-parleur de la voix", "voix", parleurs_, [WINDOWS_T])
+        retour_ = tk.Label(page, text="", bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left")
+        barres_ = {}
+
+        def montrer_sortie_(cle__, phrase_, n_):
+            try:
+                barre__, texte__ = barres_[cle__]
+                barre__.delete("all")
+                if n_ is None:
+                    texte__.configure(text=phrase_ + " (Windows ne me dit pas le niveau de ce haut-parleur.)")
+                    return
+                barre__.configure(height=px(12))
+                largeur_ = max(px(120), barre__.winfo_width() - 4)
+                barre__.create_rectangle(2, 2, largeur_, px(10), outline=DISCRET)
+                barre__.create_rectangle(2, 2, 2 + int((largeur_ - 2) * n_ / 100), px(10), fill=accent["c"], outline="")
+                texte__.configure(text=phrase_ + (" Niveau du son sorti : %d %%. " % n_) + (
+                    "Aucun son n'est sorti : vérifie que ce haut-parleur n'est pas coupé ou éteint." if n_ < 2 else
+                    "Le son sort bien de ce haut-parleur."))
+            except (tk.TclError, KeyError):
+                pass
+
+        def tester_sortie_(cle__):
+            if cle__ in barres_:
+                barres_[cle__][1].configure(text="Écoute bien : je joue un petit son...")
+
+            def jouer_():
+                phrase_, n_ = _ac.tester_sortie_niveau(cle__)
+                try:
+                    racine.after(0, lambda: montrer_sortie_(cle__, phrase_, n_))
+                except Exception:
+                    pass
+            threading.Thread(target=jouer_, daemon=True).start()
+
+        def barre_sortie_(cle__):
+            barre__ = tk.Canvas(page, height=1, bg=PANNEAU, highlightthickness=0)
+            texte__ = tk.Label(page, text="", bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left")
+            barre__.pack(anchor="w", fill="x", padx=22, pady=(2, 0))
+            texte__.pack(anchor="w", padx=22, pady=(0, 2))
+            barres_[cle__] = (barre__, texte__)
+        bouton(ch_, "Tester", lambda: tester_sortie_("voix")).pack(side="right", padx=4, pady=8)
+        barre_sortie_("voix")
+        cv_ = ligne()
+        tk.Label(cv_, text="Volume de ce haut-parleur", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
+        curseur(cv_, _ac.volume_actuel() or 50, 0, 100, 1, lambda v: _ac.regler_volume(v), "%").pack(side="right", padx=12)
+
+        # les bips et les alertes
+        cs_ = appareil("Bips et alertes", "sons", parleurs_, [MEME_T, WINDOWS_T])
+        bouton(cs_, "Tester", lambda: tester_sortie_("sons")).pack(side="right", padx=4, pady=8)
+        barre_sortie_("sons")
+        tk.Label(page, text="Le choix vaut pour tout le PC, tous les profils. Si l'appareil choisi n'est plus branché, "
+                            "Jarvis reprend celui de Windows tout seul et te le dit ; il reprend le tien dès qu'il est rebranché.",
+                 bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(2, 6))
         section("Écoute")
         for c in ("delai_suite",):
             r = next(x for x in REGLAGES if x[0] == c)
@@ -1637,6 +1894,59 @@ def _construire():
         tk.Label(page, text="« prudente » : il se réveille moins souvent par erreur quand on parle de lui ; "
                             "« sensible » : il répond plus facilement.", bg=PANNEAU, fg=DISCRET, font=POLICE,
                  wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=6)
+        section("Mot d'appel")
+        try:
+            import jarvis_nom_appel
+            import jarvis_enfant
+            autre = jarvis_nom_appel.nom()
+
+            def rafraichir_systeme():
+                place = toile.yview()[0]
+                (courant.get("f") or page_son)()          # toute la catégorie « Voix et son » est redessinée
+                racine.update_idletasks()
+                toile.yview_moveto(place)
+
+            def bascule_nom(v):
+                if v:
+                    plies["nom_appel_ouvert"] = True
+                elif jarvis_nom_appel.nom() and not messagebox.askyesno(
+                        "Jarvis", f"Effacer ton nom d'appel « {jarvis_nom_appel.nom()} » ?\n\n"
+                                  "Jarvis ne répondra plus qu'à « Jarvis » (qui reste toujours actif).", parent=racine):
+                    pass
+                else:
+                    jarvis_nom_appel.effacer()
+                    plies["nom_appel_ouvert"] = False
+                rafraichir_systeme()
+
+            cadre = ligne()
+            nom_perso = tk.Label(cadre, text="Personnaliser le mot d'appel (en plus de « Jarvis »)", bg=PANNEAU2, fg=TEXTE,
+                                 font=POLICE, justify="left", anchor="w")
+            interrupteur(cadre, bool(autre) or plies.get("nom_appel_ouvert", False), bascule_nom).pack(side="right", padx=12)
+            nom_perso.pack(side="left", padx=12, pady=9, fill="x", expand=True)
+            if autre or plies.get("nom_appel_ouvert", False):
+                cadre = ligne()
+                tk.Label(cadre, text="Ton mot d'appel", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
+                nom_var = tk.StringVar(value="")
+                saisie = tk.Entry(cadre, textvariable=nom_var, width=18, bg=BORD, fg=TEXTE, insertbackground=TEXTE,
+                                  relief="flat", font=POLICE, highlightthickness=1, highlightbackground=DISCRET,
+                                  highlightcolor=ACCENT)
+                saisie.pack(side="right", padx=12, pady=6, ipady=4)
+
+                def valider_nom(*_):
+                    ok, message = jarvis_nom_appel.demander_depuis_reglages(
+                        nom_var.get(), jarvis_enfant.actif(), jarvis_extras.invite())
+                    (messagebox.showinfo if ok else messagebox.showwarning)("Jarvis", message, parent=racine)
+
+                saisie.bind("<Return>", valider_nom)
+                cadre = tk.Frame(page, bg=PANNEAU)
+                cadre.pack(fill="x", padx=18, pady=(4, 0))
+                bouton(cadre, "Valider et lancer l'apprentissage", valider_nom, fort=True).pack(side="left", padx=(4, 6))
+                if autre:
+                    tk.Label(page, text=f"Nom actuel : {autre}. Pour le changer, écris un autre nom et valide.",
+                             bg=PANNEAU, fg=DISCRET, font=("Segoe UI", 9), wraplength=px(420), justify="left",
+                             anchor="w").pack(fill="x", padx=22, pady=(4, 0))
+        except Exception as erreur:
+            print("Réglages (mot d'appel) :", erreur)
         remise_page("Son", ("micro", "reveil"), page_son)
 
     def page_conversation():
@@ -1685,8 +1995,13 @@ def _construire():
 
     def page_alertes():
         vider()
-        titre("Alertes météo", "La Vigilance de Météo-France pour ton département, vérifiée toutes les 30 minutes.")
-        for c in ("alertes", "niveau_alertes"):
+        titre("Alertes et automatismes", "Ce que Jarvis te dit de lui-même, sans que tu le lui demandes.")
+        section("Alertes")
+        for c in ("alertes", "niveau_alertes", "alertes_materiel"):
+            r = next(x for x in REGLAGES if x[0] == c)
+            reglage(c, r[2], r[3], r[6], "Alertes")
+        section("Automatismes")
+        for c in ("routines_prog", "veille"):
             r = next(x for x in REGLAGES if x[0] == c)
             reglage(c, r[2], r[3], r[6], "Alertes")
         remise_page("Alertes", (), page_alertes)
@@ -1859,6 +2174,9 @@ def _construire():
         cadre = ligne()
         tk.Label(cadre, text="Lancer Jarvis avec Windows", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
         interrupteur(cadre, demarrage_actif(), demarrage_windows).pack(side="right", padx=12)
+        section("Contrôle du PC")
+        r = next(x for x in REGLAGES if x[0] == "boutons_windows")
+        reglage("boutons_windows", r[2], r[3], r[6], "Système")
         section("Vitesse")
         try:
             carte_mode_leger()
@@ -2035,12 +2353,8 @@ def _construire():
         _texte_souple(tk.Label(cadre, text="Annonces de Jarvis : une courte phrase signée du créateur, dite une seule fois "
                                            "(rien n'est envoyé)",
                                wraplength=px(400), justify="left", anchor="w", bg=PANNEAU2, fg=TEXTE, font=POLICE))
-        section("Écrire au créateur de Jarvis")
-        cadre = ligne()
-        bouton(cadre, "Signaler un problème", lambda: jarvis_rapports_ui.ouvrir_message("probleme"),
-               fort=True).pack(side="left", padx=12, pady=8)
-        bouton(cadre, "Proposer une amélioration", lambda: jarvis_rapports_ui.ouvrir_message("idee")).pack(
-            side="left", pady=8)
+        tk.Label(page, text="Pour signaler un problème ou proposer une amélioration : rubrique Aide.", bg=PANNEAU,
+                 fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(6, 0))
         section("Mes données")
 
         def voir():
@@ -2162,9 +2476,6 @@ def _construire():
                   "Changer ou retirer" if adresse else "Relier ma boîte mail", jarvis_mails_ui.ouvrir, not adresse)
         except Exception as erreur:
             print("Réglages (mails) :", erreur)
-        section("Notes Obsidian")
-        carte("Notes Obsidian : la mémoire de Jarvis", "Relier Obsidian, le guide et l'aide sont maintenant dans la "
-              "catégorie « Mémoire ».", "Ouvrir Mémoire", lambda: aller("Mémoire"), False)
         section("Navigateur")
         try:
             import jarvis_web
@@ -2454,11 +2765,11 @@ def _construire():
         grille.pack(fill="x", padx=px(20), pady=(2, 10))
         for col_ in (0, 1):
             grille.columnconfigure(col_, weight=1, uniform="tuiles")
-        RESUMES = (("Voix et son", "La voix de Jarvis, le micro, les bips, la conversation vocale."),
-                   ("Apparence", "Le thème du réacteur, ses couleurs, sa taille, le mode nuit, les alertes météo."),
+        RESUMES = (("Voix et son", "La voix de Jarvis, le micro, le mot d'appel, les bips, la conversation vocale."),
+                   ("Apparence", "Le thème du réacteur, ses couleurs, sa taille, le mode nuit, l'ancien ou le nouveau réacteur."),
                    ("Personnes", "Les profils de la famille, le mode enfant, l'agenda et les mails."),
                    ("Vie privée", "L'historique des demandes, les rapports envoyés au créateur."),
-                   ("Mon PC", "Le démarrage, la vitesse (Mode léger), la sauvegarde, la santé du PC."),
+                   ("Mon PC", "Le démarrage, les alertes et automatismes, la vitesse (Mode léger), la sauvegarde, la santé du PC."),
                    ("Aide", "Écrire au créateur, toutes les commandes vocales."),
                    ("À propos", "La version, les mises à jour, la désinstallation."))
         for i_, (cat_, resume) in enumerate(RESUMES):
@@ -2782,8 +3093,8 @@ def _construire():
             section("Autres assistants")
             c2 = tk.Frame(ligne(), bg=PANNEAU2)
             c2.pack(fill="x", padx=12, pady=9)
-            texte(c2, "Groq, Mistral, OpenRouter, Nova, Ollama (sur ton PC) et d'autres, gratuits ou payants selon "
-                      "l'assistant. Ils fonctionnent comme avant."
+            texte(c2, "Groq, Mistral, OpenRouter, Nova, Ollama (sur ton PC), ChatGPT (payant à l'usage) et d'autres, "
+                      "gratuits ou payants selon l'assistant."
                   + (f" {branches} déjà ajouté(s) chez toi." if branches else ""))
             bouton(c2, "Masquer" if ouv else "Voir les autres assistants",
                    lambda: (assistants_etat.update(autres_ouverts=not ouv), maj())).pack(anchor="w", pady=(6, 0))
@@ -3023,8 +3334,6 @@ def _construire():
                   "GitHub, ni dans les rapports de Jarvis.", haut=4)
         texte(ch, "Les prix et les offres gratuites sont ceux des entreprises : ils peuvent changer. Regarde "
                   "toujours sur leur site avant de donner une carte bancaire.", haut=4)
-        tk.Label(page, text="Cet onglet est en test : tes retours m'aident à l'améliorer.", bg=PANNEAU, fg=DISCRET,
-                 font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
         if not f_choisi:
             liste_autres()
 
@@ -3213,9 +3522,9 @@ def _construire():
                   "Apparence": page_apparence, "Alertes": page_alertes, "Système": page_systeme, "Santé": page_sante,
                   "Aide": page_aide, "Assistance": page_assistance, "À propos": page_a_propos}
     GROUPES = [("Accueil", ("Accueil",)), ("Assistants", ("Assistants",)), ("Mémoire", ("Mémoire",)),
-               ("Voix et son", ("Son", "Conversation vocale")), ("Apparence", ("Apparence", "Alertes")),
+               ("Voix et son", ("Son", "Conversation vocale")), ("Apparence", ("Apparence",)),
                ("Personnes", ("Profils", "Comptes")), ("Vie privée", ("Rapports", "Historique")),
-               ("Mon PC", ("Système", "Santé")), ("Aide", ("Assistance", "Aide")), ("À propos", ("À propos",))]
+               ("Mon PC", ("Système", "Alertes", "Santé")), ("Aide", ("Assistance", "Aide")), ("À propos", ("À propos",))]
     CAT_DE = {sous: cat for cat, subs in GROUPES for sous in subs}
     CAT_DE.update({"Claude": "Assistants", "Réacteur": "Apparence", "Conversation vocale bêta": "Voix et son",
                    "Obsidian": "Mémoire"})

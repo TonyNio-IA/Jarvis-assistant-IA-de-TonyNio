@@ -242,7 +242,7 @@ def taille(s):
         nouvelle = max(180, min(400, int(actuelle) + (-40 if petit else 40)))
         if nouvelle == int(actuelle):
             return ("Je suis déjà à ma plus petite taille." if petit else "Je suis déjà à ma plus grande taille.")
-        jarvis_reglages_ui.regler("taille", nouvelle)
+        jarvis_reglages_ui.regler("taille", nouvelle, annulable=True)
     except Exception as erreur:
         print("Taille :", erreur)
         return None

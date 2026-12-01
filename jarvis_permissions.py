@@ -36,7 +36,7 @@ BASE = jarvis_config.chemin("historique_actions.db")
 AUTORISATION_S = 180            # « oui, j'autorise » vaut trois minutes
 REFUS_RECENT_S = 300            # « oui, j'autorise » ne vaut que juste après un refus
 HISTORIQUE_MAX = 2000
-ANNULATION_S = 1800             # un retour en arrière reste possible une demi-heure
+ANNULATION_S = 3600             # un retour en arrière reste possible une heure (1.85)
 
 NIVEAUX = ("libre", "confirmer", "interdit")
 
@@ -298,30 +298,68 @@ def resume_historique(n=5):
 
 # ---------- retour en arrière ----------
 
-_annulations = []          # [(heure, description, fonction)]
+_annulations = []          # [(heure, description, fonction, accord_demande)]
 
 
-def enregistrer_annulation(description, fonction):
-    """Garde de quoi défaire une action locale (volume, luminosité…). Dix au plus, une demi-heure."""
-    _annulations.append((time.time(), description, fonction))
+def enregistrer_annulation(description, fonction, confirmer=False):
+    """Garde de quoi défaire une action locale (volume, luminosité, réglage, fichier déplacé). Dix au plus, une heure.
+    confirmer=True : Jarvis demande ton accord avant de remettre en place (toujours le cas pour un fichier)."""
+    _annulations.append((time.time(), description, fonction, bool(confirmer)))
     del _annulations[:-10]
 
 
-def annuler_derniere():
+def annuler_derniere(demander_confirmation=None):
     """Défait la dernière action locale encore annulable. Renvoie la phrase à dire."""
     while _annulations:
-        heure, description, fonction = _annulations.pop()
+        heure, description, fonction, confirmer = _annulations[-1]
         if time.time() - heure > ANNULATION_S:
             _annulations.clear()
             break
-        try:
-            fonction()
-        except Exception as erreur:
-            print("Retour en arrière :", erreur)
-            return "Je n'ai pas réussi à défaire : " + description + "."
-        noter("local", "", "annulé : " + description, "annule")
-        return "C'est défait : " + description + "."
-    return "Je n'ai rien à défaire : je ne garde que les réglages que je viens de changer (son, luminosité), pendant une demi-heure."
+
+        def defaire(_entree=(heure, description, fonction, confirmer)):
+            if _entree in _annulations:
+                _annulations.remove(_entree)
+            try:
+                fonction()
+            except Exception as erreur:
+                print("Retour en arrière :", erreur)
+                return "Je n'ai pas réussi à défaire : " + description + "."
+            noter("local", "", "annulé : " + description, "annule")
+            return "C'est défait : " + description + "."
+        if confirmer:
+            if demander_confirmation is None:
+                return "Il me faut ton accord pour défaire : " + description + ". Redis-le quand je peux te le demander."
+            demander_confirmation(defaire)
+            return _tv(f"Je dois remettre en place : {description}. Tu es d'accord ? Dis oui.",
+                       f"Je dois remettre en place : {description}. Êtes-vous d'accord ? Dites oui.")
+        return defaire()
+    return "Je n'ai rien à défaire : je ne garde que ce que je viens de changer (son, luminosité, réglages, fichiers déplacés), pendant une heure."
+
+
+def deplacer_annulable(source, destination):
+    """Déplace un fichier ou un dossier et garde de quoi le remettre (avec ton accord). Ne remplace jamais rien."""
+    import shutil
+    if os.path.exists(destination):
+        raise FileExistsError(destination)
+    shutil.move(source, destination)
+
+    def remettre():
+        if os.path.exists(source):
+            raise FileExistsError("la place d'origine est déjà prise : " + source)
+        if not os.path.exists(destination):
+            raise FileNotFoundError("le fichier n'est plus là : " + destination)
+        shutil.move(destination, source)
+    enregistrer_annulation(f"{os.path.basename(destination)} est remis dans {os.path.dirname(source) or 'son dossier'}",
+                           remettre, confirmer=True)
+    return destination
+
+
+def renommer_annulable(chemin, nouveau_nom):
+    """Renomme un fichier ou un dossier (même dossier) et garde de quoi remettre l'ancien nom (avec ton accord)."""
+    destination = os.path.join(os.path.dirname(chemin), nouveau_nom)
+    deplacer_annulable(chemin, destination)
+    _annulations[-1] = _annulations[-1][:1] + (f"{nouveau_nom} reprend son nom d'avant, {os.path.basename(chemin)}",) + _annulations[-1][2:]
+    return destination
 
 
 # ---------- le contrôle (appelé par le garde-fou de Claude) ----------
@@ -407,7 +445,7 @@ def commande(t, demander_confirmation=None):
                    f"C'est noté : vous m'autorisez {CATEGORIES[f]['court']} pendant trois minutes. Redemandez-moi ce que vous vouliez.")
     if re.search(r"\b(?:annule|defais|defaire|reviens en arriere sur)\b.{0,12}\b(?:ta derniere action|ce que tu (?:viens de|as) faire?|la derniere chose|ta derniere modification)\b", s) \
             or re.match(r"^(?:annule|defais) (?:ta derniere action|la derniere action|tout ca)$", s):
-        return annuler_derniere()
+        return annuler_derniere(demander_confirmation)
     if re.search(r"\b(?:qu'est[- ]ce que tu (?:as fait|viens de faire)|ce que tu (?:as fait|viens de faire)|ton historique|historique de tes actions|"
                  r"tes (?:dernieres|derniers) (?:actions|actes)|journal de tes actions|quelles? actions as[- ]tu faites?)\b", s) \
             and not re.search(r"\b(?:efface|supprime|vide)\b", s):

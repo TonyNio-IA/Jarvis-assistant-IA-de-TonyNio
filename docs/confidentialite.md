@@ -6,8 +6,8 @@ Jarvis est fait par une seule personne, sur son temps libre. Pour savoir ce qui 
 
 | Quoi | Quand | Votre accord |
 | --- | --- | --- |
-| Compteur anonyme | Au démarrage, puis toutes les heures | Non demandé, mais vous pouvez le couper (Réglages, rubrique « Rapports ») |
-| Rapport technique | Toutes les heures, s'il y a du nouveau (et juste après une installation ou une mise à jour) | Activé par défaut (y compris, une fois, lors du passage à la 1.65 pour ceux qui l'avaient coupé), vous pouvez le couper à tout moment (Réglages, rubrique « Rapports ») : ce choix est alors gardé |
+| Compteur anonyme | Au démarrage, puis toutes les heures | Non demandé, mais vous pouvez le couper (Réglages, rubrique « Vie privée ») |
+| Rapport technique | Toutes les heures, s'il y a du nouveau (et juste après une installation ou une mise à jour) | Activé par défaut (y compris, une fois, lors du passage à la 1.65 pour ceux qui l'avaient coupé), vous pouvez le couper à tout moment (Réglages, rubrique « Vie privée ») : ce choix est alors gardé |
 | Rapport complet | Toutes les heures, s'il y a du nouveau | Depuis la 1.76, c'est le niveau de départ pour ceux qui étaient en « Technique » ou qui n'avaient jamais choisi : une fenêtre s'ouvre 24 heures après la mise à jour pour le changer (et vous pouvez le changer à tout moment dans les réglages). Ceux qui avaient choisi « Rien » restent en « Rien » : seule la fenêtre leur est montrée une fois |
 | « Signaler un problème », « Proposer une amélioration », questionnaire | Quand vous appuyez sur « Envoyer » | Oui, c'est vous qui envoyez |
 
@@ -33,11 +33,12 @@ Si vous donnez vous-même un nom à votre PC (« Jarvis, nomme ce PC… »), ce 
 - les appareils associés (combien de télés, Apple TV oui ou non…), jamais leur nom ni leurs identifiants ;
 - les appareils que vous avez demandé à Jarvis de piloter et qu'il ne sait pas encore piloter : leur type seulement (par exemple « télé Samsung » ou « volets ») et le nombre de demandes ;
 - les ateliers des enfants arrêtés en cours : le nom de l'atelier, comment il s'est arrêté, le nombre de questions et d'étoiles. Jamais le prénom, la voix ni les réponses de l'enfant ;
+- depuis la version 1.85, ce qui aide à comprendre un problème d'affichage, de son, d'Obsidian ou de mise à jour : le réacteur affiché (ancien ou holographique) et le choix du mode léger, les appareils de son choisis dans Jarvis (leur nom, comme Windows le donne), si Obsidian est installé et si les notes sont reliées (jamais leur contenu), les **noms** des réglages que vous avez changés (jamais leur valeur), et l'état des mises à jour : les petits fichiers où Jarvis note ses mises à jour (version de départ, version visée, échecs, retour en arrière, signature refusée), la place libre sur le disque et les dernières lignes du journal qui parlent de mise à jour, nettoyées comme le reste ;
 - la reconnaissance des voix (« apprends ma voix ») : combien de fois l'apprentissage est commencé et réussi, combien de phrases sont retenues, et des mesures de ressemblance entre une voix entendue et les voix apprises (des nombres entre 0 et 2). Jamais la voix, l'empreinte de la voix, l'enregistrement ni le prénom.
 
 ## Le rapport complet
 
-Le rapport technique, plus toutes vos conversations avec Jarvis. Depuis la 1.76, c'est le niveau de départ, sauf pour ceux qui ont choisi « Rien » : un choix « Rien » n'est jamais changé sans vous. Les conversations : ce que vous avez demandé (comme Jarvis l'a compris, avec l'autre version entendue quand la reconnaissance vocale hésite), ce qu'il a répondu, et si la réponse est venue de Jarvis lui-même ou de Claude. Cela sert à améliorer la compréhension de Jarvis. Jamais pour un profil enfant ni en mode invité. Le contenu des mails et de l'agenda n'est jamais envoyé, même en rapport complet : une réponse qui les lit est remplacée par une mention neutre avant l'envoi.
+Le rapport technique, plus toutes vos conversations avec Jarvis. Depuis la 1.76, c'est le niveau de départ, sauf pour ceux qui ont choisi « Rien » : un choix « Rien » n'est jamais changé sans vous. Les conversations : ce que vous avez demandé (comme Jarvis l'a compris, avec l'autre version entendue quand la reconnaissance vocale hésite), ce qu'il a répondu, et si la réponse est venue de Jarvis lui-même ou de Claude. Cela sert à améliorer la compréhension de Jarvis. Depuis la version 1.85, chaque échange dit aussi quelle partie de Jarvis a répondu (par exemple « musique » ou « fenêtres »), en combien de temps, dans quel mode (nuit, léger, invité, conversation, micro coupé), et si la même demande a été redite ou contestée juste après (« non, c'est pas ça ») : c'est le signe le plus sûr d'une réponse ratée. Le rapport complet joint aussi les 50 dernières lignes du journal de Jarvis, nettoyées : une ligne qui parle d'un mail, de l'agenda, d'un mot de passe ou d'un code n'est jamais jointe. Jamais pour un profil enfant ni en mode invité. Le contenu des mails et de l'agenda n'est jamais envoyé, même en rapport complet : une réponse qui les lit est remplacée par une mention neutre avant l'envoi.
 
 ## Ce qui n'est jamais envoyé
 
@@ -56,7 +57,7 @@ Les demandes faites sur les tablettes sont comptées comme celles du PC. Pour un
 
 ## Vos choix
 
-Dans les réglages de Jarvis, rubrique **« Rapports »** :
+Dans les réglages de Jarvis, rubrique **« Vie privée »** :
 
 - changer le niveau (rien, technique, complet) à tout moment ;
 - couper le compteur anonyme ;

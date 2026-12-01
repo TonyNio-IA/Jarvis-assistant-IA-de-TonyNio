@@ -205,7 +205,14 @@ def allumer(nom, ip, seule=True):
     if not utilisateur:
         return _pas_reliee(qui)
     console.wakeup(utilisateur, p)
-    return f"J'allume {qui[0].lower() + qui[1:]}."
+    for _ in range(8):                                 # 1.85 : on regarde si elle s'allume vraiment (8 s au plus)
+        time.sleep(1)
+        try:
+            if console.get_status() and console.is_on:
+                return f"C'est fait, {qui[0].lower() + qui[1:]} est allumée."
+        except Exception:
+            break
+    return f"J'allume {qui[0].lower() + qui[1:]}. Je l'ai lancé, mais je ne peux pas le confirmer."
 
 
 def mettre_en_veille(nom, ip, seule=True):

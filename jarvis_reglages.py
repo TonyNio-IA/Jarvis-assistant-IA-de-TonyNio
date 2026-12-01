@@ -37,6 +37,33 @@ _NUIT_MAL_ENTENDU = re.compile(r"\bmo(?:t|is|ins|de)?(?: de)? (?:nuit|nui|nuits|
 _DESACTIVE_MAL_ENTENDU = re.compile(r"\b(?:des|dés|d'est) ?actives?\b|\bdéactive\b")
 
 
+def _garder_nuit():
+    """« Annule ta dernière action » remet le mode nuit comme avant."""
+    try:
+        import jarvis_permissions
+        avant = jarvis_voix._nuit_forcee
+
+        def remettre():
+            jarvis_voix._nuit_forcee = avant
+            jarvis_voix._enregistrer_reglages()
+        jarvis_permissions.enregistrer_annulation("le mode nuit est revenu comme avant", remettre)
+    except Exception as erreur:
+        print("Retour en arrière (mode nuit) :", erreur)
+
+
+def _regler_voix(**changement):
+    """Change la voix ou la vitesse et garde l'état d'avant (« annule ta dernière action »)."""
+    try:
+        import jarvis_permissions
+        nom = next(n for n, v in jarvis_voix.VOIXS.items() if v == jarvis_voix.VOIX)
+        vitesse = int(jarvis_voix.VITESSE.rstrip("%"))
+        jarvis_permissions.enregistrer_annulation("ma voix et ma vitesse sont revenues comme avant",
+                                                  lambda: jarvis_voix.regler_voix(voix=nom, vitesse=vitesse))
+    except Exception as erreur:
+        print("Retour en arrière (voix) :", erreur)
+    return jarvis_voix.regler_voix(**changement)
+
+
 def commande_mode_nuit(t):
     t = _sans_jarvis(t)
     t = _DESACTIVE_MAL_ENTENDU.sub("désactive", t)
@@ -58,12 +85,14 @@ def commande_mode_nuit(t):
                         r"sans)\b.*\bmode (?:nuit|silencieux|silence)\b|\bparle normalement\b|\btu peux (?:re)?parler\b|"
                         r"\bmode jour\b", t)
     if arreter:
+        _garder_nuit()
         jarvis_voix.forcer_nuit(False)
         return "Mode nuit désactivé : je parle de nouveau."
     if not re.search(r"\b(?:active|mets|passe|lance|démarre|demarre|chuchote|ne parle plus|silencieux|silence)\b"
                      r"|\ben mode (?:nuit|silencieux|silence)\b", t):
         # « le mode nuit » tout seul (souvent un mot mal entendu) : on demande plutôt que deviner
         return "Tu veux que j'active ou que je désactive le mode nuit ?"
+    _garder_nuit()
     jarvis_voix.forcer_nuit(True)
     return "Mode nuit activé : je te réponds par écrit, au-dessus du réacteur. Les rappels sonnent quand même."
 
@@ -108,11 +137,11 @@ def commande_voix(t):
             voix = "henri" if jarvis_voix.VOIX == jarvis_voix.VOIXS["denise"] else "denise"
         else:
             voix = "denise"
-        jarvis_voix.regler_voix(voix=voix)
+        _regler_voix(voix=voix)
         return "Voilà ma nouvelle voix." if voix == "denise" else "Je reprends la voix d'Henri."
     if re.search(r"\b(?:voix (?:d'|de )?(?:homme|masculine|garçon|garcon)|voix d'henri|voix de henri|"
                  r"reprends (?:ta|la) voix|ta voix normale|ancienne voix|henri)\b", t) and re.search(r"\b(voix|henri)\b", t):
-        jarvis_voix.regler_voix(voix="henri")
+        _regler_voix(voix="henri")
         return "Je reprends la voix d'Henri."
     # « tu vas trop vite », « tu parles trop vite », « ralentis un peu » : pas besoin du mot « voix »
     if not re.search(r"\b(?:parle|parles|parler|lis|cause|débit|debit|voix|vitesse|"
@@ -121,21 +150,21 @@ def commande_voix(t):
         return None
     actuelle = int(jarvis_voix.VITESSE.rstrip("%"))
     if re.search(r"\b(?:vitesse normale|normalement|vitesse habituelle|comme avant)\b", t):
-        jarvis_voix.regler_voix(vitesse=jarvis_voix.VITESSE_NORMALE)
+        _regler_voix(vitesse=jarvis_voix.VITESSE_NORMALE)
         return "Je reprends ma vitesse normale."
     # « tu parles trop lentement » = va plus vite ; « trop vite » = va plus lentement (traité plus bas)
     if re.search(r"\b(?:plus vite|plus rapidement|accélère|accélères|accélérer|accelere|accelerer|augmente (?:la )?vitesse|"
                  r"moins lentement|trop lentement|trop lent|pas assez vite)\b", t) and not re.search(r"\btrop vite\b", t):
         if actuelle >= 50:
             return "Je parle déjà le plus vite possible."
-        jarvis_voix.regler_voix(vitesse=actuelle + PAS_VITESSE)
+        _regler_voix(vitesse=actuelle + PAS_VITESSE)
         return "D'accord, je parle plus vite."
     if re.search(r"\b(?:plus lentement|moins vite|ralentis|ralentir|ralentissez|ralentisse|plus doucement|lentement|"
                  r"trop vite|trop rapide(?:ment)?|diminue (?:la )?vitesse|baisse (?:la )?vitesse|"
                  r"vas trop vite|va trop vite)\b", t):
         if actuelle <= -30:
             return "Je parle déjà le plus lentement possible."
-        jarvis_voix.regler_voix(vitesse=actuelle - PAS_VITESSE)
+        _regler_voix(vitesse=actuelle - PAS_VITESSE)
         return "D'accord, je parle plus lentement."
     return None
 

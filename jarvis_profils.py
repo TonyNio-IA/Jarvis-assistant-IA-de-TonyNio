@@ -160,6 +160,23 @@ def activer(ident):
         _enfant_avant = None
     changement = ident != _actif
     _actif = ident
+    try:                                             # heures calmes : propres a chaque profil
+        import jarvis_reglages_ui
+        jarvis_reglages_ui.appliquer_nuit_profil()
+    except Exception as erreur:
+        print("Heures calmes du profil :", erreur)
+    try:                                       # 1.85 : le reglage des routines programmees est celui de CE profil
+        import jarvis_routines_prog
+        import jarvis_veille
+        jarvis_routines_prog.actualiser_affichage()
+        jarvis_veille.actualiser_affichage()
+    except Exception:
+        pass
+    try:                                       # 1.85 : le coffre Obsidian du profil, en tache de fond
+        import threading, jarvis_obsidian_auto
+        threading.Thread(target=jarvis_obsidian_auto.profil_change, daemon=True).start()
+    except Exception:
+        pass
     try:                                             # coucher, devoirs : propres au profil qu'on quitte
         import jarvis_famille
         jarvis_famille.profil_change(ident)

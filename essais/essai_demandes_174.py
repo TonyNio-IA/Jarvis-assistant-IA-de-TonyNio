@@ -112,7 +112,7 @@ verifier(rep("quelle est la consommation d'énergie du soleil") is None and not 
 import jarvis_reglages_ui as U
 etat = {"taille": 240}
 U._lire = lambda: dict(etat)
-U.regler = lambda cle, val: etat.__setitem__(cle, val)
+U.regler = lambda cle, val, annulable=False: etat.__setitem__(cle, val)
 r = rep("ton interface peut-elle devenir moins grande")
 verifier(r and etat["taille"] == 200 and "plus petit" in r, f"moins grande -> {etat['taille']}")
 r = rep("sois plus grand")

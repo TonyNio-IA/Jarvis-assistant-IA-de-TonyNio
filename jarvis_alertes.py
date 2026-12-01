@@ -42,8 +42,17 @@ _verrou = threading.RLock()
 PAR_JOUR = 3
 ECART_VOIX = 45 * 60
 NUIT = (22.5, 7.5)                   # de 22 h 30 à 7 h 30
-COOLDOWN = {"internet": 6 * 3600, "systeme": 24 * 3600, "mission": 10 ** 9, "maj": 10 ** 9, "disque": 0, "meteo": 0}
-TYPES = {"internet": "Internet", "systeme": "Windows", "mission": "missions"}
+COOLDOWN = {"internet": 6 * 3600, "systeme": 24 * 3600, "mission": 10 ** 9, "maj": 10 ** 9, "disque": 0, "meteo": 0,
+            "materiel": 3 * 3600}
+TYPES = {"internet": "Internet", "systeme": "Windows", "mission": "missions", "materiel": "matériel"}
+# 1.85 : alertes qui restent coupées tant que l'utilisateur ne les a pas activées lui-même (Réglages ou à la voix)
+DEFAUT_COUPES = {"materiel"}
+MATERIEL_AFFICHE = False             # valeur d'origine montrée dans les Réglages (l'état vrai est dans alertes.json)
+PAR_JOUR_MATERIEL = 2                # deux alertes matériel dites par jour au plus
+SEUIL_PROCESSEUR, MINUTES_PROCESSEUR = 90, 5      # processeur au-dessus de 90 % (strictement) pendant 5 minutes
+SEUIL_MEMOIRE, MINUTES_MEMOIRE = 95, 3            # mémoire presque pleine (95 %) pendant 3 minutes
+SEUIL_TEMPERATURE = 90                            # degrés Celsius (si Windows donne la température sans droits spéciaux)
+lecteur_charge = None                # essais : fonction() -> {"cpu", "memoire", "temperature", "processus": [(nom, cpu, memoire)]}
 INTERVALLE_INTERNET = 120
 SEUIL_ECHECS = 3                     # 3 contrôles ratés d'affilée (~6 minutes) avant de parler d'une panne
 INTERVALLE_SYSTEME = 30 * 60
@@ -88,13 +97,17 @@ def actif(genre=None):
     d = _lire()
     if d.get("coupe") is True:
         return False
+    if genre in DEFAUT_COUPES:
+        return d.get("types_actives", {}).get(genre) is True
     return genre is None or d.get("types_coupes", {}).get(genre) is not True
 
 
 def regler(actif_=None, genre=None):
     with _verrou:
         d = _lire()
-        if genre:
+        if genre in DEFAUT_COUPES:
+            d.setdefault("types_actives", {})[genre] = bool(actif_)
+        elif genre:
             d.setdefault("types_coupes", {})[genre] = not actif_
         else:
             d["coupe"] = not actif_
@@ -166,6 +179,13 @@ def emettre(genre, cle, texte, grave=False, silencieux=False):
         verdict = "noter" if silencieux and decider(genre, cle, grave, ts, d) != "rien" else decider(genre, cle, grave, ts, d)
         if verdict == "rien":
             return "rien"
+        if genre == "materiel" and verdict == "dire":
+            jour_m = datetime.datetime.fromtimestamp(ts).date()
+            deja_m = [x for x in d.get("dites_materiel", []) if datetime.datetime.fromtimestamp(x).date() == jour_m]
+            if len(deja_m) >= PAR_JOUR_MATERIEL:
+                verdict = "noter"
+            else:
+                d["dites_materiel"] = deja_m + [ts]
         d["vues"][f"{genre}|{cle}"] = ts
         identifiant = f"alerte-{genre}-{time.strftime('%Y%m%d%H%M', time.localtime(ts))}-{zlib.crc32(str(cle).encode('utf-8')) % 10000}"
         if verdict == "dire":
@@ -294,6 +314,78 @@ def controle_systeme():
     return verdicts
 
 
+# ---------- matériel : processeur, mémoire, température (1.85, coupées par défaut) ----------
+
+_charge = {"cpu": [], "memoire": []}
+_IGNORES = {"system idle process", "idle", "system", "memory compression", "registry"}
+
+
+def _nom_programme(nom):
+    nom = str(nom or "").strip()
+    return nom[:-4] if nom.lower().endswith(".exe") else nom
+
+
+def _lire_charge():
+    """Lecture seule : charge du processeur, de la mémoire, programmes les plus gourmands, température si disponible."""
+    import psutil
+    coeurs = psutil.cpu_count() or 1
+    processus = []
+    for p in psutil.process_iter(["name", "cpu_percent", "memory_percent"]):
+        nom = _nom_programme(p.info.get("name"))
+        if not nom or nom.lower() in _IGNORES:
+            continue
+        processus.append((nom, (p.info.get("cpu_percent") or 0.0) / coeurs, p.info.get("memory_percent") or 0.0))
+    temperature = None
+    try:
+        capteurs = psutil.sensors_temperatures()              # absent sur Windows : on ne devine rien
+        valeurs = [x.current for liste in capteurs.values() for x in liste if x.current]
+        temperature = max(valeurs) if valeurs else None
+    except Exception:
+        temperature = None
+    return {"cpu": psutil.cpu_percent(interval=None), "memoire": psutil.virtual_memory().percent,
+            "temperature": temperature, "processus": processus}
+
+
+def _responsable(processus, colonne):
+    """Le programme qui pèse le plus (regroupé par nom : Chrome a beaucoup de processus), ou None."""
+    total = {}
+    for p in processus or []:
+        total[p[0]] = total.get(p[0], 0.0) + float(p[colonne])
+    if not total:
+        return None
+    nom, valeur = max(total.items(), key=lambda x: x[1])
+    return nom if valeur > 0 else None
+
+
+def _fin_responsable(nom):
+    return f" Le programme le plus gourmand est {nom}." if nom else " Je ne vois pas quel programme en est responsable."
+
+
+def controle_materiel():
+    """Une lecture par minute. Parle seulement après plusieurs minutes de suite ; dit le programme responsable,
+    sans proposer de le fermer. Renvoie la liste des verdicts émis (jamais d'exception)."""
+    try:
+        e = lecteur_charge() if lecteur_charge else _lire_charge()
+    except Exception as erreur:
+        print("Alertes (matériel) :", type(erreur).__name__, erreur)
+        return []
+    verdicts = []
+    _charge["cpu"] = (_charge["cpu"] + [float(e.get("cpu") or 0)])[-MINUTES_PROCESSEUR:]
+    _charge["memoire"] = (_charge["memoire"] + [float(e.get("memoire") or 0)])[-MINUTES_MEMOIRE:]
+    if len(_charge["cpu"]) >= MINUTES_PROCESSEUR and min(_charge["cpu"]) > SEUIL_PROCESSEUR:
+        verdicts.append(emettre("materiel", "processeur", "Ton processeur est très sollicité depuis cinq minutes."
+                                + _fin_responsable(_responsable(e.get("processus"), 1))))
+    if len(_charge["memoire"]) >= MINUTES_MEMOIRE and min(_charge["memoire"]) >= SEUIL_MEMOIRE:
+        verdicts.append(emettre("materiel", "memoire", "La mémoire de ton ordinateur est presque pleine."
+                                + _fin_responsable(_responsable(e.get("processus"), 2))))
+    temperature = e.get("temperature")
+    if temperature is not None and float(temperature) >= SEUIL_TEMPERATURE:
+        verdicts.append(emettre("materiel", "temperature", f"Ton ordinateur chauffe beaucoup : {float(temperature):.0f} degrés."
+                                + _fin_responsable(_responsable(e.get("processus"), 1)),
+                                grave=True))
+    return verdicts
+
+
 # ---------- mission interrompue ----------
 
 def controle_mission():
@@ -347,6 +439,8 @@ def un_tour(tour):
         controle_systeme()
     if actif("mission") and tour % max(1, INTERVALLE_MISSION // 60) == 3:
         controle_mission()
+    if actif("materiel"):
+        controle_materiel()
     if tour % 15 == 7:
         controle_maj()
 
@@ -388,11 +482,18 @@ def commande(t, enfant=False, invite=False):
         return None
     # interrupteurs
     m = re.search(r"\b(desactive|coupe|arrete|stoppe|active|remets|reactive|rallume|rétablis|retablis)\b.{0,25}\balertes?( proactives?)?"
-                  r"(?: (?:d'|de l'|de la |de |du |des |sur )?(internet|windows|systeme|missions?|mission))?\b", s)
+                  r"(?: (?:d'|de l'|de la |de |du |des |sur )?(internet|windows|systeme|missions?|mission|materiel|ordinateur))?\b", s)
     if m and (m.group(2) or m.group(3) or re.search(r"\balertes? proactives?\b", s)):
         coupe = m.group(1) in ("desactive", "coupe", "arrete", "stoppe")
-        genre = {"internet": "internet", "windows": "systeme", "systeme": "systeme", "mission": "mission", "missions": "mission"}.get(m.group(3) or "")
+        genre = {"internet": "internet", "windows": "systeme", "systeme": "systeme", "mission": "mission", "missions": "mission",
+                  "materiel": "materiel", "ordinateur": "materiel"}.get(m.group(3) or "")
         regler(actif_=not coupe, genre=genre)
+        if genre == "materiel":
+            try:
+                import jarvis_reglages_ui
+                jarvis_reglages_ui.regler("alertes_materiel", not coupe)
+            except Exception as erreur:
+                print("Alertes (réglage) :", erreur)
         nom = TYPES.get(genre, "proactives") if genre else "proactives"
         return (f"D'accord, je coupe les alertes {nom}." if coupe else f"C'est fait, les alertes {nom} sont de nouveau actives.")
     if re.search(r"\b(?:quelles|quelle) alertes?\b.*\b(?:actives?|surveilles?)\b|\bque surveilles tu\b|\bqu'est ce que tu surveilles\b", s):
@@ -408,10 +509,14 @@ def commande(t, enfant=False, invite=False):
     if A and re.search(r"\b(?:mes notifications|les notifications|des notifications)\b", s):
         if re.search(r"\b(?:marque|mets|passe)\b.*\blues?\b|\btout est lu\b", s):
             A.marquer_lu()
-            return "C'est fait, tout est marqué comme lu."
+            if any(not a.get("lu") for a in A.historique()):
+                return "Je l\'ai lancé, mais des notifications ne sont pas marquées comme lues."
+            return "C\'est fait, tout est marqué comme lu."
         if re.search(r"\b(?:efface|vide|supprime)\b", s):
             A.effacer()
-            return "C'est fait, j'ai vidé le centre de notifications."
+            if A.historique():
+                return "Je l\'ai lancé, mais le centre de notifications n\'est pas vide."
+            return "C\'est fait, j\'ai vidé le centre de notifications."
         if not re.search(r"\b(?:ouvre|ouvrir|desactive|active|coupe|regle|regler|parametre|parametres|configure)\b", s):
             h = A.historique()
             nouvelles = [a for a in h if not a.get("lu")]

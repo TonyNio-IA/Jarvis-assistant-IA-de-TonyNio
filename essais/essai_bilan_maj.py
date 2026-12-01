@@ -11,7 +11,7 @@ import jarvis_rapports as r
 
 etat = {"id": "a0c818" + "0" * 26, "messages_envoyes": {"idee": 1}}
 r.valeur = lambda cle, defaut=None: etat.get(cle, defaut)
-r.regler = lambda cle, val: etat.__setitem__(cle, val)
+r.regler = lambda cle, val, annulable=False: etat.__setitem__(cle, val)
 echecs = 0
 
 

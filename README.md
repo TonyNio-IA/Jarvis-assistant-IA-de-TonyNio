@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.84**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 1.85**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -49,6 +49,22 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 1.85
+
+- **Recherche approfondie, vérifiée** : « Jarvis, fais une recherche approfondie sur… » : chaque affirmation vient avec sa page et une citation, que Jarvis vérifie lui-même, mot pour mot, avant de la dire. Le résultat complet reste dans Documents\Rapports de Jarvis.
+- **Prix, actualités, comparaisons, en local et gratuit** : « quel est le prix de la PS5 ? », « les actualités sur la PS5 », « compare la PS5 et la Xbox ». Et « surveille les prix de la PS5 pour moi » : Jarvis te dit ce qui est nouveau (à allumer dans les Réglages).
+- **Routines programmées** : « programme la routine du matin à 7 h 30 tous les jours » (à allumer dans les Réglages).
+- **Un deuxième nom d'appel** : « appelle-toi Max » ; « Jarvis » marche toujours.
+- **Les boutons des fenêtres** : « quels sont les boutons ? », « clique sur Suivant » : Jarvis clique seulement après ton « oui », et jamais sur Supprimer, Payer, Envoyer ou Installer.
+- **Choix du micro et des haut-parleurs** dans les Réglages ; si le micro refuse de s'ouvrir, Jarvis essaie tout seul les autres façons de l'ouvrir.
+- **Obsidian installé avec Jarvis** : l'installateur installe Obsidian (sans raccourci sur le Bureau), Jarvis crée son coffre au démarrage, et la désinstallation de Jarvis retire aussi Obsidian (vos notes sont gardées). La désinstallation se trouve aussi en mode Essentiel.
+- **PC modestes** (Celeron, Atom, Pentium…) : l'ancien réacteur et le mode léger sont choisis tout seuls.
+- **Beaucoup plus de demandes comprises sans assistant**, vues dans les rapports : musique (« peux-tu me mettre de la musique »), micro, voix, tutoiement, « arrête de m'appeler Monsieur », dossiers Musique / Images / Vidéos, Ce PC, Gmail…
+- **Réglages mieux rangés** : Voix et son (avec le mot d'appel), Apparence (ancien ou nouveau réacteur), Mon PC (alertes et automatismes), Aide (nouveautés de la 1.85).
+- **Questionnaire refait** : des questions simples, proposé une seule fois après 15 échanges, même à ceux qui l'avaient déjà envoyé.
+- **Rapports plus utiles** (selon le niveau choisi, toujours nettoyés) : ce qui aide à comprendre un souci d'affichage, de son, d'Obsidian ou de mise à jour ; en rapport complet, la partie de Jarvis qui a répondu, le temps de réponse et les dernières lignes du journal. Détail dans [la page de confidentialité](docs/confidentialite.md).
+- **Tout ce qui était dans la 1.84.**
 
 ## Nouveau en 1.84
 
@@ -894,6 +910,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 1.85 | Recherche approfondie vérifiée ; prix, actualités, comparaisons et veille en local ; routines programmées ; deuxième nom d'appel ; boutons des fenêtres ; choix du micro et des haut-parleurs ; Obsidian installé et désinstallé avec Jarvis ; PC modestes en mode léger ; demandes des rapports comprises en local ; Réglages mieux rangés ; questionnaire refait ; rapports plus utiles ; reprend tout le contenu de la 1.84. |
 | 1.84 | Réglages refaits à neuf (verre holographique, rubriques mieux rangées, Assistants IA et Mémoire Obsidian en tête, plus de « bêta ») ; menu du clic droit refait ; santé de la batterie et virus en local ; « Jarvis, Jarvis. » ; arrêt de Jarvis évité (interpréteur Tcl) ; reprend tout le contenu de la 1.83. |
 | 1.83 | Réacteur holographique en 3D (globe de verre, plateforme, fenêtres en verre) ; ancien réacteur gardé pour les PC modestes (Mode léger) ; mémoire de Jarvis rangée dans Obsidian (thèmes, personnes, journal, vue graphique) ; corrections tirées des rapports ; reprend tout le contenu de la 1.82. |
 | 1.82 | Majordome britannique ; vérification des missions par Jarvis ; sécurité des contenus externes ; documents locaux avec références ; mémoire des décisions et des contradictions ; alertes proactives et centre de notifications ; musique du dossier Musique ; une fenêtre sur l'autre écran ; « ferme toutes mes fenêtres » ; « relance ta mise à jour » ; reprend tout le contenu de la 1.80. |

@@ -74,6 +74,7 @@ import jarvis_foyer
 import jarvis_infos
 import jarvis_personnalite
 import jarvis_taches
+import jarvis_nom_appel
 import jarvis_motappel
 import jarvis_agenda
 import jarvis_sources
@@ -105,7 +106,7 @@ def _qui_a_repondu():
     return "gemini" if "gemini" in nom else "secours"
 
 
-VERSION = "1.84"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "1.85"              # numéro de version de Jarvis (même numéro que sur GitHub)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -303,6 +304,28 @@ def petit_pc(go=None):
     return go is not None and 0 < go < MEMOIRE_PETIT_PC_GO
 
 
+# Processeurs d'entrée de gamme : Whisper y est lent même avec 8 Go de mémoire (PC de test, Celeron J4115, 01/12/2026).
+_PROCESSEUR_MODESTE = re.compile(r"\b(?:celeron|atom|pentium\s+(?:silver|gold\s+[a-z]?\d{4}[a-z]?|n\d{4}|j\d{4})|"
+                                 r"athlon\s+(?:silver|gold)|intel\s+processor\s+n\d+|a[46]-\d{4})\b", re.I)
+
+
+def nom_processeur():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as k:
+            return str(winreg.QueryValueEx(k, "ProcessorNameString")[0]).strip()
+    except Exception:
+        return ""
+
+
+def processeur_modeste(nom=None, fils=None):
+    """Vrai pour un processeur d'entrée de gamme (Celeron, Atom, Pentium Silver...) ou 2 fils de calcul au plus."""
+    nom = nom_processeur() if nom is None else nom
+    fils = (os.cpu_count() or 4) if fils is None else fils
+    nom = re.sub(r"\s+", " ", re.sub(r"\((?:r|tm)\)|cpu", " ", str(nom or ""), flags=re.I))   # « Pentium(R) Silver »
+    return bool(_PROCESSEUR_MODESTE.search(nom)) or 0 < fils <= 2
+
+
 def noter_duree_whisper(calcul):
     """Après chaque retranscription sur le PC : si ce PC est nettement lent, Jarvis passe en mode léger
     (sauf si l'utilisateur a choisi « jamais » dans les réglages)."""
@@ -343,6 +366,11 @@ try:                                    # décidé lors d'un lancement précéde
         _ecrire_mode_leger(actif=True, raison="memoire", depuis=time.strftime("%d/%m/%Y %H:%M"))
         print(f"Mode léger (petit PC : {memoire_totale_go():.1f} Go de mémoire) : les commandes simples partent sans "
               "attendre Whisper. Pour le retirer : « désactive le mode léger ».")
+    elif processeur_modeste():          # Celeron, Atom... : mode léger d'emblée, donc l'ancien réacteur (1.85)
+        _appliquer_mode_leger()
+        _ecrire_mode_leger(actif=True, raison="processeur", depuis=time.strftime("%d/%m/%Y %H:%M"))
+        print(f"Mode léger (processeur modeste : {nom_processeur() or 'inconnu'}) : les commandes simples partent sans "
+              "attendre Whisper. Pour le retirer : « désactive le mode léger ».")
     else:                               # pas encore décidé : les mesures des lancements précédents comptent
         _durees_whisper.extend(float(m) for m in (_etat_leger.get("mesures") or [])[-3:]
                                if isinstance(m, (int, float)) and 0 < m < 600)
@@ -375,9 +403,11 @@ def _vocabulaire():
         prenoms = [p.get("prenom", "") for p in jarvis_profils._lire().values() if p.get("prenom")]
     except Exception:
         prenoms = []
+    autre = jarvis_nom_appel.nom()                  # l'autre nom d'appel (1.85) : Whisper l'écrit alors tel quel
+    base = VOCABULAIRE + (f" Jarvis, {autre.capitalize()}." if autre else "")
     if not prenoms:
-        return VOCABULAIRE
-    return VOCABULAIRE + " " + ", ".join("c'est " + p for p in prenoms) + ", apprends ma voix."
+        return base
+    return base + " " + ", ".join("c'est " + p for p in prenoms) + ", apprends ma voix."
 
 
 WHISPER_SILENCE = 0.5         # secondes de silence ajoutées devant le son (le premier mot est mieux compris)
@@ -590,6 +620,16 @@ sons_perdus = 0         # morceaux de son perdus par le micro (« input overflow
 duree_whisper = 0.0     # temps pris par Whisper pour la dernière demande
 
 
+def _micro_choisi():
+    """Le micro choisi dans les Reglages (1.85), par son numero ; None = celui de Windows (comme avant, ou si l'appareil
+    choisi n'est plus branche)."""
+    try:
+        import jarvis_audio_choix
+        return jarvis_audio_choix.index_micro()
+    except Exception:
+        return None
+
+
 def _ouvrir_micro():
     """Ouvre le micro. Sur un PC lent (mode léger), la réserve de son demandée à Windows est plus grande (une
     demi-seconde) : le micro perd moins de son (« input overflow ») quand le processeur est occupé. Si Windows
@@ -598,13 +638,55 @@ def _ouvrir_micro():
     derniere = None
     for latence in essais:
         try:
-            return sd.RawInputStream(samplerate=SAMPLE_RATE, blocksize=BLOC_AUDIO, latency=latence, device=None,
-                                     dtype="int16", channels=1, callback=audio_callback)
+            return sd.RawInputStream(samplerate=SAMPLE_RATE, blocksize=BLOC_AUDIO, latency=latence,
+                                     device=_micro_choisi(), dtype="int16", channels=1, callback=audio_callback)
         except Exception as erreur:
             derniere = erreur
             if latence != "high":
                 print("(Micro : réserve de son agrandie refusée, réglage habituel :", type(erreur).__name__, ")")
+    # 1.85 (PC de test, 01/12/2026) : Windows refusait le micro par la voie habituelle (MME, « MME error 1 »).
+    # Le même micro est essayé par les deux autres voies de Windows (DirectSound, puis WASAPI) avant d'abandonner.
+    for index, reglage, voie in _micros_de_secours():
+        try:
+            flux = sd.RawInputStream(samplerate=SAMPLE_RATE, blocksize=BLOC_AUDIO, latency="high", device=index,
+                                     dtype="int16", channels=1, callback=audio_callback, extra_settings=reglage)
+            print(f"(Micro ouvert par la voie {voie} : la voie habituelle de Windows le refusait.)")
+            return flux
+        except Exception as erreur:
+            print(f"(Micro : voie {voie} refusée aussi :", str(erreur)[:120], ")")
     raise derniere
+
+
+def _micros_de_secours():
+    """(numéro, réglage, voie) du même micro par DirectSound puis WASAPI (conversion du son laissée à Windows)."""
+    try:
+        appareils = sd.query_devices()
+        hotes = sd.query_hostapis()
+        choisi = _micro_choisi()
+        if choisi is None:
+            choisi = sd.default.device[0]
+        nom = str(appareils[choisi]["name"])[:28].lower() if choisi is not None and choisi >= 0 else ""
+    except Exception:
+        return []
+    resultat = []
+    for voie, cle in (("DirectSound", "DirectSound"), ("WASAPI", "WASAPI")):
+        try:
+            numero_hote = next(i for i, h in enumerate(hotes) if cle in h["name"])
+        except StopIteration:
+            continue
+        candidats = [i for i, a in enumerate(appareils) if a["hostapi"] == numero_hote and a["max_input_channels"] > 0]
+        pareil = [i for i in candidats if nom and str(appareils[i]["name"]).lower().startswith(nom)]
+        defaut = hotes[numero_hote].get("default_input_device", -1)
+        for i in pareil + ([defaut] if defaut is not None and defaut >= 0 else []):
+            reglage = None
+            if voie == "WASAPI":
+                try:
+                    reglage = sd.WasapiSettings(auto_convert=True)
+                except Exception:
+                    reglage = None
+            if (i, voie) not in [(r[0], r[2]) for r in resultat]:
+                resultat.append((i, reglage, voie))
+    return resultat
 
 
 def audio_callback(indata, frames, time_info, status):
@@ -1072,7 +1154,7 @@ def combiner(texte_whisper, texte_vosk):
 
 def retirer_nom(texte):
     """Renvoie ce qui suit le premier « Jarvis » de la phrase, ou None s'il n'y est pas."""
-    m = re.search(r"\bjarvis\b\W*(.*)", texte, re.I | re.S)
+    m = re.search(r"\b" + jarvis_nom_appel.motif() + r"\b\W*(.*)", texte, re.I | re.S)    # « Jarvis » ou l'autre nom d'appel (1.85)
     return m.group(1).strip() if m else None
 
 
@@ -1115,7 +1197,7 @@ def chercher_reveil(resultat, audio):
             presque = True
     if whisper is not None and presque:
         precise = transcrire(audio, phrase)
-        if precise and re.match(r"\W*jarvis\b", precise, re.I):
+        if precise and re.match(r"\W*" + jarvis_nom_appel.motif() + r"\b", precise, re.I):
             print("(Réveil confirmé par Whisper.)")
             reveil_par_whisper = True          # la demande est déjà la version précise
             return retirer_nom(precise) or ""
@@ -2893,7 +2975,7 @@ def conversation(demande, recognizer):
         elif (not jarvis_commandes.confirmation_en_attente() and not jarvis_accueil.en_attente_de_reponse()):
             try:                           # une annonce signée, dite une seule fois, après une réponse (jamais en pleine question)
                 import jarvis_annonces
-                texte_annonce = jarvis_annonces.a_dire()
+                texte_annonce = jarvis_annonces.a_dire() or __import__("jarvis_veille").a_dire()   # veille (1.85)
             except Exception:
                 texte_annonce = None
             if texte_annonce and parler(texte_annonce):
@@ -3030,6 +3112,15 @@ def _peripheriques_changes():
     except Exception:
         return False
     ancienne, _audio_vu["liste"] = _audio_vu["liste"], liste
+    try:                                       # 1.85 : le micro choisi dans les Reglages vient de changer
+        import jarvis_audio_choix
+        choisi = jarvis_audio_choix.choix("micro")
+        if _audio_vu.get("choisi", choisi) != choisi:
+            _audio_vu["choisi"] = choisi
+            return True
+        _audio_vu["choisi"] = choisi
+    except Exception:
+        pass
     if ancienne is not None and liste != ancienne:
         _audio_vu["revoir"] = maintenant + 3
         return True
@@ -3039,12 +3130,30 @@ def _peripheriques_changes():
     return False
 
 
+_audio_annonce = {"quand": 0.0}
+
+
+def _annonce_audio():
+    """1.85 : la phrase à dire si le micro ou le haut-parleur choisi dans les Réglages vient de disparaître ou de revenir
+    (regardé toutes les 2 secondes au plus, dans la liste que Windows voit en ce moment), sinon None."""
+    maintenant = time.time()
+    if maintenant - _audio_annonce["quand"] < 2:
+        return None
+    _audio_annonce["quand"] = maintenant
+    try:
+        import jarvis_audio_choix
+        entrees, sorties, _defaut = _peripheriques_audio()
+        return jarvis_audio_choix.annonce_changement(entrees, sorties)
+    except Exception:
+        return None
+
+
 def _changer_de_micro():
     """Un appareil audio a été branché ou débranché : le micro est rouvert sur l'appareil par défaut de Windows."""
     micro = _micro_actif
     if micro is None:
         return None
-    print("(Micro : un appareil audio a été branché ou débranché, je passe sur le micro par défaut de Windows.)")
+    print("(Micro : changement d'appareil audio, je rouvre le micro choisi ou celui de Windows.)")
     bloc = micro.rouvrir(True, 3)
     if bloc is not None:
         try:
@@ -3343,6 +3452,21 @@ def main():
                                                 __import__("jarvis_alertes").garder("disque", texte)))
     except Exception as erreur:
         print("Disque :", type(erreur).__name__, erreur)
+    try:                                          # 1.85 : Obsidian s'installe tout seul (tache de fond, PC calme)
+        __import__("jarvis_obsidian_auto").demarrer()
+    except Exception as erreur:
+        print("Obsidian (installation) :", erreur)
+    try:                                          # 1.85 : veille d'un sujet (éteinte par défaut, réglage par profil)
+        __import__("jarvis_veille").surveiller()
+    except Exception as erreur:
+        print("Veille :", erreur)
+    try:                                          # 1.85 : routines programmées (éteintes par défaut, réglage par profil)
+        __import__("jarvis_routines_prog").surveiller(
+            lambda texte: point_pret.put((texte, "rappel")),
+            lambda phrase: jarvis_commandes.commande_instantanee([phrase], lambda texte: point_pret.put((texte, "rappel"))),
+            jarvis_commandes.confirmation_en_attente)
+    except Exception as erreur:
+        print("Routines programmées :", erreur)
     try:                                          # alertes proactives : Internet, Windows, mission interrompue (1.82)
         __import__("jarvis_alertes").surveiller()
     except Exception as erreur:
@@ -3356,6 +3480,10 @@ def main():
     jarvis_taches.configurer(CLAUDE_EXE, MODELE_POINT_DU_JOUR, OUTILS_POINT_DU_JOUR, MODE_PERMISSIONS,
                              OPTIONS_LEGERES, DOSSIER_JARVIS,
                              lambda texte, erreur: point_pret.put((texte, erreur)))      # tâches de fond
+    try:                                         # 1.85 : tâches interrompues par un arrêt : on demande, on ne relance jamais seul
+        jarvis_taches.reprise_au_demarrage()
+    except Exception as erreur:
+        print("Tâches de fond (reprise) :", erreur)
     try:                                         # la tablette de la maison, si son accès est activé
         jarvis_tablette.configurer(sys.modules[__name__])
         jarvis_tablette.demarrer()
@@ -3574,6 +3702,20 @@ def main():
                     print("(Fin de la lecture : reprise de l'écoute.)")
                     etat("veille")
 
+                # 1.85 : un nom d'appel écrit dans les Réglages -> l'apprentissage à la voix commence
+                demande_nom = jarvis_nom_appel.demande_reglages()
+                if demande_nom:
+                    speak(demande_nom)
+                    recognizer.Reset()
+                    tampon.clear()
+                    continue
+                annonce_audio = _annonce_audio()           # 1.85 : micro ou haut-parleur choisi débranché / rebranché
+                if annonce_audio:
+                    speak(annonce_audio)
+                    recognizer.Reset()
+                    tampon.clear()
+                    continue
+
                 # Dans le silence, la reconnaissance vocale se repose
                 if ECONOMIE_SILENCE:
                     crete = float(np.abs(np.frombuffer(data, dtype=np.int16)).max()) / 32768.0
@@ -3635,6 +3777,13 @@ def main():
                     continue
                 print("Entendu :", phrase)
                 rapport("ecoute", "phrase")                    # un compteur, jamais les mots
+                if jarvis_nom_appel.apprentissage_en_cours():  # 1.85 : Jarvis apprend l'autre nom d'appel (dit 10 fois), puis test
+                    dit_nom = jarvis_nom_appel.entendu(phrase)
+                    if dit_nom:
+                        speak(dit_nom)
+                    preparer_ecoute(recognizer)
+                    continue
+                phrase, resultat = jarvis_nom_appel.adapter(phrase, resultat)   # l'autre nom d'appel devient « jarvis »
 
                 demande = chercher_reveil(resultat, audio_phrase)
                 if demande is None and jarvis_conversation.sans_nom(phrase, son_pc_rapide, _bavardage):

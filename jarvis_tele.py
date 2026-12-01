@@ -176,6 +176,10 @@ async def _envoyer(tele, actions):
             if genre == "allumer":
                 if bool(tele.is_on) != valeur:
                     tele.send_key_command("KEYCODE_POWER")
+                    for _ in range(20):                 # la télé annonce son nouvel état : on l'attend (3 s au plus)
+                        await asyncio.sleep(0.15)
+                        if bool(tele.is_on) == valeur:
+                            break
             elif genre == "touche":
                 tele.send_key_command(valeur)
                 await asyncio.sleep(0.12)
@@ -183,6 +187,9 @@ async def _envoyer(tele, actions):
                 tele.send_launch_app_command(valeur)
         await asyncio.sleep(0.1)
         return tele.is_on
+
+
+_dernier_etat = {"allumee": None}      # ce que la télé a dit de son état après le dernier ordre
 
 
 def executer(actions, tele=None):
@@ -198,7 +205,8 @@ def executer(actions, tele=None):
             return False, f"Je ne trouve pas {nom} sur le réseau. Elle est peut-être éteinte ou débranchée."
         return False, "Je ne trouve pas le Freebox Player sur le réseau. Il est peut-être débranché."
     try:
-        asyncio.run_coroutine_threadsafe(_envoyer_avec_reprise(ip, actions), _boucle_fond()).result(timeout=20)
+        etat = asyncio.run_coroutine_threadsafe(_envoyer_avec_reprise(ip, actions), _boucle_fond()).result(timeout=20)
+        _dernier_etat["allumee"] = None if etat is None else bool(etat)
         return True, ""
     except Exception as erreur:
         print("Télé :", type(erreur).__name__, erreur)
@@ -306,42 +314,52 @@ def commande(t, enfant=False):
     tele = bool(_TELE.search(t))
     actions, reponse = None, None
     if tele and re.search(r"\b(?:allume|allumer|démarre|mets en route)\b", t):
-        actions, reponse = [("allumer", True)], "J'allume la télé."
+        actions, reponse = [("allumer", True)], "ALLUMER"
     elif tele and re.search(r"\b(?:éteins|eteins|éteindre|coupe la télé|arrête la télé|ferme la télé)\b", t) \
             and not re.search(r"\bson\b", t):
-        actions, reponse = [("allumer", False)], "J'éteins la télé."
+        actions, reponse = [("allumer", False)], "ETEINDRE"
     elif tele and re.search(r"\b(?:coupe|couper|remets|rétablis)\b.*\bson\b|\bmuet\b", t):
-        actions, reponse = [("touche", "KEYCODE_VOLUME_MUTE")], "C'est fait."
+        actions, reponse = [("touche", "KEYCODE_VOLUME_MUTE")], "Je coupe le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif tele and re.search(r"\b(?:monte|augmente|plus fort|hausse)\b", t):
         n = min(_nombre(t, 3), 20)
-        actions, reponse = [("touche", "KEYCODE_VOLUME_UP")] * n, "Je monte le son de la télé."
+        actions, reponse = [("touche", "KEYCODE_VOLUME_UP")] * n, "Je monte le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif tele and re.search(r"\b(?:baisse|diminue|moins fort)\b", t):
         n = min(_nombre(t, 3), 20)
-        actions, reponse = [("touche", "KEYCODE_VOLUME_DOWN")] * n, "Je baisse le son de la télé."
+        actions, reponse = [("touche", "KEYCODE_VOLUME_DOWN")] * n, "Je baisse le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif re.search(r"\bcha[îi]ne\s+(?:suivante|d'après)\b", t):
-        actions, reponse = [("touche", "KEYCODE_CHANNEL_UP")], "Chaîne suivante."
+        actions, reponse = [("touche", "KEYCODE_CHANNEL_UP")], "Chaîne suivante. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif re.search(r"\bcha[îi]ne\s+(?:précédente|d'avant)\b", t):
-        actions, reponse = [("touche", "KEYCODE_CHANNEL_DOWN")], "Chaîne précédente."
+        actions, reponse = [("touche", "KEYCODE_CHANNEL_DOWN")], "Chaîne précédente. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif tele and re.search(r"\b(?:pause|reprends|reprendre|relance la lecture|play)\b", t):
-        actions, reponse = [("touche", "KEYCODE_MEDIA_PLAY_PAUSE")], "C'est fait."
+        actions, reponse = [("touche", "KEYCODE_MEDIA_PLAY_PAUSE")], "Je mets la télé en pause ou je relance la lecture. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif tele and re.search(r"\b(?:lance|ouvre|mets)\b", t) and any(a in t for a in APPLIS):
         nom = next(a for a in APPLIS if a in t)
-        actions, reponse = [("allumer", True), ("appli", APPLIS[nom])], f"Je lance {nom.title()} sur la télé."
+        actions, reponse = [("allumer", True), ("appli", APPLIS[nom])], f"Je lance {nom.title()} sur la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
     else:
         n = _chaine(t)
         if n and (tele or re.search(r"\bcha[îi]ne\b", t) or re.search(r"\b(?:mets|passe|zappe)\b", t)):
             actions = [("allumer", True)] + [("touche", f"KEYCODE_{c}") for c in str(n)]
-            reponse = f"Je mets la chaîne {n}."
+            reponse = f"Je mets la chaîne {n}. Je l'ai lancé, mais je ne peux pas le confirmer."
     if not actions:
         return None
     if enfant and actions[0] == ("allumer", True) and len(actions) == 1:
         return "Pour allumer la télé, demande à un parent."
-    if cible is None:
-        ok, erreur = executer(actions)
-        return reponse if ok else erreur
-    ok, erreur = executer(actions, cible)
+    _dernier_etat["allumee"] = None
+    ok, erreur = executer(actions) if cible is None else executer(actions, cible)
     if not ok:
         return erreur
+    if reponse in ("ALLUMER", "ETEINDRE"):                 # vérifié : la télé dit elle-même si elle est allumée
+        voulu, etat = reponse == "ALLUMER", _dernier_etat["allumee"]
+        if etat is None:
+            reponse = ("J'allume la télé. " if voulu else "J'éteins la télé. ") + "Je l'ai lancé, mais je ne peux pas le confirmer."
+        elif etat == voulu:
+            reponse = "C'est fait, la télé est allumée." if voulu else "C'est fait, la télé est éteinte."
+        else:
+            reponse = ("Échec : j'ai envoyé l'ordre, mais la télé ne s'est pas allumée." if voulu
+                       else "Échec : j'ai envoyé l'ordre, mais la télé est toujours allumée.")
+    if cible is None:
+        return reponse
     if "la télé" in reponse:
         return reponse.replace("la télé", "la télé " + cible["nom"], 1)
-    return reponse.rstrip(".") + f", sur la télé {cible['nom']}."
+    premiere, _, reste = reponse.partition(". ")
+    return premiere.rstrip(".") + f", sur la télé {cible['nom']}." + (" " + reste if reste else "")

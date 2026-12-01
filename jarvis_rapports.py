@@ -231,9 +231,27 @@ def a_demander():
     return False
 
 
+QUESTIONNAIRE_VERSION = 2          # 1.85 : nouvelles questions, reposées une fois à tous (TonyNio, 01/12/2026)
+
+
+def _nouveau_questionnaire(d):
+    """1.85 : le questionnaire a changé. Il est reproposé une seule fois, au bout de 15 nouvelles demandes, même à ceux qui
+    avaient déjà répondu à l'ancien. Ceux qui avaient cliqué « Non merci » ne sont pas relancés. Renvoie True si d a changé."""
+    if int(d.get("questionnaire_version") or 1) >= QUESTIONNAIRE_VERSION:
+        return False
+    d["questionnaire_version"] = QUESTIONNAIRE_VERSION
+    if d.get("questionnaire") != "refusé":
+        d["questionnaire"] = None
+        d["demandes"] = 0
+    return True
+
+
 def questionnaire_a_proposer():
     """1.79 : au bout de 15 demandes faites à Jarvis (et non plus au bout d'une semaine), une seule fois."""
     d = _lire()
+    if _nouveau_questionnaire(d):
+        with _verrou:
+            _ecrire()
     return (not d.get("questionnaire") and int(d.get("demandes") or 0) >= DEMANDES_QUESTIONNAIRE)
 
 
@@ -458,8 +476,11 @@ def demande(texte):
     """Appelé au début de chaque demande : repère les demandes refaites et les annulations."""
     with _verrou:
         d = _lire()
+        change = _nouveau_questionnaire(d)
         if not d.get("questionnaire") and int(d.get("demandes") or 0) < DEMANDES_QUESTIONNAIRE + 5:
             d["demandes"] = int(d.get("demandes") or 0) + 1       # 1.79 : compte les demandes jusqu'au questionnaire
+            _ecrire()
+        elif change:
             _ecrire()
     maintenant = time.time()
     avant = _derniere_demande.copy()
@@ -480,6 +501,7 @@ def reponse(texte_demande, par, duree, erreur=False, etape="", origine="pc", enf
     origine : « pc » ou « tablette ». Pour un profil enfant, jamais le texte de la demande : seulement sa catégorie."""
     cat = categorie(texte_demande)
     infos = {"categorie": cat, "par": par, "duree_s": round(duree, 2)}
+    _derniere_reponse.update(t=time.time(), duree=round(duree, 2))
     if origine != "pc":
         infos["origine"] = origine
     if etape:
@@ -516,6 +538,39 @@ def sans_contenu_prive(demande):
     if not m:
         return t
     return t[:m.end()] + " [contenu non joint]"
+
+
+_derniere_reponse = {"t": 0.0, "duree": None}
+
+
+def _modes():
+    """1.85 : les modes en cours au moment d'un échange (rapport complet) : invité, nuit, léger, conversation, micro coupé."""
+    modes = []
+    try:
+        import jarvis_extras
+        if jarvis_extras.invite():
+            modes.append("invite")
+    except Exception:
+        pass
+    m = sys.modules
+    try:
+        if m.get("jarvis_voix") and m["jarvis_voix"].mode_nuit():
+            modes.append("nuit")
+    except Exception:
+        pass
+    c = m.get("jarvis_claude")
+    if c is not None:
+        if getattr(c, "MODE_LEGER_ACTIF", False):
+            modes.append("leger")
+        if getattr(c, "micro_coupe", False):
+            modes.append("micro_coupe")
+    try:
+        conv = m.get("jarvis_conversation")
+        if conv is not None and getattr(conv, "actif", lambda: False)():
+            modes.append("conversation")
+    except Exception:
+        pass
+    return modes
 
 
 def conversation(texte_demande, texte_reponse, par="", autre=""):
@@ -557,7 +612,138 @@ def conversation(texte_demande, texte_reponse, par="", autre=""):
         infos["autre"] = anonymiser(autre, 400)
     if restreinte:
         infos["restreinte"] = True
+    try:                                   # 1.85 : quelle partie de Jarvis a répondu, en combien de temps, dans quel mode
+        commandes = sys.modules.get("jarvis_commandes")
+        module = getattr(commandes, "DERNIER_MODULE", {}).get("nom") if commandes else ""
+        if module and par not in PAR_IA:
+            infos["module"] = module
+        if time.time() - _derniere_reponse["t"] < 15 and _derniere_reponse["duree"] is not None:
+            infos["duree_s"] = _derniere_reponse["duree"]
+        modes = _modes()
+        if modes:
+            infos["mode"] = modes
+    except Exception:
+        pass
     noter("conversation", **infos)
+
+
+_NON_CA = re.compile(r"^\W*(?:jarvis\W+)?(?:non|nan|mais non|pas [çc]a|c'est pas [çc]a|ce n'est pas [çc]a|tu as mal compris|"
+                     r"j'ai pas dit [çc]a|je n'ai pas dit [çc]a|t'as rien compris|n'importe quoi|arr[eê]te)\b", re.I)
+
+
+def marquer_suites(conversations, delai=60):
+    """1.85 : chaque échange suivi, moins d'une minute après, de la même demande redite (« redite ») ou d'un « non,
+    c'est pas ça » (« contestee ») : c'est le signe le plus sûr d'une réponse ratée."""
+    for avant, apres in zip(conversations, conversations[1:]):
+        try:
+            if not avant.get("t") or not apres.get("t") or apres["t"] - avant["t"] > delai:
+                continue
+            a, b = str(avant.get("demande") or "").lower(), str(apres.get("demande") or "").lower()
+            if _NON_CA.match(b):
+                avant["suite"] = "contestee"
+            elif a and b and difflib.SequenceMatcher(None, a, b).ratio() >= 0.8:
+                avant["suite"] = "redite"
+        except Exception:
+            continue
+    return conversations
+
+
+def journal_pour_rapport(n=50):
+    """1.85 (rapport complet) : les n dernières lignes du journal de Jarvis, nettoyées comme le reste. Une ligne qui parle
+    de mails, de l'agenda ou d'un mot de passe n'est jamais jointe."""
+    garder = []
+    for ligne in _dernieres_lignes_log(n):
+        if _SECRET.search(ligne) or _SUJET_PRIVE.search(ligne) or _REPONSE_PRIVEE.search(ligne):
+            garder.append("[ligne non jointe : mail, agenda ou code]")
+        else:
+            garder.append(ligne)
+    return garder
+
+
+def _etat_mises_a_jour():
+    """1.85 : pourquoi un PC ne se met pas à jour (bloqué en 1.79, par exemple) : les fichiers de suivi des mises à jour
+    (versions, échecs, retour en arrière, signature refusée : rien de personnel) et les dernières lignes « Mise à jour »
+    du journal."""
+    etat = {}
+    for cle, nom in (("suivi", "mise_a_jour.json"), ("echecs", "mise_a_jour_echecs.json"), ("retour", "retour_version.json"),
+                     ("signature_refusee", "signature_refusee.json"), ("version_precedente", os.path.join("version_precedente", "version.json"))):
+        try:
+            with open(jarvis_config.chemin(nom), encoding="utf-8") as f:
+                etat[cle] = anonymiser(f.read(), 800)          # de petits fichiers techniques, gardés tels quels (nettoyés)
+        except OSError:
+            continue
+    try:
+        etat["testeur"] = bool(valeur("testeur"))
+        lignes = [l for l in _dernieres_lignes_log(400) if re.search(r"mise [àa] jour|github|signature|t[ée]l[ée]charg", l, re.I)]
+        if lignes:
+            etat["journal"] = lignes[-12:]
+    except Exception:
+        pass
+    try:
+        import shutil
+        etat["disque_libre_go"] = round(shutil.disk_usage(jarvis_config.DOSSIER).free / 1024 ** 3, 1)
+        etat["dossier_modifiable"] = os.access(jarvis_config.DOSSIER, os.W_OK)
+    except Exception:
+        pass
+    return etat
+
+
+def _contexte():
+    """1.85 : ce qui aide à comprendre un problème d'affichage, de son ou d'Obsidian. Jamais de contenu personnel :
+    des tailles, des choix, des noms d'appareils et les NOMS des réglages changés (pas leurs valeurs)."""
+    ctx = {}
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        ecran = {"largeur": u.GetSystemMetrics(0), "hauteur": u.GetSystemMetrics(1)}
+        try:
+            ecran["echelle_pct"] = round(ctypes.windll.shcore.GetScaleFactorForDevice(0))
+        except Exception:
+            pass
+        ecran["nombre"] = u.GetSystemMetrics(80)
+        ctx["ecran"] = ecran
+    except Exception:
+        pass
+    try:
+        with open(jarvis_config.chemin("mode_leger.json"), encoding="utf-8") as f:
+            leger = json.load(f)
+        leger = leger if isinstance(leger, dict) else {}
+    except (OSError, ValueError):
+        leger = {}
+    actif = leger.get("choix") == "toujours" or (leger.get("choix") != "jamais" and bool(leger.get("actif")))
+    ctx["reacteur"] = {"mode_leger_choix": leger.get("choix", "auto"), "mode_leger": actif,
+                       "raison": leger.get("raison", ""), "reacteur": "ancien" if actif else "holographique"}
+    try:
+        import jarvis_audio_choix as A
+        with open(A._fichier(), encoding="utf-8") as f:
+            choix = json.load(f)
+        ctx["son"] = {k: str(v)[:60] for k, v in (choix or {}).items() if k in ("micro", "voix", "sons")}
+    except Exception:
+        ctx["son"] = {"choix": "ceux de Windows"}
+    ctx["mise_a_jour"] = _etat_mises_a_jour()
+    try:
+        import jarvis_obsidian as O
+        reglage = O._tout().get(O._profil()) or {}
+        ctx["obsidian"] = {"installe": bool(O.obsidian_installe()), "notes_allumees": bool(reglage.get("actif")),
+                           "coffre_relie": bool(reglage.get("dossier"))}
+        try:
+            with open(jarvis_config.chemin("obsidian_auto.json"), encoding="utf-8") as f:
+                auto = json.load(f)
+            ctx["obsidian"]["installation"] = {k: auto.get(k) for k in ("etat", "resultat", "essais") if k in auto}
+        except (OSError, ValueError):
+            pass
+    except Exception:
+        pass
+    try:
+        ui = sys.modules.get("jarvis_reglages_ui")
+        if ui is not None:
+            faits = ui._lire()
+            ctx["reglages_changes"] = sorted(k for k, v in faits.items()
+                                             if k in getattr(ui, "DEFAUTS", {}) and v != ui.DEFAUTS[k])[:80]
+            ctx["mode_reglages"] = "avance" if faits.get("mode_avance") else "essentiel"
+    except Exception:
+        pass
+    return ctx
 
 
 def atelier(nom, fin, questions, etoiles=0):
@@ -1276,14 +1462,21 @@ def construire_rapport():
         "appareils_non_geres": dict(collections.Counter(str(e.get("quoi")) for e in par_genre["appareil_non_gere"])),
     }
     rapport["versions"] = dict(collections.Counter(e.get("version") for e in ev if e.get("version")))
+    try:
+        rapport["contexte"] = _contexte()              # 1.85 : écran, réacteur, son, Obsidian, réglages changés
+    except Exception as erreur:
+        rapport["contexte"] = {"erreur": type(erreur).__name__}
+    if niveau() == "complet":
+        rapport["journal_fin"] = journal_pour_rapport(50)   # 1.85 : les 50 dernières lignes du journal, nettoyées
     if ignores:
         rapport["evenements_ignores"] = ignores           # trop nombreux : seuls les plus récents de leur sorte sont là
     if niveau() in ("complet", "technique"):
         conv = par_genre["conversation"]
         if niveau() != "complet":
             conv = [e for e in conv if e.get("restreinte")]
-        rapport["conversations"] = [{k: e.get(k) for k in ("t", "demande", "reponse", "par", "autre") if e.get(k) is not None}
-                                    for e in conv[-400:]]
+        rapport["conversations"] = marquer_suites(
+            [{k: e.get(k) for k in ("t", "demande", "reponse", "par", "autre", "module", "duree_s", "mode", "echec")
+              if e.get(k) is not None} for e in conv[-400:]])
         # Le dépôt refuse tout envoi de plus de 400 Ko : on garde une marge et on retire d'abord les plus anciennes conversations.
         while rapport["conversations"] and len(json.dumps(rapport, ensure_ascii=False).encode("utf-8")) > 300 * 1024:
             del rapport["conversations"][:max(1, len(rapport["conversations"]) // 5)]

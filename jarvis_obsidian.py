@@ -269,12 +269,36 @@ def _court(ligne, n=140):
 # ---------- ouvrir dans Obsidian ----------
 
 def obsidian_installe():
+    """Vrai si Obsidian est installé. 1.85 (PC de test, 01/12/2026) : le lien « obsidian:// » n'est inscrit dans Windows
+    qu'au PREMIER lancement d'Obsidian ; juste après l'installation, seul le programme est là. On regarde donc aussi le
+    programme lui-même et la liste des programmes installés de Windows."""
+    for base in (os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", "")):
+        if base and os.path.isfile(os.path.join(base, *(("Programs",) if base == os.environ.get("LOCALAPPDATA") else ()),
+                                                "Obsidian", "Obsidian.exe")):
+            return True
     try:
         import winreg
+    except ImportError:
+        return False
+    try:
         winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, "obsidian"))
         return True
-    except Exception:
-        return False
+    except OSError:
+        pass
+    chemin = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+    for ruche in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(ruche, chemin) as cle:
+                for i in range(winreg.QueryInfoKey(cle)[0]):
+                    try:
+                        with winreg.OpenKey(cle, winreg.EnumKey(cle, i)) as sous:
+                            if str(winreg.QueryValueEx(sous, "DisplayName")[0]).startswith("Obsidian"):
+                                return True
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return False
 
 
 def _identifiant_coffre(coffre):
@@ -326,9 +350,16 @@ def ouvrir_note(coffre, chemin):
         relatif = os.path.relpath(chemin, coffre).replace("\\", "/")
         if relatif.lower().endswith(".md"):
             relatif = relatif[:-3]
-        os.startfile("obsidian://open?vault=" + urllib.parse.quote(ident, safe="")
-                     + "&file=" + urllib.parse.quote(relatif, safe=""))
-        return "Obsidian"
+        lien = "obsidian://open?vault=" + urllib.parse.quote(ident, safe="") + "&file=" + urllib.parse.quote(relatif, safe="")
+        try:
+            os.startfile(lien)
+            return "Obsidian"
+        except OSError:
+            # jamais encore ouvert : le lien « obsidian:// » n'existe pas encore ; on lance Obsidian, qui l'inscrit
+            exe = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Obsidian", "Obsidian.exe")
+            if os.path.isfile(exe):
+                subprocess.Popen([exe, lien])
+                return "Obsidian"
     try:
         os.startfile(chemin)
         return ""
