@@ -19,7 +19,8 @@ m.tout_effacer()                      # (mémoire de la copie du bac à sable)
 verifier("jarvis_bac" in m.FICHIER.lower() or "temp" in m.FICHIER.lower(), "mémoire de l'essai : dans la copie provisoire (" + m.FICHIER[-40:] + ")")
 for phrase in ("retiens que ma voiture est une Clio grise", "retiens qu'on a décidé de refaire la terrasse en mai"):
     t, r, a = b.essayer(phrase)
-    verifier(t and r == "C'est retenu.", f"« {phrase} » -> {r}")
+    # (le caractère de majordome ajoute parfois « Monsieur » : « C'est retenu, Monsieur. »)
+    verifier(t and str(r).startswith("C'est retenu"), f"« {phrase} » -> {r}")
 cas = [("qu'est-ce que tu as retenu sur ma voiture", "Clio"),
        ("rappelle-moi ce qu'on avait décidé pour la terrasse", "terrasse en mai"),
        ("qu'est-ce qu'on avait décidé pour le jardin", "rien retenu sur le jardin"),

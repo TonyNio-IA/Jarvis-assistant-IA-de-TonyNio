@@ -19,6 +19,8 @@ jc.time.sleep = lambda s: None
 jc.MICRO_MESSAGE_DUREE = 0.3          # 0,3 s au lieu de 2 minutes, pour l'essai
 jc.MICRO_ABANDON = 0.3                # 0,3 s au lieu de 10 minutes
 jc.derniere_activite = 0              # rien d'écrit récemment
+jc.MICRO_ABANDON = 0.3                # 0,3 s au lieu de 10 minutes
+jc.derniere_activite = 0              # rien d'écrit récemment
 
 
 class FauxMicro:
@@ -135,6 +137,34 @@ verif("  puis il se relance quand plus rien n'est écrit", not fil.is_alive() an
 jc.MICRO_MESSAGE_DUREE = 0.3
 jc.MICRO_ABANDON = 0.3
 
+# 6b. sans micro, la fenêtre de discussion (demandes écrites, rappels, alertes) est traitée pendant l'attente
+appels = []
+jc._sans_micro_traiter = lambda: appels.append(1)
+journal.clear()
+r = jc._retablir_micro.__globals__["_micro_actif"] = FauxMicro([])
+jc._micro_actif = FauxMicro([])
+verif("sans micro : Jarvis finit par se relancer (None)", jc._retablir_micro() is None)
+verif("  la fenêtre de discussion est traitée pendant l'attente", len(appels) >= 10, len(appels))
+jc._sans_micro_traiter = lambda: 1 / 0                  # un traitement qui plante ne casse pas l'attente
+jc._micro_actif = FauxMicro([None, None, None, b"ok"])
+verif("  un traitement qui plante n'arrête pas l'attente", jc._retablir_micro() == b"ok")
+jc._sans_micro_traiter = None
+jc.derniere_activite = vrai_time_pour_activite = __import__("time").time()       # quelqu'un vient d'écrire
+jc.MICRO_ABANDON = 0.1
+jc._micro_actif = FauxMicro([])
+debut = __import__("time").time()
+jc.MICRO_MESSAGE_DUREE = 0.1
+resultat = []
+import threading
+fil = threading.Thread(target=lambda: resultat.append(jc._retablir_micro()), daemon=True)
+fil.start(); fil.join(1.0)
+verif("  quelqu'un vient d'écrire : Jarvis ne se relance pas", fil.is_alive() and not resultat, resultat)
+jc.derniere_activite = 0                                  # plus rien d'écrit : il peut se relancer
+fil.join(3.0)
+verif("  puis il se relance quand plus rien n'est écrit", not fil.is_alive() and resultat == [None], resultat)
+jc.MICRO_MESSAGE_DUREE = 0.3
+jc.MICRO_ABANDON = 0.3
+
 # 7. démarrage sans micro : 3 essais puis message, effacé après la durée, puis micro trouvé
 essais = {"n": 0}
 horloge = {"t": 1000.0}
@@ -166,6 +196,28 @@ essais["n"] = 5
 journal.clear()
 jc.attendre_micro()
 verif("démarrage : micro trouvé vite, aucun message", not [1 for k, t in journal if k == "texte" and t], journal)
+
+# 9. attendre_micro : la fenêtre de discussion fonctionne pendant l'attente du démarrage
+essais["n"] = 0
+appels = []
+journal.clear()
+jc.MICRO_MESSAGE_DUREE = 99999
+
+
+def faux_info2(kind=None):
+    essais["n"] += 1
+    if essais["n"] <= 4:
+        raise RuntimeError("aucun micro")
+    return {"name": "Micro test"}
+
+
+jc.sd.query_devices = faux_info2
+jc.attendre_micro(lambda: appels.append(1))
+verif("démarrage sans micro : demandes écrites traitées pendant l'attente", len(appels) >= 30, len(appels))
+jc.attendre_micro(lambda: 1 / 0) if False else None
+essais["n"] = 0
+jc.attendre_micro(lambda: 1 / 0)
+verif("démarrage : un traitement qui plante n'empêche pas de trouver le micro", True)
 
 # 9. attendre_micro : la fenêtre de discussion fonctionne pendant l'attente du démarrage
 essais["n"] = 0

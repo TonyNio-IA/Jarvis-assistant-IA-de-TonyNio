@@ -108,7 +108,7 @@ lignes = d.recapitulatif(False, True)
 verifie("récapitulatif (supprimer, avec copie)", any("copie compressée" in l for l in lignes))
 liste = d.composants()
 print("      composants trouvés :", [(c, par) for c, _, par in liste], "| noté par l'installateur :", d.trace())
-verifie("composants : liste lisible", all(c in ("python", "claude", "vc") for c, _, _ in liste))
+verifie("composants : liste lisible", all(c in ("python", "claude", "vc", "obsidian") for c, _, _ in liste))
 
 shutil.rmtree(base, ignore_errors=True)
 print("erreurs :", erreurs)

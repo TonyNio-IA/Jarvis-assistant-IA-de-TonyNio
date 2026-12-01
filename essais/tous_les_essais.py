@@ -3,6 +3,15 @@
 
     python tests\\tous_les_essais.py            -> lance tout, puis ouvre une fenêtre (tableau + bouton Copier)
     python tests\\tous_les_essais.py --sans-fenetre
+    python tests\\tous_les_essais.py --un-par-un   -> comme avant 1.85 : un essai après l'autre (plus lent)
+    python tests\\tous_les_essais.py --prudent     -> les anciens essais (bac à sable, copies) un par un, comme avant
+
+1.85 (plus rapide, rien de moins) : chaque essai a son propre dossier provisoire (bac à sable ou copie), donc tous tournent
+à plusieurs en même temps ; les plus longs (durées du passage précédent) partent les premiers, pour ne pas finir
+par un long essai seul. Un essai raté sous la charge est toujours relancé seul : rien n'est caché.
+
+1.85 : les essais isolés (chacun dans son dossier provisoire) tournent à plusieurs en même temps ; ceux du bac à sable et
+des copies provisoires restent un par un (ils partagent un dossier). Les essais du dossier « essais » sont aussi lancés.
 
 Rien ne touche la vraie installation :
   - les essais « isolés » (bac à sable, ou dossier provisoire) sont lancés tels quels ;
@@ -11,9 +20,25 @@ Rien ne touche la vraie installation :
 Le programme Python utilisé est celui de Jarvis (python-env), comme chez les utilisateurs.
 """
 import glob, json, os, py_compile, re, subprocess, sys, time
+import concurrent.futures, threading
 sys.stdout.reconfigure(encoding="utf-8")
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.dirname(ICI)
+ESSAIS = os.path.join(RACINE, "essais")          # 1.85 : les essais des nouveautés y sont rangés
+# beaucoup d'essais attendent (Chrome, réseau, fenêtres) plus qu'ils ne calculent : un essai par fil de calcul, 8 au plus
+EN_MEME_TEMPS = 1 if "--un-par-un" in sys.argv else max(2, min(8, (os.cpu_count() or 4)))
+PRUDENT = "--prudent" in sys.argv
+# Les essais à fenêtres ou à Chrome sont sensibles à la charge (délais d'affichage) : 3 au plus en même temps, les autres
+# places servent aux essais légers. Mesuré le 01/12/2026 : sans cette limite, 8 essais à fenêtres ratent sous la charge
+# et sont relancés seuls (3 minutes perdues).
+LOURD = re.compile(r"import tkinter|from tkinter|tkinter as|jarvis_reglages_ui|jarvis_affichage|chrome\.exe|--headless|pygame")
+LOURDS_EN_MEME_TEMPS = 3
+_sources_lourdes = set()
+# Essais qui se partagent une même ressource fixe : jamais deux en même temps (01/12/2026 : les essais du Tchat écrivent
+# tous C:\Jarvis-Createur\tchat_web_adresse.txt ; lancés ensemble, l'un lisait l'adresse du serveur de l'autre).
+RESSOURCES = {"tchat du créateur": re.compile(r"tchat_web_adresse|Jarvis-Createur")}
+_verrous = {nom: threading.Lock() for nom in RESSOURCES}
+_ressource_de = {}
 PYTHON = os.path.join(RACINE, "python-env", "Scripts", "python.exe")
 if not os.path.exists(PYTHON):
     PYTHON = sys.executable
@@ -34,11 +59,22 @@ try:      # anciens essais (non isolés) qui réussissent dans le bac à sable :
     ANCIENS = set(json.load(open(os.path.join(ICI, "anciens_dans_le_bac.json"), encoding="utf-8"))["bons"])
 except Exception:
     ANCIENS = set()
+# 1.85 : essais sans dossier provisoire mais qui ne touchent à aucun fichier (tout est remplacé par des faux)
+SANS_FICHIER = {"essai_boutons_185.py", "essai_commandes_verif_185.py", "essai_fenetres_verif_185.py",
+                "essai_recherche_web_185.py"}
 ECHEC = re.compile(r"^\s*(?:NON|ÉCHEC|ECHEC|FAIL|KO)\b")
 MAUVAIS_BILAN = re.compile(r"IL Y A UN PROBLEME|RESULTAT : ECHEC|[1-9]\d* ÉCHEC|erreurs? ?: ?[1-9]|ECHECS : [1-9]|échecs : [1-9]")
 
 
 def lancer(commande, delai=420):
+    ressource = _ressource_de.get(os.path.basename(commande[-1]))
+    if ressource:
+        with _verrous[ressource]:
+            return _lancer(commande, delai)
+    return _lancer(commande, delai)
+
+
+def _lancer(commande, delai=420):
     debut = time.time()
     try:
         p = subprocess.run(commande, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=delai,
@@ -60,8 +96,13 @@ def lancer(commande, delai=420):
 
 def tout():
     resultats = []
+    verrou = threading.Lock()
 
     def noter(nom, r, sorte):
+        with verrou:
+            _noter(nom, r, sorte)
+
+    def _noter(nom, r, sorte):
         r.update(nom=nom, sorte=sorte)
         if not r["bon"] and nom in CONNUS:
             r["connu"] = CONNUS[nom]
@@ -83,21 +124,77 @@ def tout():
     nb = len(glob.glob(os.path.join(RACINE, "jarvis_*.py")))
     noter("compilation", {"bon": not mauvais, "code": 0, "bilan": f"{nb - len(mauvais)} / {nb} programmes se compilent",
                           "echecs": mauvais[:6], "s": 0}, "contrôle")
-    # 2. essais
-    for f in sorted(glob.glob(os.path.join(ICI, "essai_*.py"))):
+    # 2. essais : ceux qui partagent un dossier (bac à sable, copie provisoire) un par un ; les isolés à plusieurs
+    un_par_un, ensemble = [], []
+    fichiers = sorted(glob.glob(os.path.join(ICI, "essai_*.py")))
+    deja = {os.path.basename(f) for f in fichiers}
+    # du dossier « essais » : seulement ceux qui n'existent pas déjà dans tests (les autres en sont d'anciennes copies)
+    fichiers += [f for f in sorted(glob.glob(os.path.join(ESSAIS, "essai_*.py"))) if os.path.basename(f) not in deja]
+    for f in fichiers:
         nom = os.path.basename(f)
         if nom in JAMAIS:
             resultats.append({"nom": nom, "sorte": "pas lancé", "bon": None, "bilan": JAMAIS[nom], "echecs": [], "s": 0})
             continue
         source = open(f, encoding="utf-8", errors="ignore").read()
-        if nom in ANCIENS and not ISOLE.search(source) and nom not in COPIE:
-            noter(nom, lancer([PYTHON, os.path.join(ICI, "lancer_dans_bac.py"), nom]), "ancien, dans le bac à sable")
-        elif nom in COPIE:
-            noter(nom, lancer([PYTHON, os.path.join(ICI, "lancer_isole.py"), nom]), "copie provisoire")
-        elif ISOLE.search(source):
-            noter(nom, lancer([PYTHON, f]), "isolé")
+        if LOURD.search(source):
+            _sources_lourdes.add(nom)
+        for ressource, motif in RESSOURCES.items():
+            if motif.search(source):
+                _ressource_de[nom] = ressource
+        dans_tests = os.path.dirname(f) == ICI
+        if dans_tests and nom in ANCIENS and not ISOLE.search(source) and nom not in COPIE:
+            un_par_un.append((nom, [PYTHON, os.path.join(ICI, "lancer_dans_bac.py"), nom], "ancien, dans le bac à sable"))
+        elif dans_tests and nom in COPIE:
+            un_par_un.append((nom, [PYTHON, os.path.join(ICI, "lancer_isole.py"), nom], "copie provisoire"))
+        elif ISOLE.search(source) or nom in SANS_FICHIER:
+            ensemble.append((nom, [PYTHON, f], "isolé"))
         else:
             resultats.append({"nom": nom, "sorte": "pas lancé", "bon": None, "bilan": "pas isolé (ancien essai)", "echecs": [], "s": 0})
+
+    # durées du passage précédent : les plus longs d'abord (un essai inconnu, peut-être nouveau, part tôt lui aussi)
+    try:
+        durees = {r["nom"]: r.get("s", 0) for r in json.load(open(os.path.join(ICI, "tous_les_essais.json"), encoding="utf-8"))}
+    except Exception:
+        durees = {}
+    if not PRUDENT:
+        ensemble, un_par_un = ensemble + un_par_un, []
+    ensemble.sort(key=lambda t: -durees.get(t[0], 60))
+    un_par_un.sort(key=lambda t: -durees.get(t[0], 60))
+
+    def file_un_par_un():
+        for nom, commande, sorte in un_par_un:
+            noter(nom, lancer(commande), sorte)
+
+    places_legeres = max(1, EN_MEME_TEMPS - (min(LOURDS_EN_MEME_TEMPS, max(1, EN_MEME_TEMPS - 2)) if EN_MEME_TEMPS > 1 else 0))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=places_legeres) as pool:
+        seul = pool.submit(file_un_par_un)            # (--prudent) une place sert aux anciens essais, un à la fois
+        # deux files : les essais à fenêtres (3 places) et les légers (les autres places), chacune les plus longs d'abord
+        lourds = [t for t in ensemble if t[0] in _sources_lourdes] if EN_MEME_TEMPS > 1 else []
+        legers = [t for t in ensemble if t not in lourds]
+        places_lourdes = min(LOURDS_EN_MEME_TEMPS, max(1, EN_MEME_TEMPS - 2))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=places_lourdes) as pool_lourd:
+            travaux = [pool_lourd.submit(lambda n=nom, c=commande, s=sorte: noter(n, lancer(c), s)) for nom, commande, sorte in lourds]
+            travaux += [pool.submit(lambda n=nom, c=commande, s=sorte: noter(n, lancer(c), s)) for nom, commande, sorte in legers]
+            for tache in [seul] + travaux:
+                tache.result()
+    # 3. un essai raté pendant que plusieurs tournaient est relancé SEUL : sous la charge, certains délais fixes deviennent
+    #    trop courts (fenêtres, sons). Raté aussi seul = vrai raté ; réussi seul = noté comme tel, rien n'est caché.
+    if EN_MEME_TEMPS > 1:
+        commandes = {nom: (commande, sorte) for nom, commande, sorte in ensemble}
+        for r in [r for r in resultats if r.get("bon") is False and r["nom"] in commandes]:
+            commande, sorte = commandes[r["nom"]]
+            print("seul ", r["nom"], "(raté pendant que plusieurs essais tournaient : relancé seul)", flush=True)
+            r2 = lancer(commande)
+            if r2["bon"]:
+                r.update(r2, nom=r["nom"], sorte=sorte + ", réussi relancé seul")
+                r.pop("connu", None)
+                print("OK   ", r["nom"], "| réussi relancé seul :", r["bilan"], flush=True)
+            else:
+                r.update(r2, nom=r["nom"], sorte=sorte + ", raté aussi seul")
+                print("NON  ", r["nom"], "| raté aussi seul :", r["bilan"], flush=True)
+                for ligne in (r.get("echecs") or [])[:5]:
+                    print("        >", ligne, flush=True)
+    resultats.sort(key=lambda r: (r["sorte"] == "contrôle" and 0 or 1, r["nom"]))
     json.dump(resultats, open(os.path.join(ICI, "tous_les_essais.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return resultats
 
@@ -173,9 +270,11 @@ if __name__ == "__main__":
     if "--montrer" in sys.argv:                    # rouvre la fenêtre sur les derniers résultats, sans rien relancer
         fenetre(json.load(open(os.path.join(ICI, "tous_les_essais.json"), encoding="utf-8")))
         sys.exit(0)
+    _debut = time.time()
     res = tout()
     texte, mauvais, connus = resume(res)
     print("\n" + "\n".join(texte.splitlines()[:3]))
+    print(f"Durée totale : {(time.time() - _debut) / 60:.1f} min ({EN_MEME_TEMPS} essais à la fois).")
     if "--sans-fenetre" not in sys.argv:
         subprocess.Popen([PYTHON.replace("python.exe", "pythonw.exe"), os.path.abspath(__file__), "--montrer"], creationflags=0x08000000)
     sys.exit(1 if mauvais else 0)

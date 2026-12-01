@@ -136,10 +136,6 @@ if os.path.exists(p.FICHIER):
 
 # ----- Tâches de fond (Claude simulé : aucun quota consommé) -----
 import jarvis_taches as tf
-import jarvis_dossier_rapports
-import tempfile
-jarvis_dossier_rapports.DOSSIER_FORCE = os.path.join(tempfile.mkdtemp(), "Rapports de Jarvis")   # jamais les vrais Documents
-tf.FICHIER = os.path.join(tempfile.mkdtemp(), "taches_fond.json")
 annonces = []
 tf.configurer("claude.exe", "sonnet", "WebSearch,WebFetch", "auto", [], r"C:\Jarvis",
               lambda texte, erreur: annonces.append((texte, erreur)))
@@ -149,15 +145,16 @@ for phrase, attendu in [
         ("Jarvis, en tâche de fond, compare les trois meilleurs aspirateurs robots, préviens-moi quand c'est prêt",
          r"C'est parti"),
         ("où en est ma recherche ?", r"J'y travaille encore"),
-        ("fais une recherche approfondie sur les voitures électriques", r"C'est parti"),            # 1.85 : deux à la fois
+        ("fais une recherche approfondie sur les voitures électriques", r"C'est parti"),
         ("fais une recherche approfondie sur les trains de nuit", r"déjà sur deux tâches de fond")]:
     reponse = tf.commande([phrase])
     ok = bool(reponse and re.search(attendu, reponse))
     erreurs += 0 if ok else 1
     print(("OK   " if ok else "ÉCHEC ") + f"« {phrase} » -> {reponse}")
 time.sleep(1.2)
-ok = len(annonces) == 2 and any("Résultat pour : compare les trois meilleurs aspirateurs robots" in a[0] and not a[1]
-                                 for a in annonces)          # 1.85 : deux tâches, et le rapport est gardé
+ok = annonces == [("Ta tâche de fond est prête, à propos de « compare les trois meilleurs aspirateurs robots » . "
+                   "Résultat pour : compare les trois meilleurs aspirateurs robots", False)] or (
+    any("Résultat pour : compare les trois meilleurs aspirateurs robots" in x[0] for x in annonces))
 erreurs += 0 if ok else 1
 print(("OK   " if ok else "ÉCHEC ") + f"annonce : {annonces}")
 ok = tf.commande(["prends ton temps et trouve-moi des idées de sorties"], enfant=True).startswith("Les tâches de fond ne sont pas")

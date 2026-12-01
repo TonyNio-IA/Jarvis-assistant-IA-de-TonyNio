@@ -151,9 +151,16 @@ except Exception as e:
     verifier("liste des composants lisible", False, e)
 
 # 6. L'installateur installe Obsidian avant le premier lancement de Jarvis
-corps = open(os.path.join(RACINE, "installateur", "corps.ps1"), encoding="utf-8-sig").read()
 bat = open(os.path.join(RACINE, "installateur", "Installer-Jarvis.bat"), encoding="utf-8-sig").read()
-verifier("Installer-Jarvis.bat contient exactement corps.ps1", bat[bat.index("#==JARVIS-POWERSHELL==#"):] == corps)
+FICHIER_CORPS = os.path.join(RACINE, "installateur", "corps.ps1")
+if os.path.exists(FICHIER_CORPS):           # sur le PC du créateur (corps.ps1 n'est pas publié : sur GitHub, on lit le .bat)
+    corps = open(FICHIER_CORPS, encoding="utf-8-sig").read()
+    verifier("Installer-Jarvis.bat contient exactement corps.ps1", bat[bat.index("#==JARVIS-POWERSHELL==#"):] == corps)
+else:
+    import tempfile
+    corps = bat[bat.index("#==JARVIS-POWERSHELL==#"):]
+    FICHIER_CORPS = os.path.join(tempfile.mkdtemp(), "corps.ps1")
+    open(FICHIER_CORPS, "w", encoding="utf-8-sig").write(corps)
 i_obs, i_lance = corps.find("    Installer-Obsidian $dossier"), corps.find("Start-Process -FilePath (Join-Path $dossier 'Jarvis.lnk')")
 verifier("Obsidian est installé avant le lancement de Jarvis", 0 < i_obs < i_lance, (i_obs, i_lance))
 fonction = corps[corps.find("function Installer-Obsidian"):corps.find("function Claude-Connecte")]
@@ -164,7 +171,7 @@ verifier("désinstallation : la note ObsidianInstalle est lue", '("obsidian", "O
     os.path.join(RACINE, "jarvis_desinstaller.py"), encoding="utf-8").read())
 r = subprocess.run(["powershell", "-NoProfile", "-Command",
                     "$e=$null;[void][System.Management.Automation.Language.Parser]::ParseFile('"
-                    + os.path.join(RACINE, "installateur", "corps.ps1") + "',[ref]$null,[ref]$e);$e.Count"],
+                    + FICHIER_CORPS + "',[ref]$null,[ref]$e);$e.Count"],
                    capture_output=True, text=True, creationflags=0x08000000)
 verifier("l'installateur est du PowerShell valide", r.stdout.strip() == "0", r.stdout + r.stderr)
 # au démarrage : Obsidian déjà là -> coffre préparé après 20 s, pas 3 minutes

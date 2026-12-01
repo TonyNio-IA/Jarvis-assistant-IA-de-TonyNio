@@ -101,7 +101,8 @@ def essai():
         # Apparence + Alertes ; Essentiel par défaut
         cliquer(etiquette("Apparence"))
         verifier("Apparence : la page Apparence", a_texte("Apparence"))
-        verifier("Apparence : les alertes météo sont dessous", a_texte("Alertes météo"))
+        verifier("Apparence : plus d'alertes ici (1.85 : rangées dans Mon PC)", not a_texte("Alertes et automatismes"))
+        verifier("Apparence : le choix de l'ancien ou du nouveau réacteur (1.85)", any("ANCIEN OU NOUVEAU" in t.upper() for t in textes()))
         verifier("mode Essentiel par défaut", etiquette("Mode : Essentiel") is not None)
         verifier("Essentiel : « Couleurs et reflets » est caché", not a_fin("Couleurs et reflets"))
         verifier("Essentiel : « Taille et place » reste visible", a_fin("Taille et place"))
@@ -143,6 +144,7 @@ def essai():
         # Mon PC et Aide
         cliquer(etiquette("Mon PC"))
         verifier("Mon PC : Système puis Santé", a_texte("Système") and a_texte("Santé"))
+        verifier("Mon PC : alertes et automatismes (1.85)", a_texte("Alertes et automatismes"))
         cliquer(etiquette("Aide"))
         verifier("Aide : Assistance puis les commandes", a_texte("Assistance") and a_texte("Aide"))
         cliquer(etiquette("Personnes"))
