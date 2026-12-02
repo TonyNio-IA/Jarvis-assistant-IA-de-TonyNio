@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 1.85**
+**Français : [README.md](README.md)** · **Current version: 2.0**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -51,6 +51,21 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.0: Jarvis 2
+
+Jarvis has been rewritten from top to bottom: the same features, cleaner and faster code, and a Jarvis that understands better, learns and takes initiative. Your settings, memory, profiles and routines are kept.
+
+- **He calls you by your first name**: no more "Monsieur" in every sentence. The title comes back rarely, never twice in a row. "Stop calling me Monsieur" removes it; "call me Monsieur" brings it back. The installation now asks for your first name.
+- **The assistant and Jarvis work as one**: when Claude, Gemini or another assistant understands a request, it can have Jarvis do it (open, adjust, launch…), with the same confirmations, the same permissions and the same child mode. Never after the text of a web page, a video or the clipboard.
+- **He learns by himself**: a sentence he did not understand, then that you rephrase, is remembered; next time he understands it without any assistant. "No, not that" makes him forget it.
+- **A memory that remembers on its own**: the assistant remembers lasting things you tell it (the dog's name…), never health, money, religion, politics, intimate matters or codes.
+- **Suggestions**: if he notices a habit (the weather every morning, the agenda…), he offers once to do it by himself. "Stop your suggestions" turns them off.
+- **Better understood**: "close the computer", "put my PC to sleep", "open computer", a dictated shopping list, "cut the microphone"; "remember that I like tea" no longer turns Bluetooth on.
+- **Faster**: ready in 3 seconds at startup instead of 6 or 7, and the voice starts speaking sooner. If the voice service returns nothing, Jarvis retries by itself instead of staying silent.
+- **Fewer false alarms**: a USB stick or an external drive no longer triggers the "disk error" alert.
+- **Settings**: when Claude is connected, AI Assistants no longer blinks; the small windows have the Jarvis icon and a dark title bar.
+- **Everything that was in 1.85.**
 
 ## New in 1.85
 
@@ -809,6 +824,68 @@ The commands below are the French phrases Jarvis understands, with their meaning
 | `jarvis_systeme.py` | PC monitoring (processor, memory, graphics, network) |
 | `jarvis_tts.py` | The fallback Windows voice |
 | `jarvis_config.py` | Reads the personal settings (`config.json`) |
+| `jarvis_actions_ia.py` | Jarvis 2: the assistant (Claude, Gemini…) has Jarvis do what it understood (open, adjust, launch…), with the same confirmations and permissions |
+| `jarvis_aiguilleur.py` | Jarvis 2: understands an action + an object (“shut down the PC”, “put my PC to sleep”, “open computer”) |
+| `jarvis_apprentissage.py` | Jarvis 2: remembers a phrase that was not understood and then said differently; “no, not that” makes it forget |
+| `jarvis_initiative.py` | Jarvis 2: notices a habit and offers, once, to take care of it by itself |
+| `jarvis_personnels.py` | Jarvis 2: the single list of personal files (settings, memory…), used by the uninstaller |
+| `jarvis_donnees.py` | Jarvis 2: reading and writing data files, in one single way for all of Jarvis |
+| `jarvis_commandes_base.py` | Jarvis 2: the simple tools of the commands (numbers, durations, times, applications, sites, cities) moved out of `jarvis_commandes.py` |
+| `jarvis_tablette_base.py` | Jarvis 2: the simple tablet tools, moved out of `jarvis_tablette.py` |
+| `jarvis_tablette_page.py` | Jarvis 2: the tablet web page (HTML, CSS, JavaScript) and the drawing of its reactor |
+| `jarvis_theme.py` | Jarvis 2: the colours of all windows, taken from the theme chosen for the reactor |
+| `jarvis_theme_fenetre.py` | The colours of the small windows (guest Wi-Fi QR code, reminder, local AI) |
+| `jarvis_voix_flux.py` | Jarvis 2: the voice is played while it arrives from the Internet, so it starts sooner |
+| `jarvis_liste_dictee.py` | The shopping list dictated naturally |
+| `jarvis_petites_reponses.py` | Small local answers to simple phrases that used to go to the assistant |
+| `jarvis_guide_ia_locale.py` | The “an AI on your PC” guide (Ollama), one window per step |
+| `jarvis_guide_ia.py` | The “a free AI in six steps” guide (Google Gemini) |
+| `jarvis_guide_obsidian.py` | The “your notes with Obsidian” guide in four steps |
+| `jarvis_aide_obsidian.py` | The “How to use Obsidian” help window |
+| `jarvis_obsidian.py` | Jarvis's notes in an Obsidian vault (plain Markdown files) |
+| `jarvis_obsidian_auto.py` | Obsidian installed automatically (with winget) by the installer and the updates |
+| `jarvis_obsidian_memoire.py` | Jarvis's memory filed in Obsidian (topics, people, journal) |
+| `jarvis_approfondie.py` | The in-depth search with verified quotes |
+| `jarvis_recherche.py` | Finding the answer to a question by itself, without an assistant |
+| `jarvis_recherche_locale.py` | Search in the reminders and in the mission, on the PC |
+| `jarvis_recherche_web.py` | Web search by sentence (news, prices, comparisons), local and free |
+| `jarvis_veille.py` | Watching a topic (“keep an eye on PS5 prices for me”) |
+| `jarvis_routines.py` | Voice routines: a name and a list of requests |
+| `jarvis_routines_prog.py` | Scheduled routines: at a given time, on certain days, at startup |
+| `jarvis_boutons.py` | Read and click the buttons of a Windows window (“click Next”) |
+| `jarvis_audio_choix.py` | Choosing the microphone and speakers by name |
+| `jarvis_nom_appel.py` | A second wake name, in addition to “Jarvis” |
+| `jarvis_dossier_rapports.py` | The “Jarvis Reports” folder in Documents |
+| `jarvis_caractere.py` | Jarvis's character: a single place defines who he is when he speaks |
+| `jarvis_vouvoyer.py` | Turns answers written with “tu” into “vous” just before they are spoken |
+| `jarvis_parole.py` | Prepares the text before the voice so it sounds more natural |
+| `jarvis_alertes.py` | Proactive alerts and the notification centre (Internet down, disk, battery…) |
+| `jarvis_annonces.py` | Signed announcements: telling users something, without collecting anything |
+| `jarvis_manque.py` | “What did I miss?” and “clear the notifications” |
+| `jarvis_notes_maj.py` | The summary of a game's latest update, without an assistant |
+| `jarvis_chat.py` | Support chat: write to the creator and get the replies |
+| `jarvis_cle_api.py` | The Claude Console API key, optional (API credit of the Max plan) |
+| `jarvis_complements.py` | Everyday requests seen in the reports that Jarvis did not understand |
+| `jarvis_demandes.py` | Requests seen in the reports that used to go to Claude (1.74) |
+| `jarvis_demandes175.py` | Requests seen in the reports that used to go to Claude (1.75) |
+| `jarvis_demandes185.py` | Requests seen in the Google Drive reports (1.85) |
+| `jarvis_contenu_externe.py` | Security of external content: a web page or copied text cannot give orders to Jarvis |
+| `jarvis_decisions.py` | The memory of decisions and contradictions |
+| `jarvis_memoire_fts.py` | Full-text search in the memory and the conversation archive (SQLite) |
+| `jarvis_documents.py` | Find a passage in your documents, on this PC, with the reference |
+| `jarvis_permissions.py` | Multi-level permissions, action history and undo |
+| `jarvis_regles.py` | The user's prohibitions, kept as permanent rules |
+| `jarvis_garde_jeux.py` | Claude Code safeguard: blocks commands that simulate keyboard or mouse in a game |
+| `jarvis_jeux.py` | Video games: no click or key sent by Jarvis inside a game |
+| `jarvis_mission.py` | Autonomous missions: a goal split into steps, done after your approval |
+| `jarvis_verif_mission.py` | Independent check of missions (the result must be visible on the PC) |
+| `jarvis_modules.py` | Skills as modules that can be switched on or created by the user |
+| `jarvis_logiciels.py` | Spell a word, know whether a program is open or installed |
+| `jarvis_musique_locale.py` | The PC's music, without Claude or YouTube |
+| `jarvis_sante_pc.py` | PC health and speed, measured locally |
+| `jarvis_wifi.py` | The name of the Wi-Fi network the PC is connected to |
+| `jarvis_imprimante3d.py` | 3D printers: what Jarvis cannot control, he says so |
+| `jarvis_transparence.py` | True transparency of the reactor window (Holo mode) |
 | `config.exemple.json` | The template for personal settings |
 | `installation-stable.txt` | One line: the stable version a new installation starts on (updates always go to the latest version) |
 | `installateur/` | The installer: `Installer-Jarvis.bat` does all the work; `lanceur.cs` is the small `.exe` program that carries the reactor icon and runs that `.bat`; `Lisez-moi-si-Windows-bloque.txt` is the help sheet if Windows blocks the install |

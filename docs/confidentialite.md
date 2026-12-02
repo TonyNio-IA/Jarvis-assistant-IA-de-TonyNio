@@ -9,7 +9,7 @@ Jarvis est fait par une seule personne, sur son temps libre. Pour savoir ce qui 
 | Compteur anonyme | Au démarrage, puis toutes les heures | Non demandé, mais vous pouvez le couper (Réglages, rubrique « Vie privée ») |
 | Rapport technique | Toutes les heures, s'il y a du nouveau (et juste après une installation ou une mise à jour) | Activé par défaut (y compris, une fois, lors du passage à la 1.65 pour ceux qui l'avaient coupé), vous pouvez le couper à tout moment (Réglages, rubrique « Vie privée ») : ce choix est alors gardé |
 | Rapport complet | Toutes les heures, s'il y a du nouveau | Depuis la 1.76, c'est le niveau de départ pour ceux qui étaient en « Technique » ou qui n'avaient jamais choisi : une fenêtre s'ouvre 24 heures après la mise à jour pour le changer (et vous pouvez le changer à tout moment dans les réglages). Ceux qui avaient choisi « Rien » restent en « Rien » : seule la fenêtre leur est montrée une fois |
-| « Signaler un problème », « Proposer une amélioration », questionnaire | Quand vous appuyez sur « Envoyer » | Oui, c'est vous qui envoyez |
+| « Signaler un problème », « Proposer une amélioration », questionnaire | Quand vous appuyez sur « Envoyer » | Oui, c'est vous qui envoyez (depuis la 2.0, ce que vous écrivez part tel quel, sans nettoyage) |
 
 ## Le compteur anonyme
 
@@ -49,6 +49,8 @@ Le rapport technique, plus toutes vos conversations avec Jarvis. Depuis la 1.76,
 
 Avant l'envoi, les textes sont nettoyés : les prénoms des profils et des voix apprises, la ville, le département et les villes voisines, les adresses mail, les numéros de téléphone, les codes et les chemins de dossiers sont remplacés.
 
+Une exception, depuis la version 2.0 : « Signaler un problème », « Proposer une amélioration » et le questionnaire partent tels que vous les avez écrits, sans nettoyage, car c'est vous qui les écrivez et qui les envoyez. N'y mettez ni mot de passe ni information personnelle que vous ne voulez pas partager.
+
 ## Où vont les rapports, et combien de temps
 
 Ils sont déposés dans un dossier Google Drive privé du créateur de Jarvis, qui est seul à les lire (avec l'aide de Claude pour les analyser). Ils sont effacés automatiquement au bout de 12 mois.
@@ -84,7 +86,7 @@ Le créateur peut publier de courtes annonces signées (avec la même clé que l
 
 Dans Réglages, onglet « Assistance », ou en disant « Jarvis, envoie un message à ton créateur », vous pouvez écrire au créateur de Jarvis, qui vous répond au même endroit.
 
-- Un message ne part que si vous l'avez écrit ou dicté vous-même. Il passe par le même dépôt Google que les rapports, avec le numéro anonyme de votre PC. Les noms et lieux que Jarvis connaît sont masqués, comme dans « Signaler un problème ». N'écrivez ni mot de passe ni information personnelle.
+- Un message ne part que si vous l'avez écrit ou dicté vous-même. Il passe par le même dépôt Google que les rapports, avec le numéro anonyme de votre PC. Les noms et lieux que Jarvis connaît sont masqués. N'écrivez ni mot de passe ni information personnelle.
 - Votre PC ne peut lire que sa propre conversation. Jarvis ne la relit que s'il y en a une : toutes les 30 secondes quand l'onglet est ouvert ou juste après un envoi, sinon toutes les 30 minutes.
 - Une réponse s'affiche et est dite une fois à voix haute (si l'interrupteur des notifications est activé), puis reste dans l'onglet.
 - « Effacer ma conversation » l'efface sur votre PC et chez le créateur. « Effacer mes données » (page Rapports) l'efface aussi. Limites : 1 500 caractères par message, 30 messages par jour. Rien en mode enfant ni invité.

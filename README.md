@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 1.85**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.0**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -49,6 +49,21 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.0 : Jarvis 2
+
+Jarvis a été réécrit en entier : les mêmes fonctions, un code plus propre et plus rapide, et un Jarvis qui comprend mieux, apprend et prend des initiatives. Tes réglages, ta mémoire, tes profils et tes routines sont gardés.
+
+- **Il t'appelle par ton prénom** : plus de « Monsieur » à chaque phrase. Le titre revient rarement, jamais deux fois de suite. « Arrête de m'appeler Monsieur » le supprime ; « appelle-moi Monsieur » le remet. L'installation demande maintenant ton prénom.
+- **L'assistant et Jarvis ne font qu'un** : quand Claude, Gemini ou un autre assistant comprend une demande, il peut la faire faire par Jarvis (ouvrir, régler, lancer…), avec les mêmes confirmations, les mêmes permissions et le même mode enfant. Jamais après le texte d'une page web, d'une vidéo ou du presse-papiers.
+- **Il apprend tout seul** : une phrase qu'il n'a pas comprise, puis que tu redis autrement, est retenue ; la fois suivante, il la comprend sans assistant. « Non, pas ça » lui fait oublier.
+- **Une mémoire qui retient d'elle-même** : l'assistant retient les choses durables que tu lui dis (le nom du chien…), jamais la santé, l'argent, la religion, la politique, l'intime ni les codes.
+- **Des propositions** : s'il remarque une habitude (la météo chaque matin, l'agenda…), il te propose une fois de le faire tout seul. « Arrête tes propositions » les coupe.
+- **Mieux compris** : « ferme l'ordi », « mets mon PC en veille », « ouvre ordinateur », la liste de courses dictée, « coupe le micro » ; « retiens que j'aime le thé » n'allume plus le Bluetooth.
+- **Plus rapide** : prêt en 3 secondes au démarrage au lieu de 6 ou 7, et la voix commence à parler plus tôt. Si le service de la voix ne renvoie rien, Jarvis réessaie tout seul au lieu de rester muet.
+- **Moins de fausses alertes** : une clé USB ou un disque externe ne déclenche plus l'alerte « erreur sur un disque ».
+- **Réglages** : quand Claude est relié, Assistants IA ne clignote plus ; les petites fenêtres ont l'icône de Jarvis et une barre de titre sombre.
+- **Tout ce qui était dans la 1.85.**
 
 ## Nouveau en 1.85
 
@@ -872,8 +887,70 @@ Facultatif : avec une clé de l'API officielle de Météo-France (portail-api.me
 | `jarvis_systeme.py` | La surveillance du PC (processeur, mémoire, carte graphique, réseau) |
 | `jarvis_tts.py` | La voix Windows de secours |
 | `jarvis_config.py` | La lecture des réglages personnels (`config.json`) |
+| `jarvis_actions_ia.py` | Jarvis 2 : l'assistant (Claude, Gemini…) fait faire à Jarvis ce qu'il a compris (ouvrir, régler, lancer…), avec les mêmes confirmations et permissions |
+| `jarvis_aiguilleur.py` | Jarvis 2 : comprend une action + un objet (« ferme l'ordi », « mets mon PC en veille », « ouvre ordinateur ») |
+| `jarvis_apprentissage.py` | Jarvis 2 : retient une phrase non comprise puis redite autrement ; « non, pas ça » la fait oublier |
+| `jarvis_initiative.py` | Jarvis 2 : remarque une habitude et propose, une seule fois, de s'en occuper tout seul |
+| `jarvis_personnels.py` | Jarvis 2 : la liste unique des fichiers personnels (réglages, mémoire…), utilisée par la désinstallation |
+| `jarvis_donnees.py` | Jarvis 2 : lecture et écriture des fichiers de données, d'une seule façon pour tout Jarvis |
+| `jarvis_commandes_base.py` | Jarvis 2 : les outils simples des commandes (nombres, durées, heures, applications, sites, villes) sortis de `jarvis_commandes.py` |
+| `jarvis_tablette_base.py` | Jarvis 2 : les outils simples de la tablette, sortis de `jarvis_tablette.py` |
+| `jarvis_tablette_page.py` | Jarvis 2 : la page web de la tablette (HTML, CSS, JavaScript) et le dessin de son réacteur |
+| `jarvis_theme.py` | Jarvis 2 : les couleurs de toutes les fenêtres, tirées du thème choisi pour le réacteur |
+| `jarvis_theme_fenetre.py` | Les couleurs des petites fenêtres (QR code du Wi-Fi invité, rappel, IA locale) |
+| `jarvis_voix_flux.py` | Jarvis 2 : la voix est jouée pendant qu'elle arrive d'Internet, donc elle commence plus tôt |
+| `jarvis_liste_dictee.py` | La liste de courses dictée naturellement |
+| `jarvis_petites_reponses.py` | Petites réponses locales à des phrases simples qui partaient vers l'assistant |
+| `jarvis_guide_ia_locale.py` | Le guide « une IA sur ton PC » (Ollama), une fenêtre par étape |
+| `jarvis_guide_ia.py` | Le guide « une IA gratuite en six étapes » (Google Gemini) |
+| `jarvis_guide_obsidian.py` | Le guide « tes notes avec Obsidian » en quatre étapes |
+| `jarvis_aide_obsidian.py` | La fenêtre d'aide « Comment utiliser Obsidian » |
+| `jarvis_obsidian.py` | Les notes de Jarvis dans un coffre Obsidian (simples fichiers Markdown) |
+| `jarvis_obsidian_auto.py` | Obsidian installé tout seul (avec winget) par l'installateur et les mises à jour |
+| `jarvis_obsidian_memoire.py` | La mémoire de Jarvis rangée dans Obsidian (thèmes, personnes, journal) |
+| `jarvis_approfondie.py` | La recherche approfondie à citations vérifiées |
+| `jarvis_recherche.py` | Chercher tout seul la réponse à une question, sans assistant |
+| `jarvis_recherche_locale.py` | Recherche dans les rappels et dans la mission, sur le PC |
+| `jarvis_recherche_web.py` | La recherche web par phrase (actualités, prix, comparaisons), en local et gratuite |
+| `jarvis_veille.py` | La veille d'un sujet (« surveille les prix de la PS5 pour moi ») |
+| `jarvis_routines.py` | Les routines vocales : un nom et une liste de demandes |
+| `jarvis_routines_prog.py` | Les routines programmées : à une heure, certains jours, au démarrage |
+| `jarvis_boutons.py` | Lire et cliquer les boutons d'une fenêtre Windows (« clique sur Suivant ») |
+| `jarvis_audio_choix.py` | Le choix du micro et des haut-parleurs par leur nom |
+| `jarvis_nom_appel.py` | Un deuxième nom d'appel, en plus de « Jarvis » |
+| `jarvis_dossier_rapports.py` | Le dossier « Rapports de Jarvis » dans les Documents |
+| `jarvis_caractere.py` | Le caractère de Jarvis : un seul endroit définit qui il est quand il parle |
+| `jarvis_vouvoyer.py` | Met en vouvoiement les réponses écrites en tutoiement, juste avant qu'elles soient dites |
+| `jarvis_parole.py` | Prépare le texte avant la voix pour qu'elle soit plus naturelle |
+| `jarvis_alertes.py` | Les alertes proactives et le centre de notifications (Internet coupé, disque, batterie…) |
+| `jarvis_annonces.py` | Les annonces signées : dire quelque chose aux utilisateurs, sans rien collecter |
+| `jarvis_manque.py` | « Qu'est-ce que j'ai manqué ? » et « efface les notifications » |
+| `jarvis_notes_maj.py` | Le résumé de la dernière mise à jour d'un jeu, sans assistant |
+| `jarvis_chat.py` | Le tchat d'assistance : écrire au créateur et recevoir ses réponses |
+| `jarvis_cle_api.py` | La clé API de la Console Claude, facultative (crédit API du forfait Max) |
+| `jarvis_complements.py` | Demandes de tous les jours vues dans les rapports, que Jarvis ne comprenait pas |
+| `jarvis_demandes.py` | Demandes vues dans les rapports qui partaient vers Claude (1.74) |
+| `jarvis_demandes175.py` | Demandes vues dans les rapports qui partaient vers Claude (1.75) |
+| `jarvis_demandes185.py` | Demandes vues dans les rapports du Google Drive (1.85) |
+| `jarvis_contenu_externe.py` | La sécurité des contenus externes : une page web ou un texte copié ne peut pas donner d'ordres à Jarvis |
+| `jarvis_decisions.py` | La mémoire des décisions et des contradictions |
+| `jarvis_memoire_fts.py` | La recherche plein texte dans la mémoire et l'archive des conversations (SQLite) |
+| `jarvis_documents.py` | Retrouver un passage dans tes documents, sur ce PC, avec la référence |
+| `jarvis_permissions.py` | Les permissions à plusieurs niveaux, l'historique des actions et le retour en arrière |
+| `jarvis_regles.py` | Les interdictions de l'utilisateur, gardées comme règles permanentes |
+| `jarvis_garde_jeux.py` | Le garde-fou de Claude Code : bloque les commandes qui simulent clavier ou souris dans un jeu |
+| `jarvis_jeux.py` | Les jeux vidéo : aucun clic ni touche envoyés par Jarvis dans un jeu |
+| `jarvis_mission.py` | Les missions en autonomie : un objectif découpé en étapes, faites après ton accord |
+| `jarvis_verif_mission.py` | La vérification indépendante des missions (le résultat doit se voir sur le PC) |
+| `jarvis_modules.py` | Les compétences en modules activables ou créés par l'utilisateur |
+| `jarvis_logiciels.py` | Épeler un mot, savoir si un programme est ouvert ou installé |
+| `jarvis_musique_locale.py` | La musique du PC, sans Claude ni YouTube |
+| `jarvis_sante_pc.py` | La santé et la vitesse du PC, mesurées en local |
+| `jarvis_wifi.py` | Le nom du réseau Wi-Fi auquel le PC est connecté |
+| `jarvis_imprimante3d.py` | Les imprimantes 3D : ce que Jarvis ne sait pas piloter, il le dit |
+| `jarvis_transparence.py` | La vraie transparence de la fenêtre du réacteur (Mode Holo) |
 | `config.exemple.json` | Le modèle de réglages personnels à copier |
-| `installation-stable.txt` | Une ligne : la version sur laquelle démarre une nouvelle installation, actuellement la 1.79 (les mises à jour vont toujours vers la dernière version) |
+| `installation-stable.txt` | Une ligne : la version sur laquelle démarre une nouvelle installation, actuellement la 2.0 (les mises à jour vont toujours vers la dernière version) |
 | `installateur/` | L'installateur : `Installer-Jarvis.bat` fait tout le travail ; `lanceur.cs` est le petit programme `.exe` qui porte l'icône du réacteur et lance ce `.bat` ; `Lisez-moi-si-Windows-bloque.txt` est l'aide en cas de blocage par Windows |
 | `requirements.txt` | Les modules Python nécessaires |
 | `LICENSE.md` | La licence (PolyForm Strict 1.0.0) |
@@ -910,6 +987,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.0 | Jarvis 2, réécrit en entier (mêmes fonctions, code plus propre et plus rapide) ; il t'appelle par ton prénom ; l'assistant et Jarvis ne font qu'un ; il apprend tout seul les phrases que tu redis autrement ; mémoire qui retient d'elle-même ; propositions ; mieux compris ; prêt en 3 secondes ; moins de fausses alertes de disque ; reprend tout le contenu de la 1.85. |
 | 1.85 | Recherche approfondie vérifiée ; prix, actualités, comparaisons et veille en local ; routines programmées ; deuxième nom d'appel ; boutons des fenêtres ; choix du micro et des haut-parleurs ; Obsidian installé et désinstallé avec Jarvis ; PC modestes en mode léger ; demandes des rapports comprises en local ; Réglages mieux rangés ; questionnaire refait ; rapports plus utiles ; reprend tout le contenu de la 1.84. |
 | 1.84 | Réglages refaits à neuf (verre holographique, rubriques mieux rangées, Assistants IA et Mémoire Obsidian en tête, plus de « bêta ») ; menu du clic droit refait ; santé de la batterie et virus en local ; « Jarvis, Jarvis. » ; arrêt de Jarvis évité (interpréteur Tcl) ; reprend tout le contenu de la 1.83. |
 | 1.83 | Réacteur holographique en 3D (globe de verre, plateforme, fenêtres en verre) ; ancien réacteur gardé pour les PC modestes (Mode léger) ; mémoire de Jarvis rangée dans Obsidian (thèmes, personnes, journal, vue graphique) ; corrections tirées des rapports ; reprend tout le contenu de la 1.82. |
