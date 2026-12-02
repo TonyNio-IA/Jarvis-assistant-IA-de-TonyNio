@@ -2,7 +2,7 @@
 """Lance un ANCIEN essai (non isolé) à l'intérieur du bac à sable : programmes, réseau, clavier, souris, fenêtres, son,
 presse-papiers et registre sont bloqués, et Jarvis travaille sur une copie provisoire de ses fichiers.
     python lancer_dans_bac.py essai_xxx.py
-En plus du bac à sable : tout « import jarvis_… » vient de la copie (jamais de C:\\Jarvis 2), et un « os.chdir(C:\\Jarvis 2) »
+En plus du bac à sable : tout « import jarvis_… » vient de la copie (jamais de C:\\Jarvis), et un « os.chdir(C:\\Jarvis) »
 de l'essai est renvoyé vers la copie."""
 import importlib.abc, importlib.util, os, runpy, sys
 ICI = os.path.dirname(os.path.abspath(__file__))

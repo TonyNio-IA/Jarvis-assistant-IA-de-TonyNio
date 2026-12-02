@@ -6,7 +6,7 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, "C:/Jarvis 2")
+sys.path.insert(0, "C:/Jarvis")
 import jarvis_routines as R
 import jarvis_routines_prog as P
 

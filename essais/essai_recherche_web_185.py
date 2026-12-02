@@ -2,7 +2,7 @@
 """Essai de la recherche web par phrase (1.85) : actualites, prix en fourchette, comparaison. Sans Internet (faux resultats)."""
 import sys
 
-sys.path.insert(0, "C:/Jarvis 2")
+sys.path.insert(0, "C:/Jarvis")
 import jarvis_recherche_web as W
 
 bons = mauvais = 0

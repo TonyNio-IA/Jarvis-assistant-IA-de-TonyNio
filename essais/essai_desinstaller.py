@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Désinstallation : essai complet sur un FAUX dossier de Jarvis, de faux raccourcis et une clé de registre d'essai.
-Le vrai Jarvis (C:\\Jarvis 2, ses raccourcis, sa clé de registre, Python, Claude) n'est jamais touché : aucun composant
+Le vrai Jarvis (C:\\Jarvis, ses raccourcis, sa clé de registre, Python, Claude) n'est jamais touché : aucun composant
 n'est désinstallé pendant l'essai, et les garde-fous sont vérifiés (dossier qui n'est pas un Jarvis, fichier sans nom Jarvis)."""
 import os
 import shutil
