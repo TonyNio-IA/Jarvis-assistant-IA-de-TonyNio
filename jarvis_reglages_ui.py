@@ -29,27 +29,18 @@ import jarvis_config
 FICHIER = jarvis_config.chemin("preferences.json")
 DOSSIER_SAUVEGARDES = os.path.join(os.path.expanduser("~"), "Documents", "Jarvis - sauvegardes")
 # Fichiers personnels mis dans une sauvegarde (jamais publiés)
-FICHIERS_SAUVEGARDE = ("config.json", "ville.txt", "memoire.json", "rappels.json", "applications.json", "notes.txt",
-                       "position.txt", "volumes.json", "liste.json", "reglages_voix.json", "enfant.json",
-                       "apparence.json", "accueil.json", "profils.json", "calendrier.json", "messages.json",
-                       "preferences.json", "rappels_faits.json", "memoire_index.db", "obsidian.json")
-DOSSIERS_SAUVEGARDE = ("profils",)
+import jarvis_personnels                     # LA liste unique des fichiers personnels
+FICHIERS_SAUVEGARDE = jarvis_personnels.SAUVEGARDE
+DOSSIERS_SAUVEGARDE = jarvis_personnels.DOSSIERS_SAUVEGARDE
 
-# Palette violette douce : fond presque noir teinté de violet, cartes un peu plus claires, accent lavande
-FOND, PANNEAU, PANNEAU2 = "#0f0b1a", "#171126", "#211a35"
-BORD, SURVOL, ASCENS, OFF, CREUX, ENCRE = "#30264b", "#41346a", "#54458a", "#3d3358", "#2d2447", "#1a1030"
-ACCENT = "#a98bff"
-TEXTE, DISCRET = "#efe9fb", "#a094c0"
-NOMS_COULEURS = ("FOND", "PANNEAU", "PANNEAU2", "BORD", "SURVOL", "ASCENS", "OFF", "CREUX", "ENCRE", "ACCENT",
-                 "TEXTE", "DISCRET")
-# La fenêtre prend la teinte du thème du réacteur (Vice City par défaut : violet doux)
-TEINTES = {"vice city": "#9d4dff", "bleu": "#2f9bff", "vert": "#2bff88", "rouge": "#ff3b3b", "violet": "#9d4dff",
-           "orange": "#ff8c42", "iron man": "#ff3b2f", "océan": "#00b4d8", "forêt": "#3ddc84", "aurore": "#00b4d8",
-           "galaxie": "#7b5cff", "graphite": "#22d3ee"}
-# Thème Graphite : les couleurs exactes de la direction visuelle (fond graphite, un seul accent cyan), pas calculées
-GRAPHITE = {"FOND": "#0b0f14", "PANNEAU": "#121821", "PANNEAU2": "#18212c", "BORD": "#243142", "SURVOL": "#2c3b4f",
-            "ASCENS": "#3a4d66", "OFF": "#2a3646", "CREUX": "#1a2330", "ENCRE": "#0e141b", "ACCENT": "#22d3ee",
-            "TEXTE": "#e6edf5", "DISCRET": "#9aa8b8"}
+# Jarvis 2 : les couleurs viennent de jarvis_theme (une seule source pour toutes les fenêtres) ; palette violette
+# d'origine au départ, remplacée par celle du thème du réacteur à l'ouverture (_poser_theme)
+import jarvis_theme  # noqa: E402
+NOMS_COULEURS = jarvis_theme.NOMS
+TEINTES = jarvis_theme.TEINTES
+GRAPHITE = jarvis_theme.GRAPHITE
+FOND, PANNEAU, PANNEAU2, BORD, SURVOL, ASCENS, OFF, CREUX, ENCRE, ACCENT, TEXTE, DISCRET = (
+    jarvis_theme.DEFAUT[n] for n in NOMS_COULEURS)
 
 
 _CACHE_IMG = {}
@@ -103,11 +94,7 @@ def _rect_rond(toile, x1, y1, x2, y2, r, **options):
 
 def _nom_theme():
     """Le thème choisi pour le réacteur (lu dans apparence.json, « vice city » par défaut)."""
-    try:
-        with open(jarvis_config.chemin("apparence.json"), encoding="utf-8") as f:
-            return str(json.load(f).get("couleur", "vice city")).lower()
-    except (OSError, ValueError):
-        return "vice city"
+    return jarvis_theme.nom_theme()
 
 
 def _couleurs_ui():
@@ -115,32 +102,8 @@ def _couleurs_ui():
 
 
 def _poser_theme(nom):
-    """Calcule les couleurs de la fenêtre à partir de la teinte du thème et les pose."""
-    import colorsys
-    if nom == "graphite":
-        globals().update(GRAPHITE)
-        return
-    tint = TEINTES.get(nom)
-    if tint is None:
-        try:
-            import jarvis_extras
-            tint = jarvis_extras.palette(nom)[0]
-        except Exception:
-            tint = TEINTES["vice city"]
-    r, g, b = (int(tint[i:i + 2], 16) / 255 for i in (1, 3, 5))
-    h, sat, _ = colorsys.rgb_to_hsv(r, g, b)
-    sb = min(0.58, 0.25 + sat * 0.4)
-
-    def c(s_, v_):
-        return "#%02x%02x%02x" % tuple(int(x * 255) for x in colorsys.hsv_to_rgb(h, s_, v_))
-    global FOND, PANNEAU, PANNEAU2, BORD, SURVOL, ASCENS, OFF, CREUX, ENCRE, ACCENT, TEXTE, DISCRET
-    # 1.84 : verre holographique, en accord avec le réacteur : fond très profond, cartes de verre sombre aux bords
-    # teintés par la couleur du thème, accent lumineux
-    FOND, PANNEAU, PANNEAU2 = c(sb, .065), c(sb, .095), c(sb * 0.95, .145)
-    BORD, SURVOL, ASCENS = c(min(0.75, sb + 0.12), .30), c(sb, .36), c(sb * .8, .52)
-    OFF, CREUX, ENCRE = c(sb * .6, .27), c(sb, .20), c(sb, .085)
-    ACCENT = c(min(0.6, 0.2 + sat * 0.5), 1.0)
-    TEXTE, DISCRET = c(0.05, .98), c(0.18, .76)
+    """Pose les couleurs de la fenêtre, calculées par jarvis_theme (Jarvis 2 : une seule source pour toutes les fenêtres)."""
+    globals().update(jarvis_theme.couleurs(nom))
 POLICE = ("Segoe UI", 10)
 POLICE_TITRE = ("Segoe UI Semibold", 11)
 
@@ -773,6 +736,15 @@ def _degrade(palette, t):
     f = t - int(t)
     f = f * f * (3 - 2 * f)
     return _melange(_rgb(palette[i]), _rgb(palette[(i + 1) % n]), f)
+
+
+def _claude_relie():
+    """Claude relié à un compte (réponse gardée en mémoire, jamais d'attente : voir jarvis_claude_reglages)."""
+    try:
+        import jarvis_claude_reglages
+        return jarvis_claude_reglages.relie_en_cache()
+    except Exception:
+        return False
 
 
 def _fenetre_principale(jeton=None):
@@ -2376,8 +2348,26 @@ def _construire():
         bouton(cadre, "Voir ce qui partirait", voir).pack(side="left", padx=12, pady=8)
         bouton(cadre, "Effacer mes données", effacer).pack(side="left", pady=8)
         bouton(cadre, "Page d'information", jarvis_rapports_ui.ouvrir_page_info).pack(side="left", padx=12, pady=8)
-        tk.Label(page, text=jarvis_rapports_ui.DETAIL, bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520),
-                 justify="left").pack(anchor="w", padx=22, pady=12)
+        # Jarvis 2 : le détail (une vingtaine de lignes) se déplie d'un clic, au lieu de remplir la page
+        bloc_detail = tk.Frame(page, bg=PANNEAU)
+        bloc_detail.pack(anchor="w", fill="x", padx=22, pady=(8, 12))
+        texte_detail = tk.Label(bloc_detail, text=jarvis_rapports_ui.DETAIL, bg=PANNEAU, fg=DISCRET, font=POLICE,
+                                wraplength=px(520), justify="left")
+        tete_detail = tk.Label(bloc_detail, text="▸  Ce que contient chaque rapport", bg=PANNEAU, fg=ACCENT,
+                               font=POLICE, cursor="hand2", anchor="w")
+        tete_detail.pack(anchor="w")
+
+        detail_ouvert = {"oui": False}
+
+        def basculer_detail(_e=None):
+            if detail_ouvert["oui"]:
+                texte_detail.pack_forget()
+                tete_detail.configure(text="▸  Ce que contient chaque rapport")
+            else:
+                texte_detail.pack(anchor="w", pady=(6, 0))
+                tete_detail.configure(text="▾  Ce que contient chaque rapport")
+            detail_ouvert["oui"] = not detail_ouvert["oui"]
+        tete_detail.bind("<Button-1>", basculer_detail)
 
         # Les dernières demandes dites à voix haute sont gardées sur ce PC (jamais envoyées) pour régler l'écoute
         section("Mes enregistrements de voix")
@@ -2727,39 +2717,46 @@ def _construire():
             gemini_ok = any(c_.get("fournisseur") == "gemini" for c_ in ja_.charger().get("comptes", []))
         except Exception:
             gemini_ok = True
-        ca = carte_lumineuse("gemini") if (not gemini_ok and not reserve) else tk.Frame(ligne(), bg=PANNEAU2)
-        if gemini_ok or reserve:
+        claude_ok = _claude_relie()          # Jarvis 2 : Claude relié -> Gemini n'est qu'un secours, sans carte qui brille
+        ca = (carte_lumineuse("gemini") if (not gemini_ok and not claude_ok and not reserve)
+              else tk.Frame(ligne(), bg=PANNEAU2))
+        if gemini_ok or claude_ok or reserve:
             ca.pack(fill="x", padx=12, pady=9)
         tk.Label(ca, text="Assistants IA : le cerveau de Jarvis", bg=PANNEAU2, fg=TEXTE, font=(HUD, 14)).pack(anchor="w")
         tk.Label(ca, text=("✓ Gemini est connecté. Claude, s'il est installé, reste le premier interrogé."
                            if gemini_ok else
+                           "✓ Claude est relié : c'est lui qui répond. Gemini (gratuit) peut servir de secours "
+                           "quand Claude atteint sa limite."
+                           if claude_ok else
                            "Gemini n'est pas encore connecté : c'est gratuit, et je te guide pas à pas. Sans assistant "
                            "IA, Jarvis ne fait que les commandes simples."),
-                 bg=PANNEAU2, fg="#5FBF7F" if gemini_ok else TEXTE, font=("Segoe UI Semibold", 10) if gemini_ok else POLICE,
+                 bg=PANNEAU2, fg="#5FBF7F" if (gemini_ok or claude_ok) else TEXTE,
+                 font=("Segoe UI Semibold", 10) if (gemini_ok or claude_ok) else POLICE,
                  wraplength=px(470), justify="left").pack(anchor="w", pady=(3, 0))
         ra = tk.Frame(ca, bg=PANNEAU2)
         ra.pack(anchor="w", pady=(10, 0))
         if not gemini_ok and not reserve:
-            bouton(ra, "Connecter Gemini", lambda: __import__("jarvis_guide_ia").ouvrir(), fort=True).pack(side="left", padx=(0, 8))
-        bouton(ra, "Ouvrir Assistants IA", lambda: aller("Assistants"), fort=gemini_ok).pack(side="left")
+            bouton(ra, "Connecter Gemini", lambda: __import__("jarvis_guide_ia").ouvrir(),
+                   fort=not claude_ok).pack(side="left", padx=(0, 8))
+        bouton(ra, "Ouvrir Assistants IA", lambda: aller("Assistants"), fort=gemini_ok or claude_ok).pack(side="left")
         relie = obsidian_relie()
-        co = carte_lumineuse("obsidian") if (not relie and not reserve) else tk.Frame(ligne(), bg=PANNEAU2)
-        if relie or reserve:
-            co.pack(fill="x", padx=12, pady=9)
-        tk.Label(co, text="Mémoire de Jarvis, dans Obsidian", bg=PANNEAU2, fg=TEXTE, font=(HUD, 14)).pack(anchor="w")
-        tk.Label(co, text=("✓ Obsidian est relié : la mémoire de Jarvis est un cerveau de notes, que tu peux lire et "
-                           "modifier." if relie else
-                           "Nouveau : relie Obsidian (gratuit), et la mémoire de Jarvis devient un vrai cerveau de notes "
-                           "que tu peux lire, corriger et voir en graphique."),
+        # Jarvis 2 : la mémoire marche toute seule ; Obsidian est une option pour la voir en notes (sans carte qui brille)
+        co = tk.Frame(ligne(), bg=PANNEAU2)
+        co.pack(fill="x", padx=12, pady=9)
+        tk.Label(co, text="Mémoire de Jarvis", bg=PANNEAU2, fg=TEXTE, font=(HUD, 14)).pack(anchor="w")
+        tk.Label(co, text=("✓ Jarvis retient tout seul ce qui compte pour toi, et Obsidian est relié : tu lis et "
+                           "corriges sa mémoire en notes." if relie else
+                           "Jarvis retient tout seul ce qui compte pour toi. En option : relie Obsidian (gratuit) "
+                           "pour lire, corriger et voir sa mémoire en graphique."),
                  bg=PANNEAU2, fg="#5FBF7F" if relie else TEXTE, font=("Segoe UI Semibold", 10) if relie else POLICE,
                  wraplength=px(470), justify="left").pack(anchor="w", pady=(3, 0))
         ro = tk.Frame(co, bg=PANNEAU2)
         ro.pack(anchor="w", pady=(10, 0))
+        bouton(ro, "Ouvrir Mémoire", lambda: aller("Mémoire"), fort=True).pack(side="left", padx=(0, 8))
         if relie:
-            bouton(ro, "Ouvrir sa mémoire", ouvrir_memoire_obsidian, fort=True).pack(side="left", padx=(0, 8))
+            bouton(ro, "Ouvrir dans Obsidian", ouvrir_memoire_obsidian).pack(side="left")
         elif not reserve:
-            bouton(ro, "Me guider pas à pas", lambda: __import__("jarvis_guide_obsidian").ouvrir(), fort=True).pack(side="left", padx=(0, 8))
-        bouton(ro, "Ouvrir Mémoire", lambda: aller("Mémoire")).pack(side="left")
+            bouton(ro, "Relier Obsidian", lambda: __import__("jarvis_guide_obsidian").ouvrir()).pack(side="left")
         section("Tous les réglages")
         grille = tk.Frame(page, bg=PANNEAU)
         grille.pack(fill="x", padx=px(20), pady=(2, 10))
@@ -2889,7 +2886,16 @@ def _construire():
             else:
                 dans_fenetre(lambda: verifier(message))
 
+        def accord_claude():
+            """1.86 : l'accord au moment de brancher Claude (plus de carte « Étape 1 » à part)."""
+            return messagebox.askyesno(
+                "Jarvis", "Brancher Claude ?\n\nQuand Jarvis lui pose une question, le texte de ta question est envoyé "
+                          "par Internet à Anthropic. Quand tu lui demandes d'agir sur ton PC (ouvrir, chercher, ranger), "
+                          "Claude n'utilise que ce qu'il faut pour le faire.\n\nTu es d'accord ?", parent=racine)
+
         def installer_claude():
+            if not accord_claude():
+                return
             if not messagebox.askyesno("Jarvis", "Installer Claude Code (le programme officiel d'Anthropic, environ "
                                                  "370 Mo) ? Cela prend plusieurs minutes.\n\nIl faut un abonnement "
                                                  "Claude (Pro ou supérieur) pour l'utiliser.", parent=racine):
@@ -2906,6 +2912,8 @@ def _construire():
             threading.Thread(target=travail, daemon=True).start()
 
         def connecter_claude():
+            if not accord_claude():
+                return
             occupe("Ton navigateur s'ouvre sur la page de connexion de Claude : connecte-toi puis accepte "
                    "l'autorisation. J'attends (5 minutes au plus)…")
 
@@ -2935,6 +2943,58 @@ def _construire():
         tk.Label(page, text="À la voix : « premiers pas » rappelle ce que Claude apporte.", bg=PANNEAU, fg=DISCRET,
                  font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
 
+    def accord_en_ligne(nom):
+        """1.86 : l'accord est demandé au moment de brancher un assistant en ligne (plus de carte « Étape 1 »)."""
+        return messagebox.askyesno(
+            "Jarvis", f"Brancher {nom} ?\n\nQuand Jarvis lui pose une question, seul le texte de ta question est "
+                      f"envoyé par Internet à {nom}. Rien d'autre de ton PC n'est envoyé : ni tes fichiers, ni ta "
+                      "mémoire, ni tes mots de passe.\n\nTu es d'accord ?", parent=racine)
+
+    ia_locale_pc = {"analyse": None, "en_cours": False}
+
+    def carte_ia_locale(texte, maj, plus_tard):
+        """1.86 : la carte « IA locale » (une IA qui tourne sur le PC, avec Ollama), sous Claude.
+        PC trop modeste : un message en rouge à la place du bouton (choix de TonyNio, sans détail)."""
+        import jarvis_assistants as ja
+        section("IA locale : une IA sur ton PC")
+        cl = tk.Frame(ligne(), bg=PANNEAU2)
+        cl.pack(fill="x", padx=12, pady=9)
+        tk.Label(cl, text="IA locale (sur ce PC)", bg=PANNEAU2, fg=TEXTE, font=("Segoe UI Semibold", 14)).pack(anchor="w")
+        # aussi celles branchées avec l'ancien réglage (Ollama dans « Autres assistants », ou « Autre service » avec une
+        # adresse de ce PC, comme LM Studio)
+        branchee = [c for c in ja.charger().get("comptes", []) if c.get("fournisseur") == "ollama" or ja.sur_ce_pc(c)]
+        if branchee:
+            texte(cl, "✓ Reliée à Jarvis : " + ", ".join(
+                (c.get("modele") or "modèle choisi automatiquement") + ("" if c.get("actif", True) else " (mise de côté)")
+                for c in branchee), fort=True, couleur="#5FBF7F", haut=2)
+        texte(cl, "Elle marche sans Internet, gratuitement et sans limite, et rien ne sort de ton PC. En échange, elle "
+                  "utilise la mémoire et la puissance de ton PC quand elle répond, et elle ne peut pas chercher sur "
+                  "Internet (pas d'actualités). Le guide t'explique tout avant d'installer quoi que ce soit.", haut=4)
+        a = ia_locale_pc["analyse"]
+        if a is None:
+            texte(cl, "Je regarde ce que ton PC permet…", haut=8)
+            if not ia_locale_pc["en_cours"]:
+                ia_locale_pc["en_cours"] = True
+
+                def travail():
+                    try:
+                        import jarvis_guide_ia_locale as G
+                        ia_locale_pc["analyse"] = G.analyser(existants=[])   # (le matériel suffit ici : rapide)
+                    except Exception as erreur:
+                        print("Réglages (IA locale) :", erreur)
+                        ia_locale_pc["analyse"] = {"possible": True}
+                    ia_locale_pc["en_cours"] = False
+                    plus_tard(maj)
+                threading.Thread(target=travail, daemon=True).start()
+            return
+        if not a.get("possible") and not branchee:
+            tk.Label(cl, text="Votre PC n'a pas une configuration assez puissante pour faire tourner une IA locale.",
+                     bg=PANNEAU2, fg="#FF6B72", font=("Segoe UI Semibold", 11), wraplength=px(480),
+                     justify="left").pack(anchor="w", pady=(10, 0))
+            return
+        bouton(cl, "Changer d'IA locale" if branchee else "Connecter mon IA locale",
+               lambda: __import__("jarvis_guide_ia_locale").ouvrir(), fort=not branchee).pack(anchor="w", pady=(10, 0))
+
     assistants_etat = {"fournisseur": None, "message": "", "occupe": False, "avance": False, "cle_visible": False,
                        "cle": "", "nom": "", "adresse": "", "modele": ""}
 
@@ -2952,7 +3012,15 @@ def _construire():
         import time as _t
         import jarvis_assistants as ja
         vider()
-        titre("Assistants IA",
+        vue_autres = assistants_etat.get("vue_autres", False)
+        if vue_autres:
+            titre("Autres assistants IA", "Des assistants en ligne, gratuits ou payants, qui prennent le relais quand "
+                                          "Claude, Gemini ou ton IA locale ne sont pas là.")
+            bouton(page, "← Retour aux assistants",
+                   lambda: (assistants_etat.update(vue_autres=False, fournisseur=None, message="", aller=True),
+                            page_assistants())).pack(anchor="w", padx=22, pady=(0, 6))
+        else:
+          titre("Assistants IA",
               "Pas de Claude ? Branche Gemini : c'est un assistant IA gratuit mais limité, et je te guide pas à pas. "
               "Si tu as Claude (abonnement Pro), il reste le premier ; les autres prennent le relais quand il n'est "
               "pas disponible.")
@@ -2991,76 +3059,74 @@ def _construire():
 
         d = ja.charger()
 
-        gemini_ok = any(c.get("fournisseur") == "gemini" for c in d.get("comptes", []))
-        lueur["gemini_absent"] = not gemini_ok
-        section("Gemini : l'assistant gratuit pour commencer")
-        if gemini_ok:
-            cg = tk.Frame(ligne(), bg=PANNEAU2)
-            cg.pack(fill="x", padx=12, pady=9)
-        else:
-            cg = carte_lumineuse()
-        tk.Label(cg, text="Gemini (Google)", bg=PANNEAU2, fg=TEXTE, font=("Segoe UI Semibold", 14)).pack(anchor="w")
-        if gemini_ok:
-            texte(cg, "✓ Connecté", fort=True, couleur="#5FBF7F", haut=2)
-        else:
-            texte(cg, "Pas encore connecté : c'est le plus simple pour donner un cerveau à Jarvis.", fort=True, haut=2)
-        texte(cg, "Gratuit, mais limité : Google fixe un nombre de questions par minute et par jour (cela peut "
-                  "changer). Quand la limite est atteinte, Jarvis continue avec ce qu'il sait faire tout seul (heure, "
-                  "météo, minuteurs, musique, applications) et réessaie plus tard.", haut=4)
-        rg = tk.Frame(cg, bg=PANNEAU2)
-        rg.pack(anchor="w", pady=(10, 0))
-        bouton(rg, "Me guider pas à pas", lambda: __import__("jarvis_guide_ia").ouvrir(), fort=True
-               ).pack(side="left", padx=(0, 8))
+        if not vue_autres:
+            gemini_ok = any(c.get("fournisseur") == "gemini" for c in d.get("comptes", []))
+            lueur["gemini_absent"] = not gemini_ok
+            section("Gemini : l'assistant gratuit pour commencer")
+            if gemini_ok:
+                cg = tk.Frame(ligne(), bg=PANNEAU2)
+                cg.pack(fill="x", padx=12, pady=9)
+            else:
+                cg = carte_lumineuse()
+            tk.Label(cg, text="Gemini (Google)", bg=PANNEAU2, fg=TEXTE, font=("Segoe UI Semibold", 14)).pack(anchor="w")
+            if gemini_ok:
+                texte(cg, "✓ Connecté", fort=True, couleur="#5FBF7F", haut=2)
+            else:
+                texte(cg, "Pas encore connecté : c'est le plus simple pour donner un cerveau à Jarvis.", fort=True, haut=2)
+            texte(cg, "Gratuit, mais limité : Google fixe un nombre de questions par minute et par jour (cela peut "
+                      "changer). Quand la limite est atteinte, Jarvis continue avec ce qu'il sait faire tout seul (heure, "
+                      "météo, minuteurs, musique, applications) et réessaie plus tard.", haut=4)
+            rg = tk.Frame(cg, bg=PANNEAU2)
+            rg.pack(anchor="w", pady=(10, 0))
+            bouton(rg, "Me guider pas à pas", lambda: __import__("jarvis_guide_ia").ouvrir(), fort=True
+                   ).pack(side="left", padx=(0, 8))
 
-        def ajouter_gemini():
-            assistants_etat.update(fournisseur="gemini", message="", cle="", nom="", adresse="", modele="",
-                                   avance=False, vers_etape2=True)
-            maj()
-        bouton(rg, "Ajouter un autre compte Gemini" if gemini_ok else "J'ai déjà ma clé : l'ajouter",
-               ajouter_gemini).pack(side="left")
+            def ajouter_gemini():
+                assistants_etat.update(fournisseur="gemini", message="", cle="", nom="", adresse="", modele="",
+                                       avance=False, vers_etape2=True)
+                maj()
+            bouton(rg, "Ajouter un autre compte Gemini" if gemini_ok else "J'ai déjà ma clé : l'ajouter",
+                   ajouter_gemini).pack(side="left")
 
-        try:                                         # Claude en second (ancien onglet « Claude », rangé ici)
-            bloc_claude()
-        except Exception as erreur:
-            print("Réglages (Claude) :", erreur)
-        tk.Label(page, text="Pour profiter de tout le potentiel de Claude, il faut l'abonnement Claude Pro. Jarvis a "
-                            "été développé à la base pour Claude.", bg=PANNEAU, fg=DISCRET, font=POLICE,
-                 wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(2, 8))
+            try:                                         # Claude en second (ancien onglet « Claude », rangé ici)
+                bloc_claude()
+            except Exception as erreur:
+                print("Réglages (Claude) :", erreur)
+            tk.Label(page, text="Pour profiter de tout le potentiel de Claude, il faut l'abonnement Claude Pro. Jarvis a "
+                                "été développé à la base pour Claude.", bg=PANNEAU, fg=DISCRET, font=POLICE,
+                     wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(2, 8))
 
-        section("Comment ça marche")
-        cc = tk.Frame(ligne(), bg=PANNEAU2)
-        cc.pack(fill="x", padx=12, pady=9)
-        texte(cc, "Claude reste l'assistant principal : Jarvis lui pose toujours la question en premier.")
-        texte(cc, "Si Claude n'est pas installé, pas connecté, ou a atteint sa limite d'utilisation, Jarvis pose la "
-                  "question au premier assistant de ta liste. S'il est lui aussi à court, il passe au suivant.",
-              haut=4)
-        texte(cc, "Ces assistants répondent par du texte. Ils ne peuvent pas agir sur ton PC (ouvrir, modifier, "
-                  "chercher sur ton ordinateur) : cela reste réservé à Claude.", haut=4)
-        texte(cc, "Ils ne se connectent pas avec ton mot de passe, mais avec une « clé » que tu crées toi-même sur "
-                  "le site de l'assistant : c'est expliqué à l'étape 2.", haut=4)
+            # --- 1.86 (demandé par TonyNio) : l'IA locale a sa propre carte, juste sous Claude
+            carte_ia_locale(texte, maj, plus_tard)
 
-        # --- étape 1 : l'accord
-        section("Étape 1 : donner ton accord")
-        c1 = tk.Frame(ligne(), bg=PANNEAU2)
-        c1.pack(fill="x", padx=12, pady=9)
-        if d.get("consentement"):
-            texte(c1, "✓ Les autres assistants sont autorisés.", fort=True)
-            texte(c1, "Seul le texte de ta question est envoyé au service que tu as choisi, sur Internet. Tu peux "
-                      "tout arrêter quand tu veux.", haut=2)
-            bouton(c1, "Tout arrêter", lambda: (ja.accepter_consentement(False), maj())).pack(anchor="w", pady=(8, 0))
-        else:
-            texte(c1, "Avant de commencer, une chose importante :", fort=True)
-            texte(c1, "quand Jarvis se tourne vers un autre assistant, le texte de ta question est envoyé par "
-                      "Internet à l'entreprise qui le fait fonctionner (Google, Mistral, etc.), qui la traite avec "
-                      "ses propres règles de confidentialité. Rien d'autre de ton PC n'est envoyé : ni tes fichiers, "
-                      "ni ta mémoire, ni tes mots de passe. Tant que tu n'as pas donné ton accord, rien ne part.",
-                  haut=2)
-            bouton(c1, "J'ai compris, j'autorise", lambda: (ja.accepter_consentement(True), maj()),
-                   fort=True).pack(anchor="w", pady=(8, 0))
+            # --- 1.86 : les autres assistants s'ouvrent sur une page à eux (sans Gemini ni Claude)
+            autres_ids = [f for f in ja.FOURNISSEURS if f["id"] not in ("gemini", "ollama")]
+            branches_autres = sum(1 for f in autres_ids for c in d.get("comptes", []) if c.get("fournisseur") == f["id"])
+            section("Autres assistants IA")
+            ca = tk.Frame(ligne(), bg=PANNEAU2)
+            ca.pack(fill="x", padx=12, pady=9)
+            texte(ca, "Groq, Mistral, OpenRouter, Nova, ChatGPT (payant à l'usage) et d'autres, gratuits ou payants selon "
+                      "l'assistant." + (f" {branches_autres} déjà ajouté(s) chez toi." if branches_autres else ""))
+            bouton(ca, "Voir les autres assistants IA",
+                   lambda: (assistants_etat.update(vue_autres=True, fournisseur=None, message="", aller=True), maj()),
+                   fort=True).pack(anchor="w", pady=(6, 0))
 
-        # --- étape 2 : ajouter un assistant
+            section("Comment ça marche")
+            cc = tk.Frame(ligne(), bg=PANNEAU2)
+            cc.pack(fill="x", padx=12, pady=9)
+            texte(cc, "Claude reste l'assistant principal : Jarvis lui pose toujours la question en premier.")
+            texte(cc, "Si Claude n'est pas installé, pas connecté, ou a atteint sa limite d'utilisation, Jarvis pose la "
+                      "question au premier assistant de ta liste. S'il est lui aussi à court, il passe au suivant.",
+                  haut=4)
+            texte(cc, "Ces assistants répondent par du texte. Ils ne peuvent pas agir sur ton PC (ouvrir, modifier, "
+                      "chercher sur ton ordinateur) : cela reste réservé à Claude.", haut=4)
+            texte(cc, "Ils ne se connectent pas avec ton mot de passe, mais avec une « clé » que tu crées toi-même sur "
+                      "le site de l'assistant : c'est expliqué quand tu l'ajoutes.", haut=4)
+            texte(cc, "Ton accord est demandé au moment de brancher un assistant.", haut=4)
+
+        # --- ajouter un assistant (Gemini, avec sa clé)
         if assistants_etat["fournisseur"]:
-            section("Étape 2 : ajouter un assistant")
+            section("Ajouter un assistant")
         marqueur = tk.Frame(page, bg=PANNEAU, height=1)
         marqueur.pack(fill="x")
         if assistants_etat.pop("aller", False):      # après un ajout : retour en haut de la page Assistants
@@ -3084,20 +3150,17 @@ def _construire():
         f_choisi = ja.PAR_ID.get(assistants_etat["fournisseur"])
         def liste_autres():
             """Tous les autres assistants (Groq, Mistral, OpenRouter, Nova, Ollama, payants…) : repliés, tout en bas."""
-            autres = [f for f in ja.FOURNISSEURS if f["id"] != "gemini"]
+            autres = [f for f in ja.FOURNISSEURS if f["id"] not in ("gemini", "ollama")]
             payants = [f for f in autres if f.get("groupe") == "payant"]
             gratuits = [f for f in autres if f.get("groupe") == "gratuit"]
             ouverts = assistants_etat.get("payants_ouverts", False)
-            ouv = assistants_etat.get("autres_ouverts", False)
+            ouv = True
             branches = sum(1 for f in autres for c in d.get("comptes", []) if c.get("fournisseur") == f["id"])
             section("Autres assistants")
             c2 = tk.Frame(ligne(), bg=PANNEAU2)
             c2.pack(fill="x", padx=12, pady=9)
-            texte(c2, "Groq, Mistral, OpenRouter, Nova, Ollama (sur ton PC), ChatGPT (payant à l'usage) et d'autres, "
-                      "gratuits ou payants selon l'assistant."
-                  + (f" {branches} déjà ajouté(s) chez toi." if branches else ""))
-            bouton(c2, "Masquer" if ouv else "Voir les autres assistants",
-                   lambda: (assistants_etat.update(autres_ouverts=not ouv), maj())).pack(anchor="w", pady=(6, 0))
+            texte(c2, "Choisis un assistant, puis suis les étapes : tu crées une clé sur son site, tu la colles "
+                      "ici, Jarvis l'essaie." + (f" {branches} déjà ajouté(s) chez toi." if branches else ""))
             if not ouv:
                 return
             texte(c2, "Les mentions « gratuit » et « payant » viennent des services eux-mêmes et peuvent changer : "
@@ -3217,6 +3280,10 @@ def _construire():
             def ajouter():
                 if assistants_etat["occupe"]:
                     return
+                if not ja.charger().get("consentement"):        # 1.86 : l'accord, au moment de brancher
+                    if not accord_en_ligne(f_choisi["nom"].split(" (")[0]):
+                        return
+                    ja.accepter_consentement(True)
                 ok, msg, cid = ja.ajouter_compte(f_choisi["id"], v_cle.get(), v_mod.get(), v_adr.get(), v_nom.get())
                 if not ok:
                     assistants_etat["message"] = msg
@@ -3248,93 +3315,91 @@ def _construire():
             c6.pack(fill="x", padx=12, pady=9)
             texte(c6, "D. Ajoute et teste." if not sans_cle else "D. Ajoute et teste Ollama.", fort=True)
             texte(c6, "Jarvis enregistre ta clé (chiffrée par Windows, elle ne quitte pas ce PC) puis fait un petit "
-                      "essai pour vérifier que tout fonctionne.", haut=2)
-            if not d.get("consentement"):
-                texte(c6, "N'oublie pas l'étape 1 : sans ton accord, l'assistant ne sera pas utilisé.", haut=4,
-                      couleur="#E8A33D")
+                      "essai pour vérifier que tout fonctionne. Ton accord t'est demandé juste avant.", haut=2)
             bouton(c6, "Ajouter et tester", ajouter, fort=True).pack(anchor="w", pady=(8, 0))
 
         # (le message est affiché juste sous le titre de l'étape 2, voir plus haut)
 
-        # --- la liste
-        section("Mes assistants (dans l'ordre d'essai)")
-        comptes = d.get("comptes", [])
-        if not comptes:
-            tk.Label(page, text="Aucun assistant ajouté pour l'instant.", bg=PANNEAU, fg=DISCRET, font=POLICE
-                     ).pack(anchor="w", padx=22, pady=4)
-        for rang_c, c in enumerate(comptes, 1):
-            cc = tk.Frame(ligne(), bg=PANNEAU2)
-            cc.pack(fill="x", padx=12, pady=9)
-            texte(cc, f"{rang_c}. {ja.nom_affiche(c)}", fort=True)
-            cle_claire = ja.dechiffrer_cle(c.get("cle", "")) if c.get("cle") else ""
-            texte(cc, ("Clé " + ja.masquer(cle_claire) if cle_claire else "Sans clé") + " · modèle : "
-                  + (c.get("modele") or "choisi automatiquement"), haut=2)
-            if not c.get("actif", True):
-                etat_txt, coul = "✖ Mis de côté" + (" : " + c["derniere_erreur"] if c.get("derniere_erreur") else ""), "#E06060"
-            elif c.get("pause_jusqua", 0) > _t.time():
-                etat_txt, coul = ("⏸ En pause (limite atteinte ou service en panne), reprise vers "
-                                  + _t.strftime("%H:%M", _t.localtime(c["pause_jusqua"]))), "#E8A33D"
-            else:
-                etat_txt, coul = "✓ Prêt", "#5FBF7F"
-            texte(cc, etat_txt, haut=2, couleur=coul)
+        if not vue_autres:
+            # --- la liste
+            section("Mes assistants (dans l'ordre d'essai)")
+            comptes = d.get("comptes", [])
+            if not comptes:
+                tk.Label(page, text="Aucun assistant ajouté pour l'instant.", bg=PANNEAU, fg=DISCRET, font=POLICE
+                         ).pack(anchor="w", padx=22, pady=4)
+            for rang_c, c in enumerate(comptes, 1):
+                cc = tk.Frame(ligne(), bg=PANNEAU2)
+                cc.pack(fill="x", padx=12, pady=9)
+                texte(cc, f"{rang_c}. {ja.nom_affiche(c)}", fort=True)
+                cle_claire = ja.dechiffrer_cle(c.get("cle", "")) if c.get("cle") else ""
+                texte(cc, ("Clé " + ja.masquer(cle_claire) if cle_claire else "Sans clé") + " · modèle : "
+                      + (c.get("modele") or "choisi automatiquement"), haut=2)
+                if not c.get("actif", True):
+                    etat_txt, coul = "✖ Mis de côté" + (" : " + c["derniere_erreur"] if c.get("derniere_erreur") else ""), "#E06060"
+                elif c.get("pause_jusqua", 0) > _t.time():
+                    etat_txt, coul = ("⏸ En pause (limite atteinte ou service en panne), reprise vers "
+                                      + _t.strftime("%H:%M", _t.localtime(c["pause_jusqua"]))), "#E8A33D"
+                else:
+                    etat_txt, coul = "✓ Prêt", "#5FBF7F"
+                texte(cc, etat_txt, haut=2, couleur=coul)
 
-            def tester_c(cid=c["id"]):
-                if assistants_etat["occupe"]:
-                    return
-                assistants_etat.update(occupe=True, message="Je teste cet assistant, quelques secondes…")
+                def tester_c(cid=c["id"]):
+                    if assistants_etat["occupe"]:
+                        return
+                    assistants_etat.update(occupe=True, message="Je teste cet assistant, quelques secondes…")
 
-                def travail():
-                    try:
-                        ok2, m2 = ja.tester(cid)
-                    except Exception as erreur:
-                        m2 = f"Le test a échoué ({erreur})."
-                    assistants_etat.update(occupe=False, message=m2)
-                    plus_tard(maj)
-                threading.Thread(target=travail, daemon=True).start()
-                maj()
-
-            def basculer(cid=c["id"], actif_now=c.get("actif", True)):
-                ja.modifier_compte(cid, actif=not actif_now, pause_jusqua=0)
-                maj()
-
-            def retirer(cid=c["id"], nom=ja.nom_affiche(c)):
-                if messagebox.askyesno("Jarvis", f"Retirer {nom} de la liste ? La clé enregistrée sur ce PC sera "
-                                                 "effacée. (Tu pourras la rajouter plus tard.)", parent=racine):
-                    ja.supprimer_compte(cid)
+                    def travail():
+                        try:
+                            ok2, m2 = ja.tester(cid)
+                        except Exception as erreur:
+                            m2 = f"Le test a échoué ({erreur})."
+                        assistants_etat.update(occupe=False, message=m2)
+                        plus_tard(maj)
+                    threading.Thread(target=travail, daemon=True).start()
                     maj()
 
-            def deplacer(cid=c["id"], sens=0):
-                ja.deplacer_compte(cid, sens)
-                maj()
-            r1 = tk.Frame(cc, bg=PANNEAU2)
-            r1.pack(anchor="w", pady=(8, 0))
-            bouton(r1, "Tester", tester_c).pack(side="left", padx=(0, 8))
-            bouton(r1, "Remettre en service" if not c.get("actif", True) else "Mettre de côté", basculer
-                   ).pack(side="left", padx=(0, 8))
-            bouton(r1, "Retirer", retirer).pack(side="left")
-            if len(comptes) > 1:
-                r2 = tk.Frame(cc, bg=PANNEAU2)
-                r2.pack(anchor="w", pady=(6, 0))
-                if rang_c > 1:
-                    bouton(r2, "Monter", lambda cid=c["id"]: deplacer(cid, -1)).pack(side="left", padx=(0, 8))
-                if rang_c < len(comptes):
-                    bouton(r2, "Descendre", lambda cid=c["id"]: deplacer(cid, 1)).pack(side="left")
+                def basculer(cid=c["id"], actif_now=c.get("actif", True)):
+                    ja.modifier_compte(cid, actif=not actif_now, pause_jusqua=0)
+                    maj()
 
-        # --- l'aide
-        section("En cas de problème")
-        ch = tk.Frame(ligne(), bg=PANNEAU2)
-        ch.pack(fill="x", padx=12, pady=9)
-        texte(ch, "« La clé est refusée » : la clé est mal copiée, ou elle a expiré. Retire l'assistant, recrée "
-                  "une clé sur le site et recommence. Copie-la en entier, sans espace.")
-        texte(ch, "« Limite atteinte » : tu as utilisé tout ton quota (ou ton crédit) chez cet assistant. Jarvis le "
-                  "met de côté une heure et passe au suivant.", haut=4)
-        texte(ch, "« Impossible de joindre le service » : vérifie ta connexion Internet. Pour Ollama, vérifie qu'il "
-                  "est bien ouvert sur ce PC.", haut=4)
-        texte(ch, "Tes clés sont chiffrées par Windows et restent sur ce PC : elles ne sont jamais envoyées sur "
-                  "GitHub, ni dans les rapports de Jarvis.", haut=4)
-        texte(ch, "Les prix et les offres gratuites sont ceux des entreprises : ils peuvent changer. Regarde "
-                  "toujours sur leur site avant de donner une carte bancaire.", haut=4)
-        if not f_choisi:
+                def retirer(cid=c["id"], nom=ja.nom_affiche(c)):
+                    if messagebox.askyesno("Jarvis", f"Retirer {nom} de la liste ? La clé enregistrée sur ce PC sera "
+                                                     "effacée. (Tu pourras la rajouter plus tard.)", parent=racine):
+                        ja.supprimer_compte(cid)
+                        maj()
+
+                def deplacer(cid=c["id"], sens=0):
+                    ja.deplacer_compte(cid, sens)
+                    maj()
+                r1 = tk.Frame(cc, bg=PANNEAU2)
+                r1.pack(anchor="w", pady=(8, 0))
+                bouton(r1, "Tester", tester_c).pack(side="left", padx=(0, 8))
+                bouton(r1, "Remettre en service" if not c.get("actif", True) else "Mettre de côté", basculer
+                       ).pack(side="left", padx=(0, 8))
+                bouton(r1, "Retirer", retirer).pack(side="left")
+                if len(comptes) > 1:
+                    r2 = tk.Frame(cc, bg=PANNEAU2)
+                    r2.pack(anchor="w", pady=(6, 0))
+                    if rang_c > 1:
+                        bouton(r2, "Monter", lambda cid=c["id"]: deplacer(cid, -1)).pack(side="left", padx=(0, 8))
+                    if rang_c < len(comptes):
+                        bouton(r2, "Descendre", lambda cid=c["id"]: deplacer(cid, 1)).pack(side="left")
+
+            # --- l'aide
+            section("En cas de problème")
+            ch = tk.Frame(ligne(), bg=PANNEAU2)
+            ch.pack(fill="x", padx=12, pady=9)
+            texte(ch, "« La clé est refusée » : la clé est mal copiée, ou elle a expiré. Retire l'assistant, recrée "
+                      "une clé sur le site et recommence. Copie-la en entier, sans espace.")
+            texte(ch, "« Limite atteinte » : tu as utilisé tout ton quota (ou ton crédit) chez cet assistant. Jarvis le "
+                      "met de côté une heure et passe au suivant.", haut=4)
+            texte(ch, "« Impossible de joindre le service » : vérifie ta connexion Internet. Pour l'IA locale (Ollama), "
+                      "vérifie qu'Ollama est bien ouvert sur ce PC (son icône près de l'horloge).", haut=4)
+            texte(ch, "Tes clés sont chiffrées par Windows et restent sur ce PC : elles ne sont jamais envoyées sur "
+                      "GitHub, ni dans les rapports de Jarvis.", haut=4)
+            texte(ch, "Les prix et les offres gratuites sont ceux des entreprises : ils peuvent changer. Regarde "
+                      "toujours sur leur site avant de donner une carte bancaire.", haut=4)
+        if vue_autres and not f_choisi:
             liste_autres()
 
     def page_assistance():
@@ -4114,6 +4179,8 @@ def _construire():
         try:
             import jarvis_assistants as ja_
             if any(c.get("fournisseur") == "gemini" for c in ja_.charger().get("comptes", [])):
+                return False
+            if _claude_relie():               # Jarvis 2 : Claude répond déjà ; Gemini n'est qu'un secours, sans clignoter
                 return False
             import jarvis_enfant
             if jarvis_enfant.actif() or jarvis_extras.invite():

@@ -180,7 +180,14 @@ async def _generer(texte, fichier, varier=False, voix=None):
     if varier and VARIATION_VOIX:
         vitesse = f"{int(VITESSE.rstrip('%')) + random.choice((-3, 0, 0, 3)):+d}%"
         hauteur = random.choice(("-2Hz", "+0Hz", "+0Hz", "+2Hz"))
-    await edge_tts.Communicate(texte, voix or voix_du_moment(), rate=vitesse, pitch=hauteur).save(fichier)
+    # 02/12/2026 (PC d'essai (Celeron)) : certaines voix (Denise...) ne renvoient parfois aucun son, au hasard : nouvel essai
+    for essai in range(3):
+        try:
+            await edge_tts.Communicate(texte, voix or voix_du_moment(), rate=vitesse, pitch=hauteur).save(fichier)
+            return
+        except edge_tts.exceptions.NoAudioReceived:
+            if essai == 2:
+                raise
 
 
 # ----- Histoires à deux voix : les répliques écrites entre ⟨ et ⟩ sont dites avec l'autre voix -----
@@ -307,6 +314,47 @@ def _son_pour(texte, varier=False, voix=None):
             os.remove(fichier)
         except OSError:
             pass
+
+
+_SON_POUR_ORIGINAL = _son_pour
+VOIX_EN_DIRECT = True     # Jarvis 2 : le premier morceau est joué pendant qu'il arrive (environ 0,3 s plus tôt)
+
+
+def _dire_en_direct(texte, voix=None, interruption=None):
+    """Le premier morceau d'une réponse, joué au fil de l'eau (voir jarvis_voix_flux). Lève une exception si rien
+    n'a pu être joué : speak reprend alors l'ancienne méthode."""
+    global niveau, spectre
+    import jarvis_voix_flux
+    try:
+        import jarvis_parole
+        texte = jarvis_parole.pour_la_voix(texte)
+    except Exception as erreur:
+        print("Préparation de la parole :", erreur)
+    vitesse, hauteur = VITESSE, "+0Hz"
+    if VARIATION_VOIX:
+        vitesse = f"{int(VITESSE.rstrip('%')) + random.choice((-3, 0, 0, 3)):+d}%"
+        hauteur = random.choice(("-2Hz", "+0Hz", "+0Hz", "+2Hz"))
+
+    def sortie():
+        import jarvis_audio_choix
+        return jarvis_audio_choix.index_voix()
+
+    def noter_niveau(valeur, bloc):
+        global niveau, spectre
+        niveau = valeur
+        historique_niveau.append((time.time(), valeur))
+        try:
+            if len(bloc) >= 64:
+                s = bandes_spectre(bloc.reshape(1, -1).astype(np.float32) / 32768.0, FREQ)[0]
+                spectre = np.clip(np.sqrt(s / max(1e-9, float(s.max()))), 0, 1)
+        except Exception:
+            spectre = None
+    try:
+        return jarvis_voix_flux.jouer(texte, voix or voix_du_moment(), vitesse, FREQ, sortie, noter_niveau,
+                                      interruption, hauteur)
+    finally:
+        niveau, spectre = 0.0, None
+        historique_niveau.append((time.time(), 0.0))
 
 
 def preparer(phrases):
@@ -450,9 +498,12 @@ def speak(texte, interruption=None, toujours=False):
     morceaux = [m for m, _ in avec_voix]
     sons = queue.Queue()
     arret = threading.Event()
+    # Jarvis 2 : le premier morceau est joué PENDANT qu'il arrive d'Internet (jarvis_voix_flux) ; les suivants sont
+    # préparés pendant ce temps, comme avant. Pas quand un essai a remplacé la fabrication du son (_son_pour).
+    premier_en_flux = bool(VOIX_EN_DIRECT and morceaux and _son_pour is _SON_POUR_ORIGINAL)
 
     def fabriquer():
-        for morceau, voix in avec_voix:
+        for morceau, voix in avec_voix[1 if premier_en_flux else 0:]:
             if arret.is_set():
                 return
             try:
@@ -464,6 +515,24 @@ def speak(texte, interruption=None, toujours=False):
 
     threading.Thread(target=fabriquer, daemon=True).start()
     deja_dit = 0
+    if premier_en_flux:
+        _morceau(morceaux[0])
+        try:
+            if _dire_en_direct(morceaux[0], avec_voix[0][1], interruption):
+                arret.set()
+                return True
+        except Exception as erreur:
+            print("Voix en direct indisponible (", type(erreur).__name__, erreur, ") : méthode habituelle.")
+            try:
+                if _jouer_echantillons(_son_pour(morceaux[0], varier=True, voix=avec_voix[0][1]), interruption=interruption):
+                    arret.set()
+                    return True
+            except Exception as erreur2:
+                print("Voix naturelle indisponible (", erreur2, ") : voix Windows utilisée.")
+                arret.set()
+                voix_windows(" ".join(morceaux))
+                return False
+        deja_dit = 1
     try:
         while True:
             son = sons.get()

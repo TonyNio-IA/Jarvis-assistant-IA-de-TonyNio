@@ -197,6 +197,9 @@ def ouvrir_fichier(t):
         return None
     genre = m.group("genre")
     termes = [x for x in re.split(r"[\s'’]+", _simple(m.group("nom"))) if x and x not in _VIDES]
+    # 1.86 (PC c883a0, 01/12) : « ouvre le dossier de téléchargement » cherchait un FICHIER nommé « dossier ».
+    # Sans autre mot que « dossier », c'est le dossier lui-même : on laisse l'ouverture des dossiers le faire.
+    termes = [x for x in termes if x not in ("dossier", "dossiers", "repertoire", "de", "du", "des", "d")]
     if not termes or len(termes) > 8:
         return None
     if not genre and not lieu and len(termes) < 2:

@@ -105,7 +105,7 @@ verifier("autre ecran sans effet -> echec dit", "n'a pas chang" in r)
 F._touche = lambda *a: None
 devant = {"h": 100, "classe": "Chrome_WidgetWin_1"}
 F._premier_plan = lambda: devant["h"]
-F._classe = lambda h: devant["classe"]
+F._classe = F._classe_verifiee = lambda h: devant["classe"]
 F.afficher_bureau = lambda: devant.update(classe="WorkerW")
 verifier("bureau affiche -> confirme", F.commande("affiche le bureau") == "Voilà le bureau.")
 devant["classe"] = "Chrome_WidgetWin_1"
@@ -114,7 +114,7 @@ r = F.commande("affiche le bureau")
 verifier("bureau pas affiche -> echec dit", "ne s'est pas affich" in r)
 def panne_classe(h):
     raise OSError("x")
-F._classe = panne_classe
+F._classe = F._classe_verifiee = panne_classe
 verifier("bureau illisible -> je ne peux pas le confirmer", F.commande("montre le bureau") == F.PHRASE_NON_VERIFIE)
 F.fenetre_precedente = lambda: devant.update(h=200)
 verifier("fenetre suivante -> confirme", F.commande("change de fenêtre") == "C'est fait.")

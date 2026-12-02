@@ -16,6 +16,9 @@ tmp = tempfile.mkdtemp(prefix="jarvis-caractere-")
 P.FICHIER = os.path.join(tmp, "personnalite.json")
 E.FICHIER = os.path.join(tmp, "enfant.json")
 PR._actif = None
+import jarvis_config
+jarvis_config.PRENOM = "Paul"     # 2.0 : titre par défaut = le prénom
+T = "Paul"
 
 bons, mauvais = 0, 0
 
@@ -38,8 +41,8 @@ def repartir():
 
 
 repartir()
-verifier("style par défaut : majordome, humour pince-sans-rire, « Monsieur », vouvoiement",
-         C.style() == "majordome" and C.niveau() == 2 and C.titre() == "Monsieur" and C.vouvoie()
+verifier("style par défaut : majordome, humour pince-sans-rire, le prénom (2.0), vouvoiement",
+         C.style() == "majordome" and C.niveau() == 2 and C.titre() == T and C.vouvoie()
          and P.vouvoiement() is True)
 
 # 1. le même noyau pour tous les moteurs
@@ -90,7 +93,7 @@ verifier("« tutoie-moi » est respecté par le majordome", P.commande("tutoie-m
          and "Tutoie-la" in C.consigne("claude"))
 verifier("« reprends ton style normal » remet tout par défaut",
          P.commande("reprends ton style normal") and C.style() == "majordome" and C.niveau() == 2
-         and C.titre() == "Monsieur" and C.vouvoie())
+         and C.titre() == T and C.vouvoie())
 verifier("« comment tu me parles ? » décrit le majordome", "majordome" in (P.commande("comment tu me parles") or ""))
 
 # 4. enfant : jamais de sarcasme
@@ -118,7 +121,7 @@ repartir()
 dites = {C.variante("C'est fait.", ["Bien entendu, {titre}.", "À votre service, {titre}.", "Considérez cela fait, {titre}."])
          for _ in range(30)}
 verifier("variantes : plusieurs formulations sont utilisées", len(dites) >= 2, str(dites))
-verifier("variantes : le titre est bien remplacé", all("{" not in d and "Monsieur" in d for d in dites))
+verifier("variantes : le titre est bien remplacé", all("{" not in d and T in d for d in dites))
 suite = [C.variante("x", ["a {titre}", "b {titre}", "c {titre}"]) for _ in range(3)]
 verifier("variantes : pas deux fois la même de suite sur 3 tirages", len(set(suite)) == 3, str(suite))
 P.commande("sois sérieux")
@@ -131,13 +134,19 @@ repartir()
 P.commande("humour discret")
 verifier("variantes : niveau 1 -> toujours la plus neutre",
          {C.variante("C'est fait.", ["Bien entendu, {titre}.", "À votre service, {titre}."]) for _ in range(10)}
-         == {"Bien entendu, Monsieur."})
+         == {f"Bien entendu, {T}."})
 
 # 6 bis. les petites réponses locales fréquentes
 repartir()
 H = C.habiller
-tout = {H("C'est fait.") for _ in range(40)}
-verifier("« C'est fait. » est dit de plusieurs façons, toujours avec le titre", len(tout) >= 3 and all("Monsieur" in x for x in tout), str(tout))
+tout = {C._habiller("C'est fait.") for _ in range(40)}
+verifier("« C'est fait. » est dit de plusieurs façons, toujours avec le titre (avant l'espacement)",
+         len(tout) >= 3 and all(T in x for x in tout), str(tout))
+# Jarvis 2 : le titre est espacé (des utilisateurs se plaignaient du « Monsieur » à toutes les phrases)
+suite_ = [H("C'est fait.") for _ in range(40)]
+avec_ = [i for i, x in enumerate(suite_) if T in x]
+verifier("Jarvis 2 : le titre (prénom) au plus une réponse sur quatre, jamais deux proches",
+         2 <= len(avec_) <= 11 and all(b - a >= 4 for a, b in zip(avec_, avec_[1:])), str(avec_))
 verifier("« Il est 14 h 30. » garde l'heure exacte",
          all(("14 h 30" in H("Il est 14 h 30.")) for _ in range(10)))
 verifier("« J'ouvre Chrome. » garde le nom de l'application", all("Chrome" in H("J'ouvre Chrome.") for _ in range(10)))
@@ -171,9 +180,12 @@ repartir()
 json.dump({"actif": True}, open(E.FICHIER, "w", encoding="utf-8"))
 PR._actif = "leo"
 PR.prenom_actif = lambda: "Léo"
-e = {H("C'est fait.") for _ in range(20)}
+e = {C._habiller("C'est fait.") for _ in range(20)}
 verifier("enfant : toujours la phrase la plus douce, appelé par son prénom, sans « Monsieur »",
          e == {"C'est fait, Léo."}, str(e))
+e = {H("C'est fait.") for _ in range(20)}
+verifier("enfant, avec l'espacement : le prénom de temps en temps, jamais « Monsieur »",
+         e == {"C'est fait, Léo.", "C'est fait."}, str(e))
 PR.prenom_actif = orig
 PR._actif = None
 repartir()

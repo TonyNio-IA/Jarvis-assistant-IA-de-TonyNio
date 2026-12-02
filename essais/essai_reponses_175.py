@@ -1,6 +1,6 @@
 import os, sys, shutil, tempfile, json
 d = tempfile.mkdtemp(); shutil.copy(r"C:\Jarvis\jarvis_rapports.py", d)
-for f in ("jarvis_config.py",):
+for f in ("jarvis_config.py", "jarvis_donnees.py"):
     p = os.path.join(r"C:\Jarvis", f)
     if os.path.exists(p): shutil.copy(p, d)
 os.chdir(d); sys.path.insert(0, d)

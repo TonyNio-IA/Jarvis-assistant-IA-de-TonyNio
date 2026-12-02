@@ -18,6 +18,7 @@ import threading
 import time
 
 import jarvis_config
+import jarvis_donnees
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
 FICHIER_REPRISE = jarvis_config.chemin("reprise.json")
@@ -33,8 +34,7 @@ def noter_cause(erreur):
     texte = str(erreur or "")
     cause = "micro" if re.search(r"micro|input|device|périphérique|audio", texte, re.I) else "plantage"
     try:
-        with open(FICHIER_REPRISE, "w", encoding="utf-8") as f:
-            json.dump({"quand": time.time(), "cause": cause, "detail": texte[:200]}, f, ensure_ascii=False)
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER_REPRISE, {"quand": time.time(), "cause": cause, "detail": texte[:200]}, indent=None)
     except OSError:
         pass
 

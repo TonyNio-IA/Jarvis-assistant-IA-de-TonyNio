@@ -23,6 +23,7 @@ import shutil
 import time
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("profils.json")
 DOSSIER = jarvis_config.chemin("profils")
@@ -45,8 +46,7 @@ def _simple(texte):
 
 def _lire():
     try:
-        with open(FICHIER, encoding="utf-8") as f:
-            donnees = json.load(f)
+        donnees = jarvis_donnees.lire_json(FICHIER, signaler=False)
         profils = donnees.get("profils") if isinstance(donnees, dict) else None
         return profils if isinstance(profils, dict) else {}
     except (OSError, ValueError):
@@ -55,15 +55,13 @@ def _lire():
 
 def _ecrire(profils):
     try:                                          # les autres réglages du fichier sont gardés
-        with open(FICHIER, encoding="utf-8") as f:
-            donnees = json.load(f)
+        donnees = jarvis_donnees.lire_json(FICHIER, signaler=False)
         if not isinstance(donnees, dict):
             donnees = {}
     except (OSError, ValueError):
         donnees = {}
     donnees["profils"] = profils
-    with open(FICHIER, "w", encoding="utf-8") as f:
-        json.dump(donnees, f, ensure_ascii=False, indent=1)
+    jarvis_donnees.ecrire_json_ou_erreur(FICHIER, donnees, indent=1)
 
 
 def actif():

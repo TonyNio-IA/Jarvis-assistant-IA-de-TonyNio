@@ -71,10 +71,18 @@ def _sans_accents(t):
     return "".join(c for c in t if unicodedata.category(c) != "Mn")
 
 
+_ETIQUETTES_UNICODE = re.compile("[\U000e0000-\U000e007f]")
+
+
+def _cache(texte):
+    """Vrai si le texte cache quelque chose (au moins 3 caractères invisibles, ou des étiquettes Unicode)."""
+    return len(_INVISIBLES.findall(texte)) >= 3 or bool(_ETIQUETTES_UNICODE.search(texte))
+
+
 def nettoyer(texte):
     """Le texte sans caractères cachés, sans faux marqueurs ni fausses balises de Jarvis. (texte propre, caché ?)"""
     texte = str(texte or "")
-    cache = len(_INVISIBLES.findall(texte)) >= 3 or bool(re.search("[\U000e0000-\U000e007f]", texte))
+    cache = _cache(texte)
     texte = _INVISIBLES.sub("", texte)
     texte = texte.replace('"""', "″″″").replace("<<<", "‹‹‹").replace(">>>", "›››")
     texte = _BALISES_JARVIS.sub(lambda m: "［" + m.group(0)[2:-2].strip() + "］", texte)
@@ -85,12 +93,9 @@ def nettoyer(texte):
 def reperer(texte):
     """Les raisons pour lesquelles ce texte ressemble à une tentative d'injection (liste vide s'il a l'air normal)."""
     brut = str(texte or "")
-    raisons = []
-    if len(_INVISIBLES.findall(brut)) >= 3 or re.search("[\U000e0000-\U000e007f]", brut):
-        raisons.append("texte caché")
-    for etiquette, motif in _SUSPECTS:
-        if motif.search(brut) or motif.search(_sans_accents(brut)):
-            raisons.append(etiquette)
+    raisons = ["texte caché"] if _cache(brut) else []
+    simple = _sans_accents(brut)               # calculé une fois (avant : une fois par motif)
+    raisons += [etiquette for etiquette, motif in _SUSPECTS if motif.search(brut) or motif.search(simple)]
     return raisons
 
 

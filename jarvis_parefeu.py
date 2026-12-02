@@ -1,14 +1,13 @@
 # -*- coding: utf-8 -*-
-"""
-JARVIS - le pare-feu de Windows et les tablettes.
+"""JARVIS - le pare-feu de Windows et les tablettes.
 
 Pour qu'une tablette joigne Jarvis, Windows doit laisser entrer les connexions sur le port de Jarvis.
-Une seule règle, nommée « Jarvis - tablettes » : seulement ce port, seulement depuis les réseaux de la maison
-(adresses privées : Wi-Fi de la maison, VPN de la box). Elle est ajoutée par l'installateur, ou à la voix
-(« Jarvis, autorise les tablettes ») ; Windows demande une seule fois l'autorisation. La désinstallation la retire.
-Lire la règle ne demande aucune autorisation.
+Une seule règle, « Jarvis - tablettes » : seulement ce port, seulement depuis les réseaux de la maison (adresses
+privées). Ajoutée par l'installateur ou à la voix (« Jarvis, autorise les tablettes ») ; Windows demande une seule
+fois l'autorisation. La désinstallation la retire. Lire la règle ne demande aucune autorisation.
 """
 import ipaddress
+import re
 import socket
 import subprocess
 
@@ -18,14 +17,18 @@ RESEAUX = "LocalSubnet,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 _SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
+def _lancer(args, timeout=20):
+    r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       creationflags=_SANS_FENETRE, timeout=timeout)
+    return r.returncode, r.stdout or ""
+
+
 def _netsh(*args):
-    r = subprocess.run(["netsh", "advfirewall", "firewall", *args], capture_output=True, text=True,
-                       encoding="utf-8", errors="replace", creationflags=_SANS_FENETRE, timeout=20)
-    return r.returncode, r.stdout
+    return _lancer(["netsh", "advfirewall", "firewall", *args])
 
 
 def regle_presente():
-    """Vrai si la règle « Jarvis - tablettes » existe et est active."""
+    """Vrai si la règle « Jarvis - tablettes » existe."""
     try:
         code, sortie = _netsh("show", "rule", f"name={NOM_REGLE}")
         return code == 0 and NOM_REGLE in sortie
@@ -34,56 +37,49 @@ def regle_presente():
 
 
 def parefeu_actif():
-    """Vrai si le pare-feu de Windows est allumé pour au moins un type de réseau (sinon, rien n'est bloqué)."""
+    """Vrai si le pare-feu est allumé pour au moins un type de réseau (dans le doute : vrai)."""
     try:
-        r = subprocess.run(["netsh", "advfirewall", "show", "allprofiles", "state"], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", creationflags=_SANS_FENETRE, timeout=20)
-        import re
-        return bool(re.search(r"\b(?:ON|ACTIF|ACTIVÉ|ACTIVE)\b", r.stdout.upper()))
+        _, sortie = _lancer(["netsh", "advfirewall", "show", "allprofiles", "state"])
+        return bool(re.search(r"\b(?:ON|ACTIF|ACTIVÉ|ACTIVE)\b", sortie.upper()))
     except Exception:
         return True
 
 
 def _eleve(commande):
-    """Lance une commande netsh avec l'autorisation de Windows (une fenêtre « Oui / Non » s'affiche). Attend sa fin."""
+    """Lance netsh avec l'autorisation de Windows (fenêtre « Oui / Non »). Attend sa fin."""
     ps = ("$p = Start-Process -FilePath netsh -ArgumentList '" + commande.replace("'", "''") + "' -Verb RunAs "
           "-WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode")
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
-                       creationflags=_SANS_FENETRE, timeout=300)
-    return r.returncode
+    return _lancer(["powershell", "-NoProfile", "-Command", ps], timeout=300)[0]
+
+
+def _modifier(commande, voulu):
+    """Applique la commande si la règle n'est pas déjà dans l'état voulu ; renvoie vrai si elle l'est ensuite."""
+    if regle_presente() == voulu:
+        return True
+    try:
+        _eleve(commande)
+    except Exception as erreur:
+        print("Pare-feu :", erreur)
+    return regle_presente() == voulu
 
 
 def ajouter():
     """Ajoute la règle (Windows demande l'autorisation). Renvoie vrai si elle est en place ensuite."""
-    if regle_presente():
-        return True
-    try:
-        _eleve(f'advfirewall firewall add rule name="{NOM_REGLE}" dir=in action=allow protocol=TCP '
-               f'localport={PORT} remoteip={RESEAUX} profile=any')
-    except Exception as erreur:
-        print("Pare-feu : ajout impossible :", erreur)
-    return regle_presente()
+    return _modifier(f'advfirewall firewall add rule name="{NOM_REGLE}" dir=in action=allow protocol=TCP '
+                     f'localport={PORT} remoteip={RESEAUX} profile=any', True)
 
 
 def retirer():
     """Retire la règle (désinstallation). Renvoie vrai si elle n'existe plus."""
-    if not regle_presente():
-        return True
-    try:
-        _eleve(f'advfirewall firewall delete rule name="{NOM_REGLE}"')
-    except Exception as erreur:
-        print("Pare-feu : retrait impossible :", erreur)
-    return not regle_presente()
+    return _modifier(f'advfirewall firewall delete rule name="{NOM_REGLE}"', False)
 
 
 def adresse_locale():
     """L'adresse de ce PC sur le réseau de la maison (celle que la tablette doit joindre), ou ""."""
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("10.255.255.255", 9))             # aucun paquet ne part : on demande seulement la route
-        ip = s.getsockname()[0]
-        s.close()
-        return ip
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 9))         # aucun paquet ne part : on demande seulement la route
+            return s.getsockname()[0]
     except OSError:
         return ""
 
@@ -108,9 +104,8 @@ def diagnostic():
 
 if __name__ == "__main__":
     import sys
-    if len(sys.argv) > 1 and sys.argv[1] == "ajouter":
-        sys.exit(0 if ajouter() else 1)
-    if len(sys.argv) > 1 and sys.argv[1] == "retirer":
-        sys.exit(0 if retirer() else 1)
+    action = sys.argv[1] if len(sys.argv) > 1 else ""
+    if action in ("ajouter", "retirer"):
+        sys.exit(0 if (ajouter if action == "ajouter" else retirer)() else 1)
     print("règle présente :", regle_presente(), "| pare-feu actif :", parefeu_actif(), "| adresse :", adresse_locale())
     print("diagnostic :", diagnostic() or "rien à signaler")

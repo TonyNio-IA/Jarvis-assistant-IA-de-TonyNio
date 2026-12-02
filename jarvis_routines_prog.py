@@ -25,6 +25,7 @@ import threading
 import time
 
 import jarvis_config
+import jarvis_donnees
 import jarvis_routines as R
 
 FICHIER = jarvis_config.chemin("routines_prog.json")
@@ -46,8 +47,7 @@ _ctx = {"annoncer": None, "executer": None, "en_attente": lambda: False}
 
 def _lire():
     try:
-        with open(FICHIER, encoding="utf-8") as f:
-            d = json.load(f)
+        d = jarvis_donnees.lire_json(FICHIER, signaler=False)
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}

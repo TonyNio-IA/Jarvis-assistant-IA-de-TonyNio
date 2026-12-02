@@ -15,6 +15,7 @@ import re
 import time
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("accueil.json")
 MAX_FOIS = 2                       # une question sans réponse est posée deux fois au plus
@@ -46,8 +47,7 @@ def _lire():
 
 def _ecrire(donnees):
     try:
-        with open(FICHIER, "w", encoding="utf-8") as f:
-            json.dump(donnees, f, ensure_ascii=False)
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER, donnees, indent=None)
     except OSError:
         pass
 

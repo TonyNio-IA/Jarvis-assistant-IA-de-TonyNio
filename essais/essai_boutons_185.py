@@ -4,7 +4,7 @@ puis essai reel (vraie fenetre tkinter lue par UI Automation) si Windows repond.
 import sys
 import time
 
-sys.path.insert(0, "C:/Jarvis")
+sys.path.insert(0, "C:/Jarvis 2")
 import jarvis_boutons as B
 
 bons = mauvais = 0

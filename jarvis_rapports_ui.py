@@ -240,7 +240,9 @@ def _accord():
         tk.Radiobutton(ligne, text=libelle, variable=choix, value=valeur, bg=PANNEAU2, fg=TEXTE, selectcolor=PANNEAU,
                        activebackground=PANNEAU2, activeforeground=TEXTE, font=("Segoe UI Semibold", 10),
                        highlightthickness=0, bd=0).pack(anchor="w", padx=10, pady=(8, 0))
-        tk.Label(ligne, text=sous, bg=PANNEAU2, fg=DISCRET, font=POLICE).pack(anchor="w", padx=36, pady=(0, 8))
+        # (Jarvis 2 : retour à la ligne ; avant, la description du rapport technique était coupée des deux côtés)
+        tk.Label(ligne, text=sous, bg=PANNEAU2, fg=DISCRET, font=POLICE, wraplength=int(500 * sc),
+                 justify="left").pack(anchor="w", padx=36, pady=(0, 8))
     detail = tk.Label(r, text="", bg=FOND, fg=DISCRET, font=("Segoe UI", 9), wraplength=int(550 * sc), justify="left")
     lien = tk.Label(r, text="Ce qui est envoyé, en détail ▾", bg=FOND, fg=accent, font=("Segoe UI", 10, "underline"),
                     cursor="hand2")

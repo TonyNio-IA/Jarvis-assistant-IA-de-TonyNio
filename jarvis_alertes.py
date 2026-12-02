@@ -274,15 +274,50 @@ def _lire_journal():
         prod = systeme.find("e:Provider", ns)
         ident = systeme.find("e:EventID", ns)
         niveau = systeme.find("e:Level", ns)
+        donnees = racine.find("e:EventData", ns)
+        texte = " ".join((d.text or "") for d in donnees) if donnees is not None else ""
         sortie.append({"source": (prod.get("Name") if prod is not None else "") or "",
                        "id": int(ident.text) if ident is not None and (ident.text or "").isdigit() else 0,
-                       "niveau": int(niveau.text) if niveau is not None and (niveau.text or "").isdigit() else 2})
+                       "niveau": int(niveau.text) if niveau is not None and (niveau.text or "").isdigit() else 2,
+                       "texte": texte})
     return sortie
+
+
+_internes = {"quand": 0, "numeros": set()}
+
+
+def _disques_internes():
+    """Numéros Windows (Harddisk N) des disques INTERNES du PC (ni USB, ni amovibles), gardés 10 minutes ; vide si
+    la liste est illisible."""
+    if time.time() - _internes["quand"] < 600:
+        return _internes["numeros"]
+    numeros = set()
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "Get-CimInstance Win32_DiskDrive | Where-Object { $_.InterfaceType -ne 'USB' -and $_.MediaType "
+                            "-notmatch 'Removable|amovible|External' } | ForEach-Object { $_.Index }"],
+                           capture_output=True, text=True, timeout=20, creationflags=0x08000000 | 0x00004000)
+        numeros = {int(x) for x in r.stdout.split() if x.isdigit()}
+    except Exception:
+        pass
+    _internes.update(quand=time.time(), numeros=numeros)
+    return numeros
+
+
+def _sur_disque_amovible(e):
+    """Vrai si l'erreur ne concerne aucun disque interne : clé ou disque USB (branché, ou déjà retiré sans « éjecter »).
+    02/12/2026 : sur le PC d'essai (Celeron), la clé USB d'essai a fait dire « Windows a signalé une erreur sur un disque ».
+    Liste des disques illisible, ou erreur sans numéro de disque : on garde l'alerte (prudence)."""
+    numeros = [int(n) for n in re.findall(r"Harddisk(\d+)", str(e.get("texte", "")), re.I)]
+    internes = _disques_internes() if numeros else set()
+    return bool(numeros) and bool(internes) and not any(n in internes for n in numeros)
 
 
 def classer_evenement(e):
     """(genre, phrase, grave) pour un événement qui mérite d'être signalé, sinon None."""
     source = str(e.get("source", "")).lower()
+    if source in _DISQUE and _sur_disque_amovible(e):
+        return None
     if source in _DISQUE:
         return ("disque", "Windows a signalé une erreur sur un disque. Pense à sauvegarder tes fichiers importants "
                           "et à vérifier l'état du disque.", True)
@@ -445,12 +480,31 @@ def un_tour(tour):
         controle_maj()
 
 
+_debut_jarvis = time.time()
+
+
+def noter_consommation():
+    """2.0 : toutes les 15 minutes, une ligne dans jarvis.log (rien n'est dit) : mémoire et processeur de Jarvis, pour
+    voir sur les PC modestes si la mémoire se stabilise ou grimpe (essai sur le PC d'essai (Celeron) : 2,1 Go après l'installation)."""
+    try:
+        import psutil
+        p = psutil.Process()
+        minutes = (time.time() - _debut_jarvis) / 60
+        print(f"(Consommation de Jarvis après {minutes:.0f} min : mémoire {p.memory_info().rss / 1048576:.0f} Mo, "
+              f"processeur {sum(p.cpu_times()[:2]):.0f} s au total, {p.num_threads()} fils ; "
+              f"mémoire libre du PC {psutil.virtual_memory().available / 1073741824:.1f} Go)")
+    except Exception as erreur:
+        print("Consommation de Jarvis :", erreur)
+
+
 def surveiller():
     """Un fil léger : un passage par minute. Ne gêne jamais Jarvis ; chaque sonde est protégée."""
     def boucle():
         time.sleep(90)
         tour = 0
         while True:
+            if tour % 15 == 0:
+                noter_consommation()
             try:
                 un_tour(tour)
             except Exception as erreur:

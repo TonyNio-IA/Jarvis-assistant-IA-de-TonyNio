@@ -18,6 +18,7 @@ import re
 import threading
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("personnalite.json")
 _verrou = threading.Lock()
@@ -46,11 +47,95 @@ _TITRE_ETAT = re.compile(r"\b(?:comment tu m'appelles|comment tu m'appelle|comme
 _NORMAL = re.compile(r"\b(?:reprends? ton style (?:normal|habituel)|parle[- ]moi normalement|redeviens normal|"
                      r"style (?:normal|par d[ée]faut))\b")
 
+# ---------- Jarvis 2 : « arrête de m'appeler monsieur » (des utilisateurs se plaignaient du « Monsieur » partout) ----------
+AUCUN_TITRE = "-"        # valeur gardée dans personnalite.json : la personne ne veut AUCUN titre
+_TITRES = r"monsieur|m'sieur|madame|mademoiselle|messieurs|chef|patron|ma[iî]tre|sir|boss|seigneur|majest[ée]"
+
+
+def _stop_titre(tm, actuel):
+    """Vrai si la phrase demande d'arrêter le titre (« Monsieur » ou celui choisi), sous toutes ses formes vues ou
+    imaginées : « arrête de m'appeler monsieur », « ne m'appelle pas monsieur », « tu dis trop monsieur »,
+    « plus de monsieur », « je ne suis pas un monsieur », « pourquoi tu continues à m'appeler monsieur »…"""
+    t = r"(?:" + _TITRES + (r"|" + re.escape(actuel.lower()) if actuel else "") + r"|comme [çc]a)"
+    return bool(re.search(
+        r"\b(?:arr[eê]te[sz]?|arr[eê]ter|cesse[sz]?|stop)\b.{0,25}\b(?:m'appeler|m'appelles?|dire|me dire|r[ée]p[ée]ter|"
+        r"avec (?:les|tes|vos|ces|tous? (?:les|tes|ces)))\b.{0,20}\b" + t + r"\b"
+        r"|\bne (?:m'appelle[sz]?|m'appeler|me dis|me dites|dis|dites|m'appelez)(?: plus| pas| jamais)\b.{0,15}\b" + t + r"\b"
+        r"|\b(?:plus|pas|moins|trop|assez)(?: de| des| d'| avec les)? " + t + r"\b"
+        r"|\bje (?:ne )?(?:veux|voudrais|souhaite|aime)(?: plus| pas)\b.{0,30}\b" + t + r"\b"
+        r"|\bpourquoi (?:tu )?(?:continues? [àa] |me |m')?(?:m'appeler|m'appelles?|dis|appelles?)\b.{0,10}\b" + t + r"\b"
+        r"|\bje (?:ne )?suis pas (?:un |une |ton |votre )?" + t + r"\b"
+        r"|^(?:de |d')?m'appeler " + t + r"$", tm))
+
+
+def plus_de_titre(ancien=""):
+    """Plus aucun titre : ni « Monsieur », ni prénom à chaque phrase. Claude reçoit la consigne lui aussi."""
+    import jarvis_caractere
+    ancien = ancien or jarvis_caractere.titre() or "Monsieur"
+    _regler(titre=AUCUN_TITRE)
+    if jarvis_caractere.vouvoie():
+        return (f"Très bien, je ne vous appelle plus « {ancien} ». Si vous préférez votre prénom, "
+                "dites par exemple : appelle-moi Paul.")
+    return f"D'accord, je ne t'appelle plus « {ancien} ». Si tu veux ton prénom, dis par exemple : appelle-moi Paul."
+
+
+def _prenom_connu():
+    try:
+        import jarvis_profils
+        if jarvis_profils.actif() is not None:
+            return (jarvis_profils.prenom_actif() or "").strip()
+    except Exception:
+        pass
+    try:
+        import jarvis_config
+        return (getattr(jarvis_config, "PRENOM", "") or "").strip()
+    except Exception:
+        return ""
+
+
+def commande_titre(t):
+    """Jarvis 2 : tout ce qui touche au titre (« Monsieur »), tôt dans la cascade. None si la phrase n'en parle pas."""
+    import jarvis_caractere
+    tm = re.sub(r"^\W*(?:jarvis\W+)?", "", str(t or "").replace("’", "'").lower()).strip(" .!?,")
+    if not tm or len(tm.split()) > 30 or not re.search(r"m'appel|monsieur|madame|sir|titre|femme|fille|dame|pr[ée]nom|"
+                                                       r"comme [çc]a|chef|patron|boss|ma[iî]tre", tm):
+        return None
+    actuel = jarvis_caractere.titre()
+    tu = not jarvis_caractere.vouvoie()
+    if _stop_titre(tm, actuel):
+        # « …mais appelle-moi Paul » / « …mais que tu m'appelles Paul » : le nouveau nom, dans la même phrase
+        m = re.search(r"\b(?:appelle[- ]moi|m'appelles?|m'appeliez|m'appelez)(?: plut[oô]t| donc| juste| simplement)? "
+                      r"(?P<n>[\w'-]{2,20})$", tm)
+        n = m.group("n") if m else ""
+        if n and not re.fullmatch(r"(?:" + _TITRES + r"|comme|par|plus|pas|jamais|[çc]a)", n) and not n.startswith("["):
+            n = n[:1].upper() + n[1:]
+            _regler(titre=n)
+            return f"Très bien, {n}."
+        dit = re.search(r"\b(?:" + _TITRES + r")\b", tm)      # le mot que la personne a dit (« monsieur »)
+        if dit:
+            return plus_de_titre(dit.group(0)[:1].upper() + dit.group(0)[1:])
+        return plus_de_titre(actuel if actuel and not re.search(r"comme [çc]a", tm) else "")
+    if re.fullmatch(r"(?:mais )?je suis une (?:femme|fille|dame)(?: pas un (?:homme|monsieur|gar[çc]on))?", tm) \
+            and actuel.lower() == "monsieur":
+        _regler(titre="Madame")
+        return "Toutes mes excuses, Madame." if not tu else "Pardon ! C'est noté."
+    if re.fullmatch(r"(?:appelle[- ]moi|appelez[- ]moi|tu peux m'appeler|utilise) (?:par )?(?:mon|le) (?:pr[ée]nom|vrai nom)",
+                    tm):
+        p = _prenom_connu()
+        if p:
+            _regler(titre=p)
+            return f"Très bien, {p}."
+        return ("Avec plaisir : quel est ton prénom ? Dis par exemple : appelle-moi Paul." if tu else
+                "Avec plaisir : quel est votre prénom ? Dites par exemple : appelle-moi Paul.")
+    if _TITRE_ETAT.search(tm) and not actuel:
+        return ("Je ne te donne aucun titre : je te parle simplement." if tu else
+                "Je ne vous donne aucun titre : je vous parle simplement. Pour un nom, dites par exemple : appelle-moi Paul.")
+    return None
+
 
 def _lire():
     try:
-        with open(FICHIER, encoding="utf-8") as f:
-            donnees = json.load(f)
+        donnees = jarvis_donnees.lire_json(FICHIER, signaler=False)
         return donnees if isinstance(donnees, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -58,8 +143,7 @@ def _lire():
 
 def _ecrire(donnees):
     try:
-        with open(FICHIER, "w", encoding="utf-8") as f:
-            json.dump(donnees, f, ensure_ascii=False, indent=1)
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER, donnees, indent=1)
     except OSError as erreur:
         print("Personnalité :", erreur)
 
@@ -142,7 +226,9 @@ def _etat():
         import jarvis_caractere
         if jarvis_caractere.actif():
             niv = jarvis_caractere.NIVEAUX[jarvis_caractere.niveau()]
-            return (f"Je suis votre majordome, avec un humour {niv}, et je vous appelle « {jarvis_caractere.titre()} »."
+            ti = jarvis_caractere.titre()
+            return (f"Je suis votre majordome, avec un humour {niv}, et "
+                    + (f"je vous appelle « {ti} »." if ti else "je ne vous donne aucun titre.")
                     + (" " + "Avec vous, j'utilise " + ", ".join(morceaux) + "." if morceaux else "")
                     + " Vous pouvez me demander plus ou moins d'humour, ou de vous appeler autrement.")
     except Exception:

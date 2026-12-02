@@ -30,6 +30,7 @@ import time
 import unicodedata
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("permissions.json")
 BASE = jarvis_config.chemin("historique_actions.db")
@@ -99,8 +100,7 @@ def _lire():
 
 def _ecrire(d):
     try:
-        with open(FICHIER, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False, indent=1)
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER, d, indent=1)
     except OSError as erreur:
         print("Permissions :", erreur)
 

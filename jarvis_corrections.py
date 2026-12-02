@@ -16,6 +16,7 @@ import re
 import threading
 
 import jarvis_config
+import jarvis_donnees
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
 FICHIER = jarvis_config.chemin("corrections.json")
@@ -71,6 +72,10 @@ INTEGREES = (
     (r"\b(?:le|du|au|un|ce|mon|ton) profit\b", lambda m: m.group(0)[:-6] + "profil"),
     (r"\b(nouveaux|des|mes|les) (?:mains|mels|mèls)\b", r"\1 mails"),
     (r"\b(j'ai des nouveaux) mais\b", r"\1 mails"),
+    # 1.86 (PC 7bb1ca, 01/12) : « relis mes mails » entendu « relis mes melles / belles / hymènes », « Lille, Mesimène »
+    (r"^(\W*(?:jarvis\W+)?)(?:re)?(?:lis|lit|lie|li)(?:[- ]moi)? (?:mes|m'es|mais) (?:melles?|mels?|belles?|hymènes?|"
+     r"himènes?|e-?mails?|imèles?|émeils?)(\W*)$", r"\1lis-moi mes mails\2"),
+    (r"^(\W*(?:jarvis\W+)?)lille,? mesim[eè]ne(\W*)$", r"\1lis-moi mes mails\2"),
     # « rappelle-moi » écrit « rappele-moi », « rappel-moi », « appelle-moi » devant une heure ou un délai
     (r"^(\W*(?:jarvis\W+)?)(?:rappele|rappel|rapelle|rappelles?)[- ]moi\b", r"\1rappelle-moi"),
     # « 21h58, d'appeler » : la virgule après l'heure gêne la lecture
@@ -248,14 +253,25 @@ def _lire():
 
 def _ecrire(liste):
     try:
-        with open(FICHIER, "w", encoding="utf-8") as f:
-            json.dump([list(x) for x in liste], f, ensure_ascii=False, indent=1)
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER, [list(x) for x in liste], indent=1)
         # mémoire à jour tout de suite : deux écritures rapprochées peuvent garder la même date de fichier
         _cache.update(date=os.path.getmtime(FICHIER), liste=[(_norm(a), _norm(b)) for a, b in liste])
         return True
     except OSError as erreur:
         print("Corrections :", erreur)
         return False
+
+
+_COMPILES = {}
+_MINUTEUR = re.compile(r"\bminuteurs?\b|\bcombien de temps\b|\bo[uù] en sont\b", re.I)
+
+
+def _compiles(regles):
+    """Jarvis 2 : les corrections intégrées compilées une seule fois (avant : recherchées à chaque phrase)."""
+    cle = (id(regles), len(regles))
+    if cle not in _COMPILES:
+        _COMPILES[cle] = [(re.compile(m, re.I), r) for m, r in regles]
+    return _COMPILES[cle]
 
 
 def corriger(texte):
@@ -270,12 +286,12 @@ def corriger(texte):
         for entendu, voulu in _lire():
             # (sans tenir compte des majuscules : « Kérodi » en début de phrase est le même mot, 30/11/2026)
             t = re.sub(r"(?<!\w)" + re.escape(entendu) + r"(?!\w)", voulu.replace("\\", r"\\"), t, flags=re.I)
-        for motif, remplacement in INTEGREES:
-            t = re.sub(motif, remplacement, t, flags=re.I)
-        if re.search(r"\bminuteurs?\b|\bcombien de temps\b|\bo[uù] en sont\b", t, re.I):
+        for motif, remplacement in _compiles(INTEGREES):
+            t = motif.sub(remplacement, t)
+        if _MINUTEUR.search(t):
             # minuteurs de cuisine : noms souvent mal entendus (« minuteur pas » pour « minuteur pâtes »)
-            for motif, remplacement in MINUTEURS:
-                t = re.sub(motif, remplacement, t, flags=re.I)
+            for motif, remplacement in _compiles(MINUTEURS):
+                t = motif.sub(remplacement, t)
         if t != texte:
             try:
                 print(f"(Corrigé : « {texte} » → « {t} »)")

@@ -213,16 +213,11 @@ def _prenom():
 
 
 def _plus_de_titre(ancien):
-    import jarvis_caractere
+    # Jarvis 2 : plus AUCUN titre (avant : le prénom le remplaçait, et revenait aussi souvent que « Monsieur »)
     import jarvis_personnalite
-    prenom = _prenom()
-    tu = not jarvis_caractere.vouvoie()
-    if prenom and prenom.lower() != ancien.lower():
-        jarvis_personnalite._regler(titre=prenom)
-        return (f"Très bien, je ne t'appelle plus « {ancien} » : je t'appellerai {prenom}." if tu else
-                f"Très bien, je ne vous appelle plus « {ancien} » : je vous appellerai {prenom}.")
-    return ("Comment veux-tu que je t'appelle ? Dis par exemple « appelle-moi Paul »." if tu else
-            "Comment voulez-vous que je vous appelle ? Dites par exemple « appelle-moi Paul ».")
+    if re.fullmatch(r"comme [çc]a", ancien.lower()):
+        ancien = ""
+    return jarvis_personnalite.plus_de_titre(ancien)
 
 
 def reecrire(texte):

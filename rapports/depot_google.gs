@@ -124,6 +124,10 @@ var CHAT_MAX_JOUR = 30;
 var CHAT_MAX_RENDUS = 60;          // messages renvoyés à un PC (les plus récents)
 
 function chatClasseur() {
+  return ouvrirGarde('ID_CHAT', function (id) { return SpreadsheetApp.openById(id); }, chatClasseurCherche);
+}
+
+function chatClasseurCherche() {
   var r = racine();
   var it = r.getFilesByName('Chat de Jarvis');
   if (it.hasNext()) return SpreadsheetApp.open(it.next());
@@ -355,18 +359,48 @@ function reponse(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
+// Jarvis 2 (02/12/2026) : le dossier et les deux classeurs étaient RECHERCHÉS par leur nom dans Drive à chaque appel
+// (plusieurs fois par appel) : 3,5 à 5 s pour la liste du Centre de contrôle. Leur identifiant est maintenant gardé
+// (propriétés du script) et ouvert directement ; s'il ne marche plus (fichier supprimé, recréé), on cherche comme avant.
+var _OUVERTS = {};
+
+function ouvrirGarde(cle, ouvrirParId, chercher) {
+  if (_OUVERTS[cle]) return _OUVERTS[cle];
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty(cle);
+  var objet = null;
+  if (id) {
+    try { objet = ouvrirParId(id); } catch (e) { objet = null; }
+    try { if (objet && objet.isTrashed && objet.isTrashed()) objet = null; } catch (e) {}
+  }
+  if (!objet) {
+    objet = chercher();
+    props.setProperty(cle, objet.getId());
+  }
+  _OUVERTS[cle] = objet;
+  return objet;
+}
+
 function racine() {
-  var it = DriveApp.getFoldersByName(DOSSIER_RACINE);
-  return it.hasNext() ? it.next() : DriveApp.createFolder(DOSSIER_RACINE);
+  return ouvrirGarde('ID_RACINE', function (id) { return DriveApp.getFolderById(id); }, function () {
+    var it = DriveApp.getFoldersByName(DOSSIER_RACINE);
+    return it.hasNext() ? it.next() : DriveApp.createFolder(DOSSIER_RACINE);
+  });
 }
 
 function sousDossier(nom) {
-  var r = racine();
-  var it = r.getFoldersByName(nom);
-  return it.hasNext() ? it.next() : r.createFolder(nom);
+  return ouvrirGarde('ID_DOSSIER_' + nom, function (id) { return DriveApp.getFolderById(id); }, function () {
+    var r = racine();
+    var it = r.getFoldersByName(nom);
+    return it.hasNext() ? it.next() : r.createFolder(nom);
+  });
 }
 
 function tableau() {
+  return ouvrirGarde('ID_TABLEAU', function (id) { return SpreadsheetApp.openById(id); }, tableauCherche);
+}
+
+function tableauCherche() {
   var r = racine();
   var it = r.getFilesByName('Utilisateurs de Jarvis');
   var ss;
@@ -576,6 +610,7 @@ function rangerMessages() {
     fichiersDepuis(g[0], depuis).forEach(function (m) {
       if (deja[m.nom]) return;
       f.appendRow([m.date, g[1], String(m.d.version || ''), court(m.d.id), String(m.d.texte || '').slice(0, 2000), '', m.nom]);
+      f.getRange(f.getLastRow(), 4).setNumberFormat('@').setValue(court(m.d.id));   // 01/12/2026 : le numero du PC reste du TEXTE (9283e4 devenait 9,28E+07)
     });
   });
 }

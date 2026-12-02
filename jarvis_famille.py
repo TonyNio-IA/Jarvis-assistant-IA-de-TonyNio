@@ -22,6 +22,7 @@ import threading
 import time
 
 import jarvis_config
+import jarvis_donnees
 import jarvis_profils
 
 CLASSES = ["CP", "CE1", "CE2", "CM1", "CM2", "6e", "5e", "4e", "3e", "seconde", "première", "terminale"]
@@ -71,8 +72,7 @@ def _regler(ident, **valeurs):
             donnees.setdefault("principal", {}).update(valeurs)
         else:
             donnees.setdefault("profils", {}).setdefault(ident, {}).update(valeurs)
-        with open(jarvis_profils.FICHIER, "w", encoding="utf-8") as f:
-            json.dump(donnees, f, ensure_ascii=False, indent=1)
+        jarvis_donnees.ecrire_json_ou_erreur(jarvis_profils.FICHIER, donnees, indent=1)
 
 
 def enfant_actif():
@@ -264,8 +264,7 @@ def noter_rappel_fait(rappel):
             except (OSError, ValueError):
                 faits = []
             faits.append({"quand": rappel.get("quand"), "message": rappel.get("message"), "pour": rappel.get("pour")})
-            with open(FICHIER_RAPPELS_FAITS, "w", encoding="utf-8") as f:
-                json.dump(faits[-60:], f, ensure_ascii=False)
+            jarvis_donnees.ecrire_json_ou_erreur(FICHIER_RAPPELS_FAITS, faits[-60:], indent=None)
     except Exception as erreur:
         print("Rappels faits :", erreur)
 

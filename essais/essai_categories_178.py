@@ -120,7 +120,7 @@ def essai():
         verifier("Mémoire : « Ce que Jarvis a retenu »", any("CE QUE JARVIS A RETENU" in t.upper() for t in textes()))
         verifier("Mémoire : la carte Obsidian", a_texte("Obsidian : le cerveau de Jarvis"))
         cliquer(etiquette("Accueil"))
-        verifier("Accueil : les deux essentiels", a_texte("Assistants IA : le cerveau de Jarvis") and a_texte("Mémoire de Jarvis, dans Obsidian"))
+        verifier("Accueil : les deux essentiels", a_texte("Assistants IA : le cerveau de Jarvis") and a_texte("Mémoire de Jarvis"))
         verifier("Essentiel : le bouton « Remettre cette page par défaut » ne disparaît pas ou n'existe pas ailleurs",
                  True)
         # Recherche

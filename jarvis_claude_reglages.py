@@ -1,16 +1,14 @@
 # -*- coding: utf-8 -*-
-"""
-JARVIS - la partie « Claude » de l'onglet Assistants des réglages : savoir où en est Claude sur ce PC, l'installer et connecter le compte.
+"""JARVIS - la partie « Claude » de l'onglet Assistants des réglages : où en est Claude sur ce PC, l'installer et
+connecter le compte.
 
-Trois états : « absent » (Claude Code n'est pas installé), « deconnecte » (installé, mais pas relié à un compte
-Claude) et « connecte ». Les actions reprennent exactement celles de l'installateur (« Ajouter Claude ») :
-- installer : le programme officiel d'Anthropic (https://claude.ai/install.ps1), puis la note dans le registre
-  pour que la désinstallation sache que c'est Jarvis qui l'a mis ;
-- connecter : « claude auth login --claudeai » ouvre le navigateur sur la page de connexion de Claude.
-Rien n'est envoyé nulle part par ce module, et aucun mot de passe ne passe par Jarvis : la connexion se fait
-sur le site de Claude, dans le navigateur.
+Trois états : « absent » (Claude Code n'est pas installé), « deconnecte » (installé, pas relié à un compte),
+« connecte ». Les actions reprennent celles de l'installateur (« Ajouter Claude ») :
+  - installer : le programme officiel d'Anthropic (https://claude.ai/install.ps1), puis une note dans le registre
+    pour que la désinstallation sache que c'est Jarvis qui l'a mis ;
+  - connecter : « claude auth login --claudeai » ouvre le navigateur sur la page de connexion de Claude.
+Aucun mot de passe ne passe par Jarvis : la connexion se fait sur le site de Claude.
 """
-
 import json
 import os
 import subprocess
@@ -22,6 +20,14 @@ ADRESSE_ABONNEMENT = "https://claude.ai"
 DELAI_CONNEXION_S = 300                            # 5 minutes pour se connecter dans le navigateur
 DELAI_INSTALLATION_S = 900
 _SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_INSTALLER = ("$ProgressPreference='SilentlyContinue'; "
+              "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; "
+              "irm https://claude.ai/install.ps1 | iex")
+
+
+def _lancer(args, timeout):
+    return subprocess.run(args, capture_output=True, text=True, timeout=timeout, creationflags=_SANS_FENETRE,
+                          encoding="utf-8", errors="replace")
 
 
 def installe():
@@ -33,9 +39,7 @@ def connecte(delai=25):
     if not installe():
         return False
     try:
-        r = subprocess.run([CLAUDE_EXE, "auth", "status"], capture_output=True, text=True, timeout=delai,
-                           creationflags=_SANS_FENETRE, encoding="utf-8", errors="replace")
-        return bool(json.loads(r.stdout or "{}").get("loggedIn"))
+        return bool(json.loads(_lancer([CLAUDE_EXE, "auth", "status"], delai).stdout or "{}").get("loggedIn"))
     except Exception:
         return False
 
@@ -45,6 +49,27 @@ def etat():
     if not installe():
         return "absent"
     return "connecte" if connecte() else "deconnecte"
+
+
+_EN_CACHE = {"relie": None, "quand": 0.0, "en_cours": False}
+
+
+def relie_en_cache():
+    """Jarvis 2 : Claude relié à un compte ? Sans jamais attendre (« claude auth status » prend 1 à 2 s) : la réponse est
+    demandée en arrière-plan et gardée 10 minutes ; False tant qu'elle n'est pas arrivée."""
+    if not installe():
+        return False
+    if (_EN_CACHE["relie"] is None or time.time() - _EN_CACHE["quand"] > 600) and not _EN_CACHE["en_cours"]:
+        _EN_CACHE["en_cours"] = True
+
+        def demander():
+            try:
+                _EN_CACHE["relie"] = connecte()
+            finally:
+                _EN_CACHE.update(quand=time.time(), en_cours=False)
+        import threading
+        threading.Thread(target=demander, daemon=True).start()
+    return bool(_EN_CACHE["relie"])
 
 
 def _noter_installation():
@@ -61,13 +86,9 @@ def installer():
     """Installe Claude Code avec le programme officiel. Renvoie (réussi, message simple). Dure plusieurs minutes."""
     if installe():
         return True, "Claude Code est déjà installé."
-    commande = ('$ProgressPreference=\'SilentlyContinue\'; '
-                '[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; '
-                'irm https://claude.ai/install.ps1 | iex')
     try:
-        r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", commande],
-                           capture_output=True, text=True, timeout=DELAI_INSTALLATION_S,
-                           creationflags=_SANS_FENETRE, encoding="utf-8", errors="replace")
+        r = _lancer(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", _INSTALLER],
+                    DELAI_INSTALLATION_S)
     except subprocess.TimeoutExpired:
         return False, "L'installation a pris trop de temps. Vérifie ta connexion Internet puis réessaie."
     except Exception as erreur:
@@ -82,8 +103,7 @@ def installer():
 
 
 def connecter(annuler=lambda: False):
-    """Ouvre la page de connexion de Claude dans le navigateur et attend que le compte soit relié.
-    Renvoie (réussi, message simple)."""
+    """Ouvre la page de connexion de Claude et attend que le compte soit relié. Renvoie (réussi, message simple)."""
     if not installe():
         return False, "Claude Code n'est pas encore installé."
     try:
@@ -91,11 +111,9 @@ def connecter(annuler=lambda: False):
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception as erreur:
         return False, f"La connexion n'a pas pu démarrer ({erreur})."
-    debut = time.time()
+    fin = time.time() + DELAI_CONNEXION_S
     try:
-        while time.time() - debut < DELAI_CONNEXION_S and not annuler():
-            if p.poll() is not None:
-                break
+        while time.time() < fin and not annuler() and p.poll() is None:
             time.sleep(1.0)
     finally:
         if p.poll() is None:
@@ -114,7 +132,7 @@ def deconnecter():
     if not installe():
         return True
     try:
-        subprocess.run([CLAUDE_EXE, "auth", "logout"], capture_output=True, timeout=30, creationflags=_SANS_FENETRE)
+        _lancer([CLAUDE_EXE, "auth", "logout"], 30)
     except Exception:
         pass
     return not connecte()

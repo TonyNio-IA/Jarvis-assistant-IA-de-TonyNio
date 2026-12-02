@@ -28,7 +28,7 @@ for dem, rep in (("tu peux me raconter une blague", "C'est l'histoire d'un pingo
                  ("ferme toutes mes fenêtres", "Cette demande-là n'est pas possible pour le moment.")):
     attendu = rep if "lance l'histoire" not in rep else rep
     verif(f"vraie réponse gardée : « {rep[:40]} »", A.sans_fausse_action(dem, rep) == attendu, A.sans_fausse_action(dem, rep))
-verif("la consigne interdit de prétendre agir", "Tu ne fais JAMAIS d'action toi-même" in A.consigne())
+verif("la consigne interdit de prétendre agir (Jarvis 2 : l'action passe par une ligne FAIRE)", "N'écris jamais qu'une action est faite" in A.consigne() and "FAIRE:" in A.consigne())
 
 # 2. « pour le moment » n'est plus doublé
 K_vous = getattr(K, "habiller", None) or getattr(K, "appliquer", None)

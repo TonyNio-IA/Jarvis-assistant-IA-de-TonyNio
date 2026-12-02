@@ -35,7 +35,7 @@ TEXTES = {
                "Quand tu poseras une question qui passe par Gemini, le texte de ta question est envoyé par Internet à Google, "
                "qui le traite avec ses propres règles de confidentialité. Ne lui demande donc rien de très privé.\n\n"
                "Rien d'autre n'est envoyé : ni tes fichiers, ni ta mémoire, ni tes mots de passe. Et tant que tu n'as pas "
-               "donné ton accord, rien ne part. Tu peux tout arrêter quand tu veux dans Réglages > Assistants."),
+               "donné ton accord, rien ne part. Tu peux retirer Gemini quand tu veux : Réglages > Assistants IA, « Retirer »."),
     "ouvrir": ("Étape 2 sur 6 : va sur Google AI Studio",
                "Clique sur le bouton ci-dessous : la page de Google s'ouvre dans ton navigateur.\n\n"
                "• Connecte-toi avec ton compte Google (ton adresse Gmail et ton mot de passe, sur le site de Google : "

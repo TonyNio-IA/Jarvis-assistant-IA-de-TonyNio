@@ -57,9 +57,9 @@ def _sans_accents(t):
 def teles():
     """Les télés décrites dans tele/teles.json ([] s'il n'y en a pas : une seule télé, le Player)."""
     try:
-        import json
-        with open(FICHIER_TELES, encoding="utf-8-sig") as f:
-            return [x for x in json.load(f).get("teles", []) if x.get("nom") and x.get("appareil")]
+        import jarvis_donnees                     # gardé en mémoire tant que le fichier ne change pas
+        return [x for x in jarvis_donnees.lire_json(FICHIER_TELES, {}, signaler=False).get("teles", [])
+                if x.get("nom") and x.get("appareil")]
     except (OSError, ValueError, AttributeError):
         return []
 

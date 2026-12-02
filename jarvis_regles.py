@@ -20,6 +20,7 @@ import time
 import unicodedata
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("regles.json")
 NB_MAX = 50
@@ -33,16 +34,14 @@ def _simple(t):
 
 def toutes():
     try:
-        with open(FICHIER, encoding="utf-8") as f:
-            d = json.load(f)
+        d = jarvis_donnees.lire_json(FICHIER, signaler=False)
         return [r for r in d.get("regles", []) if isinstance(r, dict) and r.get("texte")]
     except Exception:
         return []
 
 
 def _ecrire(regles):
-    with open(FICHIER, "w", encoding="utf-8") as f:
-        json.dump({"regles": regles[-NB_MAX:]}, f, ensure_ascii=False, indent=1)
+    jarvis_donnees.ecrire_json_ou_erreur(FICHIER, {"regles": regles[-NB_MAX:]}, indent=1)
 
 
 def ajouter(texte):

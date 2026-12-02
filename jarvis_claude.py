@@ -79,6 +79,7 @@ import jarvis_motappel
 import jarvis_agenda
 import jarvis_sources
 import jarvis_tablette
+import jarvis_actions_ia         # Jarvis 2 : l'IA demande à Jarvis d'agir (lignes FAIRE:), elle ne fait qu'un avec lui
 from jarvis_commandes import commande_instantanee, sans_whisper  # heure, météo, volume...
 try:
     import jarvis_rapports                 # rapports pour améliorer Jarvis (avec l'accord de l'utilisateur)
@@ -103,10 +104,21 @@ def _qui_a_repondu():
     nom = (_secours_dernier.get("nom") or "").lower()
     if not nom:
         return "claude"
-    return "gemini" if "gemini" in nom else "secours"
+    if "gemini" in nom:
+        return "gemini"
+    # 1.86 : l'IA qui tourne sur le PC (Ollama, LM Studio…) est notée à part, pour la voir dans les rapports
+    if "ollama" in nom or "localhost" in nom or "127.0.0.1" in nom or "sur ton pc" in nom:
+        return "locale"
+    try:                                   # branchée par l'ancien réglage « Autre service » avec une adresse du PC
+        import jarvis_assistants as ja
+        if any(ja.sur_ce_pc(c) and ja.nom_affiche(c).lower() == nom for c in ja.charger().get("comptes", [])):
+            return "locale"
+    except Exception:
+        pass
+    return "secours"
 
 
-VERSION = "1.85"              # numéro de version de Jarvis (même numéro que sur GitHub)
+VERSION = "2.0"               # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -234,6 +246,10 @@ WHISPER_DOSSIER = jarvis_config.chemin("whisper")
 # Tous les cœurs du processeur (8 au plus) : mesuré 0,4 s plus rapide par demande qu'avec 4, même texte compris
 WHISPER_FILS = max(1, min(8, os.cpu_count() or 4))
 WHISPER_TEMPERATURES = (0.0, 0.4)   # deux essais au plus quand la voix est peu claire
+# Jarvis 2 (mesuré le 02/12/2026 sur 30 vrais enregistrements, contre le modèle « medium » comme référence) :
+# sans horodatage + sans répétition = erreurs par mots 37,2 % -> 30,6 % sur les demandes, phrases exactes 12 -> 14 sur 27,
+# 1,94 -> 1,58 s par phrase, et plus de boucles « PS5, PS5, PS5... » (outils\banc_whisper_ref.py)
+WHISPER_OPTIONS = {"without_timestamps": True, "repetition_penalty": 1.1, "no_repeat_ngram_size": 3}
 # Mode léger : sur un PC lent, les commandes connues partent sans attendre Whisper. Mesuré le 21/11/2026 sur un petit portable :
 # 14 à 17 s par phrase avec les réglages normaux (2 à 4 s sur un PC de bureau récent). Jarvis le décide tout seul
 # d'après ses trois dernières retranscriptions, et s'en souvient (mode_leger.json, à effacer pour revenir au normal).
@@ -458,12 +474,10 @@ CONSIGNES = (
     "demande à la voix : une erreur pourrait l'empêcher de redémarrer. Dis plutôt que l'amélioration "
     "sera faite dans une prochaine version. "
     "Ne crée jamais toi-même de tâche planifiée, de service, de règle de démarrage ou de rappel système "
-    "(schtasks, msg, Register-ScheduledTask...), et ne touche pas aux réglages de Windows : les rappels, "
-    "minuteurs et réveils sont gérés par Jarvis. Si une demande de rappel t'arrive, c'est qu'elle a été mal "
-    "entendue : redis-la clairement en proposant la phrase « rappelle-moi à 18 h de … ». "
-    "De même, le calendrier familial, les messages, la liste de courses, les notes, les profils et la mémoire "
-    "sont tenus par Jarvis : tu ne peux pas les modifier, alors ne dis jamais que tu as ajouté, annulé ou changé "
-    "quelque chose dedans ; propose plutôt la bonne phrase (« annule la piscine de Léo », « ajoute du lait à la liste »). "
+    "(schtasks, msg, Register-ScheduledTask...), et ne touche pas aux réglages de Windows avec PowerShell : "
+    "pour les rappels, minuteurs, réveils, la liste, le calendrier, les messages, les notes et tout ce que Jarvis "
+    "sait faire, passe TOUJOURS par une ligne FAIRE, jamais par PowerShell. "
+    + jarvis_actions_ia.CONSIGNE +
     "Parle comme un humain chaleureux et naturel : phrases simples et vivantes, parfois une petite "
     "expression spontanée (« Ah, bonne question », « Alors », « Bien sûr », « Voyons voir »), sans en "
     "abuser, et varie tes tournures d'une réponse à l'autre ; jamais de formule toute faite ou robotique. "
@@ -474,11 +488,9 @@ CONSIGNES = (
     "Une demande peut commencer par une note entre parenthèses qui liste la fenêtre active et les "
     "fenêtres ouvertes : sers-t'en pour comprendre « ça », « la fenêtre » ou un nom d'application "
     "mal entendu, mais n'en parle pas. "
-    + jarvis_ecran.CONSIGNE +
-    "Mémoire durable : si " + jarvis_config.NOM + " te demande de retenir une information pour plus tard, "
-    "termine ta réponse par une ligne « RETENIR: l'information » ; s'il te demande d'en oublier une, "
-    "par une ligne « OUBLIER: l'information ». Ces lignes ne sont pas lues à voix haute. "
-    "N'en écris que s'il le demande clairement. "
+    + jarvis_ecran.CONSIGNE
+    + jarvis_memoire.CONSIGNE_SPONTANEE +           # Jarvis 2 : la mémoire apprend aussi toute seule
+
     "Si on te demande une anecdote, un fait étonnant ou « raconte-moi un truc », raconte une anecdote "
     "vraie et vérifiable, surprenante, en deux ou trois phrases, sur un sujet chaque fois différent "
     "(sciences, histoire, animaux, espace, inventions...) ; n'invente jamais. "
@@ -593,6 +605,22 @@ def regler_micro(coupe):
         jarvis_reglages_ui.regler("micro_coupe", micro_coupe)
     except Exception as erreur:
         print("Micro : réglage non enregistré :", erreur)
+
+_ESSAI_RALLUMER = re.compile(r"\b(?:micro\w*|r?allum\w*|r[ée]activ\w*|jarvis)\b")   # a l'air d'un « rallume le micro » raté
+_AIDE_MICRO = ("Mon micro est coupé. Pour me rallumer : clic droit sur mon réacteur, puis « Rallumer le micro ». "
+               "À la voix, dis bien « Jarvis, rallume le micro », près du micro.")
+_essais_rallumer = []         # heures des « rallume le micro » ratés pendant que le micro est coupé
+
+
+def _essai_rallumer_rate():
+    """Retient un essai raté ; vrai au 2e en 2 minutes (on affiche alors l'explication, une seule fois)."""
+    maintenant = time.time()
+    _essais_rallumer[:] = [h for h in _essais_rallumer if maintenant - h < 120] + [maintenant]
+    if len(_essais_rallumer) >= 2:
+        _essais_rallumer.clear()
+        return True
+    return False
+
 
 derniers_textes = []          # les retranscriptions (Whisper, Vosk) de la dernière demande
 rec_stop = None               # reconnaissance réduite aux mots « stop »
@@ -804,15 +832,60 @@ _a_remettre = {}             # nom -> niveau d'origine : application arrêtée p
                              # Windows retient son volume baissé : on le lui rend dès qu'elle rejoue du son.
 
 
+_sessions_fil = threading.local()     # Jarvis 2 : le gestionnaire de sessions de son, gardé 10 s par fil (objets COM)
+_noms_pid = {}                        # pid -> (nom du programme, quand) : psutil n'est plus appelé à chaque tour
+
+
+def _toutes_sessions():
+    """Comme AudioUtilities.GetAllSessions(), sans recréer le périphérique de sortie à chaque appel (mesuré au repos :
+    c'était le premier coût de Jarvis après le dessin du réacteur, appelé toutes les 3 s par suivre_musique)."""
+    from pycaw.utils import AudioSession, IAudioSessionControl2
+    local = _sessions_fil
+    if getattr(local, "mgr", None) is None or time.time() - local.quand > 10:     # casque branché : vu en 10 s au plus
+        local.mgr, local.quand = AudioUtilities.GetAudioSessionManager(), time.time()
+    if local.mgr is None:
+        return []
+    try:
+        enumerateur = local.mgr.GetSessionEnumerator()
+    except Exception:                     # sortie son changée entre-temps : gestionnaire neuf, tout de suite
+        local.mgr, local.quand = AudioUtilities.GetAudioSessionManager(), time.time()
+        if local.mgr is None:
+            return []
+        enumerateur = local.mgr.GetSessionEnumerator()
+    sessions = []
+    for i in range(enumerateur.GetCount()):
+        ctl = enumerateur.GetSession(i)
+        ctl2 = ctl.QueryInterface(IAudioSessionControl2) if ctl is not None else None
+        if ctl2 is not None:
+            sessions.append(AudioSession(ctl2))
+    return sessions
+
+
+def _nom_programme(session):
+    pid = session.ProcessId
+    if not pid:
+        return ""
+    garde = _noms_pid.get(pid)
+    if garde and time.time() - garde[1] < 60:
+        return garde[0]
+    try:
+        nom = session.Process.name().lower() if session.Process else ""
+    except Exception:
+        nom = ""
+    if len(_noms_pid) > 200:
+        _noms_pid.clear()
+    _noms_pid[pid] = (nom, time.time())
+    return nom
+
+
 def _sessions_son():
     """Les applications qui ont une sortie son, sauf Jarvis lui-même et celles mises en pause autrement."""
     sessions = []
-    for session in AudioUtilities.GetAllSessions():
+    for session in _toutes_sessions():
         try:
-            if (session.Process and session.Process.pid != os.getpid()
-                    and session.Process.name().lower() not in PROGRAMMES_A_IGNORER):
+            nom = _nom_programme(session)
+            if nom and session.ProcessId != os.getpid() and nom not in PROGRAMMES_A_IGNORER:
                 sessions.append(session)
-                nom = session.Process.name().lower()
                 if nom in _a_remettre and not _volumes_baisses:
                     session.SimpleAudioVolume.SetMasterVolume(float(_a_remettre.pop(nom)), None)
                     print(f"(Son de {nom} remis à son niveau d'avant.)")
@@ -1104,7 +1177,8 @@ def transcrire(octets, texte_vosk, bip_au_debut=False):
             # demandes, le plus long passe de 12,7 s à 7,4 s, et 23 retranscriptions sur 24 restent identiques
             debut_calcul = time.time()
             segments, _ = whisper.transcribe(audio, language="fr", beam_size=jarvis_conversation.faisceau(WHISPER_FAISCEAU),
-                                             initial_prompt=_vocabulaire(), temperature=WHISPER_TEMPERATURES)
+                                             initial_prompt=_vocabulaire(), temperature=WHISPER_TEMPERATURES,
+                                             **WHISPER_OPTIONS)
             texte = " ".join(s.text for s in segments).strip()
             calcul = time.time() - debut_calcul
         duree_whisper = time.time() - debut_whisper
@@ -2426,6 +2500,7 @@ def traiter(demande, recognizer):
         return interrompu
     # Qui parle ? Si la voix d'un autre profil est reconnue, Jarvis passe dessus avant de répondre
     bonjour_profil = ""
+    duree_voix = 0.0
     try:
         # « apprends ma voix » (voix pas encore connue) ou « c'est Marie » (la personne dit qui elle est) :
         # la voix ne fait pas changer de profil
@@ -2433,7 +2508,9 @@ def traiter(demande, recognizer):
         if (not _demande_ecrite
                 and not jarvis_extras.invite() and not re.search(r"\bappren\w*\b.{0,15}\b(?:voix|voie|envoie)\b", minuscules)
                 and not any(jarvis_profils._CEST.match(jarvis_commandes._propre(x)) for x in (derniers_textes or [demande]))):
+            t_voix = time.time()
             bonjour_profil = jarvis_locuteur.appliquer()
+            duree_voix = time.time() - t_voix          # Jarvis 2 : attente de la reconnaissance de la voix (journal)
         if bonjour_profil and jarvis_extras.redemarrer_claude:
             jarvis_extras.redemarrer_claude = False
             with claude.verrou:
@@ -2496,7 +2573,7 @@ def traiter(demande, recognizer):
     if reponse:
         derniere_reponse = reponse
         print("Commande instantanée :", reponse)
-        print(f"(Durées : {mesure}commande {time.time() - debut_traitement:.2f} s)")
+        print(f"(Durées : {mesure}commande {time.time() - debut_traitement:.2f} s" + (f", dont voix {duree_voix:.2f} s" if duree_voix >= 0.05 else "") + ")")
         rapport("reponse", demande, "local", time.time() - debut_traitement + whisper_ici,
                 etape=f"whisper {whisper_ici:.1f} s" if whisper_ici else "")
         jarvis_memoire.noter_echange(derniers_textes[0] if derniers_textes else demande, reponse, "local", demande)
@@ -2634,6 +2711,12 @@ def traiter(demande, recognizer):
                 jarvis_rapports.conversation(derniers_textes[0] if derniers_textes else demande, str(reponse), par_ia, demande)
         except Exception as erreur_note:
             print("Rapport (réponse en erreur) :", erreur_note)
+    resultats_actions = ""
+    try:                                           # Jarvis 2 : l'IA n'a pas su non plus -> vrai échec (pour apprendre)
+        import jarvis_apprentissage
+        jarvis_apprentissage.noter_reponse_ia("pas compris" if erreur else str(reponse))
+    except Exception as erreur_appr:
+        print("Apprentissage :", erreur_appr)
     if not erreur:
         reponse = jarvis_enfant.appliquer(reponse)              # résumé de l'histoire gardé pour la suite
         reponse = jarvis_extras.appliquer_recette(reponse)     # étapes de la recette gardées pour « étape suivante »
@@ -2641,6 +2724,17 @@ def traiter(demande, recognizer):
         reponse = jarvis_foyer.appliquer_quiz(reponse)         # points du quiz en famille
         reponse = jarvis_ecran.appliquer_copie(reponse)        # texte corrigé ou traduit -> presse-papiers
         reponse = re.sub(r"[*_#`>]", "", reponse)
+        # Jarvis 2 : l'IA a demandé à Jarvis d'agir (lignes FAIRE:) -> Jarvis le fait avec ses commandes et dit le résultat
+        try:
+            import jarvis_contenu_externe
+            bloque = jarvis_contenu_externe.risque_recent()
+        except Exception:
+            bloque = False
+        reponse, resultats_actions = jarvis_actions_ia.executer(
+            reponse, lambda c: commande_instantanee([c], annoncer=lambda texte: point_pret.put((texte, "rappel"))),
+            bloque=bloque)
+        if resultats_actions:
+            reponse = (reponse.strip() + " " + resultats_actions).strip()
         reponse = jarvis_memoire.appliquer_balises(reponse) or "C'est noté."
         if par_ia and par_ia != "claude":       # 1.82 : Gemini n'a pas Internet -> Jarvis propose la recherche Google
             try:
@@ -2662,7 +2756,7 @@ def traiter(demande, recognizer):
         reponse = avec_salutation(bonjour_profil + reponse)
     if flux and flux.a_parle and not erreur:           # déjà dite, au fur et à mesure
         print(f"(Durées : première parole {flux.premier_son:.1f} s après la demande ; {flux.detail()})")
-        interrompu = False
+        interrompu = parler(resultats_actions) if resultats_actions else False   # le résultat des actions FAIRE
     else:
         interrompu = parler(reponse)
     if not erreur:
@@ -3411,6 +3505,7 @@ def main():
         print("Permissions :", erreur_permissions)
     # Tout ce que Jarvis dit s'écrit aussi dans la fenêtre de discussion (en mode nuit, il l'écrit sans le dire)
     jarvis_voix.afficher = lambda texte: sous_titre(texte, reponse=True)
+    threading.Thread(target=charger_whisper, daemon=True).start()   # Jarvis 2 : Whisper se charge PENDANT Vosk (avant : après tout le reste)
     print("Chargement du modèle français...")
     model = Model(MODEL_PATH)
     recognizer = KaldiRecognizer(model, SAMPLE_RATE)
@@ -3490,7 +3585,6 @@ def main():
     except Exception as erreur_tablette:
         print("Tablette :", erreur_tablette)
     jarvis_enfant.annoncer = lambda texte: point_pret.put((texte, False))     # Jarvis parle de lui-même (YouTube Kids)
-    threading.Thread(target=charger_whisper, daemon=True).start()
     threading.Thread(target=jarvis_motappel.detecteur, daemon=True).start()   # détecteur « Jarvis » prêt d'avance
     try:                                           # télé et Apple TV : connexion prête d'avance (ordres plus rapides)
         jarvis_commandes.jarvis_tele.prechauffer()
@@ -3674,7 +3768,12 @@ def main():
                     tampon.clear()
                     if recognizer.AcceptWaveform(data):
                         dite = json.loads(recognizer.Result()).get("text", "").lower()
+                        if not _RALLUMER_MICRO.search(dite) and _ESSAI_RALLUMER.search(dite):
+                            # 01/12/2026 : un « rallume le micro » raté ; au 2e, l'explication s'affiche en haut
+                            if _essai_rallumer_rate():
+                                sous_titre(_AIDE_MICRO, False, True)
                         if _RALLUMER_MICRO.search(dite):
+                            _essais_rallumer.clear()
                             regler_micro(False)
                             print("(Micro rallumé à la voix.)")
                             etat("reponse")

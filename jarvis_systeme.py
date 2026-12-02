@@ -28,7 +28,8 @@ _lance = False
 
 # Le réseau n'a pas de « 100 % » naturel : la référence est le plus fort débit observé,
 # retenu d'un démarrage à l'autre (au minimum 500 ko/s pour que le bruit de fond reste bas).
-FICHIER_RESEAU_MAX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reseau_max.txt")
+import jarvis_config  # noqa: E402  (refonte : le dossier de Jarvis vient d'un seul endroit)
+FICHIER_RESEAU_MAX = jarvis_config.chemin("reseau_max.txt")
 RESEAU_MAX_MINIMUM = 500 * 1024
 reseau_max = RESEAU_MAX_MINIMUM
 

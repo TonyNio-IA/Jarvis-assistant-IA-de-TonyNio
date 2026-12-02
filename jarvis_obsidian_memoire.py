@@ -378,6 +378,8 @@ def synchroniser(force=False):
         dossier = dossier_memoire(coffre)
         if not O._dans(coffre, dossier):
             return ""
+        # Jarvis 2 : ni la mémoire ni aucune note n'a bougé depuis le dernier tour complet -> rien à faire (avant :
+        # toutes les notes étaient recalculées et relues toutes les 4 s ; 8 % du temps de Jarvis au repos)
         notes = _notes_de_theme(dossier)
         maintenant_s = time.time()
         if not force and any(0 <= maintenant_s - os.path.getmtime(c) < CALME for c in notes.values()):
@@ -387,6 +389,8 @@ def synchroniser(force=False):
         if etat is not None and "fichiers" not in etat:
             etat = None                             # état de l'ancienne note unique : on repart de la mémoire
         _reprendre_ancienne_note(coffre, compte)
+        if not force and not compte and _cle_tour(coffre, dossier) == _dernier_tour["cle"]:
+            return ""
         simple = M._simple
         if notes and etat is not None and _signature(dossier) != etat.get("fichiers"):
             dans_notes = {}                         # {souvenir simplifié: (texte, thème)}
@@ -452,6 +456,7 @@ def synchroniser(force=False):
             if chemin not in voulues and _est_de_jarvis(chemin):
                 _a_la_corbeille(coffre, chemin)
         O.garder_etat_memoire([f["texte"] for f in complets], _signature(dossier), themes=sorted(_notes_de_theme(dossier)))
+        _dernier_tour["cle"] = _cle_tour(coffre, dossier)          # après les écritures : le prochain tour sait qu'il est à jour
         if compte:
             dernier_message = " ; ".join(compte)
             print("Mémoire dans Obsidian :", dernier_message)
@@ -461,6 +466,24 @@ def synchroniser(force=False):
         return ""
     finally:
         _verrou.release()
+
+
+_dernier_tour = {"cle": None}
+
+
+def _cle_tour(coffre, dossier):
+    """Empreinte de tout ce dont dépend un tour : la mémoire (en mémoire vive) et chaque fichier du dossier (nom, date,
+    taille). Quelques millisecondes, au lieu de recalculer et relire toutes les notes."""
+    import jarvis_memoire as M
+    morceaux = [str(coffre), str(dossier), repr(M.faits())]
+    for racine, _dossiers, fichiers in os.walk(dossier):
+        for nom in fichiers:
+            try:
+                st = os.stat(os.path.join(racine, nom))
+                morceaux.append(f"{racine}|{nom}|{st.st_mtime_ns}|{st.st_size}")
+            except OSError:
+                pass
+    return hash("\n".join(morceaux))
 
 
 def _veiller():

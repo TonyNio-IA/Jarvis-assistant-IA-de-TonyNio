@@ -20,6 +20,7 @@ import re
 import unicodedata
 
 import jarvis_config
+import jarvis_donnees
 
 _base_forcee = None             # essais : dossier des fichiers des modules
 
@@ -55,20 +56,12 @@ def _etat_fichier():
 
 
 def _etat():
-    try:
-        with open(_etat_fichier(), encoding="utf-8-sig") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except Exception:
-        return {}
+    d = jarvis_donnees.lire_json(_etat_fichier(), {}, signaler=False)
+    return d if isinstance(d, dict) else {}
 
 
 def _ecrire_etat(d):
-    try:
-        with open(_etat_fichier(), "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False, indent=1)
-    except Exception as erreur:
-        print("Modules (état) :", erreur)
+    jarvis_donnees.ecrire_json(_etat_fichier(), d)      # refonte : écriture atomique
 
 
 def actif(nom):
@@ -112,8 +105,8 @@ def _enregistrer(module):
     os.makedirs(_dossier(), exist_ok=True)
     donnees = {k: module[k] for k in ("nom", "description", "declencheurs", "consigne", "actif")}
     chemin = os.path.join(_dossier(), module["fichier"]) if module.get("fichier") else _chemin(module["nom"])
-    with open(chemin, "w", encoding="utf-8") as f:
-        json.dump(donnees, f, ensure_ascii=False, indent=1)
+    if not jarvis_donnees.ecrire_json(chemin, donnees):
+        raise OSError("module non enregistré")
 
 
 # ---------------------------------------------------------------- ce qui part vers Claude

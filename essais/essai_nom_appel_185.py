@@ -5,7 +5,7 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, "C:/Jarvis")
+sys.path.insert(0, "C:/Jarvis 2")
 import jarvis_nom_appel as N
 
 N.FICHIER = os.path.join(tempfile.mkdtemp(), "nom_appel.json")

@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Bac à sable pour essayer des phrases d'ACTION sans rien faire sur le PC.
 
 Copie les programmes de Jarvis dans un dossier temporaire (les fichiers personnels de C:\\Jarvis ne sont jamais
@@ -8,7 +8,7 @@ et l'extinction, les fenêtres Tk, le registre en écriture et les captures d'é
   python bac_a_sable.py fichier_de_phrases.txt   (une phrase par ligne)"""
 import ctypes, glob, json, os, shutil, socket, subprocess, sys, tempfile
 
-SOURCE = r"C:\Jarvis"
+SOURCE = os.environ.get("JARVIS_BAC_SOURCE") or r"C:\Jarvis"   # Jarvis 2 : une copie figée pour comparer avant / après
 bloque = []
 
 

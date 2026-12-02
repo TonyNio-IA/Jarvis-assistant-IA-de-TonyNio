@@ -36,19 +36,33 @@ IMAGES_GOOGLE_PROTEGEES = "https://www.google.com/search?safe=active&tbm=isch&q=
 SITES_INTERDITS = r"amazon|le ?bon ?coin|leboncoin|cdiscount|vinted|ebay|aliexpress|temu|shein|fnac"
 
 
+_cache = (None, None)      # (chemin, date, taille), contenu : actif() est demandé à chaque phrase, on ne relit que si le fichier a changé
+
+
 def _lire():
+    global _cache
     try:
+        etat = os.stat(FICHIER)
+        cle = (FICHIER, etat.st_mtime_ns, etat.st_size)
+        if _cache[0] == cle and time.time() - etat.st_mtime > 2:     # (fichier tout juste écrit : toujours relu)
+            return dict(_cache[1])
         with open(FICHIER, encoding="utf-8-sig") as f:
             donnees = json.load(f)
-        return donnees if isinstance(donnees, dict) else {}
+        donnees = donnees if isinstance(donnees, dict) else {}
+        _cache = (cle, donnees)
+        return dict(donnees)
     except (OSError, ValueError):
         return {}
 
 
 def _ecrire(donnees):
+    global _cache
+    _cache = (None, None)
     try:
-        with open(FICHIER, "w", encoding="utf-8") as f:
+        provisoire = FICHIER + ".tmp"
+        with open(provisoire, "w", encoding="utf-8") as f:
             json.dump(donnees, f, ensure_ascii=False, indent=1)
+        os.replace(provisoire, FICHIER)            # jamais de fichier à moitié écrit
     except OSError as erreur:
         print("Mode enfant non enregistré :", erreur)
 

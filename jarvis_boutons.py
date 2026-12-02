@@ -35,10 +35,10 @@ Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; pu
 $h = [JV]::GetForegroundWindow()
 if ($env:JARVIS_ESSAI -eq '1' -and $env:JARVIS_HWND) { $h = [IntPtr][int64]$env:JARVIS_HWND }
 if ([int64]$h -eq 0) { @{hwnd = 0; titre = ''; boutons = @()} | ConvertTo-Json -Compress; exit }
-"""
-_PS_LIRE = _PS_COMMUN + r"""
 $racine = [System.Windows.Automation.AutomationElement]::FromHandle($h)
 $cond = New-Object System.Windows.Automation.OrCondition((New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)), (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Button')))
+"""
+_PS_LIRE = _PS_COMMUN + r"""
 $noms = @()
 foreach ($b in $racine.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)) {
   $c = $b.Current
@@ -49,8 +49,6 @@ foreach ($b in $racine.FindAll([System.Windows.Automation.TreeScope]::Descendant
 _PS_CLIQUER = _PS_COMMUN + r"""
 $voulu = [int64]$env:JARVIS_HWND
 if ([int64]$h -ne $voulu -and $env:JARVIS_ESSAI -ne '1') { @{ok = $false; raison = 'fenetre'} | ConvertTo-Json -Compress; exit }
-$racine = [System.Windows.Automation.AutomationElement]::FromHandle($h)
-$cond = New-Object System.Windows.Automation.OrCondition((New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)), (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Button')))
 foreach ($b in $racine.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)) {
   $c = $b.Current
   if ($c.Name.Trim() -eq $env:JARVIS_BOUTON -and $c.IsEnabled -and -not $c.IsOffscreen) {
@@ -149,7 +147,7 @@ def commande(textes, enfant=False, invite=False):
     for brut in textes:
         if not brut:
             continue
-        t = brut.replace("'", "'").strip()
+        t = brut.replace("’", "'").strip()      # refonte : l'ancien remplaçait ' par ' (sans effet) au lieu de ’
         bas = t.lower()
         if _attente:
             if time.time() - _attente["quand"] > DELAI_CONFIRMATION_S:

@@ -1,0 +1,157 @@
+# -*- coding: utf-8 -*-
+"""JARVIS 2 - la voix jouée PENDANT qu'elle arrive d'Internet.
+
+Avant, Jarvis attendait toute la phrase (edge-tts) avant de jouer le premier son : ~0,9 s pour une phrase courte,
+dont 0,6 s avant le premier morceau. Ici, le son est décodé au fil de l'eau et la lecture démarre dès qu'il y en a
+assez d'avance (DEBUT_S), soit environ 0,3 s plus tôt.
+
+Prudence : si quoi que ce soit échoue AVANT le premier son, une exception remonte et jarvis_voix reprend son ancienne
+méthode (rien n'est perdu). Une fois le son lancé, une coupure réseau termine simplement la phrase plus tôt.
+Utilisé seulement pour le premier morceau d'une réponse : les suivants sont préparés pendant que le premier est dit."""
+import asyncio
+import io
+import queue
+import threading
+import time
+
+import numpy as np
+
+DEBUT_S = 0.35            # secondes de son d'avance avant de commencer à jouer (le réseau ne doit pas trouer la phrase)
+ATTENTE_MAX_S = 8.0       # sans premier son au bout de ce temps : on abandonne (l'ancienne méthode prend le relais)
+ESSAIS = 3                # le service n'a renvoyé aucun son : nouvel essai (voir recevoir)
+
+
+class _FluxMP3(io.RawIOBase):
+    """Fichier en lecture seule qui attend les morceaux de MP3 au fur et à mesure (pour av.open)."""
+
+    def __init__(self):
+        self._file = queue.Queue()
+        self._reste = b""
+        self._fini = False
+        self.erreur = None
+
+    def ajouter(self, octets):
+        self._file.put(octets)
+
+    def finir(self, erreur=None):
+        self.erreur = erreur
+        self._file.put(None)
+
+    def readable(self):
+        return True
+
+    def readinto(self, b):
+        while not self._reste and not self._fini:
+            morceau = self._file.get(timeout=ATTENTE_MAX_S)
+            if morceau is None:
+                self._fini = True
+            else:
+                self._reste = morceau
+        n = min(len(b), len(self._reste))
+        b[:n] = self._reste[:n]
+        self._reste = self._reste[n:]
+        return n
+
+
+def jouer(texte, voix, vitesse, freq, choisir_sortie, sortie_niveau, interruption=None, hauteur="+0Hz"):
+    """Dit « texte » en le jouant pendant qu'il arrive. Renvoie True si la lecture a été coupée (interruption()).
+    choisir_sortie() : l'index du haut-parleur choisi (ou None) ; sortie_niveau(niveau, bloc) : pour le réacteur.
+    Lève une exception si rien n'a pu être joué (l'appelant reprend alors l'ancienne méthode)."""
+    import av
+    import edge_tts
+    import sounddevice as sd
+
+    flux = _FluxMP3()
+
+    recu = {"octets": 0}
+
+    def recevoir():
+        async def boucle():
+            async for morceau in edge_tts.Communicate(texte, voix, rate=vitesse, pitch=hauteur).stream():
+                if morceau["type"] == "audio":
+                    recu["octets"] += len(morceau["data"])
+                    flux.ajouter(morceau["data"])
+        # 02/12/2026 (PC d'essai (Celeron)) : certaines voix (Denise, Eloise...) ne renvoient parfois AUCUN son (environ 4 fois
+        # sur 10, au hasard) ; un nouvel essai réussit presque toujours. Jamais une fois le son commencé.
+        for essai in range(ESSAIS):
+            try:
+                asyncio.run(boucle())
+                flux.finir()
+                return
+            except Exception as erreur:
+                if recu["octets"] or essai == ESSAIS - 1:
+                    flux.finir(erreur)
+                    return
+
+    blocs, verrou = [], threading.Lock()
+    etat = {"decode": 0, "fini": False, "erreur": None}
+
+    def decoder():
+        try:
+            reech = av.AudioResampler(format="s16", layout="mono", rate=freq)
+            with av.open(flux, format="mp3", mode="r") as conteneur:
+                for trame in conteneur.decode(audio=0):
+                    for sortie in reech.resample(trame):
+                        ech = sortie.to_ndarray().flatten().astype(np.int16)
+                        with verrou:
+                            blocs.append(ech)
+                            etat["decode"] += len(ech)
+            if flux.erreur is not None and not etat["decode"]:
+                etat["erreur"] = flux.erreur
+        except Exception as erreur:
+            # rien reçu d'Internet : la vraie cause est celle du service, pas « données invalides » du décodeur
+            etat["erreur"] = flux.erreur if (flux.erreur is not None and not etat["decode"]) else erreur
+        finally:
+            etat["fini"] = True
+
+    threading.Thread(target=recevoir, daemon=True, name="voix-recevoir").start()
+    threading.Thread(target=decoder, daemon=True, name="voix-decoder").start()
+    limite = time.time() + ATTENTE_MAX_S
+    while etat["decode"] < DEBUT_S * freq and not etat["fini"]:
+        if time.time() > limite:
+            raise TimeoutError("voix en ligne trop lente")
+        time.sleep(0.01)
+    if not etat["decode"]:
+        raise etat["erreur"] or RuntimeError("aucun son reçu")
+
+    lecture = {"pos": 0, "termine": threading.Event()}
+    tampon = {"courant": np.zeros(0, np.int16)}
+
+    def rappel(sortie, nb, _temps, _statut):
+        rempli = 0
+        while rempli < nb:
+            if not len(tampon["courant"]):
+                with verrou:
+                    if blocs:
+                        tampon["courant"] = blocs.pop(0)
+                if not len(tampon["courant"]):
+                    break
+            n = min(nb - rempli, len(tampon["courant"]))
+            sortie[rempli:rempli + n, 0] = tampon["courant"][:n]
+            tampon["courant"] = tampon["courant"][n:]
+            rempli += n
+        if rempli < nb:
+            sortie[rempli:, 0] = 0
+            if etat["fini"] and not blocs and not len(tampon["courant"]):
+                lecture["pos"] += rempli
+                raise sd.CallbackStop()
+        lecture["pos"] += rempli
+        sortie_niveau(float(np.abs(sortie[:, 0]).max()) / 32768.0 if nb else 0.0, sortie[:, 0])
+
+    peripherique = None
+    try:
+        peripherique = choisir_sortie()
+    except Exception:
+        peripherique = None
+    try:
+        lecteur = sd.OutputStream(samplerate=freq, channels=1, dtype="int16", device=peripherique,
+                                  callback=rappel, finished_callback=lecture["termine"].set)
+    except Exception:
+        lecteur = sd.OutputStream(samplerate=freq, channels=1, dtype="int16",
+                                  callback=rappel, finished_callback=lecture["termine"].set)
+    with lecteur:
+        while not lecture["termine"].wait(0.03):
+            if interruption is not None and interruption():
+                lecteur.abort()
+                return True
+    return False

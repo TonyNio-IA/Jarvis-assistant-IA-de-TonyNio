@@ -7,6 +7,7 @@ qu'après un « oui ». Règles pour ne jamais faire de fausse proposition :
 - seulement des commandes sans danger (rien qui éteint, efface ou envoie quelque chose)."""
 import difflib
 import re
+import time
 import unicodedata
 
 # Commandes sûres, dites telles qu'un utilisateur les dirait. Chacune est vérifiée dans le bac à sable
@@ -45,13 +46,25 @@ def _score(a, b):
     return 0.7 * lettres + 0.3 * mots
 
 
+_dernier_classement = ("", None)
+
+
+def _classement(s):
+    """Les commandes connues classées de la plus proche à la moins proche. Refonte : gardé pour la dernière phrase,
+    car plus_proche() puis deux_proches() sont appelées sur la même phrase (avant : 2 fois le même calcul)."""
+    global _dernier_classement
+    if _dernier_classement[0] != s:
+        _dernier_classement = (s, sorted(((_score(s, n), n, c) for n, c in _NORMES), reverse=True))
+    return _dernier_classement[1]
+
+
 def plus_proche(phrase):
     """La commande connue la plus proche, ou None si rien n'est assez sûr."""
     s = _norme(phrase)
     mots = s.split()
     if not 2 <= len(mots) <= 7:
         return None
-    scores = sorted(((_score(s, n), n, c) for n, c in _NORMES), reverse=True)
+    scores = _classement(s)
     meilleur, n, commande = scores[0]
     second = scores[1][0]
     if s == n:
@@ -76,7 +89,7 @@ def deux_proches(phrase):
     mots = s.split()
     if not 2 <= len(mots) <= 7:
         return None
-    scores = sorted(((_score(s, n), n, c) for n, c in _NORMES), reverse=True)
+    scores = _classement(s)
     (m1, n1, c1), (m2, n2, c2) = scores[0], scores[1]
     if s == n1 or s == n2:
         return None
@@ -116,7 +129,7 @@ def _distinctifs(a, b):
 
 
 def _retenir_choix(c1, c2, executer):
-    _choix.update({"options": (c1, c2), "quand": __import__("time").time(), "executer": executer, "redemande": False})
+    _choix.update({"options": (c1, c2), "quand": time.time(), "executer": executer, "redemande": False})
 
 
 def _oublier_choix():
@@ -127,7 +140,7 @@ def suite(t):
     """La phrase qui suit « Tu veux X ou Y ? » : choisit, redemande une fois, annule, ou laisse passer (None)."""
     if not _choix["options"]:
         return None
-    if __import__("time").time() - _choix["quand"] > DELAI_CHOIX_S:
+    if time.time() - _choix["quand"] > DELAI_CHOIX_S:
         _oublier_choix()
         return None
     c1, c2 = _choix["options"]
@@ -160,7 +173,7 @@ def suite(t):
         return "D'accord, je ne fais rien."
     if _OUI.match(n) and not _choix["redemande"]:
         _choix["redemande"] = True
-        _choix["quand"] = __import__("time").time()
+        _choix["quand"] = time.time()
         return f"Lequel : « {c1} » ou « {c2} » ?"
     _oublier_choix()                                   # autre chose : c'est une nouvelle demande
     return None

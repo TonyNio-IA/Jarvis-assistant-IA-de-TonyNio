@@ -21,7 +21,7 @@ verifier("personne d'autre que Claude : « claude »", f() == "claude")
 d["nom"] = "Gemini (Google)"; verifier("Gemini : « gemini »", f() == "gemini")
 d["nom"] = "gemini"; verifier("gemini en minuscules : « gemini »", f() == "gemini")
 d["nom"] = "Groq"; verifier("Groq : « secours »", f() == "secours")
-d["nom"] = "Ollama"; verifier("Ollama : « secours »", f() == "secours")
+d["nom"] = "Ollama"; verifier("Ollama : « locale » (1.86 : IA sur le PC)", f() == "locale")
 d["nom"] = ""; verifier("nom vide : « claude »", f() == "claude")
 
 # 2. les rapports gardent « gemini » (réglages temporaires, rien d'envoyé)

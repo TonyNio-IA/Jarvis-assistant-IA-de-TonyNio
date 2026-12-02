@@ -41,12 +41,20 @@ def faux_popen(cmd, **k):
     return None
 subprocess.Popen = faux_popen
 
-m.installer(); time.sleep(4.0)
+
+def attendre(cond, maxi=30):
+    fin = time.time() + maxi
+    while not cond() and time.time() < fin:
+        time.sleep(0.05)
+    time.sleep(0.3)
+
+
+m.installer(); attendre(lambda: any("cmd.exe" in str(c[0]).lower() for c in lances))
 verif("exe bloqué : le .bat est lancé par cmd.exe", any("cmd.exe" in str(c[0]).lower() and str(c[-1]).endswith(".bat") for c in lances))
 verif("exe bloqué mais .bat accepté : pas de message d'échec", m.echec_a_dire() is None)
 
 lances.clear(); mode["tout_bloque"] = True
-m.installer(); time.sleep(4.0)
+m.installer(); attendre(lambda: any(str(c[0]).lower().endswith("notepad.exe") for c in lances))
 phrase = m.echec_a_dire()
 verif("tout bloqué : phrase d'échec donnée", bool(phrase) and "bloqué" in phrase)
 verif("tout bloqué : le Bloc-notes s'ouvre avec le texte d'aide", any(str(c[0]).lower().endswith("notepad.exe") for c in lances))
@@ -55,6 +63,6 @@ verif("la console de l'installateur est cachée", drap and all(d == 0x08000000 f
 verif("la phrase n'est dite qu'une fois", m.echec_a_dire() is None)
 
 lances.clear(); mode.update(exe_bloque=False, tout_bloque=False)
-m.installer(); time.sleep(4.0)
+m.installer(); attendre(lambda: len(lances) >= 1)
 verif("cas normal : seul l'exe est lancé", len(lances) == 1 and str(lances[0][0]).endswith("Installer-Jarvis.exe"))
 print("RESULTAT :", "TOUT EST BON" if ok else "ECHEC")

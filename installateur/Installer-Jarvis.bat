@@ -63,7 +63,7 @@ $CLE        = 'HKCU:\Software\Jarvis-TonyNio'
 $AUTO       = [bool]$env:JARVIS_AUTO          # mode sans question (essais automatiques)
 $JOURNAL    = Join-Path $env:TEMP 'Jarvis-installation.log'
 $TEMP       = Join-Path $env:TEMP 'Jarvis-installation'
-$PERSONNELS = 'config.json','ville.txt','memoire.json','rappels.json','applications.json','notes.txt','position.txt','volumes.json','liste.json','reglages_voix.json','mise_a_jour.json','enfant.json','salutation.date','vigilance.json','recette.json','anniversaires.date','apparence.json','accueil.json','profils.json','profils','rappels_faits.json','calendrier.json','messages.json','preferences.json','corrections.json','reprise.json','infos.json','personnalite.json','cameras.json','tele','mot_appel','Jarvis-demarrage-desactive.lnk'
+$PERSONNELS = 'config.json','ville.txt','position.txt','volumes.json','reglages_voix.json','apparence.json','accueil.json','preferences.json','enfant.json','profils.json','personnalite.json','nom_appel.json','mode_leger.json','obsidian.json','rapports.json','permissions.json','jeux_autorisation.json','bonjour_ouverture.json','applications.json','cameras.json','tablette.json','vigilance.json','modules_etat.json','veille.json','alertes.json','audio_choix.json','messagerie_choisie.txt','memoire.json','memoire_index.db','notes.txt','liste.json','rappels.json','rappels_faits.json','calendrier.json','messages.json','recette.json','infos.json','routines.json','routines_prog.json','anniversaires.date','salutation.date','corrections.json','apprentissage.json','initiative.json','regles.json','assistants.json','assistants_journal.jsonl','historique_actions.db','mission.json','mission_rapport.txt','mise_a_jour.json','reprise.json','profils','tele','mot_appel','tablette','Jarvis-demarrage-desactive.lnk'   # = jarvis_personnels.py (outils\ligne_personnels_ps.py)
 $UTF8       = New-Object Text.UTF8Encoding $false
 $FERMER     = $false                          # vrai quand la fenêtre de l'installateur peut se fermer sans attendre
 
@@ -414,7 +414,7 @@ function Fenetre-Questions($gardes) {
         $y1 = $c0.Bottom + 10
     }
     $c1 = Fenetre-Carte $f 24 $y1 552 124
-    [void](Etiquette $c1 "Ton prénom" 16 10 170 20 9 $false $GRIS)
+    $etiquettePrenom = Etiquette $c1 "Ton prénom (obligatoire)" 16 10 182 20 9 $false $GRIS
     $prenom = Saisie $c1 16 36 170
     [void](Etiquette $c1 'Ta ville, pour la météo' 200 10 210 20 9 $false $GRIS)
     $ville = Saisie $c1 200 36 210
@@ -483,6 +483,21 @@ function Fenetre-Questions($gardes) {
     $f.AcceptButton = $installer
     $f.CancelButton = $annuler
     $f.Add_Shown({ $prenom.Focus() })
+    # 2.0 : le prénom est obligatoire (Jarvis appelle chacun par son prénom) ; sauf reprise d'une ancienne installation,
+    # qui apporte le sien. Prénom vide : la fenêtre ne se ferme pas, le message passe en orange, le curseur y revient.
+    $f.Tag = @{ Prenom = $prenom; Etiquette = $etiquettePrenom; Reprendre = $reprendre }
+    $f.Add_FormClosing({
+        param($s, $e)
+        $t = $s.Tag
+        $repris = $t.Reprendre -and $t.Reprendre.Checked
+        if ($s.DialogResult -eq 'OK' -and -not $repris -and -not $t.Prenom.Text.Trim()) {
+            $e.Cancel = $true
+            $s.DialogResult = 'None'
+            $t.Etiquette.Text = 'Écris ton prénom ici'
+            $t.Etiquette.ForeColor = [Drawing.Color]::FromArgb(255, 196, 92)
+            $t.Prenom.Focus()
+        }
+    })
     Fenetre-Ajuster $f
     if ($f.ShowDialog() -ne 'OK') { return $false }
     $script:REPONSES['JARVIS_PRENOM'] = $prenom.Text.Trim()
@@ -673,6 +688,15 @@ function Demander($question, $defaut, $variable) {
     if ([string]::IsNullOrWhiteSpace($valeur)) { $valeur = $defaut }
     Journal "$question -> (réponse saisie)"
     return "$valeur"
+}
+function Demander-Prenom {
+    # 2.0 : le prénom est obligatoire (Jarvis appelle chacun par son prénom). En console, la question revient tant qu'il
+    # est vide. Sans prénom (essais automatiques), Jarvis ne met rien.
+    $p = Demander "Ton prénom (obligatoire : Jarvis t'appellera ainsi), puis Entrée" '' 'JARVIS_PRENOM'
+    while (-not $AUTO -and [string]::IsNullOrWhiteSpace($p) -and -not $REPONSES.ContainsKey('JARVIS_PRENOM')) {
+        $p = Demander "Ton prénom est obligatoire. Écris-le, puis Entrée" '' ''
+    }
+    return $p
 }
 function OuiNon($question, $defautOui, $variable) {
     $defaut = if ($defautOui) { 'o' } else { 'n' }
@@ -1265,11 +1289,11 @@ function Ecrire-Reglages($dossier, $prenom, $ville, $codePostal = '', $voix = ''
     else {
         $texte = [IO.File]::ReadAllText((Join-Path $dossier 'config.exemple.json'), [Text.Encoding]::UTF8)
         $propre = ($prenom -replace '["\\\r\n]', '').Trim()
-        if (-not $propre) { $propre = 'Alex' }
+        # 2.0 : sans prénom (essais automatiques), Jarvis ne met rien (« Bonjour. », « C'est fait. »)
         if ($propre -ceq $propre.ToLower()) { $propre = (Get-Culture).TextInfo.ToTitleCase($propre) }   # « alex » -> « Alex »
         $texte = [regex]::Replace($texte, '"prenom"\s*:\s*"[^"]*"', ('"prenom": "' + $propre.Replace('$', '$$') + '"'))
         [IO.File]::WriteAllText($config, $texte, $UTF8)
-        Bon "Réglages créés (prénom : $propre). Tu pourras les changer en disant « Jarvis, ouvre les réglages »."
+        Bon "Réglages créés ($(if ($propre) { "prénom : $propre" } else { 'sans prénom' })). Tu pourras les changer en disant « Jarvis, ouvre les réglages »."
         # nouvel utilisateur : Jarvis fera connaissance pendant les premières conversations (voix, tutoiement...)
         # ... sauf pour ce qui a déjà été choisi dans l'installateur : la voix et le tutoiement ou le vouvoiement
         $faites = @()
@@ -1604,7 +1628,7 @@ function Installer($dossierExistant) {
             Dire ''
         }
         $prenom = ''
-        if (-not $reprendre) { $prenom = Demander "Ton prénom (Jarvis t'appellera ainsi), puis Entrée" 'Alex' 'JARVIS_PRENOM' }
+        if (-not $reprendre) { $prenom = Demander-Prenom }
         # La ville, pour la météo (sinon Paris). Le dossier et le démarrage avec Windows restent ceux par défaut.
         $ville = Demander "Ta ville, pour la météo (ou Entrée seule pour la donner plus tard)" '' 'JARVIS_VILLE'
         $codePostal = Demander "Ton code postal, pour trouver la bonne ville (ou Entrée seule)" '' 'JARVIS_CP'
@@ -1673,13 +1697,24 @@ function Installer($dossierExistant) {
 
     # 4 à 7. Jarvis, ses modules, le modèle vocal, les réglages
     Titre "Jarvis"
+    $ancienneVersion = if ($maj) { Version-Installee $dossier } else { '' }
     Copier-Programme $dossier $pret
+    # 2.0 : une mise à jour faite en relançant l'installateur (et non par « Jarvis, mets-toi à jour ») est annoncée
+    # aussi au démarrage (« Mise à jour terminée... » et la phrase de la nouvelle version) : même suivi que jarvis_maj.
+    $suivi = Join-Path $dossier 'mise_a_jour.json'
+    $nouvelleVersion = Version-Installee $dossier
+    if ($maj -and $ancienneVersion -and $ancienneVersion -ne '?' -and $ancienneVersion -ne $nouvelleVersion -and -not (Test-Path -LiteralPath $suivi)) {
+        try {
+            $texteSuivi = (@{ depuis = $ancienneVersion; vers = $nouvelleVersion; quand = (Get-Date -Format 'dd/MM/yyyy HH:mm') } | ConvertTo-Json -Compress)
+            [IO.File]::WriteAllText($suivi, $texteSuivi, $UTF8)
+        } catch { Journal "Suivi de la mise à jour non écrit : $($_.Exception.Message)" }
+    }
     $env_py = Installer-Modules $dossier $python
     Installer-Vosk $dossier
     Installer-Vosk-Voix $dossier
     if (-not $maj -and $reprendre) {
         Reprendre-Fichiers $gardes $dossier
-        if (-not (Test-Path -LiteralPath (Join-Path $dossier 'config.json'))) { $prenom = Demander "Ton prénom (Jarvis t'appellera ainsi), puis Entrée" 'Alex' 'JARVIS_PRENOM' }
+        if (-not (Test-Path -LiteralPath (Join-Path $dossier 'config.json'))) { $prenom = Demander-Prenom }
     }
     Ecrire-Reglages $dossier $prenom $ville $codePostal $voix $vous
     if (-not $maj -and $REPONSES.ContainsKey('JARVIS_RAPPORT')) { Ecrire-Rapport $dossier $REPONSES['JARVIS_RAPPORT'] }

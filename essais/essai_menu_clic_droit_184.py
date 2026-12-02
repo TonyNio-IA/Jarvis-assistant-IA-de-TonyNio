@@ -2,7 +2,7 @@
 """1.84 : le menu du clic droit du réacteur. Chaque entrée fait bien ce qu'elle dit (rien n'est réellement lancé :
 les fenêtres et l'arrêt sont remplacés par des témoins), le menu tient dans la fenêtre (Holo, ancien réacteur,
 discussion), Gemini et Obsidian mis en avant quand ils manquent, et des images du menu.
-Usage : python tests\\lancer_cache.py sortie.txt C:\\Jarvis\\essais\\essai_menu_clic_droit_184.py [dossier des images]"""
+Usage : python tests\\lancer_cache.py sortie.txt C:\\Jarvis 2\\essais\\essai_menu_clic_droit_184.py [dossier des images]"""
 import os
 import socket
 import sys

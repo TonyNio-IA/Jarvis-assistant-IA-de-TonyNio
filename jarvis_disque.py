@@ -5,14 +5,15 @@
   ou moins de 2 Go : là Windows et Jarvis risquent de mal marcher), et jamais deux fois en 3 jours ;
 - « Jarvis, ne me préviens plus pour le disque » coupe ces avertissements (« préviens-moi pour le disque » les remet).
 Seuil : moins de 10 % du disque ET moins de 15 Go libres, ou moins de 5 Go libres quelle que soit la taille."""
-import json
 import os
 import re
 import shutil
 import threading
 import time
+import unicodedata
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("disque.json")
 INTERVALLE = 6 * 3600            # une vérification toutes les 6 heures
@@ -24,19 +25,12 @@ _verrou = threading.Lock()
 
 
 def _lire():
-    try:
-        with open(FICHIER, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
+    d = jarvis_donnees.lire_json(FICHIER, {}, signaler=False)
+    return d if isinstance(d, dict) else {}
 
 
 def _ecrire(d):
-    try:
-        with open(FICHIER, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False)
-    except OSError:
-        pass
+    jarvis_donnees.ecrire_json(FICHIER, d)        # refonte : écriture atomique (avant : fichier abîmé si coupure)
 
 
 def place():
@@ -110,7 +104,6 @@ _REMETTRE = re.compile(r"\b(?:previens[- ]moi|recommence a me prevenir|remets le
 
 
 def commande(t):
-    import unicodedata
     s = "".join(c for c in unicodedata.normalize("NFD", (t or "").lower()) if unicodedata.category(c) != "Mn")
     if not re.search(r"\bdisque\b", s):
         return None

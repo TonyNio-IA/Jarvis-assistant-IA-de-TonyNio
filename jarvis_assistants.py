@@ -27,6 +27,7 @@ import urllib.error
 import urllib.request
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("assistants.json")
 DELAI_REPONSE_S = 60
@@ -131,18 +132,20 @@ def consigne(longue=False):
         texte += ("Réponds en 1 à 4 phrases courtes, simples, faciles à écouter : pas de listes, pas de tableaux, "
                   "pas de mise en forme, pas d'émojis. ")
     texte += ("Réponds directement, sans dire bonjour, sans répéter la question, et n'emploie le prénom que très rarement. ")
-    texte += ("Tu n'as pas accès à Internet ni à l'ordinateur. Pour une information qui ne change pas (un film ou un "
+    texte += ("Tu n'as pas accès à Internet. Pour une information qui ne change pas (un film ou un "
               "jeu déjà sorti et sa note, l'histoire, la géographie, la science...), réponds avec ce que tu sais, en "
               "précisant « d'après mes connaissances » si un chiffre peut varier selon les sites. Seulement si on te "
               "demande une information très récente (actualités, météo, scores, prix du jour), dis simplement que tu ne "
-              "peux pas la vérifier sur Internet : Jarvis proposera lui-même de la chercher sur Google. Pour une action "
-              "sur l'ordinateur (modifier ou chercher un fichier, par exemple), dis simplement et gentiment que cette "
-              "demande-là n'est pas possible pour le moment. Ne dis jamais que tu "
-              "ne sais pas ouvrir ou lancer des applications : Jarvis le fait lui-même. "
-              "Tu ne fais JAMAIS d'action toi-même : n'écris jamais que tu lances, ouvres, fermes, déplaces, mets de la "
-              "musique ou que c'est fait, car ce serait faux. Si on te demande une action, dis seulement que Jarvis "
-              "n'a pas compris la demande et propose une phrase plus simple (par exemple « mets ma musique », "
-              "« ferme toutes mes fenêtres », « ouvre mon dossier Images »).")
+              "peux pas la vérifier sur Internet pour le moment (la recherche Google sera proposée juste après). Pour une action que tu ne "
+              "sais pas faire (modifier ou chercher un fichier, par exemple), dis simplement et gentiment qu'elle n'est "
+              "pas possible pour le moment. N'écris jamais qu'une action est faite : c'est la ligne FAIRE qui la fait.")
+    try:                                             # Jarvis 2 : l'assistant demande à Jarvis d'agir (lignes FAIRE:)
+        import jarvis_actions_ia
+        texte += jarvis_actions_ia.consigne()
+        import jarvis_memoire                        # Jarvis 2 : et il retient ce qui compte (lignes RETENIR:)
+        texte += jarvis_memoire.CONSIGNE_SPONTANEE
+    except Exception as e:
+        print("Consigne des actions :", e)
     try:                                             # le même caractère que Claude : un seul majordome pour tous les moteurs
         import jarvis_caractere
         import jarvis_contenu_externe
@@ -201,8 +204,7 @@ def charger():
     """Les réglages (consentement + comptes). Un fichier absent ou abîmé donne des réglages vides, sans erreur."""
     with _verrou:
         try:
-            with open(FICHIER, encoding="utf-8") as f:
-                d = json.load(f)
+            d = jarvis_donnees.lire_json(FICHIER, signaler=False)
             if not isinstance(d, dict) or not isinstance(d.get("comptes"), list):
                 return _vide()
             d.setdefault("consentement", False)
@@ -219,8 +221,7 @@ def sauver(d):
             # Garde-fou 1.81 : si le nombre de comptes diminue, on garde d'abord une copie de secours
             try:
                 if os.path.exists(FICHIER):
-                    with open(FICHIER, encoding="utf-8") as f0:
-                        ancien = json.load(f0)
+                    ancien = jarvis_donnees.lire_json(FICHIER, signaler=False)
                     n_ancien = len([c for c in ancien.get("comptes", []) if isinstance(c, dict)])
                     n_nouveau = len([c for c in (d.get("comptes") or []) if isinstance(c, dict)])
                     if n_nouveau < n_ancien:
@@ -638,6 +639,17 @@ _FAUSSE_ACTION = re.compile(
 _DEMANDE_ACTION = re.compile(r"\b(?:ouvre|ouvrir|lance|lancer|ferme|fermer|fermes|mets|mettre|met|joue|jouer|déplace|deplace|"
                              r"déplacer|coupe|monte|baisse|supprime|éteins|redémarre|installe|musique|fenêtres?|fenetres?|"
                              r"dossier|écran|ecran|navigateur|media player|lecteur)\b", re.I)
+# 1.86 (rapports du 01/12 : PC 9283e4, 6400e2, d8eb81) : « Je m'en occupe immédiatement », « Je m'exécute à l'instant »,
+# « Je vais m'en charger », « Je vais maintenant prendre l'apparence d'Eva », « Je vais utiliser le modèle gemma3 » :
+# des promesses d'action, n'importe où dans la réponse, passaient à travers le filtre.
+_PROMESSE_ACTION = re.compile(
+    r"\bje m'en (?:occupe|charge)\b|\bje vais m'en (?:occuper|charger)\b|\bje m'ex[ée]cute\b|\bc'est parti\b|"
+    r"\bje (?:vais (?:maintenant )?)?(?:prendre|prends) (?:l'apparence|la voix|le nom|une voix)\b|"
+    r"\bje vais (?:maintenant )?(?:utiliser|changer|modifier|devenir|lancer|ouvrir|fermer|mettre|jouer|"
+    r"installer|configurer|afficher)\b|\bje (?:lance|change|modifie|configure|affiche) (?:la|le|les|ta|ton|tes|votre|vos|une|un)\b",
+    re.I)
+_DEMANDE_ACTION_LARGE = re.compile(r"\b(?:fais|fais-le|faites|utilise|utiliser|change|changer|prends|prendre|mod[eè]le|"
+                                   r"apparence|avatar|voix|configure|affiche|installe|connecte|branche)\b", re.I)
 PHRASE_ACTION_RATEE = ("Je n'ai pas su faire cela tout seul. Dis-le plus simplement, par exemple « mets ma musique », "
                        "« ferme toutes mes fenêtres » ou « ouvre mon dossier Images ».")
 
@@ -645,7 +657,10 @@ PHRASE_ACTION_RATEE = ("Je n'ai pas su faire cela tout seul. Dis-le plus simplem
 def sans_fausse_action(demande, reponse):
     """La réponse d'un assistant de secours, sauf s'il prétend avoir agi sur le PC pour une demande d'action."""
     r = str(reponse or "")
-    if _DEMANDE_ACTION.search(str(demande or "")) and _FAUSSE_ACTION.search(r):
+    d = str(demande or "")
+    if _DEMANDE_ACTION.search(d) and _FAUSSE_ACTION.search(r):
+        return PHRASE_ACTION_RATEE
+    if (_DEMANDE_ACTION.search(d) or _DEMANDE_ACTION_LARGE.search(d)) and _PROMESSE_ACTION.search(r):
         return PHRASE_ACTION_RATEE
     return r
 

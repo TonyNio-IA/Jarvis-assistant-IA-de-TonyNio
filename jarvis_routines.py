@@ -23,6 +23,7 @@ import threading
 import time
 import unicodedata
 from difflib import SequenceMatcher
+import jarvis_donnees
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
 FICHIER = os.path.join(DOSSIER, "routines.json")
@@ -63,8 +64,7 @@ def _profil():
 
 def _lire():
     try:
-        with open(FICHIER, encoding="utf-8-sig") as f:
-            d = json.load(f)
+        d = jarvis_donnees.lire_json(FICHIER, signaler=False)
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -96,12 +96,20 @@ def _retirer(profil, cle=None):
     with _verrou:
         d = _lire()
         r = d.get(profil or "_", {})
+        cles = list(r) if cle is None else [cle]
         if cle is None:
             r.clear()
         else:
             r.pop(cle, None)
         d[profil or "_"] = r
         _ecrire(d)
+    try:                        # Jarvis 2 : sa programmation part avec elle (avant, elle restait orpheline)
+        import jarvis_routines_prog
+        for k in cles:
+            if k in jarvis_routines_prog.taches(profil):
+                jarvis_routines_prog.retirer(profil, k)
+    except Exception as erreur:
+        print("Routines programmées :", erreur)
 
 
 # ---------- ce que Jarvis comprend ----------

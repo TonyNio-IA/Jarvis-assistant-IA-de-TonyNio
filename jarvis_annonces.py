@@ -24,6 +24,7 @@ import time
 import urllib.request
 
 import jarvis_config
+import jarvis_donnees
 
 DEPOT = "TonyNio-IA/Jarvis-assistant-IA-de-TonyNio"
 ADRESSE = f"https://raw.githubusercontent.com/{DEPOT}/main/annonces/"
@@ -81,8 +82,7 @@ def _lire_historique():
 
 def _ecrire_historique(liste):
     try:
-        with open(FICHIER_HISTORIQUE, "w", encoding="utf-8") as f:
-            json.dump(liste[-MAX_HISTORIQUE:], f, ensure_ascii=False)
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER_HISTORIQUE, liste[-MAX_HISTORIQUE:], indent=None)
     except OSError:
         pass
 

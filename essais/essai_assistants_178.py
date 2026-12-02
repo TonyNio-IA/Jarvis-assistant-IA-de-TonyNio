@@ -102,15 +102,19 @@ def essai():
         # l'entrée « Assistants » est la page courante : on va ailleurs pour la voir briller
         verifier("autres assistants repliés", etiquette("Voir les autres assistants") is not None
                  and etiquette("Choisir") is None)
-        verifier("« Autres assistants » tout en bas", position("Groq, Mistral") > position("« La clé est refusée"))
-        verifier("mention vérifie sur leur site (une fois ouvert)", True)
+        # 1.86 (demande de TonyNio) : « Autres assistants IA » juste sous l'IA locale, et sa propre page
+        verifier("« Autres assistants » sous l'IA locale", position("IA locale (sur ce PC)") < position("Groq, Mistral")
+                 < position("« La clé est refusée"))
+        verifier("plus de carte « Étape 1 » ni « Tout arrêter »", not any(x.startswith("Étape 1") or x == "Tout arrêter"
+                                                                        for x in textes()))
         cliquer(etiquette("Voir les autres assistants"))
         t = textes()
-        verifier("les autres apparaissent une fois dépliés", any("Groq" in x for x in t) and any("Mistral" in x for x in t))
+        verifier("les autres apparaissent sur leur page", any("Groq" in x for x in t) and any("Mistral" in x for x in t))
         verifier("vérifie sur leur site", any("vérifie sur leur site" in x for x in t))
-        verifier("Gemini n'est pas répété dans les autres", sum(1 for x in t if x.startswith("Gemini")) <= 2, [x for x in t if x.startswith("Gemini")])
-        cliquer(etiquette("Masquer"))
-        verifier("on peut replier", etiquette("Voir les autres assistants") is not None)
+        verifier("ni Gemini ni Claude ni Ollama sur cette page", not any(x.startswith(("Gemini (Google)", "Claude, l'", "Ollama"))
+                                                                         for x in t), [x for x in t if x.startswith(("Gemini", "Ollama"))])
+        cliquer(etiquette("← Retour aux assistants"))
+        verifier("retour à la page principale", etiquette("Voir les autres assistants") is not None)
         # --- choisir « J'ai déjà ma clé »
         cliquer(etiquette("J'ai déjà ma clé"))
         verifier("le formulaire Gemini s'ouvre", etiquette("Assistant choisi : ") is not None

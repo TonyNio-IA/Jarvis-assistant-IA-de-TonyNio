@@ -1,21 +1,15 @@
+# -*- coding: utf-8 -*-
+"""JARVIS - réglages personnels (config.json, à côté des programmes ; il reste sur le PC).
+
+Sans config.json, Jarvis fonctionne avec des réglages neutres. Clés reconnues :
+  prenom      : comment Jarvis t'appelle (« Bonjour Alex »)
+  sujets      : les rubriques du point du jour, après la météo et les actualités
+  site        : {"adresse": ...} un site à consulter pour le point du jour (facultatif)
+  vocabulaire : les noms propres souvent prononcés, pour qu'ils soient mieux compris
+  mode_nuit   : facultatif, {"debut": 22, "fin": 7} ; sinon le mode nuit ne s'active qu'à la voix
+
+C'est la seule source du dossier de Jarvis : tous les modules passent par chemin() (les essais le redirigent).
 """
-JARVIS - réglages personnels.
-
-Tout ce qui dépend de la personne qui utilise Jarvis est dans le fichier config.json, placé dans
-le dossier de Jarvis. Ce fichier reste sur ton PC (il n'est jamais envoyé sur GitHub).
-Pour le créer : copie config.exemple.json, renomme la copie en config.json et remplis-la.
-Sans config.json, Jarvis fonctionne quand même, avec des réglages neutres.
-
-  prenom         : comment Jarvis t'appelle (« Bonjour Alex »)
-  sujets         : les rubriques de ton point du jour, après la météo et les actualités
-  site           : un site à consulter pour le point du jour (facultatif)
-  vocabulaire    : les noms propres que tu prononces souvent, pour qu'ils soient mieux compris
-  mode_nuit      : facultatif. Sans ce réglage, le mode nuit (Jarvis répond par écrit sans parler, les
-                   rappels sonnent quand même) ne s'active que quand on le demande à la voix.
-                   Pour l'activer aussi à heures fixes : {"debut": 22, "fin": 7}
-"""
-
-import json
 import os
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
@@ -26,28 +20,38 @@ def chemin(*morceaux):
     return os.path.join(DOSSIER, *morceaux)
 
 
-try:
-    with open(chemin("config.json"), encoding="utf-8-sig") as _f:
-        _lu = json.load(_f)
-except (OSError, ValueError) as _erreur:
-    if os.path.exists(chemin("config.json")):
-        print("config.json illisible (", _erreur, ") : réglages neutres utilisés.")
+from jarvis_donnees import lire_json   # noqa: E402  (après chemin : jarvis_donnees s'en sert)
+
+_lu = lire_json("config.json", {})
+if not isinstance(_lu, dict):
     _lu = {}
 
-PRENOM = str(_lu.get("prenom") or "").strip()
-if PRENOM.islower():                       # « alex » tapé à l'installation : écrit « Alex » dans les réponses
-    PRENOM = "-".join(m[:1].upper() + m[1:] for m in PRENOM.split("-"))
-NOM = PRENOM or "l'utilisateur"                    # dans les consignes données à Claude
-SALUT = (" " + PRENOM) if PRENOM else ""           # « Bonjour Alex. » ou « Bonjour. »
-SUJETS = [str(s).strip() for s in (_lu.get("sujets") or []) if str(s).strip()]
-SITE = _lu.get("site") if isinstance(_lu.get("site"), dict) and _lu["site"].get("adresse") else None
-VOCABULAIRE = [str(s).strip() for s in (_lu.get("vocabulaire") or []) if str(s).strip()]
 
-_nuit = _lu.get("mode_nuit")          # pas d'horaires par défaut : mode nuit seulement sur demande
-try:
-    HEURES_NUIT = (int(_nuit["debut"]) % 24, int(_nuit["fin"]) % 24) if isinstance(_nuit, dict) else None
-except (KeyError, TypeError, ValueError):
-    HEURES_NUIT = None
+def _liste(cle):
+    return [str(s).strip() for s in (_lu.get(cle) or []) if str(s).strip()]
+
+
+def _prenom(brut):
+    brut = str(brut or "").strip()
+    if brut.islower():                      # « alex » -> « Alex », « jean-luc » -> « Jean-Luc »
+        brut = "-".join(m[:1].upper() + m[1:] for m in brut.split("-"))
+    return brut
+
+
+def _heures_nuit(nuit):
+    try:
+        return (int(nuit["debut"]) % 24, int(nuit["fin"]) % 24) if isinstance(nuit, dict) else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+PRENOM = _prenom(_lu.get("prenom"))
+NOM = PRENOM or "l'utilisateur"              # dans les consignes données à l'IA
+SALUT = (" " + PRENOM) if PRENOM else ""     # « Bonjour Alex. » ou « Bonjour. »
+SUJETS = _liste("sujets")
+SITE = _lu["site"] if isinstance(_lu.get("site"), dict) and _lu["site"].get("adresse") else None
+VOCABULAIRE = _liste("vocabulaire")
+HEURES_NUIT = _heures_nuit(_lu.get("mode_nuit"))     # None : mode nuit seulement sur demande
 
 # identifiant interne du format des réglages (ne pas modifier)
 _FORMAT_REGLAGES = "rg-05117f50d1f78385"

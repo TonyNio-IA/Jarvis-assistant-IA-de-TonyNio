@@ -34,13 +34,9 @@ CLE_REGISTRE = r"Software\Jarvis-TonyNio"
 MOT = "confirmer"
 NOM_DOSSIER_GARDE = "Jarvis - fichiers personnels"
 # Tout ce que Jarvis a appris ou que l'utilisateur a réglé (jamais de programme)
-FICHIERS_PERSONNELS = ("config.json", "ville.txt", "memoire.json", "rappels.json", "rappels_faits.json", "applications.json",
-                       "notes.txt", "position.txt", "volumes.json", "liste.json", "reglages_voix.json", "enfant.json",
-                       "apparence.json", "accueil.json", "profils.json", "calendrier.json", "messages.json",
-                       "preferences.json", "corrections.json", "infos.json", "personnalite.json", "recette.json",
-                       "vigilance.json", "cameras.json", "tablette.json", "assistants.json", "assistants_journal.jsonl", "regles.json",
-            "bonjour_ouverture.json", "jeux_autorisation.json", "permissions.json", "historique_actions.db", "memoire_index.db", "mission.json", "mission_rapport.txt", "modules_etat.json")
-DOSSIERS_PERSONNELS = ("profils", "tele", "mot_appel", "tablette")   # tablette : historique et réglages de la tablette
+import jarvis_personnels                     # LA liste unique (le même contenu, plus ce qui manquait)
+FICHIERS_PERSONNELS = jarvis_personnels.FICHIERS
+DOSSIERS_PERSONNELS = jarvis_personnels.DOSSIERS
 CLAUDE_EXE = os.path.expanduser(r"~\.local\bin\claude.exe")
 OBSIDIAN_EXE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Obsidian", "Obsidian.exe")
 

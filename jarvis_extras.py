@@ -25,6 +25,7 @@ import urllib.parse
 import urllib.request
 
 import jarvis_config
+import jarvis_donnees
 
 MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
         "novembre", "décembre"]
@@ -287,8 +288,7 @@ def commande_etape(t):
     if not re.search(r"\b[ée]tapes?\b", t) or len(t.split()) > 7 or re.search(r"\b(projet|travail|mon|ma|mes)\b", t):
         return None
     try:
-        with open(FICHIER_RECETTE, encoding="utf-8") as f:
-            recette = json.load(f)
+        recette = jarvis_donnees.lire_json(FICHIER_RECETTE, signaler=False)
         etapes, position = recette["etapes"], int(recette.get("position", 0))
         if time.time() - float(recette.get("date", 0)) > 6 * 3600:      # une recette d'un autre jour est oubliée
             return None
@@ -564,8 +564,7 @@ _HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 def _lire_apparence():
     try:
-        with open(FICHIER_APPARENCE, encoding="utf-8") as f:
-            d = json.load(f)
+        d = jarvis_donnees.lire_json(FICHIER_APPARENCE, signaler=False)
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}

@@ -49,7 +49,7 @@ INTERVALLE_SIGNAL = 3600            # compteur anonyme : toutes les heures
 INTERVALLE_RAPPORT = 900            # rapport technique : tous les quarts d'heure, s'il y a du nouveau (1.75 ; avant : 1 heure)
 ESSAIS = 3                          # un envoi qui échoue est retenté 3 fois, puis abandonné
 JOURS_QUESTIONNAIRE = 7
-PAR_IA = ("claude", "gemini", "secours")     # 1.80 : qui a répondu quand ce n'est pas Jarvis seul
+PAR_IA = ("claude", "gemini", "secours", "locale")     # 1.80 : qui a répondu quand ce n'est pas Jarvis seul (1.86 : « locale » = Ollama)
 DEMANDES_QUESTIONNAIRE = 15      # 1.79 : le questionnaire s'ouvre après 15 demandes à Jarvis
 JOURS_RAPPEL = 14                   # un seul rappel, deux semaines après un « non merci »
 MAX_EVENEMENTS = 3000
@@ -1108,8 +1108,13 @@ def _compte_claude():
 def _assistants_branches():
     """Les assistants de secours branchés (le nom du service seulement : « gemini », « ollama »...), jamais une clé."""
     try:
-        import jarvis_assistants
-        return sorted({str(c.get("fournisseur") or "?") for c in jarvis_assistants.charger().get("comptes", [])})
+        import jarvis_assistants as ja
+        noms = set()
+        for c in ja.charger().get("comptes", []):
+            f = str(c.get("fournisseur") or "?")
+            # 1.86 : une IA sur le PC branchée autrement qu'avec Ollama (LM Studio… par « Autre service ») : « locale »
+            noms.add("ollama" if f == "ollama" else ("locale" if ja.sur_ce_pc(c) else f))
+        return sorted(noms)
     except Exception:
         return []
 
@@ -1624,7 +1629,12 @@ def envoyer_message(genre, texte, joindre_journal=False):
     d = {"genre": genre, "id": valeur("id"), "version": _version_jarvis(), "windows": _windows(),
          "niveau": niveau()}
     if isinstance(texte, dict):
-        d["reponses"] = {k: anonymiser(v, 1000) for k, v in texte.items()}
+        if genre == "questionnaire":      # 01/12/2026 (TonyNio) : le questionnaire n'est PAS filtre, la personne ecrit elle-meme ses reponses
+            d["reponses"] = {k: " ".join(str(v or "").split())[:3000] for k, v in texte.items()}
+        else:
+            d["reponses"] = {k: anonymiser(v, 1000) for k, v in texte.items()}
+    elif genre in ("idee", "probleme"):      # 01/12/2026 (TonyNio) : idees et problemes NON filtres, la personne les ecrit elle-meme
+        d["texte"] = " ".join(str(texte or "").split())[:3000]
     else:
         d["texte"] = anonymiser(texte, 2000)
     if joindre_journal:

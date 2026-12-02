@@ -31,6 +31,16 @@ def attendre(n=1, maxi=20):
     time.sleep(0.2)
 
 
+def demarree(maxi=20):
+    """Attend que la tâche de fond ait vraiment démarré (sa session est notée sur le disque)."""
+    fin = time.time() + maxi
+    while time.time() < fin:
+        if any(v.get("session") and v.get("etapes", 0) >= 1 for v in tf._lire().values()):
+            return True
+        time.sleep(0.05)
+    return False
+
+
 def appels():
     p = os.path.join(D, "appels.txt")
     return open(p, encoding="utf-8").read().splitlines() if os.path.exists(p) else []
@@ -76,7 +86,7 @@ verif("une nouvelle session (pas de reprise)", appels() and appels()[0].startswi
 remise()
 os.environ["FAUX_ETAPES"], os.environ["FAUX_PAUSE"] = "6", "0.3"
 tf.commande(["Jarvis, en tâche de fond, trouve-moi un aspirateur robot"])
-time.sleep(0.8)
+demarree()
 r = tf.commande(["précision pour ma recherche : moins de 300 euros"])
 verif("précision acceptée", r and "j'ajoute ta précision" in r, r)
 attendre()
@@ -91,7 +101,7 @@ remise()
 os.environ["FAUX_ETAPES"], os.environ["FAUX_PAUSE"] = "60", "0.3"
 debut = time.time()
 tf.commande(["Jarvis, en tâche de fond, fais une liste des meilleurs films de 2026"])
-time.sleep(0.8)
+demarree()
 r = tf.commande(["c'est bon, écris-le"])
 verif("« écris-le » accepté", r and "j'écris le résultat" in r, r)
 attendre()
@@ -104,7 +114,7 @@ verif("résultat rédigé vite avec ce qui avait été trouvé", dits and "Rédi
 remise()
 os.environ["FAUX_ETAPES"], os.environ["FAUX_PAUSE"] = "40", "0.2"
 tf.commande(["Jarvis, en tâche de fond, cherche des idées de sorties en famille"])
-time.sleep(1.2)
+demarree()
 garde = tf._lire()
 for info in list(tf._taches.values()):           # Jarvis « s'arrête » : le processus meurt, le fichier reste
     tf._tuer(info["proc"])
@@ -140,7 +150,7 @@ verif("résultat quand même", dits and "Résultat" in dits[-1][0], dits)
 remise()
 os.environ["FAUX_ETAPES"], os.environ["FAUX_PAUSE"] = "40", "0.2"
 tf.commande(["Jarvis, en tâche de fond, compare les forfaits mobiles"])
-time.sleep(0.8)
+demarree()
 verif("annulée", tf.commande(["annule la tâche de fond"]) == "D'accord, j'annule la tâche de fond.")
 time.sleep(1.5)
 verif("rien d'annoncé après l'annulation", not dits, dits)

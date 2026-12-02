@@ -31,6 +31,7 @@ import urllib.request
 import os
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER_LISTE = jarvis_config.chemin("liste.json")      # reste sur ce PC (jamais publié)
 
@@ -435,8 +436,7 @@ def _lire_listes():
 
 
 def _ecrire_listes(listes):
-    with open(FICHIER_LISTE, "w", encoding="utf-8") as f:
-        json.dump(listes, f, ensure_ascii=False, indent=1)
+    jarvis_donnees.ecrire_json_ou_erreur(FICHIER_LISTE, listes, indent=1)
 
 
 COURSES_COURANTES = [
@@ -471,6 +471,8 @@ def _connu(element, seuil=0.8):
     proche = difflib.get_close_matches(_cle(nom), list(cles), n=1, cutoff=seuil)
     if not proche:
         return element, 0.0
+    if _cle(nom).rstrip("sx") == proche[0].rstrip("sx"):     # 1.86 : « deux baguettes » reste au pluriel
+        return element, 1.0
     juste = cles[proche[0]]
     return article + juste, difflib.SequenceMatcher(None, _cle(nom), proche[0]).ratio()
 
@@ -485,7 +487,13 @@ def _enumerer(elements):
 
 def commande_liste(t):
     try:
-        return _commande_liste(t)
+        r = _commande_liste(t)
+        if r:
+            try:                              # 1.86 : « ajoute du camembert », « relis-la » juste après visent la liste
+                __import__("jarvis_liste_dictee").toucher()
+            except Exception:
+                pass
+        return r
     except ListeIllisible as erreur:
         print("Liste illisible :", erreur)
         return ("Je n'arrive pas à lire le fichier de ta liste, alors je n'y touche pas. "

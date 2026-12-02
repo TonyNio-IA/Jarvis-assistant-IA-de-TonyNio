@@ -77,6 +77,8 @@ def niveau():
 def titre():
     """Comment s'adresser à la personne : Monsieur pour le profil principal, sinon son prénom."""
     t = (_reglages().get("titre") or "").strip()
+    if t == "-":                 # Jarvis 2 : « arrête de m'appeler monsieur » -> aucun titre (jarvis_personnalite.AUCUN_TITRE)
+        return ""
     if t:
         return t
     try:
@@ -85,7 +87,14 @@ def titre():
             return jarvis_profils.prenom_actif() or ""
     except Exception:
         pass
-    return "Monsieur"
+    # 2.0 (choix de TonyNio, 02/12/2026) : par défaut, Jarvis appelle la personne par son PRÉNOM, et non plus
+    # « Monsieur » (des utilisatrices s'entendaient appeler Monsieur). Un titre choisi (« appelle-moi Monsieur ») ou
+    # « plus de titre » reste respecté (personnalite.json). Vaut pour les nouveaux comme pour les mises à jour.
+    try:
+        import jarvis_config
+        return (getattr(jarvis_config, "PRENOM", "") or "").strip()
+    except Exception:
+        return ""
 
 
 def vouvoie():
@@ -145,9 +154,13 @@ def consigne(moteur="claude"):
     if not actif():
         return ""
     pers = ""
+    t = titre()
     if moteur != "mission":
-        t = titre()
-        pers = (f" Adresse-toi à la personne en disant « {t} » de temps en temps, sans en abuser." if t else "")
+        # Jarvis 2 : des utilisateurs se plaignaient du « Monsieur » à chaque phrase : rarement, et jamais s'il est refusé
+        pers = (f" Adresse-toi à la personne en disant « {t} » rarement, au plus une réponse sur quatre, jamais deux "
+                "fois de suite." if t else
+                " La personne a demandé qu'on ne l'appelle ni « Monsieur », ni « Madame », ni d'aucun titre : n'en "
+                "utilise jamais.")
         pers += " Vouvoie-la." if vouvoie() else " Tutoie-la, en gardant ta politesse."
     n = niveau()
     texte = " " + _NOYAU + pers
@@ -157,10 +170,11 @@ def consigne(moteur="claude"):
         # une mission est un compte rendu : un soupçon de classe, aucune blague, les faits d'abord
         return texte + " Pour un compte rendu de mission : les faits d'abord, une seule touche d'élégance au plus."
     texte += _SITUATIONS + _HUMOUR[n]
+    exemples = _EXEMPLES.replace("Bien entendu, Monsieur.", f"Bien entendu, {t}." if t else "Bien entendu.")
     if n >= 2 and moteur == "claude":
-        texte += _EXEMPLES
+        texte += exemples
     elif moteur == "assistant" and not _enfant():
-        texte += _EXEMPLES               # les petits modèles imitent mieux avec des exemples
+        texte += exemples                # les petits modèles imitent mieux avec des exemples
     if _enfant():
         texte += _ENFANT
     return texte
@@ -196,7 +210,9 @@ def variante(sobre, majordome=(), **champs):
         phrase = phrase.format(**champs)
     except (KeyError, IndexError, ValueError):
         pass
-    return phrase.replace(" ,", ",").replace(", .", ".").replace("  ", " ").strip()
+    phrase = phrase.replace(" ,", ",").replace(",,", ",").replace(", :", " :").replace(", .", ".").replace("  ", " ").strip()
+    # sans titre (Jarvis 2) : « {titre}, il est 8 h. » -> « Il est 8 h. »
+    return re.sub(r"^,\s*(\w)", lambda m: m.group(1).upper(), phrase)
 
 
 import re
@@ -260,7 +276,12 @@ _SIMPLES = (
 
 
 def habiller(texte):
-    """Reformule avec le caractère les petites réponses locales les plus fréquentes. Tout le reste est rendu intact."""
+    """Reformule avec le caractère les petites réponses locales les plus fréquentes. Tout le reste est rendu intact.
+    Jarvis 2 : le titre (« Monsieur ») est espacé : au plus une réponse sur ECART_TITRE + 1 (voir espacer_titre)."""
+    return espacer_titre(_habiller(texte))
+
+
+def _habiller(texte):
     if not isinstance(texte, str) or not actif():
         return texte
     if vouvoie() and not _enfant():
@@ -275,6 +296,40 @@ def habiller(texte):
             champs = m.groupdict()
             return variante(texte, list(vous if vouvoie() else tu), **champs)
     return _toucher(texte)
+
+
+# ------------------------------------------------------------------ Jarvis 2 : le titre, rarement
+# Des utilisateurs se plaignaient de « Monsieur » à toutes les phrases (rapports du Drive) : presque toutes les petites
+# réponses le contenaient. Désormais, après une réponse avec le titre, les ECART_TITRE réponses suivantes ne l'ont pas.
+ECART_TITRE = 3
+_depuis_titre = [ECART_TITRE]
+
+
+def sans_titre(texte, ti):
+    """La phrase sans le titre, ponctuation remise d'aplomb (« Bien entendu, Monsieur. J'ouvre X. » -> « Bien entendu.
+    J'ouvre X. »). Si le titre ne s'enlève pas proprement, la phrase est rendue telle quelle."""
+    e = re.escape(ti)
+    s = re.sub(r"^(\s*)" + e + r"\s*,\s*(\w)", lambda m: m.group(1) + m.group(2).upper(), texte)
+    s = re.sub(r",\s*" + e + r"\s*,\s*", ", ", s)
+    s = re.sub(r",\s*" + e + r"\s*(?=[.!?…]|$)", "", s)
+    s = re.sub(r"\s+" + e + r"\s*(?=[.!?])", "", s)
+    return texte if re.search(r"\b" + e + r"\b", s) else s
+
+
+def espacer_titre(texte):
+    if not isinstance(texte, str) or not texte.strip():
+        return texte
+    ti = titre()
+    if not ti or "«" in texte or not re.search(r"\b" + re.escape(ti) + r"\b", texte):
+        with _verrou:
+            _depuis_titre[0] += 1
+        return texte
+    with _verrou:
+        if _depuis_titre[0] >= ECART_TITRE:
+            _depuis_titre[0] = 0
+            return texte
+        _depuis_titre[0] += 1
+    return sans_titre(texte, ti)
 
 
 # Début de phrase qu'on peut passer en minuscule sans abîmer un nom propre (Windows, Chrome, Jarvis… restent intacts).
@@ -299,7 +354,7 @@ def _toucher(texte):
     ti = titre()
     if not t or len(t) > 170 or not ti or ti in t or "«" in t or "\n" in t:
         return texte
-    chance = {1: 0.4, 2: 0.7, 3: 0.9}.get(niveau(), 0.7)
+    chance = {1: 0.3, 2: 0.5, 3: 0.7}.get(niveau(), 0.5)      # Jarvis 2 : moins souvent (et espacé, voir espacer_titre)
     if random.random() > chance:
         return texte
     if t.endswith("?") or t.rstrip().endswith("confirmer."):

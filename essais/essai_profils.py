@@ -6,6 +6,12 @@ avant = {f: h(f) for f in ("memoire.json", "notes.txt", "enfant.json", "liste.js
 import jarvis_commandes as c, jarvis_profils as p, jarvis_memoire as m, jarvis_enfant as e, jarvis_extras as x
 essai = tempfile.mkdtemp(prefix="jarvis_profils_")
 p.FICHIER, p.DOSSIER = os.path.join(essai, "profils.json"), os.path.join(essai, "profils")
+import jarvis_apprentissage as _ap; _ap.FICHIER = os.path.join(essai, "apprentissage.json")   # Jarvis 2 : rien d'appris dans le vrai dossier
+# 02/12/2026 : « c'est Tom » (profil enfant) allumait le VRAI mode enfant le temps de l'essai : les essais lancés en même
+# temps se croyaient en mode enfant (Gemini, alertes, permissions refusés). Copie provisoire, même état de départ.
+if os.path.exists(e.FICHIER):
+    shutil.copy2(e.FICHIER, os.path.join(essai, "enfant.json"))
+e.FICHIER = os.path.join(essai, "enfant.json")
 enfant_depart = e.actif()
 def dire(phrase):
     r = c.commande_instantanee([phrase]); print(f"{phrase!r} -> {r!r}"); return r

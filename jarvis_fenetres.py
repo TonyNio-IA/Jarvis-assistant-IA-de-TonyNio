@@ -381,7 +381,8 @@ def _premier_plan():
     return user32.GetForegroundWindow()
 
 
-def _classe(hwnd):
+def _classe_verifiee(hwnd):
+    # (Jarvis 2 : s'appelait aussi _classe et remplaçait celle du haut : la liste des fenêtres pouvait s'arrêter net)
     tampon = ctypes.create_unicode_buffer(64)
     if not hwnd or not user32.GetClassNameW(hwnd, tampon, 64):
         raise OSError("classe illisible")
@@ -389,7 +390,7 @@ def _classe(hwnd):
 
 
 def _bureau_visible():
-    return _classe(_premier_plan()) in ("WorkerW", "Progman")
+    return _classe_verifiee(_premier_plan()) in ("WorkerW", "Progman")
 
 
 # ---------- Commandes à la voix ----------

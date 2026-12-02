@@ -24,7 +24,8 @@ URL_INSTALLATEUR = "https://ollama.com/download/OllamaSetup.exe"
 API = "http://localhost:11434"
 ESPACE_OLLAMA_GO = 4.0          # docs.ollama.com : « at least 4GB » pour Ollama lui-même
 MARGE_GO = 3.0                  # on laisse toujours de la place à Windows
-MODELES = {   # nom Ollama : (taille du téléchargement en Go, ce qu'on en dit)
+MODELES = {   # nom Ollama : (taille du téléchargement en Go, ce qu'on en dit) — tailles lues sur ollama.com/library/gemma3/tags (01/12/2026)
+    "gemma3:12b": (8.2, "Gemma 3 (12B) de Google : le plus capable des trois, pour un PC puissant"),
     "gemma3:4b": (3.4, "Gemma 3 (4B) de Google : bon en français, pour un PC de 12 Go de mémoire ou plus"),
     "gemma3:1b": (0.8, "Gemma 3 (1B) de Google : petit et plus rapide, réponses plus simples"),
 }
@@ -383,10 +384,90 @@ def commande(t):
     except Exception:
         pass
     pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    subprocess.Popen([pythonw if os.path.exists(pythonw) else sys.executable, os.path.abspath(__file__)],
+    subprocess.Popen([pythonw if os.path.exists(pythonw) else sys.executable,   # 1.86 : le nouveau guide pas à pas
+                      os.path.join(os.path.dirname(os.path.abspath(__file__)), "jarvis_guide_ia_locale.py")],
                      creationflags=SANS_FENETRE)
     return ("J'ouvre l'installation pas à pas. Je vérifie d'abord que ton PC le permet, et je te dis tout avant de "
             "télécharger quoi que ce soit.")
+
+
+# ---------- 1.86 : bilan des rapports du 01/12 (PC d8eb81, IA locale avec Ollama) ----------
+# « je veux que tu utilises le modèle gemma3:latest », « quel modèle tu utilises », « connecte mon IA locale » :
+# ces phrases partaient vers l'IA elle-même, qui promettait de changer de modèle sans rien faire.
+_SUJET_LOCAL = r"(?:ia|intelligence artificielle|assistant)s? (?:locale?s?|sur (?:mon|le|ce) (?:pc|ordinateur|ordi)|en local|hors ligne)|ollama|lm studio|gpt4all|\bjan\b"
+_GUIDE = re.compile(r"\b(?:connecte|connecter|branche|brancher|relie|relier|configure|configurer|installe|installer|ajoute|"
+                    r"mets|ouvre|ouvrir|lance|aide[- ]moi a (?:installer|brancher|connecter))\b.{0,30}(?:" + _SUJET_LOCAL + r")|"
+                    r"\bguide (?:de |pour )?(?:l')?(?:" + _SUJET_LOCAL + r")")
+_NOMS_MODELES = r"(?:gemma\s?\d*n?|qwen\s?[\d.]*|llama\s?[\d.]*|mistral|ministral|phi\s?[\d.]*|deepseek|gpt-oss|granite|smollm|[a-z0-9.\-]+:[a-z0-9.\-]+)"
+_CHOISIR = re.compile(r"\b(?:utilise|utiliser|utilises|prends|prendre|passe (?:sur|a)|bascule (?:sur|vers|a)|change (?:pour|de modele pour)|"
+                      r"mets)\b.{0,25}?\b(?:le |la )?(?:modele |ia |version )?(?P<nom>" + _NOMS_MODELES + r")(?:\s?:\s?(?P<tag>[a-z0-9.\-]+))?\b")
+_QUEL = re.compile(r"\bquel(?:le)? (?:modele|ia locale|ia)\b.{0,30}\b(?:utilise|utilises|j'utilise|tu utilises|branche|as)\b|"
+                   r"\bquels? modeles?\b.{0,25}\b(?:installes?|disponibles?|as[- ]tu|j'ai)\b")
+
+
+def _locaux():
+    import jarvis_assistants as a
+    return [c for c in a.charger().get("comptes", []) if a.sur_ce_pc(c)]
+
+
+def commande_tot(t):
+    import unicodedata
+    s = "".join(c for c in unicodedata.normalize("NFD", (t or "").lower().replace("’", "'"))
+                if unicodedata.category(c) != "Mn")
+    if not s or re.search(r"\b(?:comment (?:ca marche|fonctionne)|pourquoi|c'est quoi)\b", s):
+        return None
+    try:
+        import jarvis_enfant
+        import jarvis_extras
+        if jarvis_enfant.actif() or jarvis_extras.invite():
+            return None
+    except Exception:
+        pass
+    import jarvis_assistants as a
+    if _GUIDE.search(s) and not re.search(r"\b(?:gemini|groq|claude|chat ?gpt|mistral ai|openrouter)\b", s):
+        import jarvis_guide_ia_locale
+        jarvis_guide_ia_locale.ouvrir()
+        return ("J'ouvre le guide de l'IA locale : il regarde ton PC, te dit tout honnêtement, puis t'aide à installer "
+                "et à relier l'IA de ton choix, ou celle que tu as déjà.")
+    locaux = _locaux()
+    if _QUEL.search(s):
+        if not locaux:
+            return ("Je n'ai pas d'IA locale reliée sur ce PC. Dis « connecte mon IA locale » et je t'aide pas à pas.")
+        c = locaux[0]
+        try:
+            dispo = a.lister_modeles(c)
+        except Exception:
+            dispo = []
+        texte = f"J'utilise {c.get('modele') or 'le premier modèle disponible'}, avec {a.nom_affiche(c)}."
+        autres = [m for m in dispo if m != c.get("modele")][:4]
+        if autres:
+            texte += " Aussi installés sur ton PC : " + ", ".join(autres) + "."
+        return texte
+    m = _CHOISIR.search(s)
+    if m and (locaux or re.search(r"\bmodele\b|:", s)):
+        voulu = re.sub(r"\s+", "", m.group("nom")) + (":" + m.group("tag") if m.group("tag") else "")
+        if not locaux:
+            return ("Je n'ai pas encore d'IA locale reliée sur ce PC. Dis « connecte mon IA locale » : je te guide pas à "
+                    "pas, et tu pourras choisir " + voulu + " si ton PC le permet.")
+        for c in locaux:
+            try:
+                dispo = a.lister_modeles(c)
+            except Exception:
+                return (f"{a.nom_affiche(c)} ne répond pas pour le moment : vérifie qu'il est bien lancé, puis redis-le-moi.")
+            exact = [d for d in dispo if d.lower() == voulu.lower() or d.lower() == voulu.lower() + ":latest"]
+            proches = exact or [d for d in dispo if d.lower().startswith(voulu.lower().split(":")[0])]
+            if proches:
+                a.modifier_compte(c["id"], modele=proches[0], actif=True, pause_jusqua=0)
+                return f"C'est fait : j'utilise maintenant le modèle {proches[0]} sur ton PC."
+        dispo = []
+        try:
+            dispo = a.lister_modeles(locaux[0])
+        except Exception:
+            pass
+        return (f"Le modèle {voulu} n'est pas installé sur ton PC." +
+                (f" Ceux qui le sont : {', '.join(dispo[:5])}." if dispo else "") +
+                " Pour en ajouter un, dis « connecte mon IA locale » : le guide s'en occupe avec toi.")
+    return None
 
 
 if __name__ == "__main__":

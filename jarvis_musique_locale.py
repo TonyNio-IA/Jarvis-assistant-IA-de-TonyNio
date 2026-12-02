@@ -42,18 +42,23 @@ def _simple(t):
     return re.sub(r"\s+", " ", t).strip(" .!?,;:\"'")
 
 
+# Refonte : expressions préparées une seule fois (demande() est appelée pour chaque phrase dite à Jarvis).
+_R_VERBE = re.compile(r"\b" + _VERBE + r"\b")
+_R_SA_MUSIQUE = re.compile(_SA_MUSIQUE)
+_R_LECTEUR = re.compile(r"\b" + _LECTEUR + r"\b")
+_R_SON = re.compile(r"\b(?:musiques?|chansons?|morceaux?|titres?|playlist|son|audio)\b")
+_R_OUVRE_DOSSIER = re.compile(r"\b(?:ouvre|ouvrir)\b.*\bdossier\b")
+_R_JOUER = re.compile(r"\b(?:mets|joue|lance|ecoute|lis|passe|demarre)\b")
+
+
 def demande(t):
-    """(vrai, mots précis) si la phrase demande la musique du PC ; sinon None."""
+    """(vrai, mots précis, au hasard ?) si la phrase demande la musique du PC ; sinon None."""
     s = _simple(t)
-    if not s or len(s.split()) > 22 or _AILLEURS.search(s):
+    if not s or len(s.split()) > 22 or _AILLEURS.search(s) or not _R_VERBE.search(s):
         return None
-    if not re.search(r"\b" + _VERBE + r"\b", s):
+    if not (_R_SA_MUSIQUE.search(s) or (_R_LECTEUR.search(s) and _R_SON.search(s))):
         return None
-    local = re.search(_SA_MUSIQUE, s)
-    lecteur = re.search(r"\b" + _LECTEUR + r"\b", s) and re.search(r"\b(?:musiques?|chansons?|morceaux?|titres?|playlist|son|audio)\b", s)
-    if not (local or lecteur):
-        return None
-    if re.search(r"\b(?:ouvre|ouvrir)\b.*\bdossier\b", s) and not re.search(r"\b(?:mets|joue|lance|ecoute|lis|passe|demarre)\b", s):
+    if _R_OUVRE_DOSSIER.search(s) and not _R_JOUER.search(s):
         return None                                     # « ouvre mon dossier musique » : c'est l'explorateur, pas la lecture
     restant = re.sub(r"[^a-z0-9' ]", " ", s)
     mots = [m for m in re.split(r"[\s']+", restant) if m and m not in _MOTS_VIDES]

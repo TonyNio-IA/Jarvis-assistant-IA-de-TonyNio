@@ -119,3 +119,36 @@ taches_fond.json
 taches_fond.json.tmp
 nom_appel.json
 nom_appel.json.tmp
+
+# Jarvis 2
+python-env/
+outils/corpus.txt
+*.tmp
+
+apprentissage.json
+outils/whisper_ref/
+
+# Centre de controle : cle, etats et profil Chrome propres a ce PC
+createur/cle_chat.txt
+createur/profil_fenetre/
+createur/dernier_etat.json
+createur/pistes_traitees.json
+createur/questionnaires_traites.json
+createur/suivi_signalements.json
+createur/versions_publiees.json
+createur/zoom.txt
+createur/__pycache__/
+outils/captures_*/
+outils/*.png
+
+# banc de l'aiguillage : resultats et vraies demandes des utilisateurs (restent sur ce PC)
+outils/banc_aig/
+initiative.json
+initiative.json.tmp
+
+desktop.ini
+messagerie_choisie.txt
+documents_index.db
+astuce_voix.json
+disque.json
+nom_appel_demande.json

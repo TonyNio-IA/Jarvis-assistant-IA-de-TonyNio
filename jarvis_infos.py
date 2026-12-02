@@ -29,6 +29,7 @@ import urllib.parse
 import urllib.request
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("infos.json")
 DELAI = 8                      # secondes maximum pour une source en ligne
@@ -50,8 +51,7 @@ def _sans_accents(t):
 
 def _lire():
     try:
-        with open(FICHIER, encoding="utf-8") as f:
-            donnees = json.load(f)
+        donnees = jarvis_donnees.lire_json(FICHIER, signaler=False)
         return donnees if isinstance(donnees, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -59,8 +59,7 @@ def _lire():
 
 def _ecrire(donnees):
     try:
-        with open(FICHIER, "w", encoding="utf-8") as f:
-            json.dump(donnees, f, ensure_ascii=False, indent=1)
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER, donnees, indent=1)
     except OSError as erreur:
         print("infos.json :", erreur)
 

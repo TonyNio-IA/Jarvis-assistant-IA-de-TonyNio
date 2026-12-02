@@ -324,9 +324,20 @@ def bluetooth(etat=None):
     return _powershell(_RADIO.replace("ETAT", etat or "LIRE"), delai=20)
 
 
+# 02/12/2026 (essai sur le PC d'essai (Celeron)) : « retiens que j'aime le Bluetooth », « rappelle-moi d'activer le Wi-Fi demain »,
+# « note que je dois réparer le Bluetooth » ne sont pas des ordres pour la radio : la mémoire, les rappels, les notes
+# s'en occupent (avant, Jarvis donnait l'état du Bluetooth, ou allumait le Wi-Fi tout de suite).
+_PAS_POUR_LA_RADIO = re.compile(
+    r"^(?:(?:est-ce que |est ce que )?(?:tu peux |peux-tu |pourrais-tu )?(?:retiens|retenir|souviens|souviens-toi|"
+    r"rappelle[- ]moi|rappelle[- ]toi|n'oublie pas|note|noter|écris|ecris|ajoute|mets dans|programme|planifie)|"
+    r"je (?:dois|devrai|voudrais savoir pourquoi)|j'(?:aime|adore|ai besoin)|j aime|j adore)\b"
+    r"|\b(?:demain|ce soir|tout à l'heure|tout a l'heure|dans \d+ (?:minutes?|heures?)|à \d+ ?h|a \d+ ?h)\b"
+    r"|\b(?:retiens|tiens|tient|souviens-toi|n'oublie pas) que\b|\bj'(?:aime|adore)\b|\bj (?:aime|adore)\b", re.I)
+
+
 def commande_bluetooth(t):
     t = _sans_jarvis(t)
-    if not re.search(r"\b(?:bluetooth|blue tooth|bloutouze|blutooth|bleu ?tout)\b", t):
+    if not re.search(r"\b(?:bluetooth|blue tooth|bloutouze|blutooth|bleu ?tout)\b", t) or _PAS_POUR_LA_RADIO.search(t):
         return None
     if re.search(r"\b(?:éteins|eteins|coupe|désactive|desactive|arrête|arrete|stoppe|enlève|enleve)\b", t):
         etat, voulu = "Off", "coupé"
@@ -359,7 +370,8 @@ def wifi(etat=None):
 def commande_wifi(t):
     """« active le wifi », « coupe le wifi », « le wifi est activé ? » (le Wi-Fi du PC, pas le Wi-Fi invité de la Freebox)."""
     t = _sans_jarvis(t)
-    if not re.search(r"\b(?:wi-?fi|wi fi|ouifi|wifi)\b", t) or re.search(r"\b(?:invit[ée]s?|mot de passe|code|qr|freebox|box|r[ée]seau)\b", t):
+    if not re.search(r"\b(?:wi-?fi|wi fi|ouifi|wifi)\b", t) or re.search(r"\b(?:invit[ée]s?|mot de passe|code|qr|freebox|box|r[ée]seau)\b", t) \
+            or _PAS_POUR_LA_RADIO.search(t):
         return None
     if re.search(r"\b(?:éteins|eteins|coupe|désactive|desactive|arrête|arrete|stoppe|enlève|enleve)\b", t):
         etat, voulu = "Off", "coupé"

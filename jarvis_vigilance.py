@@ -27,6 +27,7 @@ import urllib.parse
 import urllib.request
 
 import jarvis_config
+import jarvis_donnees
 import jarvis_mails          # même rangement des secrets (Gestionnaire d'identification de Windows)
 
 CIBLE = "Jarvis-MeteoFrance"
@@ -59,8 +60,7 @@ def _lire_fichier():
 
 def _ecrire_fichier(donnees):
     try:
-        with open(FICHIER, "w", encoding="utf-8") as f:
-            json.dump(donnees, f, ensure_ascii=False)
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER, donnees, indent=None)
     except OSError:
         pass
 
@@ -260,6 +260,8 @@ def surveiller(annoncer):
                         texte = "Alerte météo. " + " ".join(_phrase(j, nouvelles[j])
                                                           for j in ("aujourdhui", "demain") if j in nouvelles)
                         annoncer(texte)
+            except ValueError:
+                pass                         # 1.86 : ville pas encore connue (pas une panne) ; vu en boucle dans les journaux du 01/12
             except Exception as erreur:
                 print("Vigilance :", type(erreur).__name__, erreur)
             time.sleep(INTERVALLE)
