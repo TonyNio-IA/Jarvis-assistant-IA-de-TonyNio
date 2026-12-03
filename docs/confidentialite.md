@@ -33,7 +33,7 @@ Si vous donnez vous-même un nom à votre PC (« Jarvis, nomme ce PC… »), ce 
 - les appareils associés (combien de télés, Apple TV oui ou non…), jamais leur nom ni leurs identifiants ;
 - les appareils que vous avez demandé à Jarvis de piloter et qu'il ne sait pas encore piloter : leur type seulement (par exemple « télé Samsung » ou « volets ») et le nombre de demandes ;
 - les ateliers des enfants arrêtés en cours : le nom de l'atelier, comment il s'est arrêté, le nombre de questions et d'étoiles. Jamais le prénom, la voix ni les réponses de l'enfant ;
-- depuis la version 1.85, ce qui aide à comprendre un problème d'affichage, de son, d'Obsidian ou de mise à jour : le réacteur affiché (ancien ou holographique) et le choix du mode léger, les appareils de son choisis dans Jarvis (leur nom, comme Windows le donne), si Obsidian est installé et si les notes sont reliées (jamais leur contenu), les **noms** des réglages que vous avez changés (jamais leur valeur), et l'état des mises à jour : les petits fichiers où Jarvis note ses mises à jour (version de départ, version visée, échecs, retour en arrière, signature refusée), la place libre sur le disque et les dernières lignes du journal qui parlent de mise à jour, nettoyées comme le reste ;
+- depuis la version 1.85, ce qui aide à comprendre un problème d'affichage, de son, d'Obsidian ou de mise à jour : le réacteur affiché (ancien ou holographique) et le choix du mode léger, les appareils de son choisis dans Jarvis (leur nom, comme Windows le donne), si Obsidian est installé et si les notes sont reliées (jamais leur contenu), les **noms** des réglages que vous avez changés (jamais leur valeur), et l'état des mises à jour : les petits fichiers où Jarvis note ses mises à jour (version de départ, version visée, échecs, retour en arrière, signature refusée), la place libre sur le disque et les dernières lignes du journal qui parlent de mise à jour, nettoyées comme le reste ; depuis la 2.02, quand une mise à jour échoue, aussi la cause trouvée par Jarvis (disque presque plein, fichier bloqué, connexion, antivirus), si Jarvis peut écrire dans le dossier temporaire de Windows et si github.com répond (oui ou non) ;
 - la reconnaissance des voix (« apprends ma voix ») : combien de fois l'apprentissage est commencé et réussi, combien de phrases sont retenues, et des mesures de ressemblance entre une voix entendue et les voix apprises (des nombres entre 0 et 2). Jamais la voix, l'empreinte de la voix, l'enregistrement ni le prénom.
 
 ## Le rapport complet
@@ -75,7 +75,7 @@ Pour toute question ou demande (y compris l’effacement de vos données), ouvre
 
 ## Annonces et assistance (Jarvis 1.72)
 
-Le créateur peut publier de courtes annonces signées (avec la même clé que les mises à jour) : Jarvis les relit au démarrage puis toutes les 30 minutes, les affiche dans sa fenêtre, les dit une fois à voix haute, puis les garde dans Réglages, onglet « Assistance ». Une annonce peut viser un numéro d'utilisateur anonyme (6 caractères, le même que dans les rapports) pour répondre à quelqu'un, sans mise à jour.
+Le créateur peut publier de courtes annonces signées (avec la même clé que les mises à jour) : Jarvis les relit au démarrage puis toutes les 30 minutes, les affiche dans sa fenêtre, les dit une fois à voix haute, puis les garde dans les Réglages (Aide, partie « Assistance »). Une annonce peut viser un numéro d'utilisateur anonyme (6 caractères, le même que dans les rapports) pour répondre à quelqu'un, sans mise à jour.
 
 - Rien n'est envoyé : Jarvis ne fait que télécharger un fichier public. Une signature fausse ou absente fait tout ignorer, et une annonce n'est qu'un texte : elle ne lance jamais d'action.
 - Le texte d'une réponse reste neutre : il ne reprend jamais le contenu de votre message.
@@ -84,9 +84,10 @@ Le créateur peut publier de courtes annonces signées (avec la même clé que l
 
 ## Discuter avec le créateur (Jarvis 1.72)
 
-Dans Réglages, onglet « Assistance », ou en disant « Jarvis, envoie un message à ton créateur », vous pouvez écrire au créateur de Jarvis, qui vous répond au même endroit.
+Dans les Réglages (Aide, partie « Assistance »), ou en disant « Jarvis, envoie un message à ton créateur », vous pouvez écrire au créateur de Jarvis, qui vous répond au même endroit.
 
 - Un message ne part que si vous l'avez écrit ou dicté vous-même. Il passe par le même dépôt Google que les rapports, avec le numéro anonyme de votre PC. Les noms et lieux que Jarvis connaît sont masqués. N'écrivez ni mot de passe ni information personnelle.
 - Votre PC ne peut lire que sa propre conversation. Jarvis ne la relit que s'il y en a une : toutes les 30 secondes quand l'onglet est ouvert ou juste après un envoi, sinon toutes les 30 minutes.
 - Une réponse s'affiche et est dite une fois à voix haute (si l'interrupteur des notifications est activé), puis reste dans l'onglet.
-- « Effacer ma conversation » l'efface sur votre PC et chez le créateur. « Effacer mes données » (page Rapports) l'efface aussi. Limites : 1 500 caractères par message, 30 messages par jour. Rien en mode enfant ni invité.
+- Depuis la 2.02, le créateur peut joindre à sa réponse une fiche d'aide (par exemple pour débloquer une mise à jour) : elle s'ouvre dans le Bloc-notes sur votre PC et y reste (« rouvre la note de Tonynio » pour la relire). Si elle contient la ligne d'installation, celle-ci est aussi copiée dans le presse-papiers. Rien n'est lancé tout seul : c'est vous qui choisissez de suivre la fiche.
+- « Effacer ma conversation » l'efface sur votre PC et chez le créateur. « Effacer mes données » (Réglages, Vie privée, partie Rapports) l'efface aussi. Limites : 1 500 caractères par message, 30 messages par jour. Rien en mode enfant ni invité.

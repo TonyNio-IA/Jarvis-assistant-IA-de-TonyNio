@@ -29,11 +29,11 @@ Un réacteur animé, toujours visible dans un coin de l'écran, montre ce qu'il 
 Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « Réglages… », ou « **Jarvis, ouvre les réglages** ». Chaque changement s'applique en direct, avec un aperçu du réacteur. Les réglages sont rangés en 8 catégories (Voix et son, Assistants, Personnes, Vie privée, Apparence, Mon PC, Aide, À propos), avec une barre de recherche, et se parcourent aussi au clavier (Tab, flèches, Entrée).
 
 <p align="center">
-<img src="docs/reglages_apparence.png" alt="Réglages : thèmes, couleurs et reflets du réacteur" width="49%">
-<img src="docs/reglages_apparence_graphite.png" alt="Réglages avec le thème Graphite (1.71) : graphite et bleu nuit, accent cyan" width="49%">
+<img src="docs/reglages_apparence.png" alt="Réglages, Apparence : thèmes, la nuit, taille du réacteur, ancien ou nouveau réacteur" width="49%">
+<img src="docs/reglages_apparence_graphite.png" alt="Réglages avec le thème Graphite : graphite et bleu nuit, accent cyan" width="49%">
 <img src="docs/reglages_son.png" alt="Réglages : bips, voix, vitesse et sensibilité du micro" width="49%">
-<img src="docs/reglages_profils.png" alt="Réglages : un profil par personne du foyer" width="49%">
-<img src="docs/reglages_aide.png" alt="Réglages : toutes les commandes, avec recherche" width="49%">
+<img src="docs/reglages_profils.png" alt="Réglages, Personnes : un profil par personne du foyer, mode enfant, agenda et boîte mail" width="49%">
+<img src="docs/reglages_aide.png" alt="Réglages, Aide : écrire au créateur, ses réponses et le tchat" width="49%">
 <img src="docs/reglages_assistants.png" alt="Réglages, Assistants : Gemini gratuit pour commencer, Claude comme assistant principal" width="49%">
 <img src="docs/reglages_a_propos.png" alt="Réglages, onglet À propos : la version, les mises à jour et la désinstallation" width="49%">
 </p>
@@ -554,8 +554,8 @@ Jarvis s'adapte à ce que tu utilises, au lieu de demander Chrome et iCloud.
 **Sur le PC** :
 
 <p align="center">
-<img src="docs/pc_reacteur.png" alt="Le réacteur du PC : discussion, météo, heure et jauges avec leur historique" width="40%">
-<img src="docs/pc_menu.png" alt="Le nouveau menu du clic droit, aux couleurs du réacteur" width="40%">
+<img src="docs/pc_reacteur.png" alt="Le réacteur holographique du PC : discussion, météo, heure, date et jauges" width="40%">
+<img src="docs/pc_menu.png" alt="Le menu du clic droit, aux couleurs du réacteur : micro, réglages, aide" width="40%">
 </p>
 
 - **Le panneau modernisé** : point d'état, météo et heure, jauges fines avec leur courbe des deux dernières minutes, et l'état des tablettes (batterie).
@@ -761,8 +761,8 @@ Jarvis crée aussi ses propres fichiers au fil de l'usage (mémoire, rappels, no
 - En mode enfant, le réacteur devient trois fois plus grand : l'enfant voit de loin si Jarvis écoute, réfléchit ou répond.
 - Fenêtre de réglages aux couleurs de Jarvis (clic droit sur le réacteur, « Réglages… », ou « Jarvis, ouvre les réglages ») : thèmes (Vice City, Iron Man, Océan, Forêt, Graphite...), reflets, suivi de la souris, danse, nuit, mode discret, jauges, position, taille, bips, voix, sensibilité du micro et du mot de réveil, alertes météo, profils, aide avec recherche, historique, démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix). Tout s'applique en direct, avec un aperçu.
 - Corrections d'écoute : Jarvis corrige tout seul ses erreurs d'écoute habituelles, et tu peux lui en apprendre : « quand tu entends mes mots, c'est mets-moi », « quelles corrections connais-tu ? », « oublie la correction mes mots ».
-- Diagnostic : « Jarvis, fais un diagnostic » vérifie le micro, le haut-parleur, la reconnaissance vocale, Claude, la connexion et le disque (aussi dans l'onglet Santé des réglages). Après un plantage, il dit au redémarrage ce qui s'est passé.
-- Vidéos des enfants en français seulement (YouTube Kids), réglable dans l'onglet Profils.
+- Diagnostic : « Jarvis, fais un diagnostic » vérifie le micro, le haut-parleur, la reconnaissance vocale, Claude, la connexion et le disque (aussi dans les réglages : Mon PC, partie Santé). Après un plantage, il dit au redémarrage ce qui s'est passé.
+- Vidéos des enfants en français seulement (YouTube Kids), réglable dans les réglages : Personnes, partie Profils.
 - Premiers pas : après une nouvelle installation, Jarvis fait connaissance pendant les premières conversations, une question à la fois (couleurs, et la voix, le tutoiement ou la ville s'ils n'ont pas été donnés à l'installation), puis présente ce qu'il sait faire.
 - Mises à jour : au démarrage, Jarvis regarde s'il existe une nouvelle version sur GitHub. S'il en trouve une, il te le dit à ta demande suivante et te demande s'il peut l'installer ; il ne fait rien sans ton « oui ». Tes réglages, ta mémoire, tes rappels et tes listes sont gardés. Aussi à la voix : « Jarvis, cherche les mises à jour », « mets-toi à jour », « quelle est ta version ? ». Seules les mises à jour importantes s'installent sans question, après une minute sans aucune demande (cinq minutes après une demande d'une tablette) : Jarvis le dit à voix haute, puis redémarre.
 - Carburants : « combien coûte le gazole ? », « le prix du sans-plomb 98 » : la station la moins chère près de ta ville (prix officiels). « Mon carburant, c'est le gazole » pour ne plus le préciser.
@@ -778,7 +778,7 @@ Jarvis crée aussi ses propres fichiers au fil de l'usage (mémoire, rappels, no
 
 ## Mails
 
-Dis « **Jarvis, relie mes mails** » (ou ouvre les réglages, onglet « Comptes ») : une fenêtre te guide pour Gmail, Orange, Free, La Poste, Yahoo, iCloud ou une autre messagerie, essaie la connexion sans rien envoyer, puis range ton adresse et ton mot de passe dans le coffre de Windows (rien n'est écrit dans un fichier). Chaque profil relie sa propre boîte mail. Outlook, Hotmail et Live ne sont pas encore possibles.
+Dis « **Jarvis, relie mes mails** » (ou ouvre les réglages : Personnes, partie Comptes) : une fenêtre te guide pour Gmail, Orange, Free, La Poste, Yahoo, iCloud ou une autre messagerie, essaie la connexion sans rien envoyer, puis range ton adresse et ton mot de passe dans le coffre de Windows (rien n'est écrit dans un fichier). Chaque profil relie sa propre boîte mail. Outlook, Hotmail et Live ne sont pas encore possibles.
 
 L'ancienne méthode marche toujours. Ouvre PowerShell et tape, avec ton adresse :
 
@@ -793,7 +793,7 @@ Windows demande alors le mot de passe (il ne s'affiche pas pendant la frappe). A
 <a id="agenda-icloud"></a>
 ## Agenda
 
-Dis « **Jarvis, relie mon agenda** » (ou ouvre les réglages, onglet « Comptes ») : une fenêtre te guide pour Google Agenda, Outlook, iCloud ou tout agenda qui donne un lien « ICS », teste le lien et le range dans le coffre de Windows. Jarvis ne fait que lire l'agenda. Chaque profil relie le sien.
+Dis « **Jarvis, relie mon agenda** » (ou ouvre les réglages : Personnes, partie Comptes) : une fenêtre te guide pour Google Agenda, Outlook, iCloud ou tout agenda qui donne un lien « ICS », teste le lien et le range dans le coffre de Windows. Jarvis ne fait que lire l'agenda. Chaque profil relie le sien.
 
 À la main, pour iCloud : Jarvis lit l'agenda grâce à son lien public, sans compte ni mot de passe. Sur l'iPhone : app Calendrier, touche « Calendriers », le **i** à côté de l'agenda, active « Calendrier public », puis « Partager le lien ». Range ce lien une fois dans Windows (il n'est écrit dans aucun fichier) : dans PowerShell, `cmdkey /generic:Jarvis-Agenda /user:agenda /pass`, puis colle le lien quand Windows demande le mot de passe.
 

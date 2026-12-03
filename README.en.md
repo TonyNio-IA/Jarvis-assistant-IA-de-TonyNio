@@ -31,11 +31,11 @@ An animated reactor sits in a corner of the screen and shows what Jarvis is doin
 Everything can be set without editing a file: right-click the reactor then « Réglages… », or say « **Jarvis, ouvre les réglages** ». Every change applies live, with a preview of the reactor. Settings are grouped in 8 categories (Voix et son, Assistants, Personnes, Vie privée, Apparence, Mon PC, Aide, À propos), with a search bar, and can be browsed with the keyboard (Tab, arrows, Enter).
 
 <p align="center">
-<img src="docs/reglages_apparence.png" alt="Settings: themes, colours and reflections of the reactor" width="49%">
-<img src="docs/reglages_apparence_graphite.png" alt="Settings with the Graphite theme (1.71): graphite and midnight blue, cyan accent" width="49%">
+<img src="docs/reglages_apparence.png" alt="Settings, Appearance: themes, night, reactor size, old or new reactor" width="49%">
+<img src="docs/reglages_apparence_graphite.png" alt="Settings with the Graphite theme: graphite and midnight blue, cyan accent" width="49%">
 <img src="docs/reglages_son.png" alt="Settings: beeps, voice, speed and microphone sensitivity" width="49%">
-<img src="docs/reglages_profils.png" alt="Settings: one profile per household member" width="49%">
-<img src="docs/reglages_aide.png" alt="Settings: every command, with search" width="49%">
+<img src="docs/reglages_profils.png" alt="Settings, People: one profile per household member, child mode, calendar and mailbox" width="49%">
+<img src="docs/reglages_aide.png" alt="Settings, Help: write to the creator, his answers and the chat" width="49%">
 <img src="docs/reglages_assistants.png" alt="Settings, Assistants: free Gemini to start, Claude as the main assistant" width="49%">
 <img src="docs/reglages_a_propos.png" alt="Settings, About tab: version, updates and uninstall" width="49%">
 </p>
@@ -530,8 +530,8 @@ Jarvis adapts to what you use, instead of requiring Chrome and iCloud.
 **On the PC**:
 
 <p align="center">
-<img src="docs/pc_reacteur.png" alt="The PC reactor: chat, weather, time and gauges with their history" width="40%">
-<img src="docs/pc_menu.png" alt="The new right-click menu, in the reactor's colours" width="40%">
+<img src="docs/pc_reacteur.png" alt="The PC's holographic reactor: chat, weather, time, date and gauges" width="40%">
+<img src="docs/pc_menu.png" alt="The right-click menu, in the reactor's colours: microphone, settings, help" width="40%">
 </p>
 
 - **A modernised panel**: status dot, weather and time, slim gauges with a two-minute history curve, and the tablets' status (battery).
