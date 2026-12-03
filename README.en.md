@@ -28,7 +28,7 @@ An animated reactor sits in a corner of the screen and shows what Jarvis is doin
 
 ## The settings window
 
-Everything can be set without editing a file: right-click the reactor then « Réglages… », or say « **Jarvis, ouvre les réglages** ». Every change applies live, with a preview of the reactor. Settings are grouped in 8 categories (Voix et son, Assistants, Personnes, Vie privée, Apparence, Mon PC, Aide, À propos), with a search bar, and can be browsed with the keyboard (Tab, arrows, Enter).
+Everything can be set without editing a file: right-click the reactor then « Réglages… », or say « **Jarvis, ouvre les réglages** ». Every change applies live, with a preview of the reactor. Settings are grouped in 10 categories (Accueil, Assistants IA, Mémoire, Voix et son, Apparence, Personnes, Vie privée, Mon PC, Aide, À propos), with a search bar, an Essential (default) or Advanced mode, and can be browsed with the keyboard (Tab, arrows, Enter).
 
 <p align="center">
 <img src="docs/reglages_apparence.png" alt="Settings, Appearance: themes, night, reactor size, old or new reactor" width="49%">
@@ -40,16 +40,15 @@ Everything can be set without editing a file: right-click the reactor then « R�
 <img src="docs/reglages_a_propos.png" alt="Settings, About tab: version, updates and uninstall" width="49%">
 </p>
 
-- **Apparence** (appearance): ready-made themes (Vice City, Iron Man, Ocean, Forest, Aurora, Galaxy, Graphite...), a preview of a theme just by hovering it, reflections, mouse tracking, dancing to music, compact mode, gauges, position and size.
-- **Son** (sound): beeps, male or female voice, speed, microphone and wake-word sensitivity, French-only videos for kids.
-- **Conversation vocale (beta)**: talk to Jarvis like to a person and interrupt it just by speaking. Requires a Claude Pro subscription (or higher): see [New in 1.70](#new-in-170), and [the video demo (in French)](https://youtu.be/37qGZVvGeFQ).
-- **Assistants**: link Claude, or connect a free backup assistant.
-- **Comptes** (accounts): each profile's mail and calendar.
-- **Alertes, Profils, Historique**: weather alerts, household members, the latest requests and answers.
-- **Aide** (help): every command by theme, with search.
-- **Santé** (health): a one-click check of the microphone, speaker, speech recognition, Claude, connection and disk.
-- **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
-- **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
+- **Accueil** (home): the two essentials (its brain, the AI assistants, and its memory), then every category.
+- **Assistants IA** (AI assistants): link Claude, the main assistant, or connect Gemini (free but limited) and other backup assistants.
+- **Mémoire** (memory): what Jarvis remembers, and Obsidian (free) to read, correct and see its memory as a graph.
+- **Voix et son** (voice and sound): beeps, male or female voice, speed, microphone and wake word, and voice conversation (requires a Claude Pro subscription or higher: see [New in 1.70](#new-in-170) and [the video demo (in French)](https://youtu.be/37qGZVvGeFQ)).
+- **Apparence** (appearance): ready-made themes (Vice City, Galaxy, Forest, Graphite…) or your own, night, size and position of the reactor, old or new reactor (light mode).
+- **Personnes** (people): household profiles, child mode, and accounts (each profile's calendar and mailbox).
+- **Vie privée** (privacy): reports (nothing, technical or full), see what would be sent, erase my data, voice recordings and history. Details (in French): [what is sent, and why](docs/confidentialite.md).
+- **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
+- **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
 
 ## New in 2.02

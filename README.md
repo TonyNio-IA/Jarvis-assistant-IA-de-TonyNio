@@ -26,7 +26,7 @@ Un réacteur animé, toujours visible dans un coin de l'écran, montre ce qu'il 
 
 ## La fenêtre de réglages
 
-Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « Réglages… », ou « **Jarvis, ouvre les réglages** ». Chaque changement s'applique en direct, avec un aperçu du réacteur. Les réglages sont rangés en 8 catégories (Voix et son, Assistants, Personnes, Vie privée, Apparence, Mon PC, Aide, À propos), avec une barre de recherche, et se parcourent aussi au clavier (Tab, flèches, Entrée).
+Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « Réglages… », ou « **Jarvis, ouvre les réglages** ». Chaque changement s'applique en direct, avec un aperçu du réacteur. Les réglages sont rangés en 10 catégories (Accueil, Assistants IA, Mémoire, Voix et son, Apparence, Personnes, Vie privée, Mon PC, Aide, À propos), avec une barre de recherche, un mode Essentiel (par défaut) ou Avancé, et se parcourent aussi au clavier (Tab, flèches, Entrée).
 
 <p align="center">
 <img src="docs/reglages_apparence.png" alt="Réglages, Apparence : thèmes, la nuit, taille du réacteur, ancien ou nouveau réacteur" width="49%">
@@ -38,16 +38,15 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 <img src="docs/reglages_a_propos.png" alt="Réglages, onglet À propos : la version, les mises à jour et la désinstallation" width="49%">
 </p>
 
-- **Apparence** : thèmes prêts à l'emploi (Vice City, Iron Man, Océan, Forêt, Aurore, Galaxie, Graphite...), aperçu du thème au simple survol, reflets, suivi de la souris, danse sur la musique, mode discret, jauges, position et taille.
-- **Son** : bips, voix d'homme ou de femme, vitesse, sensibilité du micro et du mot de réveil, vidéos des enfants en français seulement.
-- **Conversation vocale (bêta)** : parler à Jarvis comme à une personne et lui couper la parole en parlant. Réservé à l'abonnement Claude Pro (ou supérieur) : voir [Nouveau en 1.70](#nouveau-en-170), et [la démo en vidéo](https://youtu.be/37qGZVvGeFQ).
-- **Assistants** : relier Claude, ou brancher un assistant gratuit de secours.
-- **Comptes** : les mails et l'agenda de chaque profil.
-- **Alertes, Profils, Historique** : alertes météo, les personnes du foyer, les dernières demandes et réponses.
-- **Aide** : toutes les commandes rangées par thème, avec une recherche.
-- **Santé** : un diagnostic en un clic (micro, haut-parleur, reconnaissance vocale, Claude, connexion, disque).
-- **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
-- **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
+- **Accueil** : les deux essentiels (son cerveau, les assistants IA, et sa mémoire), puis toutes les catégories.
+- **Assistants IA** : relier Claude, l'assistant principal, ou brancher Gemini (gratuit, mais limité) et d'autres assistants de secours.
+- **Mémoire** : ce que Jarvis a retenu, et Obsidian (gratuit) pour lire, corriger et voir sa mémoire en graphique.
+- **Voix et son** : bips, voix d'homme ou de femme, vitesse, micro et mot d'appel, et la conversation vocale (réservée à l'abonnement Claude Pro ou supérieur : voir [Nouveau en 1.70](#nouveau-en-170) et [la démo en vidéo](https://youtu.be/37qGZVvGeFQ)).
+- **Apparence** : thèmes prêts à l'emploi (Vice City, Galaxie, Forêt, Graphite…) ou le tien, la nuit, la taille et la place du réacteur, l'ancien ou le nouveau réacteur (mode léger).
+- **Personnes** : les profils du foyer, le mode enfant, et les comptes (agenda et boîte mail de chaque profil).
+- **Vie privée** : les rapports (rien, technique ou complet), « Voir ce qui partirait », « Effacer mes données », les enregistrements de voix et l'historique. Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
+- **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
+- **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
 
 ## Nouveau en 2.02
