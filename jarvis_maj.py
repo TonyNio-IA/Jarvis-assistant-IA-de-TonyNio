@@ -985,6 +985,9 @@ def nouveautes_de(version, notes=None, maximum=3):
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
 # Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
+    # 2.02 (phrase choisie par TonyNio le 03/12/2026) ; la forme « vous » est dans phrase_de_version
+    "2.02": ("Je comprends plus de choses sans IA, et si une mise à jour bloque, je trouve pourquoi. "
+             "Pour le reste, demande-moi : quoi de neuf ?"),
     # 2.0 = Jarvis 2 (phrase choisie par TonyNio le 02/12/2026) ; la forme « vous » est dans phrase_de_version
     "2.0": ("Je suis maintenant Jarvis 2 : je comprends mieux tes demandes, j'apprends de nos échanges, et je te proposerai "
             "parfois des choses de moi-même. Et si tu veux que je t'appelle autrement, dis-le-moi. "
@@ -1046,6 +1049,11 @@ def phrase_de_version(depuis, actuelle):
     if not franchies:
         return ""
     version = max(franchies, key=_nombres)
+    if version == "2.02" and "2.0" in franchies:
+        version = "2.0"               # 2.02 : qui arrive d'avant Jarvis 2 entend d'abord la grande nouvelle (Jarvis 2)
+    if version == "2.02":
+        return ("Je comprends plus de choses sans IA, et si une mise à jour bloque, je trouve pourquoi. "
+                "Pour le reste, demandez-moi : quoi de neuf ?") if _vous() else PHRASES_DE_VERSION["2.02"]
     if version == "2.0" and _vous():
         return ("Je suis maintenant Jarvis 2 : je comprends mieux vos demandes, j'apprends de nos échanges, et je vous "
                 "proposerai parfois des choses de moi-même. Et si vous voulez que je vous appelle autrement, "
