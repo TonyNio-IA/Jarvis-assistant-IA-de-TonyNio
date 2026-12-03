@@ -11,6 +11,9 @@ import jarvis_obsidian_memoire as OM
 import jarvis_obsidian_auto as A
 O.FICHIER = os.path.join(DOSSIER, "obsidian.json")
 A.FICHIER = os.path.join(DOSSIER, "obsidian_auto.json")
+# 02/12/2026 : la liste des coffres d'Obsidian (%APPDATA%\obsidian\obsidian.json) est aussi provisoire. Avant, chaque
+# passage ajoutait son coffre d'essai dans la VRAIE liste d'Obsidian de TonyNio (60 coffres fantômes trouvés).
+A._fichier_obsidian = lambda: os.path.join(DOSSIER, "obsidian_de_windows.json")
 OM.planifier = lambda: None
 OM.processus_principal = lambda: True
 BONS, RATES = [], []

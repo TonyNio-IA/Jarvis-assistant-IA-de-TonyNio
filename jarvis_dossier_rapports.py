@@ -38,7 +38,10 @@ def documents():
 
 
 def dossier(creer=True):
-    chemin = DOSSIER_FORCE or os.path.join(documents(), NOM)
+    chemin = DOSSIER_FORCE
+    if not chemin and os.environ.get("JARVIS_JOURNAL_ESSAI"):   # 02/12/2026 : suite d'essais -> jamais dans les vrais
+        chemin = os.path.join(os.path.dirname(os.environ["JARVIS_JOURNAL_ESSAI"]), NOM)   # Documents de l'utilisateur
+    chemin = chemin or os.path.join(documents(), NOM)
     if creer:
         os.makedirs(chemin, exist_ok=True)
     return chemin

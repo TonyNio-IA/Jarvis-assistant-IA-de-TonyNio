@@ -36,7 +36,7 @@ LOURDS_EN_MEME_TEMPS = 3
 _sources_lourdes = set()
 # Essais qui se partagent une même ressource fixe : jamais deux en même temps (01/12/2026 : les essais du Tchat écrivent
 # tous C:\Jarvis-Createur\tchat_web_adresse.txt ; lancés ensemble, l'un lisait l'adresse du serveur de l'autre).
-RESSOURCES = {"tchat du créateur": re.compile(r"tchat_web_adresse|Jarvis-Createur")}
+RESSOURCES = {"tchat du créateur": re.compile(r"tchat_web_adresse|Jarvis-Createur|Jarvis 2.{1,2}createur")}
 _verrous = {nom: threading.Lock() for nom in RESSOURCES}
 _ressource_de = {}
 PYTHON = os.path.join(RACINE, "python-env", "Scripts", "python.exe")

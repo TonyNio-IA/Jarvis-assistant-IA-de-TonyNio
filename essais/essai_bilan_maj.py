@@ -25,6 +25,7 @@ def verif(nom, bon, sortie):
 tmp = os.path.join(tempfile.gettempdir(), "suivi_essai.json")
 m.FICHIER_SUIVI = tmp
 m.PHRASES_DE_VERSION = {}          # (la phrase propre à une version a son essai à part)
+m._vous = lambda: False            # 03/12/2026 : l'essai attend le tutoiement ; sans ça il dépendait du réglage tu/vous du PC
 actuelle = m.version_actuelle()
 NOTES = "- **Commandes locales** : x\n- **Dés et calendrier** : y\n<!-- jarvis-merci: idee=a0c818 -->"
 m.notes_de = lambda v: NOTES

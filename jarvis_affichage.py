@@ -99,8 +99,17 @@ IDEES = ("Quelle heure est-il ?", "Quel jour sommes-nous ?", "Mets un minuteur p
          "Relie ma boîte mail", "Relie mon agenda", "Montre-moi les premiers pas", "Quelle est ta version ?",
          "Mets les couleurs Aurore", "Mets les couleurs Vice City", "Prends une voix de femme", "Mets la voix d'homme",
          "Parle plus vite", "Parle plus lentement", "Active le mode nuit", "Ouvre les réglages",
-         "Qu'est-ce que tu sais faire ?", "Coupe le micro")
+         "Qu'est-ce que tu sais faire ?", "Coupe le micro", "Raconte-moi une blague", "Lance pile ou face",
+         "Lance un dé", "Vide la corbeille", "Verrouille le PC", "Coupe le son", "Remets le son",
+         "Mets le volume à fond", "Combien d'espace il me reste sur le disque ?", "Quel est le niveau de la batterie ?",
+         "Traduis bonjour en anglais", "Mets un minuteur de 5 minutes", "Ouvre YouTube", "Quelle est la date d'aujourd'hui ?",
+         "Ouvre le dossier documents", "Ouvre le bureau", "Cherche une recette de gratin sur Google",
+         "Combien font 15 pour cent de 80 ?", "Convertis 20 degrés Celsius en Fahrenheit", "Quel temps fait-il demain ?",
+         "Quels sont mes rendez-vous aujourd'hui ?", "Mets les couleurs Océan")
 DUREE_IDEE = 6.0          # secondes par idée affichée
+# Une fois sur 6 phrases, le nom de la chaîne YouTube du créateur (tutoriels) : https://www.youtube.com/@tonynio82
+CHAINE_YOUTUBE = "Chaîne YouTube du Créateur : tonynio82 - Abonnez-vous"
+DUREE_CHAINE_YOUTUBE = 12.0   # elle reste affichée plus longtemps que les autres phrases (6 secondes)
 # Pour ceux qui n'ont pas choisi le rapport « Complet » : montré au démarrage, puis rarement (au plus une fois
 # toutes les 10 minutes), à un moment où la fenêtre de discussion est vide et déployée (donc vue)
 DELAI_ENTRE_RAPPELS_RAPPORT = 600    # secondes
@@ -2040,9 +2049,14 @@ class Affichage:
                 self._cercle(surf, teinte(v2, blanc), sat[:2], 2.6 * s * sat[3])
 
     def _badge_micro(self, surf, teinte, blanc, x, y, r):
-        """Micro coupé : une petite pastille avec un micro barré, posée sur le bord du réacteur."""
+        """Micro coupé : une petite pastille avec un micro barré, posée sur le bord du réacteur.
+        Elle scintille doucement : une lueur qui va et vient autour, et la barre rouge qui s'éclaircit."""
+        niveau = self._niveau_scintillement()
+        for k, force in ((3, 0.16), (2, 0.30), (1, 0.50)):      # la lueur : trois anneaux de plus en plus proches
+            pygame.draw.circle(surf, teinte(force * (0.35 + 0.65 * niveau)), (int(x), int(y)),
+                               int(r + 2 + k * 2.2 * self.s), max(2, int(2.2 * self.s)))
         pygame.draw.circle(surf, self.fond, (int(x), int(y)), int(r + 2))
-        pygame.draw.circle(surf, teinte(0.9), (int(x), int(y)), int(r), max(1, int(r / 6)))
+        pygame.draw.circle(surf, teinte(0.9 + 0.1 * niveau), (int(x), int(y)), int(r), max(1, int(r / 6)))
         ep = max(1, int(r / 6))
         lc, hc = r * 0.42, r * 0.78
         pygame.draw.rect(surf, blanc, pygame.Rect(int(x - lc / 2), int(y - r * 0.62), int(lc), int(hc)),
@@ -2051,7 +2065,8 @@ class Affichage:
                         math.pi, 2 * math.pi, ep)
         pygame.draw.line(surf, blanc, (x, y + r * 0.4), (x, y + r * 0.62), ep)
         pygame.draw.line(surf, blanc, (x - r * 0.25, y + r * 0.62), (x + r * 0.25, y + r * 0.62), ep)
-        pygame.draw.line(surf, (235, 80, 80), (x - r * 0.55, y - r * 0.55), (x + r * 0.55, y + r * 0.55), ep + 1)
+        barre = _melange_ent((235, 80, 80), (255, 190, 190), 0.8 * niveau)
+        pygame.draw.line(surf, barre, (x - r * 0.55, y - r * 0.55), (x + r * 0.55, y + r * 0.55), ep + 1)
 
     def _bandeau_rappel(self, surf, teinte, blanc, cx, cy, largeur_max):
         """Pendant qu'un rappel sonne : une pastille avec son texte, posée sur le bas du réacteur."""
@@ -2393,10 +2408,18 @@ class Affichage:
         pygame.draw.lines(surf, teinte(1.0), False, [(x0, y1 - e), (x0, y1), (x0 + e, y1)], ep)
         self._reflet(surf, teinte, blanc, contour, time.time())
 
-        image = self._texte(self.police_titre, titre.upper(), teinte(1.0))
         yt = yb + 17 * s
         decal = 6 * s                                   # le titre se décale un peu : un point lumineux le précède
-        surf.blit(image, image.get_rect(center=(cx + decal, yt)))
+        if getattr(self, "_micro_coupe", False):
+            # Micro coupé : le titre scintille doucement (même effet que les jauges à 90 % et plus)
+            niveau = self._niveau_scintillement()
+            image = self._poser_texte(surf, self.police_titre, titre.upper(),
+                                      _melange_ent(teinte(1.0), (255, 255, 255), 0.80 * niveau),
+                                      _melange_ent(self.fond, teinte(1.0), 0.20 + 0.55 * niveau),
+                                      center=(cx + decal, yt))
+        else:
+            image = self._texte(self.police_titre, titre.upper(), teinte(1.0))
+            surf.blit(image, image.get_rect(center=(cx + decal, yt)))
         # Le point d'état : il clignote quand Jarvis écoute ou réfléchit
         battement = 1.0
         if self.src.etat_actuel in ("ecoute", "traitement"):
@@ -2520,10 +2543,17 @@ class Affichage:
             self._rapport_dernier = maintenant
             self._rapport_jusqua = maintenant + DUREE_RAPPEL_RAPPORT
             return ENCOURAGER_RAPPORT
-        tour = int(maintenant / DUREE_IDEE)
-        if tour % 3 == 0:
+        # Un cycle de 6 phrases : 5 phrases de 6 secondes (invitation, idée, idée, invitation, idée), puis la chaîne
+        # YouTube, qui reste affichée plus longtemps
+        cycle = 5 * DUREE_IDEE + DUREE_CHAINE_YOUTUBE
+        numero = int(maintenant / cycle)
+        place = maintenant - numero * cycle
+        if place >= 5 * DUREE_IDEE:
+            return CHAINE_YOUTUBE
+        case = int(place / DUREE_IDEE)
+        if case % 3 == 0:
             return INVITE_SAISIE
-        return "Essaie : « " + random.Random(tour).choice(IDEES) + " »"
+        return "Essaie : « " + random.Random(numero * 5 + case).choice(IDEES) + " »"
 
     def _encourager_rapport(self):
         """Faut-il glisser l'invitation au rapport Complet ? (relu toutes les 5 secondes seulement)"""
@@ -2582,6 +2612,7 @@ class Affichage:
         largeur = x1 - x0 - 22 * s
         curseur = int(maintenant * 2.5) % 2 == 0
         nb = LIGNES_DISCUSSION
+        scintille = False          # vrai seulement quand la phrase de la chaîne YouTube est affichée
         # Après un clic pour écrire, la zone montre le curseur tout de suite : sans cela, une réponse restée à l'écran
         # (ou « Aucun micro détecté ») donnait l'impression que la fenêtre ne réagissait plus. La demande envoyée,
         # puis la réponse, remplacent ensuite le curseur (leur texte est plus récent que le clic).
@@ -2610,13 +2641,27 @@ class Affichage:
                 couleur = teinte(force * fondu, blanc)
         else:
             rappel = self._texte_rappel()
-            lignes = self._mettre_en_lignes(rappel or self._invite(), largeur)[:nb]
+            texte_invite = rappel or self._invite()
+            lignes = self._mettre_en_lignes(texte_invite, largeur)[:nb]
             couleur = teinte(0.7, blanc) if rappel else teinte(0.68)
+            scintille = (not rappel) and texte_invite == CHAINE_YOUTUBE
         pas = self.police_discussion.get_linesize()
         y = (y0 + y1) / 2 - pas * (len(lignes) - 1) / 2
         haut_texte = y - pas / 2
         plus_large = 0
         for ligne in lignes:
+            if scintille:
+                # Seulement pour la chaîne YouTube : le texte scintille (de la couleur du moment au blanc lumineux),
+                # avec un léger halo de lumière autour des lettres. Niveaux arrondis : peu d'images mises en mémoire.
+                onde = 0.5 + 0.5 * math.sin(maintenant * 8.0)
+                niveau = round(onde * 8) / 8
+                halo = self._texte(self.police_discussion, ligne, teinte(0.18 + 0.50 * niveau))
+                zone_halo = halo.get_rect(center=(cx, y))
+                ecart = max(2, int(3 * s))
+                for dx, dy in ((-ecart, 0), (ecart, 0), (0, -ecart), (0, ecart),
+                               (-ecart, -ecart), (ecart, -ecart), (-ecart, ecart), (ecart, ecart)):
+                    surf.blit(halo, zone_halo.move(dx, dy))
+                couleur = teinte(0.55 + 0.45 * niveau, blanc)
             image = self._texte(self.police_discussion, ligne, couleur)
             surf.blit(image, image.get_rect(center=(cx, y)))
             plus_large = max(plus_large, image.get_width())
@@ -2691,11 +2736,34 @@ class Affichage:
             # un morceau à cheval sur la fin du tour : le contour est fermé, ses points se suivent quand même
             pygame.draw.lines(surf, teinte(force, blanc), False, morceau, epais)
 
+    @staticmethod
+    def _niveau_scintillement():
+        """Le va-et-vient de lumière des alertes (jauges à 90 % et plus, micro coupé) : de 0 à 1, par 9 niveaux
+        (peu d'images de texte mises en mémoire)."""
+        return round((0.5 + 0.5 * math.sin(time.time() * 6.0)) * 8) / 8
+
+    def _poser_texte(self, surf, police, texte, couleur, halo, **place):
+        """Écrit un texte ; avec un halo (une couleur), de la lumière autour des lettres."""
+        image = self._texte(police, texte, couleur)
+        rect = image.get_rect(**place)
+        if halo is not None:
+            lueur = self._texte(police, texte, halo)
+            e = max(2, int(1.5 * self.s))
+            for dx, dy in ((-e, 0), (e, 0), (0, -e), (0, e), (-e, -e), (e, -e), (-e, e), (e, e)):
+                surf.blit(lueur, rect.move(dx, dy))
+        surf.blit(image, rect)
+        return image
+
     def _etiquette(self, surf, police, nom, valeur, unite, couleur, xc, yc):
-        """« CPU [icône] 12% », centré sur (xc, yc). L'icône a la hauteur des lettres."""
+        """« CPU [icône] 12% », centré sur (xc, yc). L'icône a la hauteur des lettres.
+        CPU, RAM, GPU, TMP à 90 ou plus : l'étiquette scintille doucement (une lueur qui va et vient)."""
+        halo = None
+        if nom in ("CPU", "RAM", "GPU", "TMP") and valeur >= 90:
+            niveau = self._niveau_scintillement()
+            halo = _melange_ent(self.fond, couleur, 0.20 + 0.55 * niveau)
+            couleur = _melange_ent(couleur, (255, 255, 255), 0.80 * niveau)
         if not ICONES_JAUGES:
-            image = self._texte(police, f"{nom} {valeur:.0f}{unite}", couleur)
-            surf.blit(image, image.get_rect(center=(xc, yc)))
+            self._poser_texte(surf, police, f"{nom} {valeur:.0f}{unite}", couleur, halo, center=(xc, yc))
             return
         couleur_nom = couleur
         if self._holo_actif():                      # Mode Holo : nom presque blanc, valeur vive et éclaircie
@@ -2707,11 +2775,11 @@ class Affichage:
         ecart = 3 * self.s
         largeur = gauche.get_width() + droite.get_width() + taille + 2 * ecart
         x = xc - largeur / 2
-        surf.blit(gauche, gauche.get_rect(midleft=(x, yc)))
+        self._poser_texte(surf, police, nom, couleur_nom, halo, midleft=(x, yc))
         x += gauche.get_width() + ecart
         self._icone(surf, nom, x, yc, taille, couleur)
         x += taille + ecart
-        surf.blit(droite, droite.get_rect(midleft=(x, yc)))
+        self._poser_texte(surf, police, f"{valeur:.0f}{unite}", couleur, halo, midleft=(x, yc))
 
     def _icone(self, surf, nom, x, yc, h, couleur):
         """Petites icônes dessinées dans le style du réacteur (les émojis en couleur ne s'affichent pas ici).

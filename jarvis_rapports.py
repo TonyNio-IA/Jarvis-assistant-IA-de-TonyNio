@@ -660,6 +660,12 @@ def journal_pour_rapport(n=50):
     return garder
 
 
+# 2.0 : seules les vraies lignes de mise à jour (début de ligne, avec ou sans l'heure) : une phrase de conversation ou
+# du point du jour qui parle d'une « mise à jour » (PS5, Jarvis 2.0…) n'a rien à faire dans ce journal
+_LIGNE_MAJ = re.compile(r"(?:\d\d:\d\d:\d\d )?(?:JARVIS : )?(?:Mise [àa] jour|Une mise [àa] jour importante"
+                        r"|T[ée]l[ée]chargement (?:de|du) |Lancement de l'installateur|Bloc-notes impossible)", re.I)
+
+
 def _etat_mises_a_jour():
     """1.85 : pourquoi un PC ne se met pas à jour (bloqué en 1.79, par exemple) : les fichiers de suivi des mises à jour
     (versions, échecs, retour en arrière, signature refusée : rien de personnel) et les dernières lignes « Mise à jour »
@@ -669,12 +675,21 @@ def _etat_mises_a_jour():
                      ("signature_refusee", "signature_refusee.json"), ("version_precedente", os.path.join("version_precedente", "version.json"))):
         try:
             with open(jarvis_config.chemin(nom), encoding="utf-8") as f:
-                etat[cle] = anonymiser(f.read(), 800)          # de petits fichiers techniques, gardés tels quels (nettoyés)
+                contenu = f.read()
+                if cle == "version_precedente":              # 2.0 : seulement les numéros, pas le fichier brut
+                    try:
+                        d = json.loads(contenu)
+                        etat[cle] = str(d.get("version", ""))[:20]
+                        etat["version_cible"] = str(d.get("vers", ""))[:20]
+                        continue
+                    except (ValueError, AttributeError):
+                        pass
+                etat[cle] = anonymiser(contenu, 800)          # de petits fichiers techniques, gardés tels quels (nettoyés)
         except OSError:
             continue
     try:
         etat["testeur"] = bool(valeur("testeur"))
-        lignes = [l for l in _dernieres_lignes_log(400) if re.search(r"mise [àa] jour|github|signature|t[ée]l[ée]charg", l, re.I)]
+        lignes = [l for l in _dernieres_lignes_log(400) if _LIGNE_MAJ.match(l)]
         if lignes:
             etat["journal"] = lignes[-12:]
     except Exception:

@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.0**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.01**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -49,6 +49,16 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.01
+
+- **Une mise à jour déjà en cours n'est pas relancée** : si tu redemandes la mise à jour pendant qu'elle s'installe, Jarvis te le dit au lieu de la lancer une seconde fois ; et si le fichier de la mise à jour est déjà utilisé, il l'explique au lieu d'accuser ta connexion Internet.
+- **Plus d'idées à essayer** : 22 nouvelles phrases proposées sur l'écran de Jarvis (blague, pile ou face, dé, volume, corbeille, minuteur, traduction, conversions, rendez-vous…).
+- **La chaîne YouTube du créateur** : une phrase sur six, l'écran affiche le nom de la chaîne (les tutoriels), en lettres qui scintillent doucement.
+- **Micro coupé** : la pastille du micro barré et le titre scintillent doucement.
+- **Jauges** : CPU, RAM, GPU et températures à 90 % ou plus scintillent doucement.
+- **Rapports plus lisibles** : le journal de mise à jour ne mélange plus les conversations, et la version précédente est un simple numéro.
+- **Tout ce qui était dans la 2.0.**
 
 ## Nouveau en 2.0 : Jarvis 2
 
@@ -987,6 +997,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.01 | Une mise à jour déjà en cours n'est pas relancée ; plus d'idées de phrases à essayer ; chaîne YouTube du créateur affichée une phrase sur six ; micro coupé et jauges à 90 % ou plus qui scintillent ; rapports plus lisibles ; reprend tout le contenu de la 2.0. |
 | 2.0 | Jarvis 2, réécrit en entier (mêmes fonctions, code plus propre et plus rapide) ; il t'appelle par ton prénom ; l'assistant et Jarvis ne font qu'un ; il apprend tout seul les phrases que tu redis autrement ; mémoire qui retient d'elle-même ; propositions ; mieux compris ; prêt en 3 secondes ; moins de fausses alertes de disque ; reprend tout le contenu de la 1.85. |
 | 1.85 | Recherche approfondie vérifiée ; prix, actualités, comparaisons et veille en local ; routines programmées ; deuxième nom d'appel ; boutons des fenêtres ; choix du micro et des haut-parleurs ; Obsidian installé et désinstallé avec Jarvis ; PC modestes en mode léger ; demandes des rapports comprises en local ; Réglages mieux rangés ; questionnaire refait ; rapports plus utiles ; reprend tout le contenu de la 1.84. |
 | 1.84 | Réglages refaits à neuf (verre holographique, rubriques mieux rangées, Assistants IA et Mémoire Obsidian en tête, plus de « bêta ») ; menu du clic droit refait ; santé de la batterie et virus en local ; « Jarvis, Jarvis. » ; arrêt de Jarvis évité (interpréteur Tcl) ; reprend tout le contenu de la 1.83. |

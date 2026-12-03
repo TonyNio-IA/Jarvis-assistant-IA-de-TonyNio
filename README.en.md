@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 2.0**
+**Français : [README.md](README.md)** · **Current version: 2.01**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -51,6 +51,16 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.01
+
+- **An update already running is not started twice**: if you ask for the update again while it is installing, Jarvis says so instead of starting it a second time; and if the update file is already in use, it explains that instead of blaming your Internet connection.
+- **More ideas to try**: 22 new phrases suggested on Jarvis's screen (joke, heads or tails, dice, volume, recycle bin, timer, translation, conversions, appointments…).
+- **The creator's YouTube channel**: one phrase in six, the screen shows the channel name (the tutorials), in letters that softly sparkle.
+- **Muted microphone**: the crossed-out microphone badge and the title softly sparkle.
+- **Gauges**: CPU, RAM, GPU and temperatures at 90% or more softly sparkle.
+- **More readable reports**: the update log no longer mixes in conversations, and the previous version is a plain number.
+- **Everything that was in 2.0.**
 
 ## New in 2.0: Jarvis 2
 

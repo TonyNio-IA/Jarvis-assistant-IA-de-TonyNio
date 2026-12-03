@@ -45,6 +45,7 @@ _forcee_lancee_le = 0.0  # quand le dernier essai d'installation forcée a été
 _forcee_essais = 0       # nombre d'essais depuis le démarrage de Jarvis
 _telechargement_rate = False     # le dernier essai a échoué au téléchargement (Internet) : on réessaie vite
 _bloquee_par_windows = False     # Windows a refusé l'installateur : inutile de réessayer tout seul
+_installation_lancee_le = 0.0    # 2.0 : quand l'installateur a été programmé ; tant qu'il tourne, pas de second lancement
 ESSAIS_FORCEE = 6                # essais au plus par démarrage de Jarvis
 NOUVEL_ESSAI_TELECHARGEMENT = 5 * 60     # secondes avant de réessayer après un téléchargement raté
 NOUVEL_ESSAI_INSTALLATION = 15 * 60      # installateur lancé mais Jarvis tourne toujours : il n'a pas abouti
@@ -303,7 +304,7 @@ def calme_requis():
 def _rearmer_forcee():
     """Un essai d'installation forcée n'a pas abouti (téléchargement raté, ou installateur lancé mais Jarvis
     tourne toujours un quart d'heure plus tard) : on permet un nouvel essai, au lieu de rester bloqué."""
-    global _forcee_lancee, lancee
+    global _forcee_lancee, lancee, _installation_lancee_le
     if not _forcee_lancee or _bloquee_par_windows or _forcee_essais >= ESSAIS_FORCEE:
         return
     attente = NOUVEL_ESSAI_TELECHARGEMENT if _telechargement_rate else NOUVEL_ESSAI_INSTALLATION
@@ -316,6 +317,7 @@ def _rearmer_forcee():
                 pass
         _forcee_lancee = False
         lancee = False
+        _installation_lancee_le = 0.0
         _noter("Mise à jour forcée : le dernier essai n'a pas abouti, nouvel essai (", _forcee_essais + 1, "sur",
                ESSAIS_FORCEE, ").")
 
@@ -553,7 +555,12 @@ def sauvegarder_version(cible=None):
 def installer():
     """Télécharge l'installateur de la dernière version et le lance en mode « mise à jour », sans question.
     Renvoie la phrase à dire."""
-    global _annoncee, lancee, _telechargement_rate
+    global _annoncee, lancee, _telechargement_rate, _installation_lancee_le
+    # 2.0 : l'installateur d'une première demande tourne encore (« mets-toi à jour » redit, ou mise à jour forcée) :
+    # rien n'est retéléchargé ni relancé, sinon le fichier est verrouillé (« Permission denied »)
+    if _installation_lancee_le and time.time() - _installation_lancee_le < NOUVEL_ESSAI_INSTALLATION:
+        _noter("Mise à jour : déjà en cours, pas de second lancement.")
+        return "La mise à jour est déjà en cours : je m'arrête dans un instant, puis je redémarre tout seul."
     _telechargement_rate = False
     _annoncee = True          # la mise à jour est lancée : ne plus proposer « tu veux que je l'installe ? »
     lancee = True
@@ -581,6 +588,11 @@ def installer():
         if controler_empreinte(programme):
             _noter("Mise à jour : empreinte SHA-256 de l'installateur vérifiée.")
     except Exception as erreur:
+        if isinstance(erreur, PermissionError):        # 2.0 : fichier déjà utilisé (installateur déjà lancé) : pas la connexion
+            lancee = False
+            _noter("Mise à jour : le fichier de l'installateur est déjà utilisé, rien n'est relancé :", erreur)
+            return ("Le fichier de la mise à jour est déjà utilisé, sans doute par une mise à jour déjà en cours. "
+                    "Attends une minute : si je ne redémarre pas, redemande-le-moi.")
         if isinstance(erreur, ValueError) and re.search(r"empreinte|manifeste", str(erreur)):
             return _refuser_signature(cible, erreur)        # installateur différent de celui qui est signé
         _telechargement_rate = True
@@ -606,7 +618,7 @@ def installer():
 
     def lancer():
         # Une fenêtre montre l'avancée ; l'installateur arrête Jarvis, le met à jour, puis le relance
-        global _echec, _bloquee_par_windows
+        global _echec, _bloquee_par_windows, _installation_lancee_le
         # console cachée : seule la fenêtre claire d'avancement se voit (le journal installation.log garde tout)
         drapeaux = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
         sauvegarder_version(cible)             # si la nouvelle version ne démarre pas, le gardien revient à celle-ci
@@ -629,6 +641,7 @@ def installer():
             _noter("Lancement de l'installateur (.bat) refusé aussi :", erreur)
         _noter("Mise à jour : .exe et .bat refusés par Windows, Bloc-notes ouvert avec la marche à suivre.")
         _bloquee_par_windows = True
+        _installation_lancee_le = 0.0              # rien ne tourne : une nouvelle demande peut relancer
         _echec = ("Windows a bloqué la mise à jour. Je reste en version " + version_actuelle() +
                   ". J'ai ouvert le Bloc-notes avec la marche à suivre : lis-le, la ligne à coller y est "
                   "(elle est aussi copiée : Contrôle V).")
@@ -645,6 +658,7 @@ def installer():
                 subprocess.Popen(["explorer.exe", "/select,", programme])
             except OSError:
                 pass
+    _installation_lancee_le = time.time()            # 2.0 : à partir d'ici, une 2e demande ne relance rien
     minuteur = threading.Timer(ATTENTE_AVANT_INSTALLATION, lancer)
     minuteur.daemon = True
     minuteur.start()
