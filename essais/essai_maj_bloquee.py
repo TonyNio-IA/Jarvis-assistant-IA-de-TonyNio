@@ -54,6 +54,7 @@ verif("exe bloqué : le .bat est lancé par cmd.exe", any("cmd.exe" in str(c[0])
 verif("exe bloqué mais .bat accepté : pas de message d'échec", m.echec_a_dire() is None)
 
 lances.clear(); mode["tout_bloque"] = True
+m._installation_lancee_le = 0.0     # 2.01 : l'installateur du scénario d'avant a fini ; ici c'est une nouvelle demande
 m.installer(); attendre(lambda: any(str(c[0]).lower().endswith("notepad.exe") for c in lances))
 phrase = m.echec_a_dire()
 verif("tout bloqué : phrase d'échec donnée", bool(phrase) and "bloqué" in phrase)
@@ -63,6 +64,7 @@ verif("la console de l'installateur est cachée", drap and all(d == 0x08000000 f
 verif("la phrase n'est dite qu'une fois", m.echec_a_dire() is None)
 
 lances.clear(); mode.update(exe_bloque=False, tout_bloque=False)
+m._installation_lancee_le = 0.0     # 2.01 : nouvelle demande (le scénario d'avant est terminé)
 m.installer(); attendre(lambda: len(lances) >= 1)
 verif("cas normal : seul l'exe est lancé", len(lances) == 1 and str(lances[0][0]).endswith("Installer-Jarvis.exe"))
 print("RESULTAT :", "TOUT EST BON" if ok else "ECHEC")
