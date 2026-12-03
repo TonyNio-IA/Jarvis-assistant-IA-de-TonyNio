@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 2.01**
+**Français : [README.md](README.md)** · **Current version: 2.02**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -51,6 +51,15 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Rapports** (reports): help improve Jarvis (nothing, technical or full report), report a problem, suggest an improvement, see what would be sent, erase my data. Details (in French): [what is sent, and why](docs/confidentialite.md).
 - **Système**: start with Windows, backup and restore, and « Par défaut » to reset the settings (profiles, memories and voices are kept).
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.02
+
+- **Update blocked: Jarvis looks for the reason**: if an update fails, it checks the cause (disk space, rights, connection, antivirus) and, if the downloaded file was blocked, it tries again on its own under another name.
+- **A help sheet from the creator, on your PC**: when the creator helps you through the chat, he can send you a sheet that opens in a note on your PC. To read it again, say: « rouvre la note de Tonynio ».
+- **More requests handled without AI**: Jarvis understands new ways of saying things on its own (changing voice, RAM memory, Gemini, summarising emails, weather, calculations, « active Discord », searches in Chrome, « je m'appelle… », « fais la mise à jour », jokes…).
+- **No more « FAIRE: » read aloud**: when Gemini asks Jarvis for an action, the action is done and that line is no longer spoken.
+- **Assistants: the real reason**: when an assistant does not answer, Jarvis says why (unreachable, too slow, down, or program closed on the PC).
+- **Everything that was in 2.01.**
 
 ## New in 2.01
 

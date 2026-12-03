@@ -13,6 +13,9 @@ Comment ça marche
 """
 import json
 import os
+import re
+import subprocess
+import tempfile
 import threading
 import time
 import urllib.request
@@ -228,15 +231,98 @@ def synchroniser():
 
 
 def _annoncer(m, premier=False):
-    texte = " ".join(m["texte"].split())
-    if len(texte) > 240:
-        texte = texte[:230].rsplit(" ", 1)[0] + "... La suite est dans les réglages, onglet Assistance."
+    fiche = lire_marque_fiche(m["texte"])                 # 2.02 : une fiche d'aide : la marque n'est jamais dite
+    if fiche:
+        # on ne dit que l'introduction (le premier paragraphe), coupée à la fin d'une phrase : les étapes sont dans la note
+        texte = " ".join(fiche[0].split("\n\n")[0].split())
+        if len(texte) > 230:
+            coupe = max(texte.rfind(". ", 0, 230), texte.rfind("! ", 0, 230), texte.rfind(" : ", 0, 230))
+            texte = texte[:coupe + 1] if coupe > 60 else texte[:230].rsplit(" ", 1)[0] + "..."
+        if ouvrir_fiche(fiche[0], fiche[1]):
+            texte += " J'ai ouvert une note avec les étapes, une par une." + (" La ligne à coller est déjà copiée." if fiche[1] else "")
+        else:
+            texte += " La suite est dans les réglages, onglet Assistance."
+    else:
+        texte = " ".join(m["texte"].split())
+        if len(texte) > 240:
+            texte = texte[:230].rsplit(" ", 1)[0] + "... La suite est dans les réglages, onglet Assistance."
     try:
         import jarvis_annonces
         jarvis_annonces.signaler_local("chat-" + m["numero"], ("Message" if premier else "Réponse")
                                        + " du créateur de Jarvis : " + texte)
     except Exception as erreur:
         print("(Tchat, présentation :", type(erreur).__name__, ")")
+
+
+# ----- 2.02 : les fiches d'aide du créateur (une note qui s'ouvre sur le PC bloqué) -----
+
+MARQUE_FICHE = re.compile(r"\s*\[fiche d'aide( \+ ligne)?\]\s*$", re.I)    # à la fin du message : jamais lue à voix haute
+FICHIER_NOTE = jarvis_config.chemin("note_createur.txt")                  # la dernière note : « rouvre la note de Tonynio »
+FICHE_MAX = 1500
+
+
+def lire_marque_fiche(texte):
+    """Un message du créateur qui finit par [fiche d'aide] (ou [fiche d'aide + ligne]) : renvoie (texte sans la marque,
+    avec_ligne). Sinon None. La marque ne fait QUE montrer une note : aucune action n'est lancée par le message."""
+    m = MARQUE_FICHE.search(texte or "")
+    if not m:
+        return None
+    return texte[:m.start()].strip(), bool(m.group(1))
+
+
+def texte_note(texte, avec_ligne=False):
+    """La note telle qu'elle s'affiche : le texte du créateur, entouré de textes fixes écrits dans Jarvis (pas dans le message)."""
+    import jarvis_maj
+    pied = ("\n\n----------\n"
+            "Rappel : ne colle jamais dans le Terminal une commande reçue par message, par mail ou trouvée sur un autre site. ")
+    if avec_ligne:
+        pied += ("La seule ligne officielle est celle ci-dessous, que Jarvis a déjà copiée (Contrôle V) ; elle ne contient qu'une "
+                 "adresse, qui commence par https://github.com/" + jarvis_maj.DEPOT + "/ :\n\n" + jarvis_maj.LIGNE_INSTALLATION + "\n")
+    else:
+        pied += "Cette note ne te demande de coller aucune commande.\n"
+    return ("Message de Tonynio, le créateur de Jarvis (reçu dans le chat de Jarvis)\n\n" + texte.strip()[:FICHE_MAX] + pied)
+
+
+def _afficher_note(contenu, copier_ligne=False):
+    """Écrit la note et l'ouvre dans le Bloc-notes (programme signé par Microsoft). Renvoie True si elle s'est ouverte."""
+    try:
+        with open(FICHIER_NOTE, "w", encoding="utf-8") as f:
+            f.write(contenu)
+    except OSError:
+        pass
+    chemin = os.path.join(tempfile.gettempdir(), "Jarvis-note-de-Tonynio.txt")
+    try:
+        with open(chemin, "w", encoding="utf-8-sig", newline="") as f:
+            f.write(contenu.replace("\n", "\r\n"))
+        subprocess.Popen(["notepad.exe", chemin])
+    except Exception as erreur:
+        print("(Tchat : la note n'a pas pu s'ouvrir,", type(erreur).__name__, ")")
+        return False
+    if copier_ligne:
+        try:
+            import jarvis_maj
+            copie = subprocess.Popen(["clip"], stdin=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+            copie.communicate(jarvis_maj.LIGNE_INSTALLATION.encode("ascii"), timeout=10)
+        except Exception:
+            pass
+    return True
+
+
+def ouvrir_fiche(texte, avec_ligne=False):
+    return _afficher_note(texte_note(texte, avec_ligne), avec_ligne)
+
+
+def rouvrir_note():
+    """« rouvre la note de Tonynio » : la dernière note reçue, ou une phrase si aucune."""
+    try:
+        with open(FICHIER_NOTE, encoding="utf-8") as f:
+            contenu = f.read()
+    except OSError:
+        contenu = ""
+    if not contenu.strip():
+        return "Je n'ai reçu aucune note de ton créateur pour le moment."
+    return "J'ouvre la note de Tonynio." if _afficher_note(contenu, "Contrôle V" in contenu) else \
+        "Je n'arrive pas à ouvrir la note. Elle est dans les réglages, onglet Assistance."
 
 
 def effacer():

@@ -48,9 +48,22 @@ r = a.pourquoi_indisponible()
 print("Raison :", r)
 verifie("raison gemini limite", "Gemini a atteint sa limite" in r and "10 minutes" in r, r)
 verifie("raison groq clé", "désactivé, sa clé a été refusée" in r, r)
-verifie("raison mistral", "ne répondait pas" in r, r)
+verifie("raison mistral", "Mistral est injoignable (vérifie Internet et son adresse)" in r, r)
 verifie("rien de secret", "x" not in r.replace("ex", "").replace("xi", ""), r)
 verifie("reprendre", a.reprendre_pauses() == 2 and a.pourquoi_indisponible() == "")
+
+# --- 3/12 (PC ad0a20) : la vraie cause de la pause, pour un service en ligne ou sur ce PC
+for adresse, erreur, attendu in (
+        ("http://localhost:1234/v1", "Impossible de joindre le service sur ce PC : …", "le programme sur ce PC est-il ouvert"),
+        ("https://api.exemple.fr/v1", "Le service met trop de temps à répondre.", "met trop de temps à répondre"),
+        ("https://api.exemple.fr/v1", "Le service a un problème en ce moment.", "a un problème en ce moment"),
+        ("https://api.exemple.fr/v1", "Réponse illisible du service.", "ne répondait pas")):
+    d = {"consentement": True, "comptes": [{"id": "1", "fournisseur": "autre", "cle": "x", "actif": True,
+                                             "adresse": adresse, "pause_jusqua": time.time() + 300,
+                                             "derniere_erreur": erreur}]}
+    json.dump(d, open(a.FICHIER, "w", encoding="utf-8"))
+    r = a.pourquoi_indisponible()
+    verifie("cause : " + attendu, attendu in r, r)
 
 # --- pause courte à la première limite, longue si ça revient
 d = {"consentement": True, "comptes": [{"id": "1", "fournisseur": "groq", "cle": a.chiffrer_cle("gsk_test"), "modele": "m",

@@ -16,6 +16,20 @@ var TAILLE_MAX = 400 * 1024;          // 400 Ko par envoi, au-delà c'est refus�
 var CONSERVATION_JOURS = 365;         // les rapports sont effacés au bout de 12 mois
 var SOUS_DOSSIERS = {rapport: 'Rapports', probleme: 'Problèmes', idee: 'Idées', questionnaire: 'Questionnaires'};
 
+/** 03/12/2026 : une version (« 2.01 ») est TOUJOURS écrite en texte. Sinon Google Sheets la prend pour une date
+ *  (le 2 janvier, affiché « 02.01 ») : c'est arrivé aux nouvelles lignes ajoutées après la correction de la colonne. */
+function ecrireVersion(f, ligne, colonne, version) {
+  f.getRange(ligne, colonne).setNumberFormat('@').setValue(String(version || ''));
+}
+
+/** Une version relue dans le tableau : une date laissée par Sheets (« 2.01 » devenu le 2 janvier) redevient « 2.01 ». */
+function lireVersion(v) {
+  if (v instanceof Date) return v.getDate() + '.' + ('0' + (v.getMonth() + 1)).slice(-2);
+  var s = String(v || '');
+  var m = s.match(/^0(\d)\.(\d\d)$/);           // « 02.01 » (affichage de la date) -> « 2.01 »
+  return m ? m[1] + '.' + m[2] : s;
+}
+
 function doPost(e) {
   try {
     var brut = (e && e.postData && e.postData.contents) || '';
@@ -181,7 +195,7 @@ function chatMessages(filtre) {
   return f.getRange(2, 1, n - 1, 6).getValues().filter(function (v) { return v[1] && (!filtre || v[1] === filtre); })
     .map(function (v) {
       return {date: v[0] instanceof Date ? v[0].getTime() : 0, id: String(v[1]), sens: String(v[2]),
-              texte: String(v[3]), numero: String(v[4]), version: String(v[5])};
+              texte: String(v[3]), numero: String(v[4]), version: lireVersion(v[5])};
     });
 }
 
@@ -199,7 +213,9 @@ function chatEnvoyer(id, d) {
     var dernier = recents[recents.length - 1];
     if (dernier && dernier.texte === texte && Date.now() - dernier.date < 60000) return {ok: true, numero: dernier.numero, doublon: true};
     var numero = chatNumero();
-    chatFeuille('Messages').appendRow([new Date(), id, 'u', texte, numero, String(d.version || '').slice(0, 20)]);
+    var fm = chatFeuille('Messages');
+  fm.appendRow([new Date(), id, 'u', texte, numero, String(d.version || '').slice(0, 20)]);
+  ecrireVersion(fm, fm.getLastRow(), 6, String(d.version || '').slice(0, 20));
     chatRegler(id, 2, 'à répondre');
   } finally {
     verrou.releaseLock();
@@ -324,7 +340,7 @@ function chatListe(tous) {
   var pc = {};
   try {
     tableau().getSheetByName('PC').getDataRange().getValues().slice(1).forEach(function (r) {
-      pc[String(r[0])] = {signal: r[2] instanceof Date ? r[2].getTime() : 0, version: String(r[3] || ''), nom: String(r[6] || ''),
+      pc[String(r[0])] = {signal: r[2] instanceof Date ? r[2].getTime() : 0, version: lireVersion(r[3]), nom: String(r[6] || ''),
                           premier: r[1] instanceof Date ? r[1].getTime() : 0, windows: String(r[4] || ''), niveau: String(r[5] || ''),
                           materiel: String(r[8] || ''), micro: String(r[9] || '')};
     });
@@ -440,11 +456,12 @@ function signal(id, d) {
       ligne = trouve.getRow();
       // un problème ou une idée n'envoie pas toujours Windows ni le niveau : on garde alors ce qui était connu
       var avant = f.getRange(ligne, 4, 1, 3).getValues()[0];
-      f.getRange(ligne, 3, 1, 4).setValues([[maintenant, version || avant[0], windows || avant[1], niveau || avant[2]]]);
+      f.getRange(ligne, 3, 1, 4).setValues([[maintenant, version || lireVersion(avant[0]), windows || avant[1], niveau || avant[2]]]);
     } else {
       f.appendRow([id, maintenant, maintenant, version, windows, niveau]);
       ligne = f.getLastRow();
     }
+    ecrireVersion(f, ligne, 4, version || lireVersion(f.getRange(ligne, 4).getValue()));   // toujours du texte
     // Depuis la 1.50 : le nom que l'utilisateur a donné lui-même à son PC (colonne G, seulement s'il y en a un)
     // et le type de matériel envoyé par le compteur anonyme (colonne I). La colonne H reste libre pour les notes.
     if (f.getRange(1, 9).getValue() === '') f.getRange(1, 9).setValue('Matériel (compteur anonyme)');
@@ -610,7 +627,8 @@ function rangerMessages() {
     fichiersDepuis(g[0], depuis).forEach(function (m) {
       if (deja[m.nom]) return;
       f.appendRow([m.date, g[1], String(m.d.version || ''), court(m.d.id), String(m.d.texte || '').slice(0, 2000), '', m.nom]);
-      f.getRange(f.getLastRow(), 4).setNumberFormat('@').setValue(court(m.d.id));   // 01/12/2026 : le numero du PC reste du TEXTE (9283e4 devenait 9,28E+07)
+      f.getRange(f.getLastRow(), 4).setNumberFormat('@').setValue(court(m.d.id));
+      ecrireVersion(f, f.getLastRow(), 3, String(m.d.version || ''));   // 01/12/2026 : le numero du PC reste du TEXTE (9283e4 devenait 9,28E+07)
     });
   });
 }
@@ -633,7 +651,7 @@ function adminFait(fichier, version) {
   if (!f || !fichier) return {ok: false};
   var c = f.getRange('G:G').createTextFinder(fichier).matchEntireCell(true).findNext();
   if (!c) return {ok: false, raison: 'introuvable'};
-  f.getRange(c.getRow(), 6).setValue(version);
+  ecrireVersion(f, c.getRow(), 6, version);
   return {ok: true};
 }
 

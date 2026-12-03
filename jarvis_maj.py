@@ -11,6 +11,7 @@ JARVIS - mises à jour depuis GitHub.
   - à la voix : « Jarvis, cherche les mises à jour », « Jarvis, mets-toi à jour », « quelle est ta version ? ».
 """
 
+import glob
 import json
 import os
 import re
@@ -400,14 +401,119 @@ FICHIER_ECHECS = jarvis_config.chemin("mise_a_jour_echecs.json")    # reste sur 
 ECHECS_AVANT_AIDE = 2
 
 
-def texte_aide_blocage(genre="installation"):
+LIBRE_MINIMUM_MO = 1024        # 2.02 : place libre conseillée pour une mise à jour, par précaution (pas un chiffre mesuré)
+
+
+def _libre_mo(dossier):
+    try:
+        return int(shutil.disk_usage(dossier).free // (1024 * 1024))
+    except OSError:
+        return None
+
+
+def diagnostiquer(reseau=False):
+    """2.02 : pourquoi la mise à jour n'aboutit pas ? Contrôles rapides et sans risque (place libre, droit d'écrire dans le
+    dossier temporaire, et si reseau=True : github.com répond-il ?). Rien n'est modifié, rien n'est envoyé.
+    Renvoie {"cause": "disque" | "droits" | "reseau" | "", "libre_mo": ..., "ecriture": ..., "reseau": ...}."""
+    d = {"libre_mo": _libre_mo(tempfile.gettempdir()), "ecriture": True}
+    essai = os.path.join(tempfile.gettempdir(), "Jarvis-essai-ecriture.tmp")
+    try:
+        with open(essai, "wb") as f:
+            f.write(b"ok")
+        os.remove(essai)
+    except OSError as erreur:
+        d["ecriture"] = False
+        d["erreur"] = type(erreur).__name__
+    if reseau:
+        try:
+            urllib.request.urlopen(urllib.request.Request("https://github.com", method="HEAD",
+                                                          headers={"User-Agent": "Jarvis"}), timeout=8).close()
+            d["reseau"] = True
+        except Exception:
+            d["reseau"] = False
+    if d["libre_mo"] is not None and d["libre_mo"] < LIBRE_MINIMUM_MO:
+        d["cause"] = "disque"
+    elif not d["ecriture"]:
+        d["cause"] = "droits"
+    elif reseau and d.get("reseau") is False:
+        d["cause"] = "reseau"
+    else:
+        d["cause"] = ""
+    return d
+
+
+def _cause_de(erreur):
+    """2.02 : la cause d'après l'erreur reçue pendant le téléchargement ("" si on ne peut pas savoir)."""
+    if isinstance(erreur, OSError) and getattr(erreur, "errno", None) == 28:
+        return "disque"                                   # plus de place sur le disque
+    if isinstance(erreur, PermissionError):
+        return "droits"
+    if isinstance(erreur, FileNotFoundError):
+        return "antivirus"                                # le fichier écrit a disparu avant d'être relu
+    if isinstance(erreur, (urllib.error.URLError, TimeoutError)):
+        return "reseau"
+    return ""
+
+
+PHRASES_CAUSE = {
+    "disque": "Ma mise à jour n'arrive pas à s'installer : il n'y a presque plus de place sur ton disque. J'ai ouvert le "
+              "Bloc-notes avec les étapes pour en libérer, et la ligne à coller est déjà copiée : Contrôle V.",
+    "droits": "Ma mise à jour n'arrive pas à s'installer : son fichier est déjà utilisé ou bloqué, souvent par Windows ou "
+              "un antivirus. J'ai ouvert le Bloc-notes avec les étapes pour débloquer, et la ligne à coller est déjà "
+              "copiée : Contrôle V.",
+    "reseau": "Ma mise à jour n'arrive pas à s'installer : je n'arrive pas à joindre la page officielle, à cause de la "
+              "connexion Internet ou d'un antivirus qui me bloque. J'ai ouvert le Bloc-notes avec les étapes à suivre, et "
+              "la ligne à coller est déjà copiée : Contrôle V.",
+}
+
+
+def texte_cause(cause, diag=None):
+    """2.02 : le paragraphe « ce qui bloque » et ses étapes, selon la cause trouvée. "" si la cause est inconnue."""
+    diag = diag or {}
+    if cause == "disque":
+        libre = diag.get("libre_mo")
+        mesure = f" ({libre} Mo libres)" if isinstance(libre, int) else ""
+        return ("CE QUI BLOQUE : il n'y a presque plus de place libre sur ton disque" + mesure + ". Jarvis a besoin de "
+                "place pour télécharger sa mise à jour (je conseille au moins 1 Go libre, par précaution).\n\n"
+                "Pour libérer de la place (Jarvis et tes réglages ne sont pas touchés) :\n"
+                "1. Vide la Corbeille : clic droit sur son icône, puis « Vider la corbeille ».\n"
+                "2. Appuie sur la touche Windows + I, puis choisis Système, puis Stockage, puis Fichiers temporaires : "
+                "coche les fichiers temporaires et la corbeille, puis clique sur « Supprimer les fichiers ».\n"
+                "3. Si ce n'est pas assez : désinstalle les programmes que tu n'utilises plus (Paramètres, Applications), "
+                "ou déplace tes grosses vidéos et photos sur un disque externe.\n"
+                "4. Quand il y a au moins 1 Go de libre, dis « Jarvis, mets-toi à jour ».\n"
+                "Si tu n'es pas sûr d'un fichier, ne le supprime pas.\n\n")
+    if cause == "droits":
+        return ("CE QUI BLOQUE : Windows refuse à Jarvis d'écrire son fichier de mise à jour dans le dossier temporaire. "
+                "Souvent, c'est un antivirus qui surveille ce dossier, ou un fichier resté ouvert.\n\n"
+                "1. Redémarre l'ordinateur (Démarrer, Alimentation, Redémarrer), puis attends 2 minutes que Jarvis démarre.\n"
+                "2. S'il ne se met pas à jour tout seul, fais la solution 1 ci-dessous.\n\n")
+    if cause == "reseau":
+        return ("CE QUI BLOQUE : ce PC n'arrive pas à joindre la page officielle de Jarvis sur Internet (github.com).\n\n"
+                "1. Ouvre ton navigateur et va sur https://github.com . Si la page ne s'ouvre pas, c'est ta connexion : "
+                "vérifie le Wi-Fi ou redémarre ta box Internet.\n"
+                "2. Si la page s'ouvre, un pare-feu ou un antivirus bloque sans doute Jarvis : va à la solution 3 ci-dessous.\n"
+                "3. Quand la connexion est revenue, dis « Jarvis, mets-toi à jour ».\n\n")
+    if cause == "antivirus":
+        return ("CE QUI BLOQUE : le fichier de mise à jour a été téléchargé, puis il a disparu : c'est le signe d'un antivirus "
+                "qui l'a retiré. Va à la solution 3 ci-dessous.\n\n")
+    return ""
+
+
+def texte_aide_blocage(genre="installation", cause="", diag=None):
     """La marche à suivre quand la mise à jour échoue plusieurs fois (Windows, antivirus, connexion)."""
+    cause_trouvee = cause
     cause = ("Le téléchargement de la mise à jour a échoué deux fois. Souvent, c'est la connexion Internet, ou un "
              "antivirus qui supprime le fichier dès qu'il arrive." if genre == "telechargement" else
              "La mise à jour s'est lancée deux fois sans aller au bout. Souvent, c'est Windows ou un antivirus qui "
              "bloque le fichier d'installation de Jarvis.")
-    return ("Jarvis n'arrive pas à se mettre à jour.\n\n" + cause + " Rien n'est cassé : Jarvis continue de marcher "
-            "dans sa version actuelle. Voici comment débloquer, de la solution la plus simple à la plus complète.\n\n"
+    precis = texte_cause(cause_trouvee, diag)
+    if precis:
+        cause = ("Rien n'est cassé : Jarvis continue de marcher dans sa version actuelle.")
+    return ("Jarvis n'arrive pas à se mettre à jour.\n\n" + cause + (" Rien n'est cassé : Jarvis continue de marcher "
+            "dans sa version actuelle." if not precis else "") + "\n\n" + precis +
+            ("Si ça ne suffit pas, voici d'autres solutions, de la plus simple à la plus complète.\n\n" if precis else
+             "Voici comment débloquer, de la solution la plus simple à la plus complète.\n\n") +
             "SOLUTION 1 (recommandée, elle marche sur tous les PC) : la ligne à coller dans le Terminal\n"
             "1. Appuie sur la touche Windows + X, puis choisis Terminal (ou Windows PowerShell).\n"
             "2. Copie la ligne ci-dessous, colle-la dans la fenêtre (clic droit), puis appuie sur Entrée :\n\n"
@@ -440,7 +546,7 @@ def _lire_echecs():
         return {}
 
 
-def noter_echec(genre, cible=None, ouvrir=True):
+def noter_echec(genre, cible=None, ouvrir=True, cause=""):
     """Un essai de mise à jour n'a pas abouti. Au 2e essai raté vers la même version, Jarvis explique comment
     débloquer (une seule fois par version) : phrase dite + Bloc-notes avec la marche à suivre + ligne copiée.
     Renvoie True si l'aide vient d'être montrée."""
@@ -452,6 +558,15 @@ def noter_echec(genre, cible=None, ouvrir=True):
     d["echecs"] = int(d.get("echecs", 0)) + 1
     d["dernier"] = genre
     montrer = d["echecs"] >= ECHECS_AVANT_AIDE and not d.get("aide")
+    try:
+        # 2.02 : la cause entre dans le rapport (mise_a_jour_echecs.json). Internet n'est regardé que pour un
+        # téléchargement raté : une installation qui n'aboutit pas n'a rien à voir avec la connexion.
+        diag = diagnostiquer(reseau=montrer and genre == "telechargement")
+    except Exception:
+        diag = {"cause": ""}
+    cause = diag.get("cause") if diag.get("cause") == "disque" else (cause or diag.get("cause") or d.get("cause") or "")
+    d["cause"] = cause
+    d["diagnostic"] = {k: v for k, v in diag.items() if k != "cause"}
     if montrer:
         d["aide"] = True
     try:
@@ -462,7 +577,7 @@ def noter_echec(genre, cible=None, ouvrir=True):
     _noter(f"Mise à jour vers {cible} : essai raté n° {d['echecs']} ({genre}).")
     if not montrer:
         return False
-    _echec = ("Ma mise à jour n'arrive pas à s'installer : Windows ou ton antivirus la bloque sans doute. "
+    _echec = PHRASES_CAUSE.get(cause) or ("Ma mise à jour n'arrive pas à s'installer : Windows ou ton antivirus la bloque sans doute. "
               "J'ai ouvert le Bloc-notes avec la marche à suivre pour la débloquer, et la ligne à coller est déjà "
               "copiée : Contrôle V.")
     if ouvrir:
@@ -473,7 +588,7 @@ def noter_echec(genre, cible=None, ouvrir=True):
         except Exception:
             pass
         try:
-            _ouvrir_aide(texte_aide_blocage(genre))
+            _ouvrir_aide(texte_aide_blocage(genre, cause, d.get("diagnostic")))
         except Exception as erreur:
             _noter("Bloc-notes impossible :", erreur)
     return True
@@ -552,6 +667,28 @@ def sauvegarder_version(cible=None):
         return 0
 
 
+def _ecrire_installateur(programme):
+    """Télécharge l'installateur dans `programme` et le contrôle (forme, taille, empreinte signée). Lève une erreur sinon."""
+    requete = urllib.request.Request(_installateur or INSTALLATEUR, headers={"User-Agent": "Jarvis"})
+    with urllib.request.urlopen(requete, timeout=60) as r, open(programme, "wb") as f:
+        f.write(r.read())
+    with open(programme, "rb") as f:                   # FileNotFoundError ici : le fichier écrit a disparu (antivirus ?)
+        if f.read(2) != b"MZ" or os.path.getsize(programme) < 50_000:
+            raise ValueError("le fichier téléchargé n'est pas l'installateur")
+    if controler_empreinte(programme):
+        _noter("Mise à jour : empreinte SHA-256 de l'installateur vérifiée.")
+
+
+def _installateur_tourne():
+    """2.02 : un Installer-Jarvis*.exe est-il en train de tourner ? (alors son fichier est verrouillé, c'est normal)"""
+    try:
+        sortie = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Installer-Jarvis*", "/FO", "CSV", "/NH"], capture_output=True,
+                                text=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+        return "installer-jarvis" in (sortie.stdout or "").lower()
+    except Exception:
+        return True            # on ne sait pas : on garde le comportement prudent d'avant (rien n'est relancé)
+
+
 def installer():
     """Télécharge l'installateur de la dernière version et le lance en mode « mise à jour », sans question.
     Renvoie la phrase à dire."""
@@ -578,27 +715,54 @@ def installer():
         _noter(f"Mise à jour : manifeste signé vérifié (clé {_m.get('_cle')}, {len(_m.get('code') or {})} fichiers).")
     except Exception as erreur:
         return _refuser_signature(cible, erreur)
+    for ancien in glob.glob(os.path.join(dossier, "Installer-Jarvis-*.exe")):       # 2.02 : les fichiers à autre nom d'avant
+        try:
+            if time.time() - os.path.getmtime(ancien) > 86400:
+                os.remove(ancien)
+        except OSError:
+            pass
+    erreur_dl = None
     try:
-        requete = urllib.request.Request(_installateur or INSTALLATEUR, headers={"User-Agent": "Jarvis"})
-        with urllib.request.urlopen(requete, timeout=60) as r, open(programme, "wb") as f:
-            f.write(r.read())
-        with open(programme, "rb") as f:
-            if f.read(2) != b"MZ" or os.path.getsize(programme) < 50_000:
-                raise ValueError("le fichier téléchargé n'est pas l'installateur")
-        if controler_empreinte(programme):
-            _noter("Mise à jour : empreinte SHA-256 de l'installateur vérifiée.")
+        _ecrire_installateur(programme)
+    except Exception as e:
+        erreur_dl = e
+    if isinstance(erreur_dl, PermissionError) and not _installateur_tourne():
+        # 2.02 : aucun installateur ne tourne : le fichier est tenu par autre chose (un antivirus qui l'analyse, un reste
+        # d'un essai précédent). On le télécharge sous un autre nom plutôt que de rester bloqué sur « Permission denied ».
+        programme = os.path.join(dossier, f"Installer-Jarvis-{int(time.time())}.exe")
+        _noter("Mise à jour : le fichier habituel est tenu par autre chose, nouvel essai sous un autre nom.")
+        erreur_dl = None
+        try:
+            _ecrire_installateur(programme)
+        except Exception as e:
+            erreur_dl = e
+    try:
+        if erreur_dl is not None:
+            raise erreur_dl
     except Exception as erreur:
-        if isinstance(erreur, PermissionError):        # 2.0 : fichier déjà utilisé (installateur déjà lancé) : pas la connexion
+        if isinstance(erreur, PermissionError) and _installateur_tourne():   # 2.0 : installateur déjà lancé : pas la connexion
             lancee = False
             _noter("Mise à jour : le fichier de l'installateur est déjà utilisé, rien n'est relancé :", erreur)
             return ("Le fichier de la mise à jour est déjà utilisé, sans doute par une mise à jour déjà en cours. "
                     "Attends une minute : si je ne redémarre pas, redemande-le-moi.")
+        if isinstance(erreur, PermissionError):
+            # 2.02 : bloqué même sous un autre nom, sans installateur qui tourne : Windows ou un antivirus tient le
+            # fichier. Ce n'est pas la connexion : on le dit, et l'essai raté compte pour l'aide (cause « droits »).
+            lancee = False
+            _noter("Mise à jour : fichier bloqué même sous un autre nom :", erreur)
+            if noter_echec("telechargement", cible, cause="droits"):
+                return echec_a_dire()
+            return ("Le fichier de la mise à jour est déjà utilisé ou bloqué par autre chose sur ton PC, souvent un "
+                    "antivirus qui l'analyse. Réessaie dans quelques minutes, ou redémarre l'ordinateur.")
         if isinstance(erreur, ValueError) and re.search(r"empreinte|manifeste", str(erreur)):
             return _refuser_signature(cible, erreur)        # installateur différent de celui qui est signé
         _telechargement_rate = True
         _noter("Téléchargement de la mise à jour impossible :", erreur)
-        if noter_echec("telechargement", cible):
+        cause = _cause_de(erreur)
+        if noter_echec("telechargement", cible, cause=cause):
             return echec_a_dire()
+        if cause == "disque":
+            return "Je n'arrive pas à télécharger la mise à jour : il n'y a presque plus de place sur ton disque."
         return "Je n'arrive pas à télécharger la mise à jour. Vérifie la connexion Internet, puis redemande-le-moi."
     try:
         with open(FICHIER_SUIVI, "w", encoding="utf-8") as f:
@@ -1013,7 +1177,10 @@ def explication_echec_maj():
     n = int(d.get("echecs", 0) or 0)
     if n:
         vers = d.get("vers", "?")
-        cause = ("le téléchargement a échoué : souvent la connexion Internet, ou un antivirus qui supprime le fichier"
+        precise = {"disque": "il n'y a presque plus de place libre sur le disque", "droits": "Windows refuse d'écrire mon fichier "
+                   "de mise à jour", "reseau": "je n'arrive pas à joindre github.com", "antivirus": "le fichier téléchargé a disparu, "
+                   "sans doute retiré par un antivirus"}.get(d.get("cause") or "")
+        cause = (precise if precise else "le téléchargement a échoué : souvent la connexion Internet, ou un antivirus qui supprime le fichier"
                  if d.get("dernier") == "telechargement" else
                  "l'installation s'est lancée sans aller au bout : souvent Windows ou un antivirus qui bloque le fichier")
         return (f"La mise à jour vers la version {vers} a raté {n} fois ; dernière cause notée : {cause}. "
@@ -1022,8 +1189,16 @@ def explication_echec_maj():
             "dans mon dossier. Dis « mets-toi à jour » pour réessayer.")
 
 
+_ROUVRIR_NOTE = re.compile(r"\b(rouvre|rouvrir|ouvre|ouvrir|affiche|afficher|montre|montrer|remets?|relis?)\b.{0,25}"
+                           r"\b(note|étapes|etapes|message)\b.{0,25}\b(de tonyn?io|de tony nio|de tony|du créateur|du createur|"
+                           r"de mon créateur|de mon createur)\b|\brouvre la note\b", re.I)
+
+
 def commande(t, demander_confirmation):
     """Renvoie la phrase à dire, ou None. demander_confirmation(action) prépare l'attente d'un « oui »."""
+    if _ROUVRIR_NOTE.search(t):                       # 2.02 : la note du créateur (une fiche d'aide reçue) s'ouvre de nouveau
+        import jarvis_chat
+        return jarvis_chat.rouvrir_note()
     t = t.replace("’", "'")
     if (_AUTRE_MAJ.search(t) and not _MAJ_DE_JARVIS.search(t) and not _MAJ_SANS_AMBIGUITE.search(t)):
         return None

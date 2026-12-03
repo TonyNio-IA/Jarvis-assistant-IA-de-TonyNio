@@ -34,7 +34,9 @@ PASSAGERS = ("annonces_historique.json", "annonces_vues.json", "astuce_ia.txt", 
              "ateliers_en_cours.json", "chat_assistance.json", "disque.json", "jarvis_en_vie.txt",
              "mise_a_jour_echecs.json", "nom_appel_demande.json", "obsidian_auto.json", "rapports_journal.jsonl",
              "reseau_max.txt", "retour_version.json", "signature_refusee.json", "taches_fond.json",
-             "battement.txt", "agenda_veille.date", "point_du_jour.date", "documents_index.db")
+             "battement.txt", "agenda_veille.date", "point_du_jour.date", "documents_index.db",
+             # 2.02 : la dernière fiche d'aide reçue du créateur (et sa copie ouverte dans le Bloc-notes, dans TEMP)
+             "note_createur.txt", "Jarvis-note-de-Tonynio.txt")
 # Secrets : jamais recopiés sur le Bureau ni dans une sauvegarde (effacés à la désinstallation, à redonner ensuite)
 SECRETS = ("cle_api.txt",)
 # raccourci « démarrage désactivé » : gardé sur place, jamais recopié (l'installateur ne reprend aucun raccourci)

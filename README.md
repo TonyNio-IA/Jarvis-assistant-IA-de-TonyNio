@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.01**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.02**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -49,6 +49,15 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Système** : démarrage avec Windows, sauvegarde et restauration, et « Par défaut » pour tout remettre comme à l'installation (sans toucher aux profils, mémoires et voix).
 - **Rapports** : aider à améliorer Jarvis (rien, rapport technique ou complet), « Signaler un problème », « Proposer une amélioration », « Voir ce qui partirait » et « Effacer mes données ». Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.02
+
+- **Mise à jour bloquée : Jarvis cherche pourquoi** : si une mise à jour échoue, il regarde la cause (place sur le disque, droits, connexion, antivirus) et, si le fichier téléchargé était bloqué, il réessaie tout seul sous un autre nom.
+- **Une fiche d'aide du créateur, sur ton PC** : quand le créateur t'aide par le tchat, il peut t'envoyer une fiche qui s'ouvre dans une note sur ton PC. Pour la relire, dis : « rouvre la note de Tonynio ».
+- **Plus de demandes faites sans IA** : Jarvis comprend tout seul de nouvelles façons de dire les choses (changer de voix, la mémoire RAM, Gemini, résumer les mails, la météo, les calculs, « active Discord », les recherches sur Chrome, « je m'appelle… », « fais la mise à jour », les blagues…).
+- **Plus de « FAIRE: » lu à voix haute** : quand Gemini demande une action à Jarvis, l'action est faite et cette ligne n'est plus prononcée.
+- **Assistants : la vraie raison** : quand un assistant ne répond pas, Jarvis dit pourquoi (injoignable, trop lent, en panne, ou programme fermé sur le PC).
+- **Tout ce qui était dans la 2.01.**
 
 ## Nouveau en 2.01
 
@@ -997,6 +1006,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.02 | Mise à jour bloquée : la cause est cherchée et le téléchargement réessayé autrement ; fiche d'aide du créateur ouverte en note sur le PC ; plus de demandes faites sans IA ; « FAIRE: » plus jamais lu à voix haute ; vraie raison quand un assistant ne répond pas ; reprend tout le contenu de la 2.01. |
 | 2.01 | Une mise à jour déjà en cours n'est pas relancée ; plus d'idées de phrases à essayer ; chaîne YouTube du créateur affichée une phrase sur six ; micro coupé et jauges à 90 % ou plus qui scintillent ; rapports plus lisibles ; reprend tout le contenu de la 2.0. |
 | 2.0 | Jarvis 2, réécrit en entier (mêmes fonctions, code plus propre et plus rapide) ; il t'appelle par ton prénom ; l'assistant et Jarvis ne font qu'un ; il apprend tout seul les phrases que tu redis autrement ; mémoire qui retient d'elle-même ; propositions ; mieux compris ; prêt en 3 secondes ; moins de fausses alertes de disque ; reprend tout le contenu de la 1.85. |
 | 1.85 | Recherche approfondie vérifiée ; prix, actualités, comparaisons et veille en local ; routines programmées ; deuxième nom d'appel ; boutons des fenêtres ; choix du micro et des haut-parleurs ; Obsidian installé et désinstallé avec Jarvis ; PC modestes en mode léger ; demandes des rapports comprises en local ; Réglages mieux rangés ; questionnaire refait ; rapports plus utiles ; reprend tout le contenu de la 1.84. |

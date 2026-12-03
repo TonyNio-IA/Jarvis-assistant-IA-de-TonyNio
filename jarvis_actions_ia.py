@@ -18,6 +18,10 @@ import re
 
 MAX_ACTIONS = 3
 _LIGNE = re.compile(r"^[ \t]*FAIRE[ \t]*:[ \t]*(.+?)[ \t]*$", re.I | re.M)
+# 2.02 (rapport du PC 4c2f22, 03/12/2026) : Gemini a écrit la ligne au bout d'une phrase, « ... je passe par Google Gemini.
+# FAIRE: ouvre Discord », sans retour à la ligne : elle était lue à voix haute au lieu d'être exécutée. On la reconnaît aussi
+# après une fin de phrase, mais seulement en MAJUSCULES (un « faire : » ordinaire dans une phrase n'est jamais une action).
+_EN_LIGNE = re.compile(r"(?<=[.!?…»)\]])[ \t]+FAIRE[ \t]*:[ \t]*(.+?)[ \t]*$", re.M)
 _PROPRE = re.compile(r"^[\s«\"'`*-]+|[\s»\"'`*.]+$")
 
 CONSIGNE = (
@@ -43,7 +47,8 @@ def consigne():
 def lignes(reponse):
     """Les commandes demandées par l'IA (au plus MAX_ACTIONS), dans l'ordre."""
     sortie = []
-    for brut in _LIGNE.findall(str(reponse or "")):
+    texte = str(reponse or "")
+    for brut in _LIGNE.findall(texte) + _EN_LIGNE.findall(_LIGNE.sub("", texte)):
         commande = _PROPRE.sub("", brut)
         if 2 <= len(commande) <= 200 and commande.lower() not in (c.lower() for c in sortie):
             sortie.append(commande)
@@ -52,7 +57,9 @@ def lignes(reponse):
 
 def retirer(reponse):
     """La réponse sans ses lignes FAIRE (ce qui sera dit)."""
-    texte = _LIGNE.sub("", str(reponse or ""))
+    texte = _EN_LIGNE.sub("", _LIGNE.sub("", str(reponse or "")))
+    # filet : un reste « FAIRE: » (mal formé) n'est jamais lu à voix haute
+    texte = re.sub(r"(?:^|[ \t])FAIRE[ \t]*:[^\n]*", "", texte)
     return re.sub(r"\n{3,}", "\n\n", texte).strip()
 
 

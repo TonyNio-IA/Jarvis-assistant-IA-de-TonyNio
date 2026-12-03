@@ -206,6 +206,57 @@ INTEGREES = (
     # « éteins le micro » entendu « et t'es le micro », « étène le micro », « était le micro » (toute la demande, 30/11/2026)
     (r"^(\W*(?:jarvis\W+)?)(?:et t'es|et tes|et t'est|étène|éténe|étaine|éteine|était|été|et teins|et thé|éteint) "
      r"(?:le |ton |mon )?micro(\W*)$", r"\1éteins le micro\2"),
+    # ---------- 2.02 : phrases réelles des rapports du 03/12/2026 (PC 15a292, 350f7d, 4c2f22, a98596, ad0a20) ----------
+    # « voix » écrit « voi », « vois », « voie » ; « femme » écrit « fezmme » (seulement avec voix)
+    # (jamais seul : « la voie lactée », « changement de voie » restent tels quels)
+    (r"\b(prends?|prend|change|changes|mets|met) (une|ta|d'autre|une autre) (?:voi|vois|voie|voit)\b", r"\1 \2 voix"),
+    (r"\b(prends?|prend|change|changes|mets|met) (la|de) (?:voi|vois|voit)\b", r"\1 \2 voix"),   # (« change de voie » : une route)
+    (r"\b(?:voi|vois|voie|voit) (de femme|de fezmme|d'homme|de fille|féminine|feminine|masculine)\b", r"voix \1"),
+    (r"\b(voix (?:de |d')?)(?:fezmme|femmme|femmes|fame|famme)\b", r"\1femme"),
+    # « optimise ma RAM » entendu « optimise ma arme / ma rame »
+    (r"\b(optimise|optimiser|libère|libere|libérer|nettoie|nettoyer|vide|vider|accélère|accelere|allège|allege)(?:[- ]moi)? "
+     r"(?:ma|mon|la|le) (?:arme|armes|rame|rames|rhum)\b", r"\1 ma ram"),
+    # « Gemini » entendu « gimine », « jimini » ; « branche Gemini » entendu « broche gimine »
+    (r"\b(?:gimine|gimini|gimmini|jimini|gémine|gemine|jémini|djemini|gémini)\b", "gemini"),
+    (r"^(\W*(?:jarvis\W+)?)(?:broche|brache|bronche|branché|branchez|branches|brancher) (gemini)\b", r"\1branche \2"),
+    # « résume-moi mes mails » entendu « résume-moi m'aile », « résumons les mains »
+    (r"\b(résume|resume|lis|lit|relis)[- ]moi (?:m'aile|m'ailes|m'elle|m'elles|mes ailes|mes elles|mes aile)\b", r"\1 mes mails"),
+    (r"^(\W*(?:jarvis\W+)?)résumons (?:les|mes) (?:mains|mails)\b", r"\1résume mes mails"),
+    # « quel temps fait-il » entendu « quel métod il fait » (toute la demande)
+    (r"^(\W*(?:jarvis\W+)?)quel(?:le)? (?:m[ée]tod|m[ée]tode|m[ée]thode|m[ée]tau|m[ée]teau|m[ée]tro)s? (?:il )?fait\W*$",
+     r"\1quel temps fait-il"),
+    # « combien font deux plus deux » entendu « ... deux plus de » (calcul seulement, fin de phrase)
+    (r"^(\W*(?:jarvis\W+)?(?:combien (?:font|fait|ça fait|ca fait)|ça fait combien|ca fait combien|calcule)\b.*\b(?:plus|moins|fois)) de(\W*)$",
+     r"\1 deux\2"),
+    # « active Discord » = « ouvre Discord » (une application) ; jamais pour un réglage (« active le Bluetooth », « active le mode nuit »)
+    (r"^(\W*(?:jarvis\W+)?)active (?!(?:le|la|les|l'|mon|ma|mes|un|une|des|du|ton|ta|tes|ce|cette)\b)"
+     r"(?!(?:bluetooth|wi-?fi|mode|micro|son|sourdine|nuit|avion|localisation|partage|hotspot|rapports?|gemini|claude|"
+     r"conversation|voix|r[ée]veil|alarme|minuteur|rappel|lumi[eè]re|lampe|cam[ée]ra|vpn|pare-feu|[ée]conomie|[ée]cran|"
+     r"clavier|souris|notifications?|ne pas|veille|chauffage|alertes?|sons?|ia|assistants?)\b)"
+     r"(?=[\w'.-]+(?:\s+[\w'.-]+){0,2}\W*$)", r"\1ouvre "),
+    # « Internet » entendu « intenette », « internette »
+    (r"\b(?:intenette|internette|internète|intenet|inthernet)\b", "internet"),
+    # « fais une recherche sur Chrome » (sans dire quoi) : ouvre Google
+    (r"^(\W*(?:jarvis\W+)?)(?:fais|fait|lance|lances|faire|ouvre)(?: une| la)? recherche (?:sur|dans|avec) (?:google )?chrome(\W*)$",
+     r"\1ouvre google\2"),
+    # « cherche X sur Chrome / sur Internet » = recherche Google de X
+    (r"^(\W*(?:jarvis\W+)?(?:cherche|recherche)\s.+?)\s+(?:sur|dans|avec) (?:google chrome|chrome|internet|le navigateur|"
+     r"mon navigateur|edge|firefox)(\W*)$", r"\1 sur google\2"),
+    # « ouvre le site de X sur Chrome » : le navigateur n'est pas un mot à chercher
+    (r"^(\W*(?:jarvis\W+)?(?:ouvre|va sur|affiche)\s.+?)\s+(?:sur|dans|avec) (?:google chrome|chrome)(\W*)$", r"\1\2"),
+    # « appelle-moi Paul » écrit « appel moi », « je m'appelle Paul », « mon prénom est Paul »
+    (r"^(\W*(?:jarvis\W+)?)(?:appel|appele|appell|apelle)[- ]moi\s+(?=\w)(?!dans\b|demain\b|à\b|a\b|ce\b|quand\b|pour\b)", r"\1appelle-moi "),
+    (r"^(\W*(?:jarvis\W+)?)(?:je m'appelle|je mappelle|je m'appel|je mappel|mon prénom est|mon prénom c'est|mon prenom est)\s+"
+     r"(?!comment\b|qui\b|quoi\b|pas\b|plus\b|aussi\b|comme\b)(?=[\wÀ-ÿ'-]+(?:\s+[\wÀ-ÿ'-]+)?\W*$)", r"\1appelle-moi "),
+    # « fais ma mise à jour » = « mets-toi à jour » (Jarvis lui-même ; pas « la mise à jour de Windows »)
+    (r"^(\W*(?:jarvis\W+)?)(?:est-ce que tu peux |tu peux |peux-tu |pourrais-tu |tu pourrais )?(?:faire|fais|lancer|lance|faites)"
+     r"(?: la| ma| ta| une)? mise (?:à|a) jour(?: de jarvis| de toi)?\W*$", r"\1mets-toi à jour"),
+    # « raconte une blague » entendu « finite une blague »
+    (r"^(\W*(?:jarvis\W+)?)(?:finite|finit|finis|fini|finie) (une blague|une devinette|une histoire)\b", r"\1raconte \2"),
+    # « pose-moi une question » : une devinette (sans Claude)
+    (r"^(\W*(?:jarvis\W+)?)pose[- ]moi une question\W*$", r"\1pose-moi une devinette"),
+    # « éteins-toi » entendu « étend-toi », « étant toi »
+    (r"^(\W*(?:jarvis\W+)?)(?:étend|étends|étant|étang|et teins)[- ]toi(\W*)$", r"\1éteins-toi\2"),
 )
 
 # seulement dans une phrase de minuteur

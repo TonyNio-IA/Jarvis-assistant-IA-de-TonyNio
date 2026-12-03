@@ -421,6 +421,23 @@ def gemini_seul_a_sa_limite():
     return None
 
 
+def _pourquoi_pause(c):
+    """3/12 (rapport du PC ad0a20 : « Autre (compatible OpenAI) ne répondait pas ») : la vraie cause de la pause,
+    lue dans la dernière erreur, pour que l'utilisateur (et le rapport) sachent quoi corriger."""
+    e = str(c.get("derniere_erreur", ""))
+    if "limite" in e:
+        return "a atteint sa limite"
+    if "Impossible de joindre" in e:
+        if sur_ce_pc(c):
+            return "est injoignable (le programme sur ce PC est-il ouvert ?)"
+        return "est injoignable (vérifie Internet et son adresse)"
+    if "trop de temps" in e:
+        return "met trop de temps à répondre"
+    if "problème en ce moment" in e:
+        return "a un problème en ce moment"
+    return "ne répondait pas"
+
+
 def pourquoi_indisponible():
     """Phrase simple qui dit pourquoi aucun assistant branché ne peut répondre maintenant (désactivé après une clé
     refusée, en pause après une limite ou une panne, accord pas donné...). « » s'il n'y a aucun compte, ou si un compte
@@ -439,7 +456,7 @@ def pourquoi_indisponible():
             elif not c.get("actif", True):
                 raisons.append(f"{nom} est désactivé" + (", sa clé a été refusée" if "clé" in str(c.get("derniere_erreur", "")) else ""))
             elif c.get("pause_jusqua", 0) > maintenant:
-                pourquoi = "a atteint sa limite" if "limite" in str(c.get("derniere_erreur", "")) else "ne répondait pas"
+                pourquoi = _pourquoi_pause(c)
                 raisons.append(f"{nom} {pourquoi}, je le réessaie dans {_minutes(c['pause_jusqua'] - maintenant)}")
             elif not (d.get("consentement") or sur_ce_pc(c)):
                 raisons.append(f"{nom} attend ton accord pour l'envoi des questions")
@@ -500,8 +517,11 @@ def _requete(c, chemin, corps=None, delai=DELAI_REPONSE_S):
             raise Erreur("panne", "Le service a un problème en ce moment.")
         raise Erreur("autre", f"Le service a refusé la demande (code {code}). {detail[:120]}")
     except urllib.error.URLError as e:
+        if sur_ce_pc(c):
+            raise Erreur("adresse", "Impossible de joindre le service sur ce PC : vérifie que le programme "
+                                    "(Ollama, LM Studio…) est bien ouvert, et son adresse.")
         raise Erreur("adresse", "Impossible de joindre le service : vérifie ta connexion Internet "
-                                "(ou, pour Ollama, qu'il est bien ouvert).")
+                                "et l'adresse du service.")
     except TimeoutError:
         raise Erreur("panne", "Le service met trop de temps à répondre.")
     except (ValueError, OSError):
