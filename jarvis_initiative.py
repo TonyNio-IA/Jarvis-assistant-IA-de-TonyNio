@@ -169,6 +169,12 @@ def _vous():
 def _empeche(enfant=False, invite=False):
     if enfant or invite:
         return True
+    try:                                     # 2.04 : pas de proposition pendant le mode jeu
+        import jarvis_mode_jeu
+        if jarvis_mode_jeu.actif():
+            return True
+    except Exception:
+        pass
     try:
         import jarvis_enfant
         import jarvis_extras

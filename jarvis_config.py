@@ -15,9 +15,28 @@ import os
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
 
 
+# Essais seulement (jamais chez un utilisateur) : avec JARVIS_DONNEES_ESSAI=<dossier provisoire>, les fichiers de données
+# (.json, .txt, .db…) sont lus et écrits dans ce dossier, où ils sont copiés à la première demande. Les vrais fichiers
+# de Jarvis ne sont donc jamais modifiés par un essai, et plusieurs essais peuvent tourner en même temps.
+_DONNEES_ESSAI = os.environ.get("JARVIS_DONNEES_ESSAI") or ""
+_EXT_DONNEES = (".json", ".jsonl", ".db", ".txt", ".ini", ".csv", ".tmp", ".bak")
+
+
 def chemin(*morceaux):
     """Chemin d'un fichier ou d'un dossier de Jarvis (à côté de ses programmes)."""
-    return os.path.join(DOSSIER, *morceaux)
+    vrai = os.path.join(DOSSIER, *morceaux)
+    if _DONNEES_ESSAI and morceaux and os.path.splitext(vrai)[1].lower() in _EXT_DONNEES:
+        copie = os.path.join(_DONNEES_ESSAI, *morceaux)
+        try:
+            if not os.path.exists(copie):
+                os.makedirs(os.path.dirname(copie), exist_ok=True)
+                if os.path.isfile(vrai):
+                    import shutil
+                    shutil.copy2(vrai, copie)
+            return copie
+        except OSError:
+            return vrai
+    return vrai
 
 
 from jarvis_donnees import lire_json   # noqa: E402  (après chemin : jarvis_donnees s'en sert)

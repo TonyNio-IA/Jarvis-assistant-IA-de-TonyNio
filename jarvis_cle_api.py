@@ -6,7 +6,8 @@ Pourquoi : le forfait Max donne un crédit API mensuel. Il ne sert que dans le m
 avec une clé de la Console. Sans clé, rien ne change : Jarvis utilise l'abonnement Claude comme avant.
 Une clé API se facture à l'usage : le message de la fenêtre le dit clairement.
 
-Où est la clé : dans cle_api.txt (dossier de Jarvis), sur ce PC seulement. Elle n'est jamais dite à voix haute, jamais
+Où est la clé : depuis la 2.04, dans le coffre de Windows (Gestionnaire d'identification), sur ce PC seulement ;
+avant, et encore si le coffre ne marche pas : dans cle_api.txt (dossier de Jarvis). Elle n'est jamais dite à voix haute, jamais
 écrite dans le journal, jamais envoyée dans un rapport, et le fichier est exclu de GitHub (.gitignore).
 Si la clé échoue (refusée, crédit épuisé, limite), jarvis_claude.py repasse tout seul sur l'abonnement pendant 30 minutes.
 
@@ -17,6 +18,7 @@ Si la clé échoue (refusée, crédit épuisé, limite), jarvis_claude.py repass
   « c'est quoi la clé API de Jarvis ? »   -> explication
 """
 
+import hashlib
 import json
 import os
 import queue
@@ -47,11 +49,59 @@ def cle_valide(texte):
     return bool(_MOTIF_CLE.fullmatch((texte or "").strip()))
 
 
-def lire():
-    """La clé enregistrée, ou "" (fichier absent, vide ou sans clé)."""
+# --- le coffre de Windows (2.04) --------------------------------------------------------------------------------
+# La clé n'est plus gardée en clair dans cle_api.txt : elle est rangée dans le Gestionnaire d'identification de Windows
+# (jarvis_coffre), lisible seulement par le compte Windows de l'utilisateur. Une clé trouvée dans le fichier (ancienne
+# version, ou collée à la main) est rangée au coffre, relue pour vérifier, puis effacée du fichier. Si le coffre ne
+# marche pas sur ce PC, rien ne change : la clé reste dans le fichier, comme avant.
+CIBLE_COFFRE = "Jarvis-Cle-API-" + hashlib.sha1(os.path.normcase(DOSSIER).encode("utf-8")).hexdigest()[:8]
+NOTE_COFFRE = ("# La clé est rangée dans le Gestionnaire d'identification de Windows (plus sûr que ce fichier).\n"
+               "# Une clé collée ici sera rangée au même endroit, puis effacée de ce fichier.\n")
+_FICHIER_D_ORIGINE = FICHIER
+_coffre_force = None          # essais : True ou False pour imposer ; None = décision normale
+
+
+def _coffre_actif():
+    if _coffre_force is not None:
+        return bool(_coffre_force)
+    if os.name != "nt" or FICHIER != _FICHIER_D_ORIGINE:
+        return False
+    return not any(os.environ.get(nom) for nom in ("JARVIS_SANS_COFFRE", "JARVIS_DONNEES_ESSAI", "JARVIS_SANS_VOIX", "JARVIS_STYLE_ESSAI", "JARVIS_JOURNAL_ESSAI"))
+
+
+def _coffre():
+    import jarvis_coffre
+    return jarvis_coffre
+
+
+def _lire_coffre():
     try:
-        if os.path.exists(FICHIER):
-            with open(FICHIER, encoding="utf-8-sig") as f:
+        cle = (_coffre().lire(CIBLE_COFFRE) or "").strip()
+        return cle if cle_valide(cle) else ""
+    except Exception:
+        return ""
+
+
+def _ranger_au_coffre(cle):
+    """Vrai si Windows a accepté la clé ET qu'elle se relit à l'identique."""
+    try:
+        coffre = _coffre()
+        return bool(coffre.ranger(CIBLE_COFFRE, "cle-api", cle)) and (coffre.lire(CIBLE_COFFRE) or "").strip() == cle
+    except Exception:
+        return False
+
+
+def _vider_fichier(chemin):
+    with open(chemin, "w", encoding="utf-8", newline="\r\n") as f:
+        f.write(ENTETE + NOTE_COFFRE)
+
+
+def _lire_fichier(chemin=None):
+    """La clé écrite dans cle_api.txt, ou "" (fichier absent, vide ou sans clé)."""
+    chemin = chemin or FICHIER
+    try:
+        if os.path.exists(chemin):
+            with open(chemin, encoding="utf-8-sig") as f:
                 for ligne in f:
                     ligne = ligne.strip()
                     if cle_valide(ligne):
@@ -59,6 +109,22 @@ def lire():
     except Exception:
         pass
     return ""
+
+
+def lire():
+    """La clé enregistrée, ou "". Une clé encore dans le fichier passe au coffre (puis est effacée du fichier)."""
+    cle = _lire_fichier()
+    if not _coffre_actif():
+        return cle
+    if cle:
+        if _ranger_au_coffre(cle):
+            try:
+                _vider_fichier(FICHIER)
+                print("Clé API : rangée dans le coffre de Windows et effacée de cle_api.txt.")
+            except Exception:
+                pass
+        return cle
+    return _lire_coffre()
 
 
 def _reserver_au_compte(chemin):
@@ -79,6 +145,10 @@ def enregistrer(cle, dossier_fichier=None):
     if not cle_valide(cle):
         raise ValueError("forme de clé invalide")
     chemin = dossier_fichier or FICHIER
+    if not dossier_fichier and _coffre_actif() and _ranger_au_coffre(cle):      # 2.04 : au coffre, pas dans le fichier
+        _vider_fichier(chemin)
+        _reserver_au_compte(chemin)
+        return
     tmp = chemin + ".tmp"
     with open(tmp, "w", encoding="utf-8", newline="\r\n") as f:
         f.write(ENTETE + cle + "\n")
@@ -98,6 +168,12 @@ def retirer(dossier_fichier=None):
                 f.write(ENTETE)
     except Exception:
         pass
+    if not dossier_fichier and _coffre_actif():          # 2.04 : la clé du coffre s'en va aussi
+        try:
+            if _lire_coffre():
+                avait = bool(_coffre().retirer(CIBLE_COFFRE)) or avait
+        except Exception:
+            pass
     return avait
 
 

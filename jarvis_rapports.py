@@ -1480,6 +1480,10 @@ def construire_rapport():
         "voix": _bilan_voix(par_genre["voix"]),
         # appareils demandés que Jarvis ne pilote pas encore : leur type et le nombre de demandes, rien d'autre
         "appareils_non_geres": dict(collections.Counter(str(e.get("quoi")) for e in par_genre["appareil_non_gere"])),
+        # 2.04 : tentatives bloquées par la sécurité : date, source, type et SORTE d'action. Jamais le contenu.
+        "securite": {"nombre": len(par_genre["securite"]),
+                     "par_type": dict(collections.Counter(str(e.get("type")) for e in par_genre["securite"])),
+                     "details": [{k: e.get(k) for k in ("t", "source", "type", "action")} for e in par_genre["securite"][-60:]]},
     }
     rapport["versions"] = dict(collections.Counter(e.get("version") for e in ev if e.get("version")))
     try:

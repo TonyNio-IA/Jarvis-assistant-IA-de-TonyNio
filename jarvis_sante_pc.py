@@ -580,7 +580,7 @@ _ACCELERER = re.compile(
     r"(?:que|quoi) (?:dois[- ]je|je dois|faut[- ]il|il faut) (?:changer|ameliorer|faire)|qu'est-ce que je dois changer|"
     r"qu'est[- ]ce que (?:je )?(?:peux|pourrais|pourrait) (?:ameliorer|changer|upgrader|optimiser|accelerer)|"
     r"(?:que|quoi) (?:peux|pourrais)[- ]je (?:ameliorer|changer|upgrader|optimiser|accelerer)|comment (?:puis[- ]je|je peux) (?:ameliorer|optimiser|accelerer)|"
-    r"qu'est ce que je dois changer|liberer? (?:de la )?(?:ram|memoire)|"
+    r"qu'est ce que je dois changer|liberer? (?:de la |la |ma |de |du |un peu de )?(?:ram|memoire)(?: vive)?|"
     r"augmenter (?:ma |la )?(?:ram|memoire)(?: disponible| libre| vive)?|plus de (?:ram|memoire) (?:disponible|libre))\b")
 _FAIBLE = re.compile(r"\b(?:composant|piece|element|point|maillon)s? (?:le |la )?(?:plus )?faibles?\b|\bpoint faible\b|"
                      r"\bgoulot\b|\b(?:que|quoi) (?:dois[- ]je|je dois|faut[- ]il) (?:upgrader|ameliorer|changer) en premier\b|\bupgrader\b.{0,20}\ben premier\b|\bqu'est-ce qui (?:limite|bride)\b|\b(?:quoi|que) (?:upgrader|ameliorer en premier|changer en premier)\b")

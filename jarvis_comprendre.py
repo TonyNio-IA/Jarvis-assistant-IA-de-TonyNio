@@ -276,7 +276,7 @@ def _naissance(t, avec_aide):
 # --- conversation de tous les jours
 _AU_REVOIR = re.compile(r"^\W*(?:jarvis\W+)?(?:au revoir|revoir|à plus tard|a plus tard|à plus|à bientôt|a bientôt|à tout à l'heure|"
                         r"à toute|bonne journée|bonne soirée|ciao|tchao|bye|bye bye)(?:\W+jarvis)?\W*$")
-_DORS = re.compile(r"^\W*(?:jarvis\W+)?(?:ferme-toi|éteins-toi|va dormir|va te coucher|dors|endors-toi|ferme jarvis|"
+_DORS = re.compile(r"^\W*(?:jarvis\W+)?(?:met(?:s|tez)?[- ](?:toi|vous) en (?:mode )?(?:veille|pause|stand[- ]?by|sommeil|attente)|mets? tout en (?:veille|stand[- ]?by)|ferme-toi|éteins-toi|va dormir|va te coucher|dors|endors-toi|ferme jarvis|"
                    r"quitte jarvis|éteins jarvis|arrête jarvis|ferme-toi jarvis|éteins-toi jarvis)(?:\W+jarvis)?\W*$")
 _REVEIL = re.compile(r"^\W*(?:(?:jarvis\W*){1,3}|(?:jarvis\W+)?(?:réveille-toi|tu es là|t'es là|es-tu là|tu dors|tu m'entends|tu m'écoutes)(?:\W+jarvis)?\W*\??)$")   # 1.84 : « Jarvis, Jarvis. » (le nom seul, une à trois fois)
 _VERBE_SEUL = re.compile(r"^\W*(?:jarvis\W+)?(ferme|ouvre|lance|mets|cherche|monte|baisse|coupe|joue|affiche)\W*$")
@@ -419,6 +419,18 @@ _DEMANDE_SEULE = re.compile(r"^\W*(?:jarvis\W+)?(?:mets|met|ajoute|cr[ée]e|fais
 
 _REDIS_ADRESSE = re.compile(r"^\W*(?:jarvis\W+)?(?:rappelle|redis|redonne|repete|r[ée]p[èe]te)(?:-moi)?\s+(?:encore\s+)?(?:l'|mon |ma |notre )?adresse"
                             r"(?:\s+(?:encore|de nouveau|une fois de plus|s'il te pla[iî]t))?\W*$", re.I)
+
+
+def dors(t):
+    """2.04 : « mets-toi en pause », « mets tout en standby », « va dormir »… : Jarvis se remet en veille. Regardé en tête
+    des commandes (avant la musique, qui prenait « mets tout en standby » pour une vidéo). Rien d'autre n'est touché."""
+    if not _DORS.match(t or ""):
+        return None
+    _veille["demandee"] = True
+    return _tu("D'accord, je me mets en veille. Dis « Jarvis » pour me réveiller. Pour me fermer complètement : "
+               "clic droit sur le réacteur, puis « Arrêter Jarvis ».",
+               "D'accord, je me mets en veille. Dites « Jarvis » pour me réveiller. Pour me fermer complètement : "
+               "clic droit sur le réacteur, puis « Arrêter Jarvis ».")
 
 
 def repondre(textes, propre, demander_confirmation=None):

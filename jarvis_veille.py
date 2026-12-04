@@ -263,6 +263,12 @@ def un_tour(profil=None, contexte_ok=None, calmes=None):
 
 def a_dire(profil=None):
     """Le nouveau à dire maintenant (une fois), ou None. À appeler après une réponse de Jarvis."""
+    try:                                     # 2.04 : en mode jeu, rien de spontané (gardé pour la fin)
+        import jarvis_mode_jeu
+        if jarvis_mode_jeu.actif():
+            return None
+    except Exception:
+        pass
     if not _contexte_ok():
         return None
     cle = _cle(profil)

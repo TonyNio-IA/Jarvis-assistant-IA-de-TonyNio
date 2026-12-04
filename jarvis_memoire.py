@@ -921,6 +921,23 @@ CONSIGNE_SPONTANEE = (
 _BALISE = re.compile(r"^\s*(RETENIR|OUBLIER)\s*:\s*(.+?)\s*$", re.I | re.M)
 
 
+_DEMANDE_DE_RETENIR = re.compile(r"\b(?:retiens|retenir|souviens|souvenir|m[ée]morise\w*|note[rsz]?|rappelle[- ]toi|"
+                                 r"n'oublie pas|oublie\w*|enregistre\w*|garde\w*|sache)\b", re.I)
+
+
+def _retenir_demande():
+    """La dernière demande de l'utilisateur parlait-elle de retenir ou d'oublier ? (Dans le doute : oui.)"""
+    try:
+        import time
+        import jarvis_rapports
+        derniere = jarvis_rapports._derniere_demande
+        if not derniere.get("texte") or time.time() - float(derniere.get("t") or 0) > 600:
+            return True
+        return bool(_DEMANDE_DE_RETENIR.search(str(derniere["texte"])))
+    except Exception:
+        return True
+
+
 def appliquer_balises(reponse):
     """Claude peut finir sa réponse par « RETENIR: ... » ou « OUBLIER: ... » :
     la mémoire est mise à jour et ces lignes sont retirées de ce que Jarvis dit."""
@@ -930,6 +947,12 @@ def appliquer_balises(reponse):
             # Jarvis 2 : rien n'est retenu, en silence (l'IA retient maintenant aussi d'elle-même : un message
             # « je n'ai rien retenu » surprendrait quelqu'un qui n'avait rien demandé)
             print("Mémoire : rien retenu (la demande portait sur un contenu externe).")
+            jarvis_contenu_externe.signaler("ia", "mémoire protégée après un contenu extérieur", "écriture en mémoire")
+            return _BALISE.sub("", reponse).strip()
+        # 2.04 : l'IA vient de lire Internet ou un fichier avec ses outils : elle ne retient que si la personne l'a demandé
+        if _BALISE.search(reponse) and jarvis_contenu_externe.outil_exterieur_recent() and not _retenir_demande():
+            print("Mémoire : rien retenu (l'IA vient de lire un contenu extérieur et personne ne l'a demandé).")
+            jarvis_contenu_externe.signaler("ia", "mémoire protégée après une lecture de l'IA", "écriture en mémoire")
             return _BALISE.sub("", reponse).strip()
     except Exception as erreur:
         print("Contenu externe :", erreur)

@@ -179,6 +179,7 @@ REGLAGES = [
     ("routines_prog", "Alertes", "Lancer mes routines toutes seules (heure, démarrage, retour après un silence)", "bool",
      "jarvis_routines_prog", "ACTIF_AFFICHE", None),
     ("veille", "Alertes", "Surveiller pour moi des sujets d'actualité (5 au plus)", "bool", "jarvis_veille", "ACTIF_AFFICHE", None),
+    ("mode_jeu_auto", "Alertes", "Mode jeu automatique : me faire discret quand un jeu est lancé", "bool", "jarvis_mode_jeu", "AUTO", None),
     ("boutons_windows", "Système", "Lire et cliquer les boutons des fenêtres Windows (avec ton accord à chaque clic)", "bool",
      "jarvis_boutons", "ACTIF", None),
 ]
@@ -212,6 +213,11 @@ AIDES = {
               "le nouveau à ta prochaine demande : le titre et le journal, rien d'autre. Propre à chaque profil, jamais en mode enfant "
               "ni invité, jamais pendant les heures calmes. Éteinte tant que tu ne l'as pas activée.",
     "niveau_alertes": "« jaune » annonce tout, « rouge » seulement les alertes les plus graves.",
+    "mode_jeu_auto": "Quand un jeu reste au premier plan une trentaine de secondes, Jarvis passe en mode jeu : il ne dit plus rien "
+                     "de lui-même (sauf tes rappels, minuteurs, alarmes et alertes météo), n'écoute que son nom et son réacteur se "
+                     "fait sobre. Il reprend une minute après la fermeture du jeu et te dit alors ce qu'il a gardé. Il ne touche ni "
+                     "au jeu ni à Windows. À la voix, à tout moment : « active le mode jeu », « fin du mode jeu ». "
+                     "Coupé tant que tu ne l'as pas activé.",
     "alertes_materiel": "Jarvis te dit quel programme ralentit le PC (processeur à fond depuis 5 minutes, mémoire presque pleine). "
                         "Au plus deux fois par jour, jamais la nuit. Coupé tant que tu ne l'as pas activé.",
 }
@@ -1973,7 +1979,7 @@ def _construire():
             r = next(x for x in REGLAGES if x[0] == c)
             reglage(c, r[2], r[3], r[6], "Alertes")
         section("Automatismes")
-        for c in ("routines_prog", "veille"):
+        for c in ("routines_prog", "veille", "mode_jeu_auto"):
             r = next(x for x in REGLAGES if x[0] == c)
             reglage(c, r[2], r[3], r[6], "Alertes")
         remise_page("Alertes", (), page_alertes)

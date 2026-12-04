@@ -710,6 +710,29 @@ def _installateur_tourne():
         return True            # on ne sait pas : on garde le comportement prudent d'avant (rien n'est relancé)
 
 
+INSTALLATEUR_BLOQUE_S = 1200       # une installation dure une à deux minutes : au bout de 20, l'installateur est bloqué
+
+
+def _arreter_installateur_bloque():
+    """2.04 (rapport du PC b5c708, 04/12/2026) : un Installer-Jarvis resté ouvert depuis plus de 20 minutes garde le
+    fichier verrouillé et empêche toute mise à jour (« fichier déjà utilisé » pendant des heures). Il est arrêté.
+    Seulement les installateurs de Jarvis, jamais un autre programme. Renvoie le nombre d'installateurs arrêtés."""
+    try:
+        import psutil
+    except Exception:
+        return 0
+    arretes = 0
+    for p in psutil.process_iter(["name", "create_time"]):
+        try:
+            if (str(p.info.get("name") or "").lower().startswith("installer-jarvis")
+                    and time.time() - float(p.info.get("create_time") or time.time()) > INSTALLATEUR_BLOQUE_S):
+                p.kill()
+                arretes += 1
+        except Exception:
+            continue
+    return arretes
+
+
 def installer():
     """Télécharge l'installateur de la dernière version et le lance en mode « mise à jour », sans question.
     Renvoie la phrase à dire."""
@@ -777,6 +800,10 @@ def installer():
     except Exception as erreur:
         if isinstance(erreur, PermissionError) and _installateur_tourne():   # 2.0 : installateur déjà lancé : pas la connexion
             lancee = False
+            if _arreter_installateur_bloque():
+                _noter("Mise à jour : un installateur bloqué depuis plus de 20 minutes a été arrêté ; nouvel essai ensuite.")
+                return ("Une ancienne mise à jour était restée bloquée : je l'ai arrêtée. "
+                        "Je réessaie dans quelques minutes, ou redemande-le-moi.")
             _noter("Mise à jour : le fichier de l'installateur est déjà utilisé, rien n'est relancé :", erreur)
             return ("Le fichier de la mise à jour est déjà utilisé, sans doute par une mise à jour déjà en cours. "
                     "Attends une minute : si je ne redémarre pas, redemande-le-moi.")

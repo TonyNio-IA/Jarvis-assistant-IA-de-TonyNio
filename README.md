@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.03**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.04**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -52,6 +52,17 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.04
+
+- **Mode jeu** : « active le mode jeu » rend Jarvis discret pendant que tu joues. Il ne dit plus rien de lui-même (sauf tes rappels, minuteurs, alarmes et alertes météo) et te dit à la fin ce qu'il a gardé, il n'écoute que son nom, son réacteur se fait sobre et aucune mise à jour ne s'installe pendant la partie. « fin du mode jeu » pour en sortir. Il peut aussi se mettre tout seul quand un jeu est lancé : Réglages, Mon PC, Alertes et automatismes, « Mode jeu automatique » (coupé au départ). Jarvis ne touche ni au jeu ni à Windows.
+- **Sécurité : ton accord avant une action sensible** : quand l'assistant IA demande à Jarvis une action sensible (supprimer, installer, lancer un programme, changer un réglage, envoyer ou partager quelque chose), Jarvis te demande d'abord « oui ». Une action dictée par une page web, un mail ou un document lu par l'IA est refusée.
+- **Clé API mieux protégée** : si tu utilises une clé API, elle est rangée dans le coffre de Windows au lieu d'un fichier texte (le passage se fait tout seul).
+- **Box Internet de tous les opérateurs** : Jarvis reconnaît ta box (Freebox, Livebox, box SFR, Bbox) et « teste le débit » marche chez tout le monde. Le pilotage de la box reste réservé à la Freebox pour l'instant, et Jarvis le dit clairement. Pour reconnaître l'opérateur, Jarvis interroge le site ipinfo.io une fois par semaine ; tu peux aussi le lui dire (« j'ai une Livebox »).
+- **Mise à jour débloquée** : un installateur resté bloqué plus de 20 minutes est arrêté pour que la mise à jour reparte, et si l'affichage plante deux fois de suite, Jarvis passe au réacteur léger au lieu de revenir à l'ancienne version.
+- **Plus de demandes comprises sans IA** : « arrête le minuteur », « affiche mes alarmes », « connexion avec Gemini », « remplace mon prénom par… », « c'est quoi la nouvelle mise à jour », « mets-toi en pause » ou « mets tout en standby » (Jarvis se met en veille), « ouvre GML » (Gmail mal entendu), « libère de la mémoire ». Un simple « oui » lance la recherche Google que Jarvis vient de proposer.
+- **Corrections** : Jarvis ne prend plus sa propre réponse pour une nouvelle demande ; Gemini, Groq et l'IA locale reçoivent la même consigne que Claude pour deviner un mot mal entendu.
+- **Tout ce qui était dans la 2.03.**
 
 ## Nouveau en 2.03
 
@@ -1021,6 +1032,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.04 | Mode jeu (Jarvis discret pendant un jeu, à la voix ou automatique) ; accord demandé avant une action sensible de l'IA ; clé API au coffre de Windows ; box de tous les opérateurs reconnue et test de débit ; mise à jour débloquée (installateur bloqué, réacteur léger après des plantages) ; plus de demandes sans IA |
 | 2.03 | Mémoire partagée par toute la maison (avec une partie privée par profil) ; souvenirs aussi pour Gemini et l'IA locale ; tuto vidéo conseillé dans le guide de l'IA locale ; micro de secours ; mails en plusieurs fois (adresse donnée après, texte collé) ; mise à jour réessayée dans un autre dossier ; plus de demandes faites sans IA ; reprend tout le contenu de la 2.02. |
 | 2.02 | Mise à jour bloquée : la cause est cherchée et le téléchargement réessayé autrement ; fiche d'aide du créateur ouverte en note sur le PC ; plus de demandes faites sans IA ; « FAIRE: » plus jamais lu à voix haute ; vraie raison quand un assistant ne répond pas ; reprend tout le contenu de la 2.01. |
 | 2.01 | Une mise à jour déjà en cours n'est pas relancée ; plus d'idées de phrases à essayer ; chaîne YouTube du créateur affichée une phrase sur six ; micro coupé et jauges à 90 % ou plus qui scintillent ; rapports plus lisibles ; reprend tout le contenu de la 2.0. |

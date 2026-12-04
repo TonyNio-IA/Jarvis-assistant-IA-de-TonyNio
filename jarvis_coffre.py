@@ -33,6 +33,7 @@ def _advapi():
         a.CredEnumerateW.argtypes = [wt.LPCWSTR, wt.DWORD, ctypes.POINTER(wt.DWORD), ctypes.POINTER(ctypes.POINTER(_P_CRED))]
         a.CredEnumerateW.restype = wt.BOOL
         a.CredFree.argtypes = [ctypes.c_void_p]
+        a.CredReadW.argtypes, a.CredReadW.restype = [wt.LPCWSTR, wt.DWORD, wt.DWORD, ctypes.POINTER(_P_CRED)], wt.BOOL
         _api = a
     return _api
 
@@ -57,6 +58,21 @@ def ranger(cible, utilisateur, secret):
                         CredentialBlob=ctypes.cast(tampon, ctypes.POINTER(ctypes.c_ubyte)), Persist=2)
         return bool(_advapi().CredWriteW(ctypes.byref(c), 0))
     return _protege(faire, False)
+
+
+def lire(cible):
+    """Le secret rangé sous « cible » par ranger(), ou "" (absent, illisible, coffre indisponible)."""
+    def faire():
+        a = _advapi()
+        pointeur = _P_CRED()
+        if not a.CredReadW(cible, 1, 0, ctypes.byref(pointeur)):      # 1 = identifiant générique
+            return ""
+        try:
+            c = pointeur.contents
+            return ctypes.string_at(c.CredentialBlob, c.CredentialBlobSize).decode("utf-16-le")
+        finally:
+            a.CredFree(pointeur)
+    return _protege(faire, "") if cible else ""
 
 
 def noms(prefixe=PREFIXE):

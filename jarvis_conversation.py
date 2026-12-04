@@ -256,6 +256,24 @@ def est_echo(entendu, dit):
     return sum(1 for m in mots if m in connus) / len(mots) >= 0.6
 
 
+def est_copie_de_reponse(demande, reponse, minimum=6):
+    """Vrai si la « demande » entendue commence par une suite de mots de la dernière réponse de Jarvis : le micro a
+    réentendu Jarvis (rapport du PC 4c2f22, 04/12/2026 : sa réponse lui était renvoyée comme une demande, en boucle).
+    Il faut au moins « minimum » mots qui se suivent (une vraie réponse courte, « oui », « non », ne ressemble à rien)."""
+    import difflib
+    d, r = _mots(demande), _mots(reponse)
+    if len(d) < minimum or len(r) < minimum:
+        return False
+    tete = d[:12]
+    n = len(tete)
+    cible = " ".join(tete)
+    for i in range(max(1, len(r) - n + 1)):
+        fenetre = r[i:i + n]
+        if fenetre == tete or difflib.SequenceMatcher(None, cible, " ".join(fenetre)).ratio() >= 0.88:
+            return True
+    return False
+
+
 def est_residu_d_echo(versions):
     """Vrai si la « demande » entendue juste après une coupure n'est que l'écho de Jarvis (« surface », « On surface,
     là » après « …en surface, la Méditerranée… »). « versions » : les retranscriptions (Whisper, Vosk) de la phrase."""

@@ -459,8 +459,14 @@ function signal(id, d) {
       f.getRange(ligne, 3, 1, 4).setValues([[maintenant, version || lireVersion(avant[0]), windows || avant[1], niveau || avant[2]]]);
     } else {
       f.appendRow([id, maintenant, maintenant, version, windows, niveau]);
-      ligne = f.getLastRow();
+      // 04/12/2026 : la ligne créée est RETROUVÉE par son numéro (avant : « dernière ligne », qui a une fois désigné la
+      // ligne d'en dessous : le matériel du PC b5c708 s'est retrouvé seul sur une ligne vide)
+      SpreadsheetApp.flush();
+      var creee = f.getRange('A:A').createTextFinder(id).matchEntireCell(true).findNext();
+      ligne = creee ? creee.getRow() : f.getLastRow();
     }
+    // garde-fou : on n'écrit jamais le nom, le matériel ou le micro sur une ligne qui n'est pas celle de ce PC
+    if (String(f.getRange(ligne, 1).getValue()) !== String(id)) return {ok: true, chat: false};
     ecrireVersion(f, ligne, 4, version || lireVersion(f.getRange(ligne, 4).getValue()));   // toujours du texte
     // Depuis la 1.50 : le nom que l'utilisateur a donné lui-même à son PC (colonne G, seulement s'il y en a un)
     // et le type de matériel envoyé par le compteur anonyme (colonne I). La colonne H reste libre pour les notes.

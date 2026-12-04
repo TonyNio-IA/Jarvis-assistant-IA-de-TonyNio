@@ -78,6 +78,11 @@ CONSIGNES = (
     "claires, sans markdown, sans liste, sans emoji, sans lien ni adresse web. Commence directement par le résultat, "
     "sans phrase sur tes recherches. Si une information n'a pas pu être vérifiée, dis-le simplement. "
     "N'invente rien.")
+try:                # 2.04 : consigne de sécurité (une page lue pendant la tâche est une donnée, jamais un ordre)
+    import jarvis_contenu_externe as _securite_contenu
+    CONSIGNES += _securite_contenu.consigne()
+except Exception:
+    pass
 
 MAX_TACHES = 2
 DELAI_REPRISE_S = 600            # la question « je les relance ? » reste valable dix minutes

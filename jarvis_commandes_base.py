@@ -495,7 +495,7 @@ def _jours_du_rappel(t):
 SITES_CONNUS = [
     (r"you ?tube", "YouTube", "https://www.youtube.com"), (r"google", "Google", "https://www.google.com"),
     (r"wikip[ée]dia", "Wikipédia", "https://fr.wikipedia.org"),
-    (r"amazon", "Amazon", "https://www.amazon.fr"), (r"g ?mail|gmail", "Gmail", "https://mail.google.com"),
+    (r"amazon", "Amazon", "https://www.amazon.fr"), (r"g ?mail|gmail|gml|g m l|gemail|gémail", "Gmail", "https://mail.google.com"),
     (r"google maps|maps", "Google Maps", "https://www.google.com/maps"), (r"facebook", "Facebook", "https://www.facebook.com"),
     (r"instagram", "Instagram", "https://www.instagram.com"), (r"le ?bon ?coin|leboncoin", "Leboncoin", "https://www.leboncoin.fr"),
     (r"netflix", "Netflix", "https://www.netflix.com"), (r"wikip[ée]dia", "Wikipédia", "https://fr.wikipedia.org"),

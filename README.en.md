@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 2.03**
+**Français : [README.md](README.md)** · **Current version: 2.04**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,17 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.04
+
+- **Game mode**: « active le mode jeu » makes Jarvis discreet while you play. It no longer speaks on its own (except your reminders, timers, alarms and weather alerts) and tells you afterwards what it kept, it only listens for its name, its reactor becomes plain and no update installs during the game. « fin du mode jeu » ends it. It can also switch on by itself when a game is running: Settings, My PC, Alerts and automations, “Automatic game mode” (off by default). Jarvis touches neither the game nor Windows.
+- **Security: your agreement before a sensitive action**: when the AI assistant asks Jarvis for a sensitive action (deleting, installing, running a program, changing a setting, sending or sharing something), Jarvis first asks you for « oui ». An action dictated by a web page, an email or a document read by the AI is refused.
+- **Better-protected API key**: if you use an API key, it is now kept in the Windows credential vault instead of a text file (the move is automatic).
+- **Internet boxes from every provider**: Jarvis recognises your box (Freebox, Livebox, SFR box, Bbox) and « teste le débit » works for everyone. Controlling the box is still limited to the Freebox for now, and Jarvis says so clearly. To recognise the provider, Jarvis queries ipinfo.io once a week; you can also tell it yourself (« j'ai une Livebox »).
+- **Unblocked updates**: an installer stuck for more than 20 minutes is stopped so the update can start again, and if the display crashes twice in a row, Jarvis switches to the light reactor instead of rolling back to the previous version.
+- **More requests understood without AI**: « arrête le minuteur », « affiche mes alarmes », « connexion avec Gemini », « remplace mon prénom par… », « c'est quoi la nouvelle mise à jour », « mets-toi en pause » or « mets tout en standby » (Jarvis goes to standby), « ouvre GML » (misheard Gmail), « libère de la mémoire ». A plain « oui » runs the Google search Jarvis has just offered.
+- **Fixes**: Jarvis no longer takes its own answer for a new request; Gemini, Groq and the local AI get the same instruction as Claude for guessing a misheard word.
+- **Everything that was in 2.03.**
 
 ## New in 2.03
 

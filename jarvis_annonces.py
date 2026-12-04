@@ -263,6 +263,12 @@ def verifier_en_arriere_plan():
 
 def a_dire():
     """Le texte de l'annonce à dire maintenant (une fois), ou None. Elle est marquée « vue » dès qu'on la prend."""
+    try:                                     # 2.04 : en mode jeu, rien de spontané (gardé pour la fin)
+        import jarvis_mode_jeu
+        if jarvis_mode_jeu.actif():
+            return None
+    except Exception:
+        pass
     with _verrou:
         if not _a_dire:
             return None

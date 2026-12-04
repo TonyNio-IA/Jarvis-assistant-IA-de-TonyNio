@@ -33,6 +33,15 @@ import time
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 import numpy as np
+
+
+def _mode_jeu_actif():
+    """2.04 : vrai pendant le mode jeu (déjà chargé par Jarvis ; sinon, jamais)."""
+    m = __import__("sys").modules.get("jarvis_mode_jeu")
+    try:
+        return bool(m is not None and m.actif())
+    except Exception:
+        return False
 import pygame
 
 import jarvis_claude
@@ -2939,9 +2948,11 @@ class Affichage:
                     # « Toujours » : ancien réacteur tout de suite ; « Jamais » : réacteur holographique tout de suite ;
                     # « Automatique » : ce que Jarvis a décidé d'après la puissance du PC
                     choix_leger = etat_leger.get("choix")
-                    self._leger = choix_leger == "toujours" or (choix_leger != "jamais" and bool(etat_leger.get("actif")))
+                    self._leger_fichier = choix_leger == "toujours" or (choix_leger != "jamais" and bool(etat_leger.get("actif")))
                 except (OSError, ValueError):
-                    self._leger = False
+                    self._leger_fichier = False
+            # 2.04 : le mode jeu prend la même allure sobre, sans toucher à mode_leger.json
+            self._leger = bool(getattr(self, "_leger_fichier", False)) or _mode_jeu_actif()
             if self._leger:
                 images = min(images, 20 if actif else 10)
             horloge.tick(images)

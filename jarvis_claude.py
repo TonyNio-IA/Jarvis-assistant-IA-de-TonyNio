@@ -118,7 +118,7 @@ def _qui_a_repondu():
     return "secours"
 
 
-VERSION = "2.03"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.04"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -172,6 +172,12 @@ _ERREUR_CLE = re.compile(r"credit balance|api[ _-]?key|authentication|permission
 
 def _cle_du_fichier():
     """La cle de cle_api.txt (ligne sk-ant-...), ou "" si le fichier est absent, vide ou sans cle."""
+    try:                # 2.04 : la clé est d'abord cherchée là où jarvis_cle_api la range (le coffre de Windows)
+        import jarvis_cle_api
+        if os.path.normcase(FICHIER_CLE_API) == os.path.normcase(jarvis_cle_api.FICHIER):
+            return jarvis_cle_api.lire()
+    except Exception:
+        pass
     try:
         if os.path.exists(FICHIER_CLE_API):
             with open(FICHIER_CLE_API, encoding="utf-8-sig") as f:
@@ -521,6 +527,11 @@ CONSIGNES_POINT_DU_JOUR = (
     "Ton message final doit contenir uniquement le point du jour lui-même, "
     "sans aucune phrase sur tes recherches ou sur ce que tu es en train de faire."
 )
+try:                # 2.04 : les pages lues pour le point du jour sont des données, jamais des ordres
+    import jarvis_contenu_externe as _securite_contenu
+    CONSIGNES_POINT_DU_JOUR += _securite_contenu.consigne_courte()
+except Exception:
+    pass
 # ====================
 
 JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
@@ -1519,6 +1530,9 @@ class ClaudeContinu:
                 if donnees.get("type") == "user":
                     _noter_erreurs_outils(donnees)
                     continue
+                if donnees.get("type") == "assistant":
+                    _noter_outils_utilises(donnees)
+                    continue
                 if donnees.get("type") != "result":
                     continue
                 self.dernier_usage = time.time()
@@ -1533,6 +1547,18 @@ class ClaudeContinu:
                         return message_limite(etat), True
                     return "Claude a rencontré un problème avec cette demande.", True
                 return reponse, False
+
+
+def _noter_outils_utilises(donnees):
+    """Sécurité (2.04) : Claude vient de lire Internet ou un fichier avec ses outils. Ce qu'il a lu est un contenu
+    extérieur : jarvis_contenu_externe le retient (rien n'est écrit en mémoire à cause de lui)."""
+    try:
+        for bloc in (donnees.get("message") or {}).get("content") or []:
+            if isinstance(bloc, dict) and bloc.get("type") == "tool_use":
+                import jarvis_contenu_externe
+                jarvis_contenu_externe.outil_utilise(str(bloc.get("name") or ""))
+    except Exception:
+        pass
 
 
 def _noter_erreurs_outils(donnees):
@@ -2498,6 +2524,13 @@ def traiter(demande, recognizer):
     """Traite une demande. Renvoie True si Jarvis a été interrompu."""
     global derniere_reponse, duree_whisper
     print("Demande :", demande)
+    try:            # 2.04 : le micro a réentendu la réponse de Jarvis : ce n'est pas une demande
+        if not _demande_ecrite and jarvis_conversation.est_copie_de_reponse(demande, derniere_reponse):
+            print("(Écho de Jarvis ignoré : la demande reprend sa dernière réponse.)")
+            preparer_ecoute(recognizer)
+            return False
+    except Exception as erreur_echo:
+        print("(Écho :", type(erreur_echo).__name__, erreur_echo, ")")
     debut_traitement = time.time()
     rapport("demande", demande)                    # demandes refaites ou annulées juste après
     _secours_dernier["nom"] = None                 # 1.80 : quel assistant de secours répondra (Gemini...), pour les rapports
@@ -2752,7 +2785,7 @@ def traiter(demande, recognizer):
             bloque = False
         reponse, resultats_actions = jarvis_actions_ia.executer(
             reponse, lambda c: commande_instantanee([c], annoncer=lambda texte: point_pret.put((texte, "rappel"))),
-            bloque=bloque)
+            bloque=bloque, confirmer=jarvis_commandes.demander_confirmation)
         if resultats_actions:
             reponse = (reponse.strip() + " " + resultats_actions).strip()
         reponse = jarvis_memoire.appliquer_balises(reponse) or "C'est noté."
@@ -2859,6 +2892,8 @@ _REPONSE_RATEE = re.compile(r"^\W*(?:Je ne (?:trouve|sais|vois|peux|comprends)|J
 def _question_accueil(reponse=""):
     """Ajouté après la réponse : une question de premiers pas (nouvel utilisateur), sinon, sur un profil enfant,
     le bilan des étoiles du dimanche ou la proposition du défi du jour (une fois par jour au plus)."""
+    if _mode_jeu_actif():                        # 2.04 : en mode jeu, ni question ni astuce après la réponse
+        return ""
     if getattr(jarvis_maj, "lancee", False):     # « je lance la mise à jour » : Jarvis s'arrête, la réponse serait perdue
         return ""
     if reponse and _REPONSE_RATEE.match(str(reponse)):   # après un « je ne trouve pas… », pas de question ni de visite :
@@ -3082,7 +3117,7 @@ def conversation(demande, recognizer):
         # Une nouvelle version trouvée sur GitHub au démarrage : annoncée une fois, après une réponse
         # (pas juste après une question d'accueil : une seule question à la fois)
         if (not jarvis_commandes.confirmation_en_attente() and not jarvis_accueil.en_attente_de_reponse()
-                and jarvis_maj.a_annoncer()):
+                and not _mode_jeu_actif() and jarvis_maj.a_annoncer()):
             jarvis_commandes.demander_confirmation("maj")
             if parler(jarvis_maj.annonce()):
                 break
@@ -3102,6 +3137,9 @@ def conversation(demande, recognizer):
         # pour une demande. Il écoute quand même s'il vient de poser une question.
         attend_reponse = (jarvis_commandes.confirmation_en_attente()
                           or (derniere_reponse or "").rstrip().endswith("?"))
+        if not attend_reponse and _mode_jeu_actif():     # 2.04 : en mode jeu, Jarvis n'écoute que son nom
+            print("(Mode jeu : pas d'écoute de suite, redis « Jarvis ».)")
+            break
         if not attend_reponse and son_pc():
             print("(Le PC joue du son : pas d'écoute de suite, redis « Jarvis ».)")
             break
@@ -3581,6 +3619,33 @@ _RALLUMER_MICRO = re.compile(r"\bjarvis\b.*\b(?:rallume[sz]?|rallumer|allume[sz]
                              r"|\bjarvis\b.*\b(?:recommence|reprends) (?:à|a) (?:écouter|ecouter)\b")
 
 
+def _mode_jeu_actif():
+    """2.04 : vrai pendant le mode jeu (jarvis_mode_jeu)."""
+    try:
+        import jarvis_mode_jeu
+        return jarvis_mode_jeu.actif()
+    except Exception:
+        return False
+
+
+def _prochaine_parole():
+    """La prochaine phrase de la file point_pret à dire maintenant, ou None. En mode jeu, ce qui n'est ni un rappel
+    ni une alerte est mis de côté et sera dit à la fin du mode jeu (2.04)."""
+    while not point_pret.empty():
+        try:
+            texte, sorte = point_pret.get_nowait()
+        except queue.Empty:
+            return None
+        try:
+            import jarvis_mode_jeu
+            if jarvis_mode_jeu.garder(texte, sorte):
+                continue
+        except Exception as erreur:
+            print("Mode jeu (file) :", erreur)
+        return texte, sorte
+    return None
+
+
 def main():
     global rec_stop, rec_coupure, micro_coupe, _sans_micro_traiter
     if AudioUtilities is not None:
@@ -3647,6 +3712,13 @@ def main():
         __import__("jarvis_veille").surveiller()
     except Exception as erreur:
         print("Veille :", erreur)
+    try:                                          # 2.04 : mode jeu (Jarvis discret pendant un jeu ; automatique coupé au départ)
+        import jarvis_mode_jeu
+        jarvis_mode_jeu.rendre = lambda texte, sorte: point_pret.put((texte, sorte))
+        jarvis_mode_jeu.prevenir = lambda texte: sous_titre(texte, reponse=True)
+        jarvis_mode_jeu.surveiller()
+    except Exception as erreur:
+        print("Mode jeu :", erreur)
     try:                                          # 1.85 : routines programmées (éteintes par défaut, réglage par profil)
         __import__("jarvis_routines_prog").surveiller(
             lambda texte: point_pret.put((texte, "rappel")),
@@ -3743,15 +3815,17 @@ def main():
         """Sans micro : les demandes écrites, les rappels, les alertes et les mises à jour forcées sont traités."""
         _battre_ecoute()
         if (jarvis_maj.forcee_en_attente() and time.time() - derniere_activite >= jarvis_maj.calme_requis()
-                and demandes_ecrites.empty() and point_pret.empty() and jarvis_maj.forcee_a_installer()):
+                and demandes_ecrites.empty() and point_pret.empty() and not _mode_jeu_actif()
+                        and jarvis_maj.forcee_a_installer()):
             etat("reponse")
             sous_titre("Mise à jour importante : je m'installe.", reponse=True)
             _dire_forcee("Une mise à jour importante de Jarvis vient d'arriver : je l'installe maintenant. "
                    "Je m'arrête quelques minutes, puis je redémarre tout seul." + jarvis_maj.avertissement_windows())
             print("Mise à jour forcée :", jarvis_maj.installer())
             etat("erreur", "Mise à jour en cours")
-        if not point_pret.empty():
-            texte, erreur = point_pret.get()
+        suivant = _prochaine_parole() if not point_pret.empty() else None
+        if suivant:
+            texte, erreur = suivant
             if erreur == "rappel":
                 etat("rappel")
                 sous_titre(re.sub(r"^Rappel : |\.$", "", texte))
@@ -3807,7 +3881,8 @@ def main():
                 # sinon après vingt secondes de veille
                 # (personne ne parle à Jarvis, aucune demande en cours)
                 if (jarvis_maj.forcee_en_attente() and time.time() - derniere_activite >= jarvis_maj.calme_requis()
-                        and demandes_ecrites.empty() and point_pret.empty() and jarvis_maj.forcee_a_installer()):
+                        and demandes_ecrites.empty() and point_pret.empty() and not _mode_jeu_actif()
+                        and jarvis_maj.forcee_a_installer()):
                     etat("reponse")
                     sous_titre("Mise à jour importante : je m'installe.", reponse=True)
                     _dire_forcee("Une mise à jour importante de Jarvis vient d'arriver : je l'installe maintenant. "
@@ -3827,8 +3902,9 @@ def main():
                     continue
 
                 # Point du jour préparé en arrière-plan : on le lit maintenant
-                if not point_pret.empty():
-                    texte, erreur = point_pret.get()
+                suivant = _prochaine_parole() if not point_pret.empty() else None
+                if suivant:
+                    texte, erreur = suivant
                     if erreur == "rappel":         # un minuteur ou un rappel : alerte visuelle sur le réacteur
                         etat("rappel")
                         sous_titre(re.sub(r"^Rappel : |\.$", "", texte))
@@ -3977,7 +4053,7 @@ def main():
                 phrase, resultat = jarvis_nom_appel.adapter(phrase, resultat)   # l'autre nom d'appel devient « jarvis »
 
                 demande = chercher_reveil(resultat, audio_phrase)
-                if demande is None and jarvis_conversation.sans_nom(phrase, son_pc_rapide, _bavardage):
+                if demande is None and not _mode_jeu_actif() and jarvis_conversation.sans_nom(phrase, son_pc_rapide, _bavardage):
                     print("(Mode conversation : demande entendue sans « Jarvis ».)")
                     demande = phrase
                 if demande is None:

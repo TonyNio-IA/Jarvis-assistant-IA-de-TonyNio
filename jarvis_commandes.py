@@ -976,12 +976,18 @@ def _commande_corbeille(t):
             "On ne pourra plus les récupérer. Dis oui pour confirmer.")
 
 
+# 2.04 (rapport 4c2f22) : après « Veux-tu que je la cherche sur Google ? », « recherche Google » vaut un oui
+_OUI_GOOGLE = re.compile(r"\W*(?:jarvis\W+)?(?:oui\W+)?(?:(?:re)?cherche[rz]?(?:[- ]la|[- ]le)?(?: (?:ça|ca|cela))?(?: sur| dans)?"
+                         r"(?: google| internet| le web)?|(?:sur )?google|lance(?:[- ]la| la recherche)?|"
+                         r"fais[- ]la|fais la recherche|allez|go)\W*$")
+
+
 def _commande_alimentation(t):
     global _attente
     if confirmation_en_attente():
         action = _attente[0]
         _attente = None
-        if _oui_franc(t):
+        if _oui_franc(t) or (getattr(action, "recherche_google", False) and _OUI_GOOGLE.match(t)):
             return _executer_alimentation(action)
         if _OUI_DEBUT.match(t):              # « oui, mais... », « oui... non », une question : dans le doute, rien
             return "Dans le doute, je ne fais rien. Redemande-le-moi, puis réponds juste oui."
@@ -1502,6 +1508,7 @@ def _commande_instantanee(textes, annoncer=None):
                 # 1.85 : les mêmes commandes, dans le même ordre, mais Jarvis retient laquelle a répondu (rapport complet)
                 enfant_, invite_ = jarvis_enfant.actif(), jarvis_extras.invite()
                 chaine = (
+                    ("dors", lambda: __import__("jarvis_comprendre").dors(t)),                 # « mets-toi en pause » (2.04)
                     ("proche", lambda: __import__("jarvis_proche").suite(t)),                  # réponse à « tu veux X ou Y ? » (1.78)
                     ("liste_dictee", lambda: __import__("jarvis_liste_dictee").commande(t)),   # liste de courses dictée (1.86)
                     ("titre", lambda: __import__("jarvis_personnalite").commande_titre(t)),   # « arrête de m'appeler monsieur » (Jarvis 2)
@@ -1520,6 +1527,7 @@ def _commande_instantanee(textes, annoncer=None):
                     ("regles", lambda: __import__("jarvis_regles").commande(t, demander_confirmation)),
                     ("regles_refus", lambda: __import__("jarvis_regles").refus_local(t)),
                     ("jeux", lambda: __import__("jarvis_jeux").commande(t)),
+                    ("mode_jeu", lambda: __import__("jarvis_mode_jeu").commande(t)),            # mode jeu (2.04)
                     ("decisions", lambda: __import__("jarvis_decisions").commande(brut)),        # décisions et contradictions (1.82)
                     ("permissions", lambda: __import__("jarvis_permissions").commande(t, demander_confirmation)),
                     ("modules", lambda: __import__("jarvis_modules").commande(t, demander_confirmation)),
@@ -1628,6 +1636,10 @@ def _commande_instantanee(textes, annoncer=None):
                                                                        invite=jarvis_extras.invite()),
                              lambda: __import__("jarvis_complements").commande(t, brut, _commande_meteo),  # Windows Update, fichiers...
                              lambda: __import__("jarvis_disque").commande(t),   # avant les rappels (« préviens-moi »)
+                             lambda: __import__("jarvis_demandes0412").commande(      # 2.04 : rapports du 04/12 (minuteur, alarmes...)
+                                 t, relancer=lambda p: commande_instantanee([p], annoncer=annoncer)),
+                             lambda: __import__("jarvis_box").commande(               # 2.04 : box de tous les opérateurs, test de débit
+                                 t, annoncer, relancer=lambda p: commande_instantanee([p], annoncer=annoncer)),
                              lambda: __import__("jarvis_guide_ia").commande(t),   # « branche une IA gratuite » (1.78)
                              lambda: __import__("jarvis_ia_locale").commande(t),  # « installe une IA gratuite sur mon PC »
                              lambda: __import__("jarvis_logiciels").commande(t, demander_confirmation, annoncer),  # « installe VLC », « épelle chat » (1.76)

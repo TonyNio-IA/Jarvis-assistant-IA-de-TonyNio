@@ -474,13 +474,21 @@ def un_tour(tour):
         controle_systeme()
     if actif("mission") and tour % max(1, INTERVALLE_MISSION // 60) == 3:
         controle_mission()
-    if actif("materiel"):
+    if actif("materiel") and not _mode_jeu():      # 2.04 : pendant un jeu, c'est le jeu qui occupe le PC
         controle_materiel()
     if tour % 15 == 7:
         controle_maj()
 
 
 _debut_jarvis = time.time()
+
+
+def _mode_jeu():
+    try:
+        import jarvis_mode_jeu
+        return jarvis_mode_jeu.actif()
+    except Exception:
+        return False
 
 
 def noter_consommation():

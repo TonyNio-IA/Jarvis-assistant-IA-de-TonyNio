@@ -13,8 +13,13 @@ Maintenant, quelle que soit l'IA (Claude, Gemini, Groq, Mistral, IA locale…) :
   - ces lignes ne sont jamais lues à voix haute (comme RETENIR:).
 Sécurité : au plus MAX_ACTIONS actions par réponse ; aucune action quand la réponse suit un contenu extérieur
 (page web, vidéo, texte copié…), qui pourrait tenter de donner des ordres (voir jarvis_contenu_externe).
+2.04 : chaque action est marquée « vient de l'IA » ; seules les actions sans risque partent directement, les actions
+sensibles (supprimer, installer, lancer un programme, réglages, payer, partager, envoyer…) attendent l'accord vocal.
 """
+import contextlib
 import re
+import threading
+import unicodedata
 
 MAX_ACTIONS = 3
 # 04/12/2026 (rapport du PC ef2a20) : Gemini a écrit « FAIR: lance la mise à jour de Jarvis » (sans le E) : la ligne était
@@ -45,7 +50,11 @@ CONSIGNE = (
 
 
 def consigne():
-    return CONSIGNE
+    try:                      # 2.04 : la box du foyer (pas forcément une Freebox) et le test de débit
+        import jarvis_box
+        return CONSIGNE + jarvis_box.consigne()
+    except Exception:
+        return CONSIGNE
 
 
 def lignes(reponse):
@@ -67,29 +76,177 @@ def retirer(reponse):
     return re.sub(r"\n{3,}", "\n\n", texte).strip()
 
 
-def executer(reponse, executer_commande, bloque=False):
+# ---------- Sécurité des actions demandées par l'IA (2.04) ----------
+# Une ligne FAIRE: vient de l'IA, pas de la voix de l'utilisateur. Trois cas :
+#   - action sans risque (liste blanche) : faite tout de suite, comme avant ;
+#   - action qui demande déjà son propre « oui » (mail, éteindre le PC, vider la corbeille) : lancée, elle pose sa question ;
+#   - action sensible ou inconnue : jamais faite sans l'accord vocal de l'utilisateur (« Dis oui pour confirmer »).
+# Après un contenu extérieur (page, vidéo, texte suspect) : aucune action, même sans risque.
+_origine = threading.local()
+
+
+def origine_ia():
+    """Vrai pendant que Jarvis exécute une action demandée par l'IA (et non dite par l'utilisateur)."""
+    return bool(getattr(_origine, "ia", False))
+
+
+def _simple(texte):
+    t = unicodedata.normalize("NFD", str(texte or "").lower())
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    return re.sub(r"\s+", " ", re.sub(r"[’'`\-_]", " ", t)).strip()
+
+
+_PIECE = r"\b(?:fichiers?|pieces? jointes?|photos?|documents?|dossiers?|mots? de passe|cles?|codes?|identifiants?)\b"
+_MAIL = re.compile(r"\b(?:mail|mails|e mail|email|courriel)\b")
+_ALIMENTATION = re.compile(
+    r"\b(?:eteins|eteindre|arrete|arreter|redemarre\w*|reboot\w*|verrouille\w*|ferme|fermer|deconnecte\w*)\b.{0,30}"
+    r"\b(?:pc|ordi\w*|session|windows|machine|portable)\b|\b(?:mise|mets?|mettre|passe) (?:le pc |l ordi\w* )?en veille\b|"
+    r"\bbonne nuit\b|\bferme tout\b")
+_CORBEILLE = re.compile(r"\bcorbeille\b")
+_SENSIBLES = (
+    ("suppression", re.compile(r"\b(?:supprim\w*|efface\w*|detrui\w*|vide[rsz]?|formate\w*|nettoie\w*|nettoyer|purge\w*)\b")),
+    ("installation", re.compile(r"\b(?:(?:re|des)?install\w*|telecharg\w*)\b")),
+    ("lancement d'un programme", re.compile(
+        r"\b(?:powershell|cmd|terminal|invite de commandes?|regedit|registre|scripts?|macros?|ligne de commande)\b|"
+        r"\.(?:exe|bat|cmd|ps1|vbs|msi|scr|js|lnk|py|reg|hta)\b|"
+        r"\b(?:execute\w*|lance\w*|demarre\w*|ouvre\w*)\b.{0,40}\b(?:programme|fichier|commande)\b")),
+    ("réglages", re.compile(
+        r"\b(?:reglages?|parametres?|configur\w*|permissions?|autoris\w*|interdi\w*|wi ?fi|bluetooth|mode avion|pare ?feu|"
+        r"antivirus|demarrage automatique|mot d appel|rapports?)\b")),
+    ("paiement", re.compile(
+        r"\b(?:paie\w*|paye\w*|payer|achete\w*|acheter|commande[rsz]? (?:un|une|des|du|le|la|sur)|vire\w*|paypal|"
+        r"carte bancaire|abonne\w*)\b")),
+    ("partage ou envoi", re.compile(
+        r"\b(?:partage\w*|envoie\w*|envoyer|transmets|transfere\w*|poste[rsz]?|publie\w*|televerse\w*|upload\w*)\b")),
+    ("secrets", re.compile(r"\b(?:mots? de passe|cles? api|coffre|identifiants?|token|jetons?|code secret|code pin)\b")),
+    ("mémoire", re.compile(r"\b(?:oublie\w*|retiens|retenir|memorise\w*|memoire)\b")),
+    ("mise à jour", re.compile(r"\bmises? a jour\b|\bmets? (?:toi |jarvis )?a jour\b|\bmettre a jour\b")),
+    ("clavier ou souris", re.compile(r"\b(?:tape[rsz]?|ecris au clavier|appuie\w*|clique\w*|colle[rsz]?|copie[rsz]?)\b")),
+    ("compte", re.compile(r"\b(?:relie\w*|compte (?:google|microsoft|paypal|spotify|apple)|(?:de)?connecte\w* (?:mon|ma|le|un) compte)\b")),
+    ("mission", re.compile(r"\b(?:missions?|taches? de fond)\b")),
+)
+_SURES = re.compile(
+    r"\b(?:rappel\w*|minuteurs?|chrono\w*|compte a rebours|reveils?|alarmes?|listes?|courses|calendrier|agenda|rendez vous|"
+    r"notes?|noter|musique|chanson|morceau|titre|playlist|radio|podcast|spotify|deezer|youtube|volume|son|monte|baisse|"
+    r"augmente|diminue|muet|pause|lecture|reprends|suivant\w*|precedent\w*|joue|ouvre|lance|demarre|ferme|affiche|montre|"
+    r"meteo|temps|temperature|heure|date|jour|calcul\w*|combien|convertis|conversion|tele|television|chaine|freebox|"
+    r"apple tv|ps5|playstation|luminosite|mode nuit|lumieres?|lampes?|cherche|recherche|traduis|routines?|blague|histoire|"
+    r"quiz|defi|zoom|fenetres?|onglets?|capture|ajoute|annule|arrete|stop|mets?|allume|eteins|debit|tests?|teste)\b")
+
+
+def classer(commande):
+    """(niveau, sorte) d'une action demandée par l'IA. niveau : « sure » (liste blanche), « accord » (la commande pose
+    déjà sa propre question), « sensible » ou « inconnue » (accord vocal obligatoire). La sorte ne contient jamais le
+    texte de la demande : c'est elle qui part dans le journal de sécurité."""
+    t = _simple(commande)
+    if _ALIMENTATION.search(t):
+        return "accord", "arrêt du PC"
+    if _CORBEILLE.search(t):
+        return "accord", "corbeille"
+    if _MAIL.search(t) and not re.search(_PIECE, t):
+        return "accord", "mail"
+    for sorte, motif in _SENSIBLES:
+        if motif.search(t):
+            return "sensible", sorte
+    if _SURES.search(t):
+        return "sure", "sans risque"
+    return "inconnue", "action inconnue"
+
+
+def _signaler(type_, sorte):
+    try:
+        import jarvis_contenu_externe
+        jarvis_contenu_externe.signaler("ia", type_, sorte)
+    except Exception:
+        pass
+
+
+def _risque():
+    try:
+        import jarvis_contenu_externe
+        return jarvis_contenu_externe.risque_recent()
+    except Exception:
+        return False
+
+
+def _lancer(commande, executer_commande, apprendre=True):
+    """Exécute une commande marquée « vient de l'IA » ; renvoie ce que Jarvis dira."""
+    contexte = contextlib.nullcontext()
+    if apprendre:
+        try:
+            from jarvis_apprentissage import depuis_ia    # Jarvis apprend la traduction faite par l'IA
+            contexte = depuis_ia
+        except Exception:
+            pass
+    print("(Action demandée par l'IA :", commande, ")")
+    avant = origine_ia()
+    _origine.ia = True
+    try:
+        with contexte:
+            r = executer_commande(commande)
+    except Exception as erreur:
+        print("Action de l'IA :", type(erreur).__name__, erreur)
+        r = None
+    finally:
+        _origine.ia = avant
+    return str(r).strip() if r else f"Je n'ai pas réussi à faire : {commande}."
+
+
+REFUS_EXTERIEUR = "Je ne fais pas d'action demandée à partir d'un contenu extérieur."
+REFUS_SANS_ACCORD = "Je ne fais pas cette action sans ton accord."
+
+
+def executer(reponse, executer_commande, bloque=False, confirmer=None):
     """(texte de la réponse sans les lignes FAIRE, texte des résultats à dire). executer_commande(phrase) renvoie la
-    réponse de Jarvis ou None (pas comprise en local). bloque : vrai juste après un contenu extérieur."""
+    réponse de Jarvis ou None (pas comprise en local). bloque : vrai juste après un contenu extérieur.
+    confirmer(action) : prépare « action » pour le prochain « oui » de l'utilisateur (jarvis_commandes.demander_confirmation) ;
+    sans lui, une action sensible est refusée."""
     commandes = lignes(reponse)
     texte = retirer(reponse)
     if not commandes:
         return texte, ""
+    classees = [(c,) + classer(c) for c in commandes]
     if bloque:
         print("(Actions de l'IA ignorées : la réponse suit un contenu extérieur.)", commandes)
-        return texte, "Je ne fais pas d'action demandée à partir d'un contenu extérieur."
+        for _c, _niveau, sorte in classees:
+            _signaler("action bloquée après un contenu extérieur", sorte)
+        return texte, REFUS_EXTERIEUR
+    groupe = [x for x in classees if x[1] in ("sensible", "inconnue")] if confirmer else []
+    if groupe:                         # les commandes qui posent leur propre question attendent le même accord
+        groupe = [x for x in classees if x[1] != "sure"]
     resultats = []
-    try:
-        from jarvis_apprentissage import depuis_ia    # Jarvis apprend la traduction faite par l'IA
-    except Exception:
-        import contextlib
-        depuis_ia = contextlib.nullcontext()
-    for commande in commandes:
-        print("(Action demandée par l'IA :", commande, ")")
-        try:
-            with depuis_ia:
-                r = executer_commande(commande)
-        except Exception as erreur:
-            print("Action de l'IA :", type(erreur).__name__, erreur)
-            r = None
-        resultats.append(str(r).strip() if r else f"Je n'ai pas réussi à faire : {commande}.")
+    deja_une_question = False
+    for commande, niveau, sorte in classees:
+        if (commande, niveau, sorte) in groupe:
+            continue
+        if niveau == "sensible":       # personne pour donner l'accord : refus
+            _signaler("action sensible refusée (accord impossible)", sorte)
+            if REFUS_SANS_ACCORD not in resultats:
+                resultats.append(REFUS_SANS_ACCORD)
+            continue
+        if niveau == "accord":
+            if deja_une_question:
+                resultats.append("Une chose à la fois : redemande-moi ensuite pour le reste.")
+                continue
+            deja_une_question = True
+        resultats.append(_lancer(commande, executer_commande))
+    if groupe:
+        a_faire = [c for c, _n, _s in groupe]
+        sortes = [s for _c, _n, s in groupe]
+
+        def action():
+            if _risque():              # un contenu extérieur est arrivé entre la question et le « oui »
+                for sorte in sortes:
+                    _signaler("action bloquée après un contenu extérieur", sorte)
+                return REFUS_EXTERIEUR
+            return " ".join(_lancer(c, executer_commande, apprendre=False) for c in a_faire)
+
+        confirmer(action)
+        for sorte in sortes:
+            _signaler("accord demandé avant une action de l'IA", sorte)
+        if len(a_faire) == 1:
+            resultats.append(f"Avant de faire ça, il me faut ton accord : « {a_faire[0]} ». Dis oui pour confirmer.")
+        else:
+            resultats.append("Avant de faire ça, il me faut ton accord : " + ", puis ".join(f"« {c} »" for c in a_faire)
+                             + ". Dis oui pour confirmer.")
     return texte, " ".join(resultats)

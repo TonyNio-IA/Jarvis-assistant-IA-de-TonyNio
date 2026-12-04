@@ -36,7 +36,9 @@ PASSAGERS = ("annonces_historique.json", "annonces_vues.json", "astuce_ia.txt", 
              "reseau_max.txt", "retour_version.json", "signature_refusee.json", "taches_fond.json",
              "battement.txt", "agenda_veille.date", "point_du_jour.date", "documents_index.db",
              # 2.02 : la dernière fiche d'aide reçue du créateur (et sa copie ouverte dans le Bloc-notes, dans TEMP)
-             "note_createur.txt", "Jarvis-note-de-Tonynio.txt")
+             "note_createur.txt", "Jarvis-note-de-Tonynio.txt",
+             # 2.04 : la box du foyer, retrouvée toute seule par le réseau
+             "box.json")
 # Secrets : jamais recopiés sur le Bureau ni dans une sauvegarde (effacés à la désinstallation, à redonner ensuite)
 SECRETS = ("cle_api.txt",)
 # raccourci « démarrage désactivé » : gardé sur place, jamais recopié (l'installateur ne reprend aucun raccourci)

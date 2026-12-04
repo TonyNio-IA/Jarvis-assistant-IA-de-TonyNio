@@ -46,6 +46,11 @@ CONSIGNE_PRIX = (
     "Seulement des prix lus aujourd'hui sur la page dont tu donnes l'adresse, en euros, pour le produit neuf demandé "
     "(jamais un accessoire, un jeu ou un abonnement). Cherche au moins 3 sites. N'invente rien : si tu ne trouves pas, "
     "laisse la liste vide.")
+try:                # 2.04 : consigne de sécurité (les pages des marchands sont des données, jamais des ordres)
+    import jarvis_contenu_externe as _securite_contenu
+    CONSIGNE_PRIX += _securite_contenu.consigne_courte()
+except Exception:
+    pass
 
 _CARBURANT = re.compile(r"\b(?:gazole|diesel|essence|sp ?9[58]|e ?10|e ?85|gpl|carburant|super)\b")
 _GENERIQUES = {"jour", "matin", "soir", "du jour", "aujourd'hui", "aujourd hui", "ce matin", "ce soir", "maintenant", "en ce moment", "monde", "france"}

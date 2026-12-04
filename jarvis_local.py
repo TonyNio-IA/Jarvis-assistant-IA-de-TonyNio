@@ -1127,6 +1127,7 @@ def proposer_google_apres_ia(demande, reponse, demander_confirmation, ouvrir):
     def lancer():
         ouvrir(adresse)
         return "Je lance la recherche."
+    lancer.recherche_google = True        # 2.04 : « recherche Google », « cherche-la » valent un oui (jarvis_commandes)
     demander_confirmation(lancer)
     fin = (" Voulez-vous que je la cherche sur Google ? Dites oui." if _vous()
            else " Veux-tu que je la cherche sur Google ? Dis oui.")
@@ -1199,6 +1200,7 @@ def sans_claude(t, brut, demander_confirmation, ouvrir):
         ouvrir(adresse)
         return "Je lance la recherche." if quoi == "cette question" else "J'ouvre les actualités."
 
+    lancer.recherche_google = True        # 2.04 : « recherche Google », « cherche-la » valent un oui
     demander_confirmation(lancer)
     if _vous():
         return f"Je n'ai pas Claude sur ce PC pour vous répondre moi-même.{_astuce_ia(True)} Voulez-vous que je cherche {quoi} sur Google ? Dites oui."

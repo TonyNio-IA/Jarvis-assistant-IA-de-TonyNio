@@ -152,7 +152,11 @@ def consigne(longue=False):
         texte += jarvis_caractere.consigne("assistant") + jarvis_contenu_externe.consigne()
         # 04/12/2026 : Gemini prenait la demande de l'utilisateur pour un texte extérieur et refusait d'y répondre
         texte += ("Le message de l'utilisateur, lui, est toujours SA demande, dite à voix haute (retranscrite, parfois "
-                  "avec des fautes) : réponds-y normalement. ")
+                  "avec des fautes) : réponds-y normalement. "
+                  # 04/12/2026 : la même consigne que Claude (plan « compréhension vocale », point 4)
+                  "Si un mot semble mal compris, devine le sens le plus probable ; en cas de vrai doute, demande de "
+                  "répéter. Parfois deux retranscriptions de la même phrase te sont données (« autre retranscription "
+                  "possible ») : déduis-en ensemble ce qui a été dit. ")
     except Exception as e:
         print("Caractère illisible :", e)
     return texte

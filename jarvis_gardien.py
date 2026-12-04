@@ -198,6 +198,35 @@ def surveiller(processus, debut, blocages):
             return "blocage"
 
 
+CODE_ACCES_MEMOIRE = 0xC0000005     # plantage dans un module natif : presque toujours l'affichage (pilote graphique)
+PLANTAGES_AVANT_LEGER = 2
+_plantages_memoire = 0
+
+
+def alleger_affichage():
+    """2.04 (rapport du PC 0b1577, 04/12/2026) : Jarvis plantait en boucle dans le dessin du réacteur holographique, avec
+    n'importe quelle version. Le gardien passe alors au réacteur léger (réglage « mode léger : toujours », que la personne
+    peut changer dans les Réglages). Rien n'est changé si elle a déjà choisi « toujours » ou « jamais ».
+    Renvoie True si le réglage vient d'être changé."""
+    import json
+    fichier = chemin("mode_leger.json")
+    try:
+        with open(fichier, encoding="utf-8") as f:
+            d = json.load(f)
+        d = d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        d = {}
+    if d.get("choix") in ("toujours", "jamais"):
+        return False
+    d.update(choix="toujours", raison="arrêts répétés de l'affichage (réglé par le gardien)")
+    try:
+        with open(fichier, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+    except OSError:
+        return False
+    return True
+
+
 def apres_arret(code, duree, arrets_rapides):
     """Jarvis vient de s'arrêter (ni arrêt demandé, ni redémarrage à la voix) : note la cause, et remet la version
     d'avant si la nouvelle ne démarre pas. Renvoie le nouveau compte d'arrêts rapides."""
@@ -208,6 +237,15 @@ def apres_arret(code, duree, arrets_rapides):
     noter((f"Jarvis a été arrêté de l'extérieur (code {code}, sans message d'erreur : sans doute un autre programme)"
            if exterieur else f"Jarvis s'est arrêté tout seul (code {code})") + f" après {duree:.0f} s : relance.")
     ecrire_reprise("exterieur" if exterieur else "plantage", f"code {code}")
+    global _plantages_memoire
+    if code == CODE_ACCES_MEMOIRE and duree < ARRET_RAPIDE:
+        _plantages_memoire += 1
+        if _plantages_memoire >= PLANTAGES_AVANT_LEGER and alleger_affichage():
+            noter(f"{_plantages_memoire} plantages de suite dans l'affichage : passage au réacteur léger avant de relancer.")
+            _plantages_memoire = 0
+            return 0               # ce n'est pas la nouvelle version qui est en cause : pas de retour en arrière
+    else:
+        _plantages_memoire = 0
     if duree >= ARRET_RAPIDE:
         return 0
     if exterieur or not sauvegarde_en_attente():
