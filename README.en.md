@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 2.02**
+**Français : [README.md](README.md)** · **Current version: 2.03**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -14,7 +14,9 @@ This line downloads the installer of the latest release published on this page (
 
 <p align="center"><img src="docs/jarvis.gif" alt="The Jarvis reactor: idle, listening, answering, reminder, compact mode" width="320"></p>
 
-**▶ New: Jarvis presented on video (9 min, in French): [I have a JARVIS on my PC: it does EVERYTHING by voice](https://youtu.be/8PO623X-7fw)**
+**▶ New: install a free AI on your PC (no Internet needed) and connect it to Jarvis, on video (6 min, in French): [the step-by-step tutorial](https://youtu.be/IaNQV7UTMT8)**
+
+**▶ Jarvis presented on video (9 min, in French): [I have a JARVIS on my PC: it does EVERYTHING by voice](https://youtu.be/8PO623X-7fw)**
 
 **▶ Installing and using Jarvis from A to Z, on video (13 min, in French): [the full tutorial, version 1.73](https://youtu.be/yesA0x9CbMM)**
 
@@ -52,6 +54,18 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.03
+
+- **One memory for the whole home**: what Jarvis remembers is shared between the household's profiles (it knows who told it), and everyone also keeps a private part. A child cannot erase the household memory.
+- **Memories with Gemini and the local AI too**: before, only Claude received what Jarvis remembered.
+- **Local AI**: the « une IA sur ton PC » guide recommends watching [the video tutorial](https://youtu.be/IaNQV7UTMT8) first (clickable link), and Ollama starts on its own when Jarvis needs it.
+- **Backup microphone**: if the microphone in use (a headset, for example) stops responding, Jarvis listens with another microphone of the PC, says so, then goes back to the usual one as soon as it returns. No setting is changed.
+- **Emails in several steps**: the address can be given in the request or right after, typed or spoken (« daniel arobase gmail point com »); « dis-lui que… » completes the email; pasted text followed by « envoie ce mail à… » becomes the email. Nothing is sent without your « oui », and the AI assistant can no longer say an email was sent.
+- **Update: folder refused by Windows**: if Windows refuses the download folder, Jarvis tries again in another folder.
+- **More requests understood without AI**: « ouvre les assistants », « tu m'écoutes ? », « tu es en veille ? », « qu'as-tu retenu ? », « connecte Claude », « utilise le bon micro », this week's schedule, « tu peux changer de voix »… When nothing is planned and no calendar is linked, Jarvis offers to link one.
+- **Fixes**: no more voice crash when the sound arrives late; a misspelled « FAIR: » line from Gemini is no longer read aloud; « Claude installed but not linked » is explained with the sentence to say.
+- **Everything that was in 2.02.**
 
 ## New in 2.02
 

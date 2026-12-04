@@ -42,7 +42,14 @@ class _FluxMP3(io.RawIOBase):
 
     def readinto(self, b):
         while not self._reste and not self._fini:
-            morceau = self._file.get(timeout=ATTENTE_MAX_S)
+            try:
+                morceau = self._file.get(timeout=ATTENTE_MAX_S)
+            except queue.Empty:
+                # 04/12/2026 (rapports 1f5079, 6400e2, ef2a20) : le réseau ne renvoie plus rien -> fin du son, sans plantage
+                self._fini = True
+                if self.erreur is None:
+                    self.erreur = TimeoutError("voix : plus de son reçu")
+                break
             if morceau is None:
                 self._fini = True
             else:

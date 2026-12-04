@@ -25,6 +25,8 @@ sys.path.insert(0, DOSSIER)
 TITRE_FENETRE = "Jarvis - une IA sur ton PC"
 PAGES = ("accueil", "savoir", "accord", "pc", "choix", "installer", "modele", "relier", "fin")
 NB_ETAPES = 8
+# Le tuto vidéo pas à pas de ce guide (chaîne YouTube du créateur, publié le 04/12/2026).
+VIDEO_TUTO = "https://youtu.be/IaNQV7UTMT8"
 # Les IA proposées, dans l'ordre des comparatifs récents (de la plus capable à la plus légère). Les noms et les tailles
 # de téléchargement ont été lus sur ollama.com/library le 01/12/2026 (version par défaut de chaque modèle).
 # « memoire » : mémoire du PC conseillée ; « vram » : mémoire de carte graphique dédiée qui la fait tourner vite.
@@ -402,6 +404,16 @@ def fenetre(boucle=True, analyse=None, demo=False):
                  anchor="w", justify="left", wraplength=larg_texte() - (40 if parent is not None else 0)
                  ).pack(fill="x", pady=(haut, 0), padx=(10 if parent is not None else 0))
 
+    def conseil_video():
+        # Conseil de regarder le tuto avant de se lancer, avec le lien cliquable vers la vidéo.
+        paragraphe("CONSEILLÉ : regarde la vidéo avant de te lancer (6 min, tout y est montré pas à pas).",
+                   T["ACCENT"], True, 14)
+        lien = tk.Label(corps, text="▶  " + VIDEO_TUTO, font=("Segoe UI", 11, "underline"), fg=T["ACCENT"],
+                        bg=T["FOND"], activeforeground=T["SURVOL"], cursor="hand2", anchor="w", justify="left",
+                        wraplength=larg_texte())
+        lien.pack(fill="x", pady=(4, 0))
+        lien.bind("<Button-1>", lambda e: webbrowser.open(VIDEO_TUTO))
+
     def progression(visible):
         if visible:
             detail.pack(fill="x", padx=16, side="bottom", after=barre_bas)
@@ -506,6 +518,8 @@ def fenetre(boucle=True, analyse=None, demo=False):
                     paragraphe(tb[1])
                 else:
                     paragraphe(bloc, haut=8)
+            if p in ("accueil", "accord"):
+                conseil_video()
         elif p == "pc":
             a = g.analyse
             paragraphe(texte_pc(a), haut=4)

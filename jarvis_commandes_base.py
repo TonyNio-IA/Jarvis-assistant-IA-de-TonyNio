@@ -1184,7 +1184,7 @@ def commande_micro(t):
 
 _MICRO_CHOISIR = re.compile(
     r"\b(?:change[rz]?|choisi[rsz]?|choisis|prends?|prendre|utilise[rz]?|s[ée]lectionne[rz]?|passe[rz]?) (?:de |d'|un |une |"
-    r"l'|le |la |ton |mon |sur (?:un |l'|le |mon )?|(?:un |une )?autre )*(?:autre )?micro(?:phone)?s?\b"
+    r"l'|le |la |ton |mon |sur (?:un |l'|le |mon )?|(?:un |une )?autre |bon |vrai |même |meme )*(?:autre )?micro(?:phone)?s?\b"
     r"|\b(?:r[ée]glages?|param[èe]tres?|options?) (?:du |de |des |de mon |de ton )?(?:micro(?:phone)?s?|son|audio|entr[ée]e audio)\b"
     r"|\b(?:r[ée]glages?|param[èe]tres?) audio\b"
     r"|\b(?:mon|le|ton) micro(?:phone)? (?:ne )?(?:marche|fonctionne|capte) (?:pas|plus|mal)\b"

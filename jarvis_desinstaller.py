@@ -184,6 +184,9 @@ def traces_diverses():
     except OSError:
         pass
     pistes.append(os.path.join(os.path.expanduser("~"), ".pyremoteplay"))      # liaison avec la PS5
+    for base in (os.environ.get("LOCALAPPDATA"), os.path.expanduser("~")):   # 04/12/2026 : dossiers de secours de la mise à jour
+        if base:
+            pistes.append(os.path.join(base, "Jarvis-mise-a-jour"))
     return [p for p in pistes if os.path.exists(p)]
 
 

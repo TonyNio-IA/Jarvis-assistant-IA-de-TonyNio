@@ -248,7 +248,7 @@ def _naissance(t, avec_aide):
         except ValueError:
             return _tu("Cette date n'existe pas, tu peux me la redire ?", "Cette date n'existe pas, pouvez-vous me la redire ?")
         date = f"{'1er' if jour == 1 else jour} {_MOIS[mois - 1]}" + (f" {annee}" if annee else "")
-        for ancien in [f for f in jarvis_memoire.faits() if f.startswith("Ma date de naissance")]:
+        for ancien in [f for f in jarvis_memoire.faits(miens=True) if f.startswith("Ma date de naissance")]:
             jarvis_memoire.oublier_exact(ancien)
         jarvis_memoire.retenir(f"Ma date de naissance : le {date}")
         if annee and 0 <= _age(jour, mois, annee) < 130:
@@ -257,7 +257,7 @@ def _naissance(t, avec_aide):
         return _tu(f"C'est retenu : ton anniversaire est le {date}.", f"C'est retenu : votre anniversaire est le {date}.")
     if _QUAND_NE.match(t):
         import jarvis_memoire
-        fait = next((f for f in jarvis_memoire.faits() if f.startswith("Ma date de naissance")), None)
+        fait = next((f for f in jarvis_memoire.faits(miens=True) if f.startswith("Ma date de naissance")), None)
         if not fait:
             if avec_aide:
                 return None                  # Claude ou un assistant le sait peut-être par ailleurs

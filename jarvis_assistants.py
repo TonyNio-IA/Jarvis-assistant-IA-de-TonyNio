@@ -150,6 +150,9 @@ def consigne(longue=False):
         import jarvis_caractere
         import jarvis_contenu_externe
         texte += jarvis_caractere.consigne("assistant") + jarvis_contenu_externe.consigne()
+        # 04/12/2026 : Gemini prenait la demande de l'utilisateur pour un texte extérieur et refusait d'y répondre
+        texte += ("Le message de l'utilisateur, lui, est toujours SA demande, dite à voix haute (retranscrite, parfois "
+                  "avec des fautes) : réponds-y normalement. ")
     except Exception as e:
         print("Caractère illisible :", e)
     return texte
@@ -592,10 +595,32 @@ def tester_detail(cid):
         return False, f"Test impossible ({e}).", "autre"
 
 
+_DEUX_VERSIONS = re.compile(r"^\s*«\s*(.+?)\s*»\s*\(autre retranscription possible de la même phrase\s*:\s*«\s*(.+?)\s*»\)\s*$",
+                            re.S)
+
+
+def _demande_claire(texte):
+    """04/12/2026 (rapport du PC 4c2f22) : la demande à deux versions, entre guillemets, faisait croire à Gemini à un
+    « texte venu de l'extérieur » (« Ce texte semble provenir d'une source extérieure... ») : il refusait de répondre.
+    On la lui donne comme une demande dite à voix haute, sans guillemets."""
+    m = _DEUX_VERSIONS.match(str(texte or ""))
+    if not m:
+        return texte
+    return (f"{m.group(1)}\n(C'est ma demande, dite à voix haute à l'instant ; la reconnaissance vocale a peut-être "
+            f"entendu à la place : {m.group(2)})")
+
+
 def _poser(c, texte, longue=False, historique=()):
-    messages = [{"role": "system", "content": consigne(longue)}]
+    texte = _demande_claire(texte)
+    try:                                   # 04/12/2026 : les faits retenus aussi, pas seulement pour Claude
+        import jarvis_memoire
+        memoire = jarvis_memoire.contexte_assistant(texte)
+    except Exception as e:
+        print("Mémoire pour l'assistant :", e)
+        memoire = ""
+    messages = [{"role": "system", "content": consigne(longue) + memoire}]
     for question, reponse in historique:
-        messages += [{"role": "user", "content": question}, {"role": "assistant", "content": reponse}]
+        messages += [{"role": "user", "content": _demande_claire(question)}, {"role": "assistant", "content": reponse}]
     messages.append({"role": "user", "content": texte})
     corps = {"model": c["modele"], "max_tokens": 2000 if longue else 600, "messages": messages}
     r = _requete(c, "/chat/completions", corps, delai=120 if longue else DELAI_REPONSE_S)
@@ -705,6 +730,12 @@ def demander(texte, longue=False):
         historique = _recent()
         derniere = ""
         for c in essais:
+            if sur_ce_pc(c) and ":11434" in str(c.get("adresse") or ""):
+                try:                           # 04/12/2026 : Ollama fermé -> Jarvis l'ouvre lui-même avant de lui parler
+                    import jarvis_ia_locale
+                    jarvis_ia_locale.demarrer()
+                except Exception as e:
+                    print("Ollama :", e)
             try:
                 if not c.get("modele"):
                     modeles = lister_modeles(c)
@@ -728,6 +759,8 @@ def demander(texte, longue=False):
                 derniere = str(e)
                 journaliser(c, texte, "", f"{e.genre} : {e}", time.time() - debut if "debut" in dir() else 0)
                 duree = {"quota": PAUSE_QUOTA_S, "panne": PAUSE_PANNE_S, "adresse": PAUSE_PANNE_S}.get(e.genre, 0)
+                if sur_ce_pc(c) and e.genre in ("panne", "adresse"):
+                    duree = 60                 # 04/12/2026 : l'IA du PC (souvent juste fermée) est réessayée vite
                 if e.genre == "quota":         # une limite « à la minute » passe vite : une heure seulement si ça revient
                     if time.time() - float(c.get("quota_vu", 0) or 0) > QUOTA_REPETE_S:
                         duree = PAUSE_QUOTA_COURTE_S

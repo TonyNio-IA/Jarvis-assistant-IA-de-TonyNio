@@ -515,7 +515,8 @@ import unicodedata
 import difflib
 import email.message
 
-_ENVOI = re.compile(r"^(?:envoie|envoies|envoyer|envoi|écris|écrire|écrit|rédige|fais)(?P<moi>[- ]moi)?\s+"
+_ENVOI = re.compile(r"^(?:envoie|envoies|envoyer|envoi|écris|écrire|écrit|ecris|ecrire|ecrit|rédige|redige|rédiger|"
+                    r"rediger|fais)(?P<moi>[- ]moi)?\s+"
                     r"(?:un |une )?(?:petit |court )?" + _MAIL + r"(?:\s+(?:à|a|au|aux|pour(?!\s+(?:me|ne|lui|leur|dire|demander|rappeler|prévenir|penser)\b))\s+(?P<reste>.+)|\s+(?P<reste_moi>"
                     r"(?:pour|pommes?|qui|en|disant|:).+))?$")
 _COUPURE = re.compile(r"\s*(?:,|:)\s*(?:pour\s+)?|\s+(?:(?:pour|pommes?)\s+(?:me\s+)?(?:faire\s+)?penser\s+(?:à|a)|"
@@ -778,10 +779,20 @@ def commande_envoi(t, brut, confirmer, enfant=False, invite=False):
     brut = re.sub(r"^\W*(?:jarvis\W+)?", "", brut.replace("’", "'"), flags=re.I).strip()
     coupe = _COUPURE.search(reste)
     if not coupe:
+        # le nettoyage de la phrase retire les politesses de la fin (« … pour lui dire merci ») : on relit l'original
+        t2 = brut.lower().strip(" .!?")
+        m2 = _ENVOI.match(t2)
+        if m2:
+            reste2 = " " + (m2.group("reste") or m2.group("reste_moi") or "")
+            if _COUPURE.search(reste2):
+                reste, coupe = reste2, _COUPURE.search(reste2)
+    if not coupe:
         if pour_moi or re.fullmatch(r"\W*moi\W*", reste):
             return "Que veux-tu que je mette dans le mail ? Redis-moi tout d'une traite, par exemple : envoie-moi un mail pour me rappeler d'appeler le garage."
-        return ("Que veux-tu que je lui écrive ? Redis-moi tout d'une traite, par exemple : envoie un mail à Marie "
-                "pour lui dire que je serai en retard.")
+        if reste.strip():                       # le destinataire est connu : la suite peut ne donner que le message
+            _brouillon.update(qui=reste.strip(), adresse="", message="", demande=False, quand=time.time())
+        return ("Que veux-tu que je lui écrive ? Dis par exemple : dis-lui que je serai en retard. Ou redis-moi tout "
+                "d'une traite : envoie un mail à Marie pour lui dire que je serai en retard.")
     qui = reste[:coupe.start()].strip()
     debut_message = coupe.group(0).strip().lower()
     # le message pris dans la phrase d'origine, à la même place (ses majuscules et sa ponctuation)
@@ -799,38 +810,166 @@ def commande_envoi(t, brut, confirmer, enfant=False, invite=False):
     if len(message) < 3:
         return "Je n'ai pas compris le message à envoyer. Redis-moi tout d'une traite."
     demande = "demand" in debut_message
+    dest = _destinataire(qui, pour_moi)
+    if isinstance(dest, str):
+        if dest.startswith("Je ne trouve pas"):             # la suite peut ne donner que l'adresse
+            _brouillon.update(qui=qui, adresse="", message=message, demande=demande, quand=time.time())
+        return dest
+    return _preparer(dest[0], dest[1], message, demande, confirmer)
+
+
+# ---------- Mail en plusieurs fois (04/12/2026, rapport du PC ef2a20) ----------
+#
+# Une personne a voulu écrire à Daniel : Jarvis ne trouvait pas son adresse, elle l'a donnée ensuite (« voici son
+# adresse … »), puis a collé le texte du mail : ni l'adresse donnée, ni le texte collé n'étaient compris, et l'IA a
+# répondu « j'expédie ce message » sans rien envoyer. Maintenant :
+#   - une adresse peut être donnée dans la demande (« envoie un mail à daniel@exemple.fr pour lui dire … »), écrite
+#     ou dite (« daniel arobase gmail point com ») ;
+#   - pendant 5 minutes, la suite complète le mail commencé : « voici son adresse … », « dis-lui que … » ;
+#   - un texte suivi de « envoie ce mail à … » (ou « pourrais-tu envoyer ce mail ») devient le message.
+# Rien ne part jamais sans « oui » (même confirmation qu'avant), ni en mode enfant ou invité.
+
+_brouillon = {"qui": "", "adresse": "", "message": "", "demande": False, "quand": 0.0}
+BROUILLON_DUREE = 300
+_ADRESSE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_ADRESSE_DITE = re.compile(r"([a-z0-9_-]+(?:\s+(?:point|tiret|underscore)\s+[a-z0-9_-]+)*)\s+(?:arobase|arobas|@)\s+"
+                           r"([a-z0-9-]+(?:\s+point\s+[a-z0-9-]+)+)", re.I)
+_SUITE_ADRESSE = re.compile(r"^(?:(?:voici|voilà|voila)\s+(?:son|l')\s*(?:adresse|mail|e-?mail)|"
+                            r"(?:son|l')\s*(?:adresse|mail|e-?mail)(?:\s+mail)?\s*(?:est|c'est|:|=)?|"
+                            r"(?:c'est|envoie(?:-le)?\s+(?:à|a)|à|a)\b)?\s*[:,]?\s*", re.I)
+_SUITE_MESSAGE = re.compile(r"^(?:dis[- ]lui|écris[- ]lui|ecris[- ]lui|mets(?:[- ]lui)?|le message (?:c'est|est)|"
+                            r"le texte (?:c'est|est)|pour lui dire)\s*(?:que\s+|qu'|:\s*)?(?P<m>.+)$", re.I)
+_CE_MAIL = re.compile(r"(?P<avant>.*?)[\s.,!?;:]*(?:pourrais[- ]tu|peux[- ]tu|tu peux|est-ce que tu peux|merci de)?\s*"
+                      r"(?:(?<=\s)|^|(?<=')|(?<=[.,!?;:]))(?:m'|l'|me\s+l')?envo(?:ie|ies|yer|yez|i|is)(?:[- ]le)?\s+"
+                      r"(?:ce|le|mon)\s+(?:mail|message|e-?mail|courriel)"
+                      r"(?:\s+(?:à|a|pour)\s+(?P<qui>[^!?\n]+?))?\s*[.!?]*$", re.I | re.S)
+
+
+_PAS_UN_MESSAGE = (r"(?i)(?:lis|lit|lire|ouvre|ouvrir|cherche|chercher|trouve|trouver|transf[eè]re|réponds|reponds|"
+                   r"répondre|repondre|fais|mets|lance|dis[- ]moi|montre|affiche|supprime|efface|archive|marque|"
+                   r"est-ce que|quel|quelle|combien|comment|pourquoi|où|ou est)\b")
+
+
+def _adresse_dans(texte):
+    """L'adresse mail écrite (« daniel@gmail.com ») ou dite (« daniel arobase gmail point com »), ou ""."""
+    texte = str(texte or "")
+    m = _ADRESSE.search(texte)
+    if m:
+        return m.group(0).strip(".").lower()
+    m = _ADRESSE_DITE.search(texte)
+    if m:
+        def colle(s):
+            s = re.sub(r"\s+point\s+", ".", s.strip(), flags=re.I)
+            s = re.sub(r"\s+tiret\s+", "-", s, flags=re.I)
+            return re.sub(r"\s+underscore\s+", "_", s, flags=re.I).replace(" ", "")
+        adresse = (colle(m.group(1)) + "@" + colle(m.group(2))).lower()
+        if _ADRESSE.fullmatch(adresse):
+            return adresse
+    return ""
+
+
+def _destinataire(qui, pour_moi=False):
+    """(adresse, nom) du destinataire, ou la phrase à dire (introuvable, plusieurs, erreur)."""
     try:
         if re.fullmatch(r"(?:à\s+)?moi(?:[- ]même)?", qui) or pour_moi:
             ident = identifiants(cible())
             if not ident or not ident[0]:
                 raise LookupError
-            adresse, nom = ident[0], "toi"
-        else:
-            trouves = trouver(qui, contacts())
-            if not trouves and time.time() - _contacts["quand"] > 60:   # fiche ajoutée entre-temps sur l'iPhone ?
-                trouves = trouver(qui, contacts(forcer=True))
-            adresses = []
-            for c in trouves:
-                if c[1] not in [a[1] for a in adresses]:
-                    adresses.append(c)
-            if not adresses:
-                return (f"Je ne trouve pas d'adresse mail pour {qui.title()}, ni dans tes contacts ni parmi les "
-                        "personnes à qui tu as déjà écrit. Ajoute son adresse mail dans sa fiche Contacts sur ton "
-                        "iPhone, puis redemande-moi.")
-            if len(adresses) > 1 and adresses[0][2] < 3 * adresses[1][2]:
-                noms = " ; ".join(f"{_nom_dit(c)}, {c[1].split('@')[0]}" for c in adresses[:3])
-                return f"J'ai plusieurs {qui.title()} : {noms}. Redis-moi la demande avec le nom de famille."
-            adresse, nom = adresses[0][1], _nom_dit(adresses[0])
+            return ident[0], "toi"
+        adresse = _adresse_dans(qui)
+        if adresse:                                          # adresse donnée : pas besoin des contacts
+            nom = re.sub(r"(?i)\b(?:arobase|arobas|point|tiret|underscore|son adresse|adresse|mail|à|a|de)\b", " ",
+                         _ADRESSE.sub(" ", qui))
+            nom = re.sub(r"[^\w' -]", " ", nom)
+            nom = " ".join(w for w in nom.split() if w.lower() not in adresse.replace(".", " ").replace("@", " ").split())
+            return adresse, (nom.title() if nom else adresse)
+        trouves = trouver(qui, contacts())
+        if not trouves and time.time() - _contacts["quand"] > 60:   # fiche ajoutée entre-temps sur l'iPhone ?
+            trouves = trouver(qui, contacts(forcer=True))
+        adresses = []
+        for c in trouves:
+            if c[1] not in [a[1] for a in adresses]:
+                adresses.append(c)
+        if not adresses:
+            return (f"Je ne trouve pas d'adresse mail pour {qui.title()}, ni dans tes contacts ni parmi les "
+                    "personnes à qui tu as déjà écrit. Donne-moi son adresse, par exemple : son adresse est "
+                    "daniel@gmail.com.")
+        if len(adresses) > 1 and adresses[0][2] < 3 * adresses[1][2]:
+            noms = " ; ".join(f"{_nom_dit(c)}, {c[1].split('@')[0]}" for c in adresses[:3])
+            return f"J'ai plusieurs {qui.title()} : {noms}. Redis-moi la demande avec le nom de famille."
+        return adresses[0][1], _nom_dit(adresses[0])
     except Exception as erreur:
         if not isinstance(erreur, LookupError):
             print("Mails (contacts) :", erreur)
         return _erreur(erreur)
+
+
+def commande_suite_envoi(t, brut, confirmer, enfant=False, invite=False):
+    """La suite d'un mail commencé (adresse donnée après, message donné après), ou un texte suivi de « envoie ce
+    mail à … ». None si ce n'est pas le cas : la demande continue son chemin normal."""
+    brut = str(brut or t or "").replace("’", "'").strip()
+    brut = re.sub(r"(?i)^\W*jarvis\W+", "", brut)
+    en_cours = _brouillon["quand"] and time.time() - _brouillon["quand"] < BROUILLON_DUREE
+    m = _CE_MAIL.match(brut)
+    avant = m.group("avant").strip() if m else ""
+    # un vrai texte de mail (au moins 4 mots), pas une autre commande (« lis le mail de Paul et envoie le mail à … »)
+    if m and len(avant.split()) >= 4 and not re.match(_PAS_UN_MESSAGE, avant):
+        if enfant:
+            return "Envoyer des mails, c'est réservé aux parents."
+        if invite:
+            return "En mode invité, je n'envoie pas de mail."
+        message = m.group("avant").strip()
+        qui = (m.group("qui") or "").strip() or (en_cours and (_brouillon["adresse"] or _brouillon["qui"])) or ""
+        if not qui:
+            _brouillon.update(qui="", adresse="", message=message, demande=False, quand=time.time())
+            return "À qui dois-je l'envoyer ? Donne-moi son prénom ou son adresse mail."
+        return _finir(qui, message, False, confirmer)
+    if not en_cours:
+        return None
+    adresse = _adresse_dans(brut)
+    if adresse and len(brut) <= 160 and (_SUITE_ADRESSE.match(brut).end() or brut.lower().startswith(adresse.split("@")[0])):
+        if enfant or invite:
+            return None
+        _brouillon["adresse"] = adresse
+        _brouillon["quand"] = time.time()
+        if not _brouillon["message"]:
+            return "C'est noté. Que veux-tu que je lui écrive ? Dis par exemple : dis-lui que je serai en retard."
+        return _finir(adresse, _brouillon["message"], _brouillon["demande"], confirmer)
+    m = _SUITE_MESSAGE.match(brut)
+    if m and (_brouillon["qui"] or _brouillon["adresse"]) and not _brouillon["message"]:
+        if enfant or invite:
+            return None
+        return _finir(_brouillon["adresse"] or _brouillon["qui"], m.group("m"), False, confirmer)
+    return None
+
+
+def _finir(qui, message, demande, confirmer):
+    """Prépare le mail du brouillon : destinataire trouvé (ou adresse donnée), message nettoyé, puis « oui »."""
+    message = _message_propre(message)
+    if len(message) < 3:
+        return "Je n'ai pas compris le message à envoyer. Redis-le-moi."
+    dest = _destinataire(qui)
+    if isinstance(dest, str):
+        if dest.startswith("Je ne trouve pas"):
+            _brouillon.update(qui=qui, adresse="", message=message, demande=demande, quand=time.time())
+        return dest
+    _brouillon.update(qui="", adresse="", message="", demande=False, quand=0.0)
+    return _preparer(dest[0], dest[1], message, demande, confirmer)
+
+
+def _preparer(adresse, nom, message, demande, confirmer):
+    """Lit et affiche le mail, puis attend « oui » (rien ne part avant)."""
+    _brouillon.update(qui="", adresse="", message="", demande=False, quand=0.0)
     if demande and not message.endswith("?"):
         message = message.rstrip(".") + " ?"
     prenom = jarvis_config.PRENOM
     sujet = ("Rappel" if nom == "toi" else (f"Message de {prenom}" if prenom else "Message"))
     corps = (message + "\n") if nom == "toi" else (f"Bonjour,\n\n{message}\n\n{prenom}\n" if prenom else
                                                    f"Bonjour,\n\n{message}\n")
+    if nom != "toi" and re.match(r"(?i)(?:bonjour|bonsoir|salut|coucou|hello|cher|chère|madame|monsieur)\b", message):
+        # texte complet collé (« Bonjour Daniel, … ») : pas de second « Bonjour, » ; la signature s'il n'y en a pas
+        signe = prenom and prenom.lower() in message[-60:].lower()
+        corps = message + (f"\n\n{prenom}\n" if prenom and not signe else "\n")
     _envoi_attente.update(adresse=adresse, nom=nom, sujet=sujet, corps=corps)
     try:
         import jarvis_voix

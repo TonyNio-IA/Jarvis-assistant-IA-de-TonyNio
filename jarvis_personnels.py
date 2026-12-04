@@ -18,7 +18,7 @@ FICHIERS = (
     "applications.json", "cameras.json", "tablette.json", "vigilance.json", "modules_etat.json", "veille.json",
     "alertes.json", "audio_choix.json", "messagerie_choisie.txt",
     # ce que l'utilisateur a demandé de retenir
-    "memoire.json", "memoire_index.db", "notes.txt", "liste.json", "rappels.json", "rappels_faits.json",
+    "memoire.json", "memoire_foyer.json", "memoire.avant_foyer.json", "memoire_index.db", "notes.txt", "liste.json", "rappels.json", "rappels_faits.json",
     "calendrier.json", "messages.json", "recette.json", "infos.json", "routines.json", "routines_prog.json",
     "anniversaires.date", "salutation.date",
     # ce que Jarvis a appris
@@ -45,7 +45,7 @@ RACCOURCIS = ("Jarvis-demarrage-desactive.lnk",)
 # La sauvegarde des Réglages (elle peut être restaurée sur un AUTRE PC) : seulement le contenu de l'utilisateur, jamais
 # les clés ni les appareils de ce PC (tablette, caméras, assistants), ni le numéro de PC des rapports (rapports.json).
 # 1.85 avait les 20 premiers ; Jarvis 2 ajoute ce qu'il apprend (routines, apprentissage, initiative, corrections, caractère).
-SAUVEGARDE = ("config.json", "ville.txt", "memoire.json", "rappels.json", "applications.json", "notes.txt",
+SAUVEGARDE = ("config.json", "ville.txt", "memoire.json", "memoire_foyer.json", "rappels.json", "applications.json", "notes.txt",
               "position.txt", "volumes.json", "liste.json", "reglages_voix.json", "enfant.json",
               "apparence.json", "accueil.json", "profils.json", "calendrier.json", "messages.json",
               "preferences.json", "rappels_faits.json", "memoire_index.db", "obsidian.json",

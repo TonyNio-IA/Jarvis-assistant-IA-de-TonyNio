@@ -187,6 +187,100 @@ _REACTEUR = re.compile(r"^(?:comment (?:je peux |on peut |puis[- ]je |faire pour
 _BATTERIE = re.compile(r"\b(?:bilan|bilogue|[ée]tat|sant[ée]|niveau|v[ée]rifi\w*|analyse\w*)\b.{0,25}\bbatterie\b")
 
 
+# ---------------------------------------------------------------- relevé du Drive du 04/12/2026 (Jarvis 2.02)
+def _sa(t):
+    """Sans accents (pour des motifs plus simples, qui marchent aussi sur les retranscriptions sans accents)."""
+    import unicodedata
+    t = unicodedata.normalize("NFD", str(t or ""))
+    return "".join(c for c in t if unicodedata.category(c) != "Mn")
+
+
+_PEUX_TU = r"(?:(?:est-ce que |est ce que )?(?:tu )?(?:peux|peut|pourrais|pourrait|sais)[- ](?:tu )?|tu peux |tu pourrais )?"
+_ASSISTANTS2 = re.compile(r"^" + _PEUX_TU + r"(?:m'|me )?(?:ouvr\w*|affiche\w*|montre\w*|va dans|va sur)?\s*"
+                          r"(?:les |l'|tes |mes |ton |mon |la page )?(?:as+i?s+t?ants?|asistants?|assitants?|assistan|"
+                          r"assistance?s?)(?: ia| de jarvis| des reglages)?$|^(?:la page |l'onglet )?assistants?(?: ia)?$")
+_MEMOIRE = re.compile(r"\b(?:qu'a|qu'as|qu as|qu a|qu'a-t-?u|qu'as-tu|as-tu|as tu|a tu|a-tu)[- ]?(?:tu )?(?:bien )?retenu\w*\b|"
+                      r"\btu as retenu quoi\b|\bqu'est-ce que tu as en memoire\b|"
+                      r"\b(?:etat|contenu|resume)\b.{0,12}\b(?:ta|de ta|dans ta) memoire\b|"
+                      r"^(?:que |qu'est-ce que |qu'est ce que |qu'est-ce qu'il y a dans |qu'y a-t-il dans |il y a quoi dans )"
+                      r"(?:contient )?ta memoire$|^(?:montre|affiche|lis|dis|resume)[- ]?moi ta memoire$|^ta memoire$|"
+                      r"^(?:qu'est-ce que|que) tu (?:te rappelles|te souviens|sais) (?:de|sur) moi$")
+_SALUT = re.compile(r"^(?:salt|slt|salu|salut|saluts|coucou|hello|hey|yo|bonjour bonjour|wesh|allo|alo)$")
+_TEST = re.compile(r"^(?:test|teste|tests|test test|test test test|essai|essai essai|un deux|un deux trois|1 2|1 2 3|"
+                   r"(?:est-ce que )?(?:ca|cela) (?:marche|fonctionne)|tu (?:marches|fonctionnes)|"
+                   r"(?:est-ce que )?tu fonctionnes(?: bien)?|micro test|test micro|test du micro)$")
+_ECOUTES = re.compile(r"^(?:pourquoi |mais )?(?:est-ce que )?tu (?:ne )?(?:me )?r[e]?pond\w* (?:pas|plus|jamais)\b.{0,40}$|"
+                      r"^(?:est-ce que )?tu (?:m')?ecoutes?(?: (?:la|bien|encore|toujours|pas|ou pas|vraiment))?$|"
+                      r"^(?:est-ce que )?(?:tu es|t'es|es-tu) (?:en veille|endormi|reveille|bloque)\b.{0,20}$|"
+                      r"^(?:est-ce que )?tu (?:ne )?m'entends? (?:pas|plus|bien|ou pas)$|^tu dors(?: encore)?$|"
+                      r"^pourquoi tu (?:ne )?(?:m'ecoutes|reagis|me reponds) pas\b.{0,30}$")
+_CLAUDE_RELIER = re.compile(r"\b(?:associ\w*|reli\w*|connect\w*|branch\w*|lier|lie|synchronis\w*|mettre|ajout\w*|install\w*|"
+                            r"activ\w*|utilis\w*|avoir)\b.{0,30}\bclaude\b|\bclaude\b.{0,25}\b(?:avec|a) (?:toi|jarvis)\b|"
+                            r"^(?:connecte|relie|branche|lie) claude$")
+_CONVERSATION = re.compile(r"\b(?:comment|je veux|je voudrais|j'aimerais|on peut|peut-on|est-ce qu'on peut)\b.{0,30}"
+                           r"\b(?:echange\w*|conversation|discuter|discussion|bavarder|parler avec toi|te parler|"
+                           r"dialoguer|causer)\b")
+_AGENDA = re.compile(r"\b(?:emploi du temps|planning|agendas?|calendriers?|rendez-vous|rdv|programme)\b")
+_AGENDA_DEMANDE = re.compile(r"\b(?:mon|mes|ma|notre|nos|cherche\w*|regarde\w*|consulte\w*|lis|affiche\w*|montre\w*|"
+                             r"qu'est-ce|quoi|c'est quoi|donne)\b")
+_VOIX_DEMANDE = re.compile(r"^" + _PEUX_TU + r"(?:me )?(?P<reste>(?:change|changer|modifie|modifier|prendre|prends|avoir|mettre)"
+                           r"\b.*\bvoix\b.*)$")
+
+
+def _tu(a, b):
+    try:
+        import jarvis_caractere
+        return b if jarvis_caractere.vouvoie() else a
+    except Exception:
+        return a
+
+
+def _reecrire3(t):
+    s = _sa(t)
+    if _ASSISTANTS2.match(s):
+        return ("relancer", "ouvre la page assistants des réglages")
+    if _MEMOIRE.search(s) and len(s.split()) <= 12:
+        return ("relancer", "qu'est-ce que tu as retenu")
+    if _SALUT.match(s):
+        return ("dire", _tu("Salut ! Je t'écoute.", "Bonjour ! Je vous écoute."))
+    if _TEST.match(s):
+        return ("dire", _tu("Je t'entends bien et je fonctionne. Que veux-tu que je fasse ?",
+                            "Je vous entends bien et je fonctionne. Que voulez-vous que je fasse ?"))
+    if _ECOUTES.match(s) and not re.search(r"\b(?:musique|chanson|radio|podcast)\b", s):
+        return ("dire", _tu(
+            "Je suis là et je t'entends. Quand je suis en veille, dis « Jarvis », puis ta demande. Après ma réponse, je "
+            "t'écoute encore quelques secondes. Si souvent je ne réagis pas, dis « change de micro ».",
+            "Je suis là et je vous entends. Quand je suis en veille, dites « Jarvis », puis votre demande. Après ma "
+            "réponse, je vous écoute encore quelques secondes. Si souvent je ne réagis pas, dites « change de micro »."))
+    if _CLAUDE_RELIER.search(s) and len(s.split()) <= 14 and not re.search(r"\b(?:deconnect\w*|enleve\w*|retire\w*|desinstall\w*)\b", s):
+        return ("claude", "ouvre la page assistants des réglages")
+    if _CONVERSATION.search(s) and len(s.split()) <= 16 and not re.search(r"\b(?:avec (?:elodie|lui|elle|eux|mon|ma|mes)|"
+                                                                           r"telephone|whatsapp|discord)\b", s):
+        return ("dire", _tu(
+            "Parle-moi simplement à voix haute : dis « Jarvis », puis ta phrase. Après chaque réponse, je t'écoute encore "
+            "quelques secondes : tu peux enchaîner sans redire mon nom, comme dans une vraie conversation.",
+            "Parlez-moi simplement à voix haute : dites « Jarvis », puis votre phrase. Après chaque réponse, je vous écoute "
+            "encore quelques secondes : vous pouvez enchaîner sans redire mon nom, comme dans une vraie conversation."))
+    if _AGENDA.search(s) and _AGENDA_DEMANDE.search(s) and len(s.split()) <= 14 and not re.search(
+            r"\b(?:ajoute\w*|cree\w*|note\w*|mets?|programme[rz]?|supprime\w*|efface\w*|annule\w*|deplace\w*|relie\w*|"
+            r"connecte\w*|rappelle\w*)\b", s.replace("programme", "")):
+        if re.search(r"\bapres[- ]demain\b", s):
+            return ("relancer", "qu'est-ce que j'ai après-demain")
+        if re.search(r"\bdemain\b", s):
+            return ("relancer", "qu'est-ce que j'ai demain")
+        if re.search(r"\baujourd'hui\b|\bce soir\b|\bdu jour\b", s):
+            return ("relancer", "qu'est-ce que j'ai aujourd'hui")
+        if re.search(r"\bsemaine\b", s):
+            return ("relancer", "qu'est-ce que j'ai cette semaine")
+        return ("relancer", "quels sont mes rendez-vous")
+    m = _VOIX_DEMANDE.match(s)
+    if m:
+        r = _voix(m.group("reste"))
+        if r:
+            return ("relancer", r)
+    return None
+
+
 def _apres_jarvis(texte):
     """« ça va ouvre non, Jarvis ouvre mon dossier musique » : ce qui suit le dernier « Jarvis » dit au milieu."""
     brut = str(texte or "").replace("’", "'")
@@ -305,10 +399,51 @@ def _reecrire2(t, tel_quel, texte):
         return ("reacteur", "")
     if _BATTERIE.search(t) and len(t.split()) <= 14:
         return ("relancer", "état de la batterie")
+    r = _reecrire3(t)
+    if r:
+        return r
     reste = _apres_jarvis(texte)
     if reste and _propre(reste) != t:
         return reecrire(reste) or ("relancer", reste)
     return None
+
+
+def _relier_claude(relancer):
+    """04/12/2026 (« Comment associer Jarvis avec le Claude », 4 PC avec Claude installé mais pas relié) :
+    Claude installé -> la page de connexion s'ouvre dans le navigateur ; sinon -> la page Assistants des réglages."""
+    try:
+        import jarvis_enfant
+        import jarvis_extras
+        if jarvis_enfant.actif() or jarvis_extras.invite():       # enfant ou invité : les règles des réglages s'appliquent
+            return relancer("ouvre tes réglages") if relancer else None
+    except Exception:
+        pass
+    try:
+        import jarvis_claude_reglages as CR
+        if CR.installe():
+            if CR.connecte(delai=8):
+                return _tu("Claude est déjà relié à ton compte : c'est lui qui répond à tes questions.",
+                           "Claude est déjà relié à votre compte : c'est lui qui répond à vos questions.")
+            import threading as _th
+            _th.Thread(target=CR.connecter, daemon=True, name="connecter-claude").start()
+            return _tu("Claude est déjà installé : j'ouvre sa page de connexion dans ton navigateur. Connecte-toi avec ton "
+                       "compte Claude ; il faut un abonnement Pro ou supérieur. Ensuite, je passe par lui tout seul.",
+                       "Claude est déjà installé : j'ouvre sa page de connexion dans votre navigateur. Connectez-vous avec "
+                       "votre compte Claude ; il faut un abonnement Pro ou supérieur. Ensuite, je passe par lui tout seul.")
+    except Exception as erreur:
+        print("Relier Claude :", erreur)
+    if relancer is None:
+        return None
+    _local.profondeur = 1
+    try:
+        reponse = relancer("ouvre la page assistants des réglages")
+    finally:
+        _local.profondeur = 0
+    if not reponse:
+        return None
+    return _tu("Claude n'est pas encore installé : la page Assistants de mes réglages permet de l'ajouter, puis de le "
+               "relier à ton compte. ", "Claude n'est pas encore installé : la page Assistants de mes réglages permet de "
+               "l'ajouter, puis de le relier à votre compte. ") + str(reponse)
 
 
 def commande(texte, relancer=None):
@@ -355,6 +490,8 @@ def commande(texte, relancer=None):
             return "J'ouvre « Ce PC »."
         except Exception:
             return None
+    if genre == "claude":
+        return _relier_claude(relancer)
     if relancer is None:
         return None
     _local.profondeur = 1

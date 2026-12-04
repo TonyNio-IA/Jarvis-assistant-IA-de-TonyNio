@@ -1623,7 +1623,10 @@ def _commande_instantanee(textes, annoncer=None):
             if re.search(r"\b(quel jour|quelle date|on est le combien|nous sommes le combien)\b", t) \
                     and not re.search(r"\b(sera|était|demain|hier)\b", t):
                 return _date()
-            for commande in (lambda: __import__("jarvis_complements").commande(t, brut, _commande_meteo),  # Windows Update, fichiers...
+            for commande in (lambda: jarvis_mails.commande_suite_envoi(t, brut, demander_confirmation,   # mail en plusieurs fois
+                                                                       enfant=jarvis_enfant.actif(),
+                                                                       invite=jarvis_extras.invite()),
+                             lambda: __import__("jarvis_complements").commande(t, brut, _commande_meteo),  # Windows Update, fichiers...
                              lambda: __import__("jarvis_disque").commande(t),   # avant les rappels (« préviens-moi »)
                              lambda: __import__("jarvis_guide_ia").commande(t),   # « branche une IA gratuite » (1.78)
                              lambda: __import__("jarvis_ia_locale").commande(t),  # « installe une IA gratuite sur mon PC »

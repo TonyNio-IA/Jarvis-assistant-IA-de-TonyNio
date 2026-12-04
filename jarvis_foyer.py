@@ -181,6 +181,29 @@ def _phrase_evenement(e, avec_jour=True, avec_qui=True):
     return f"{jour}à {_heure_parlee(t.tm_hour, t.tm_min)}, {qui}{e['quoi']}"
 
 
+def _proposer_agenda(ident):
+    """04/12/2026 (rapports du Drive : « mon emploi du temps de cette semaine », « cherche dans mes agendas ») : rien
+    de prévu ET aucun agenda relié -> on propose de relier le sien (Google, Outlook, iCloud). "" sinon."""
+    try:
+        if ident not in (None, jarvis_profils.actif() or ""):
+            return ""                                   # on demandait le programme de quelqu'un d'autre
+        import jarvis_enfant
+        import jarvis_extras
+        if jarvis_enfant.actif() or jarvis_extras.invite():
+            return ""
+        import jarvis_agenda
+        if jarvis_agenda._lien():
+            return ""
+        import jarvis_caractere
+        if jarvis_caractere.vouvoie():
+            return (" Votre agenda Google, Outlook ou iCloud n'est pas encore relié : dites « relie mon agenda » pour "
+                    "que je le lise aussi.")
+        return " Ton agenda Google, Outlook ou iCloud n'est pas encore relié : dis « relie mon agenda » pour que je le lise aussi."
+    except Exception as erreur:
+        print("Agenda (proposition) :", erreur)
+        return ""
+
+
 def commande_consulter(t):
     t = t.replace("’", "'")
     # « c'est quoi mon prochain rendez-vous ? » (toute la demande) : le premier à venir, dans les 60 jours
@@ -239,7 +262,8 @@ def commande_consulter(t):
         except Exception as erreur:
             print("Agenda :", erreur)
     if not evenements:
-        return f"Rien de prévu {periode}" + (f" pour {_prenom(ident)}" if ident not in (None, jarvis_profils.actif() or "") else "") + "."
+        rien = f"Rien de prévu {periode}" + (f" pour {_prenom(ident)}" if ident not in (None, jarvis_profils.actif() or "") else "") + "."
+        return rien + _proposer_agenda(ident)
     moi = jarvis_profils.actif() or ""
     phrases = []
     for e in evenements[:6]:

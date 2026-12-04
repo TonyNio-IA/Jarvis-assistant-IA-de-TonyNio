@@ -23,7 +23,9 @@ import unicodedata
 
 import jarvis_donnees
 
-FICHIER = "apprentissage.json"
+# Les essais (tests\tout_verifier.py) donnent un fichier à part : avant le 04/12/2026, deux phrases d'essai y avaient été
+# apprises (« la youtube sur l'apple tv »…), ce qui faisait échouer les essais suivants.
+FICHIER = __import__("os").environ.get("JARVIS_APPRENTISSAGE_ESSAI") or "apprentissage.json"
 DELAI_S = 40                   # la reformulation doit suivre de près
 DELAI_DESAPPRENDRE_S = 25
 MAX_APPRIS = 300

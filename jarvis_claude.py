@@ -118,7 +118,7 @@ def _qui_a_repondu():
     return "secours"
 
 
-VERSION = "2.02"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.03"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -648,9 +648,23 @@ sons_perdus = 0         # morceaux de son perdus par le micro (« input overflow
 duree_whisper = 0.0     # temps pris par Whisper pour la dernière demande
 
 
+# Micro de secours (04/12/2026, casque Jabra qui ne répondait plus sur un portable) : quand le micro utilisé reste muet
+# après 3 essais, Jarvis écoute avec un autre micro branché (celui du portable, par exemple) au lieu d'afficher
+# « Aucun micro détecté ». C'est provisoire : rien n'est changé dans les Réglages ; au prochain branchement ou
+# débranchement d'un appareil audio, au prochain choix dans les Réglages ou au prochain démarrage, Jarvis reprend
+# le micro habituel.
+_micro_secours = {"index": None, "nom": "", "annonce": None}
+# Entrées qui ne sont pas de vrais micros : elles enregistrent le son du PC (mixage stéréo) ou sont virtuelles.
+MICRO_SECOURS_EXCLUS = ("mix", "stéréo", "stereo", "loopback", "what u hear", "ce que vous entendez", "cable output",
+                        "voicemeeter", "virtual", "virtuel", "vb-audio")
+MICRO_SECOURS_ATTENTE = 3       # secondes d'attente d'un son pour chaque micro de secours essayé
+
+
 def _micro_choisi():
     """Le micro choisi dans les Reglages (1.85), par son numero ; None = celui de Windows (comme avant, ou si l'appareil
-    choisi n'est plus branche)."""
+    choisi n'est plus branche). Un micro de secours en cours passe avant."""
+    if _micro_secours["index"] is not None:
+        return _micro_secours["index"]
     try:
         import jarvis_audio_choix
         return jarvis_audio_choix.index_micro()
@@ -1829,6 +1843,12 @@ def demander_avec_secours(message, demande, longue=False, morceau=None):
                 print("Secours :", nom)
                 _secours_dernier["nom"] = str(nom or "")
                 if os.path.exists(CLAUDE_EXE) and _une_fois_par_heure("secours_annonce", REDIRE_COMPTE_S):
+                    if _compte.get("etat") == "deconnecte":
+                        # 04/12/2026 (4 PC avec Claude installé mais pas relié) : on dit pourquoi, et comment le relier
+                        relier = ("Dites « connecte Claude » pour le relier." if jarvis_personnalite.vouvoiement()
+                                  else "Dis « connecte Claude » pour le relier.")
+                        return (f"Claude est installé, mais pas encore relié à un compte : je passe par {nom}. "
+                                f"{relier} {texte}"), False
                     return f"Claude n'est pas disponible, je passe par {nom}. {texte}", False   # dit une seule fois
                 return texte, False
     except Exception as erreur_secours:
@@ -2214,7 +2234,7 @@ def anniversaire_aujourdhui():
     if m:
         return (int(m.group(1)), int(m.group(2))) == (jour.tm_mday, jour.tm_mon)
     try:
-        faits = " ".join(str(f) for f in jarvis_memoire.faits()).lower()
+        faits = " ".join(str(f) for f in jarvis_memoire.faits(miens=True)).lower()
     except Exception:
         return False
     m = re.search(r"\bn[ée]e? le (\d{1,2}|premier|1er) (\w+)", faits)
@@ -3230,6 +3250,9 @@ _audio_annonce = {"quand": 0.0}
 def _annonce_audio():
     """1.85 : la phrase à dire si le micro ou le haut-parleur choisi dans les Réglages vient de disparaître ou de revenir
     (regardé toutes les 2 secondes au plus, dans la liste que Windows voit en ce moment), sinon None."""
+    annonce_secours, _micro_secours["annonce"] = _micro_secours["annonce"], None
+    if annonce_secours:                     # passage au micro de secours, ou retour au micro habituel
+        return annonce_secours
     maintenant = time.time()
     if maintenant - _audio_annonce["quand"] < 2:
         return None
@@ -3247,11 +3270,17 @@ def _changer_de_micro():
     micro = _micro_actif
     if micro is None:
         return None
+    secours = _micro_secours["nom"]
+    _micro_secours.update(index=None, nom="")          # le micro habituel est peut-être revenu : on le reprend
     print("(Micro : changement d'appareil audio, je rouvre le micro choisi ou celui de Windows.)")
     bloc = micro.rouvrir(True, 3)
     if bloc is not None:
+        nom = _nom_micro_utilise()
+        print("(Micro utilisé :", nom, ")")
         try:
-            print("(Micro utilisé :", sd.query_devices(kind="input")["name"], ")")
+            import jarvis_audio_choix
+            if secours and nom and not jarvis_audio_choix._meme_appareil(nom, secours):
+                _micro_secours["annonce"] = f"Je reprends le micro « {nom} »."
         except Exception:
             pass
     return bloc
@@ -3403,10 +3432,70 @@ def _patienter(secondes):
         time.sleep(0.3)
 
 
+def _nom_micro_utilise():
+    """Nom du micro que Jarvis ouvre en ce moment (choisi, de secours ou celui de Windows), ou ""."""
+    try:
+        idx = _micro_choisi()
+        return str(sd.query_devices(idx if idx is not None else sd.default.device[0])["name"])
+    except Exception:
+        return ""
+
+
+def _autres_micros(muet):
+    """(numéro, nom) des autres vrais micros branchés, sans celui qui ne répond pas (« muet »), sans le mixage
+    stéréo ni les entrées virtuelles, dans l'ordre où Windows les donne."""
+    try:
+        import jarvis_audio_choix as A
+        resultat = []
+        for nom in A.lister_micros():
+            bas = nom.lower()
+            if any(x in bas for x in MICRO_SECOURS_EXCLUS):
+                continue
+            if muet and A._meme_appareil(nom, muet):
+                continue
+            idx = A.index_de(nom, True)
+            if idx is not None and idx not in [r[0] for r in resultat]:
+                resultat.append((idx, nom))
+        return resultat
+    except Exception as erreur:
+        print("(Micro de secours : liste impossible :", erreur, ")")
+        return []
+
+
+def _essayer_micro_de_secours(micro):
+    """Le micro utilisé reste muet après 3 essais : on essaie les autres micros branchés, un par un. Renvoie un bloc de
+    son (le micro de secours est alors gardé jusqu'au prochain changement d'appareil audio), ou None."""
+    muet = _nom_micro_utilise()
+    candidats = _autres_micros(muet)
+    _micro_secours.update(index=None, nom="")
+    for idx, nom in candidats:
+        print(f"(Micro de secours : j'essaie « {nom} ».)")
+        _micro_secours["index"] = idx
+        try:
+            bloc = micro.rouvrir(True, MICRO_SECOURS_ATTENTE)
+        except Exception as erreur:
+            print("(Micro de secours refusé :", erreur, ")")
+            bloc = None
+        if bloc is not None:
+            _micro_secours["nom"] = nom
+            avant = f"Le micro « {muet} » ne répond plus" if muet else "Ton micro ne répond plus"
+            _micro_secours["annonce"] = (f"{avant} : j'écoute avec « {nom} » en attendant. Je reprendrai l'autre "
+                                         "dès qu'il sera rebranché.")
+            print(f"(Micro de secours : « {nom} » répond, je l'utilise à la place de « {muet} ».)")
+            try:
+                rapport("ecoute", "micro_secours")
+            except Exception:
+                pass
+            return bloc
+    _micro_secours.update(index=None, nom="")
+    return None
+
+
 def _retablir_micro():
-    """Le micro ne répond plus : 3 essais pour le retrouver. Sans succès, « Aucun micro détecté » reste affiché environ
-    2 minutes au-dessus du réacteur (en continuant d'essayer). Renvoie un bloc de son, ou None si le micro reste muet
-    (Jarvis s'arrête alors et le gardien le relance, comme avant)."""
+    """Le micro ne répond plus : 3 essais pour le retrouver, puis les autres micros branchés (micro de secours). Sans
+    succès, « Aucun micro détecté » reste affiché environ 2 minutes au-dessus du réacteur (en continuant d'essayer).
+    Renvoie un bloc de son, ou None si le micro reste muet (Jarvis s'arrête alors et le gardien le relance, comme
+    avant)."""
     micro = _micro_actif
     if micro is None:
         return None
@@ -3416,6 +3505,9 @@ def _retablir_micro():
         if bloc is not None:
             print("(Micro retrouvé.)")
             return bloc
+    bloc = _essayer_micro_de_secours(micro)
+    if bloc is not None:
+        return bloc
     print(f"Aucun micro détecté après {MICRO_ESSAIS} essais : message affiché {MICRO_MESSAGE_DUREE} secondes ; "
           "la fenêtre de discussion reste utilisable.")
     etat("erreur", "Pas de micro")

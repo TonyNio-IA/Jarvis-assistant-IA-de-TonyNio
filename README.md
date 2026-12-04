@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.02**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.03**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -12,7 +12,9 @@ $f="$env:TEMP\Installer-Jarvis.bat"; iwr https://github.com/TonyNio-IA/Jarvis-as
 
 <p align="center"><img src="docs/jarvis.gif" alt="Le réacteur de Jarvis : veille, écoute, réponse, rappel, mode discret" width="320"></p>
 
-**▶ Nouveau : la présentation de Jarvis, en vidéo (9 min) : [J'ai un JARVIS sur mon PC : il fait TOUT à la voix (gratuit, en français)](https://youtu.be/8PO623X-7fw)**
+**▶ Nouveau : installer une IA gratuite sur ton PC (sans Internet) et la brancher à Jarvis, en vidéo (6 min) : [le tuto pas à pas](https://youtu.be/IaNQV7UTMT8)**
+
+**▶ La présentation de Jarvis, en vidéo (9 min) : [J'ai un JARVIS sur mon PC : il fait TOUT à la voix (gratuit, en français)](https://youtu.be/8PO623X-7fw)**
 
 **▶ Installer et utiliser Jarvis de A à Z, en vidéo (13 min) : [le tutoriel complet, version 1.73](https://youtu.be/yesA0x9CbMM)**
 
@@ -50,6 +52,18 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.03
+
+- **Une mémoire pour toute la maison** : ce que Jarvis retient est partagé entre les profils du foyer (il sait qui le lui a dit), et chacun garde aussi une partie rien qu'à lui. Un enfant ne peut pas effacer la mémoire de la maison.
+- **Les souvenirs aussi avec Gemini et l'IA locale** : avant, seul Claude recevait ce que Jarvis a retenu.
+- **IA locale** : le guide « une IA sur ton PC » conseille de regarder [le tuto en vidéo](https://youtu.be/IaNQV7UTMT8) avant de se lancer (lien cliquable), et Ollama démarre tout seul quand Jarvis en a besoin.
+- **Micro de secours** : si le micro utilisé (un casque, par exemple) ne répond plus, Jarvis écoute avec un autre micro du PC, le dit, puis reprend le micro habituel dès qu'il revient. Rien n'est changé dans les réglages.
+- **Mails en plusieurs fois** : l'adresse peut être donnée dans la demande ou juste après, écrite ou dite (« daniel arobase gmail point com ») ; « dis-lui que… » complète le mail ; un texte collé suivi de « envoie ce mail à… » devient le mail. Rien ne part sans ton « oui », et l'assistant IA ne peut plus dire qu'un mail est parti.
+- **Mise à jour : dossier refusé par Windows** : si Windows refuse le dossier de téléchargement, Jarvis réessaie tout seul dans un autre dossier.
+- **Plus de demandes comprises sans IA** : « ouvre les assistants », « tu m'écoutes ? », « tu es en veille ? », « qu'as-tu retenu ? », « connecte Claude », « utilise le bon micro », « mon emploi du temps de la semaine », « tu peux changer de voix »… Si rien n'est prévu et qu'aucun agenda n'est relié, Jarvis propose de le relier.
+- **Corrections** : plus de plantage de la voix quand le son arrive en retard ; une ligne « FAIR: » mal écrite par Gemini n'est plus lue ; « Claude installé mais pas relié » est expliqué avec la phrase à dire.
+- **Tout ce qui était dans la 2.02.**
 
 ## Nouveau en 2.02
 
@@ -1007,6 +1021,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.03 | Mémoire partagée par toute la maison (avec une partie privée par profil) ; souvenirs aussi pour Gemini et l'IA locale ; tuto vidéo conseillé dans le guide de l'IA locale ; micro de secours ; mails en plusieurs fois (adresse donnée après, texte collé) ; mise à jour réessayée dans un autre dossier ; plus de demandes faites sans IA ; reprend tout le contenu de la 2.02. |
 | 2.02 | Mise à jour bloquée : la cause est cherchée et le téléchargement réessayé autrement ; fiche d'aide du créateur ouverte en note sur le PC ; plus de demandes faites sans IA ; « FAIRE: » plus jamais lu à voix haute ; vraie raison quand un assistant ne répond pas ; reprend tout le contenu de la 2.01. |
 | 2.01 | Une mise à jour déjà en cours n'est pas relancée ; plus d'idées de phrases à essayer ; chaîne YouTube du créateur affichée une phrase sur six ; micro coupé et jauges à 90 % ou plus qui scintillent ; rapports plus lisibles ; reprend tout le contenu de la 2.0. |
 | 2.0 | Jarvis 2, réécrit en entier (mêmes fonctions, code plus propre et plus rapide) ; il t'appelle par ton prénom ; l'assistant et Jarvis ne font qu'un ; il apprend tout seul les phrases que tu redis autrement ; mémoire qui retient d'elle-même ; propositions ; mieux compris ; prêt en 3 secondes ; moins de fausses alertes de disque ; reprend tout le contenu de la 1.85. |

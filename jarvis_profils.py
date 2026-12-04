@@ -81,7 +81,8 @@ def consigne():
         return ""
     prenom = prenom_actif()
     return (f" En ce moment, ce n'est pas {PRINCIPAL['nom']} qui te parle mais {prenom}, une autre personne "
-            f"de son foyer : adresse-toi à {prenom}, et la mémoire ci-dessous est la sienne.")
+            f"de son foyer : adresse-toi à {prenom}. La mémoire ci-dessous est celle du foyer : un souvenir dit à la "
+            f"première personne (« ma », « mon », « je ») est celui de {prenom}, sauf s'il commence par « Prénom m'a dit : ».")
 
 
 def _son(texte):

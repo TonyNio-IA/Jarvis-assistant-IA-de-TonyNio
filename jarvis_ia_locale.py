@@ -62,6 +62,37 @@ def api_prete(delai=2):
         return False
 
 
+def demarrer(attente=25):
+    """04/12/2026 (rapport du PC 4c2f22 : « Ollama ne répondait pas ») : Ollama est installé mais pas ouvert (fermé, ou pas
+    lancé au démarrage de Windows) : Jarvis l'ouvre lui-même, sans fenêtre, et attend qu'il soit prêt. True s'il répond."""
+    if api_prete(1):
+        return True
+    if not deja_installe():
+        return False
+    dossier = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama")
+    appli = os.path.join(dossier, "ollama app.exe")
+    try:
+        if os.path.exists(appli):
+            subprocess.Popen([appli], creationflags=SANS_FENETRE)
+        else:
+            exe = os.path.join(dossier, "ollama.exe")
+            exe = exe if os.path.exists(exe) else shutil.which("ollama")
+            if not exe:
+                return False
+            subprocess.Popen([exe, "serve"], creationflags=SANS_FENETRE, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        print("Ollama n'était pas ouvert : je le lance.")
+    except Exception as erreur:
+        print("Ollama, démarrage :", erreur)
+        return False
+    limite = time.time() + attente
+    while time.time() < limite:
+        if api_prete(1):
+            return True
+        time.sleep(1)
+    return api_prete(1)
+
+
 def verifier_pc(m=None, libre_go=None, build=None):
     """Décide si ce PC peut faire tourner une IA locale, et laquelle.
     Renvoie {"possible": bool, "modele": nom ou None, "raisons": [phrases simples], "avertissements": [...],

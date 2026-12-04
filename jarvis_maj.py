@@ -452,7 +452,28 @@ def _cause_de(erreur):
         return "antivirus"                                # le fichier écrit a disparu avant d'être relu
     if isinstance(erreur, (urllib.error.URLError, TimeoutError)):
         return "reseau"
+    if _ecriture_refusee(erreur):
+        return "droits"                                   # 04/12/2026 : Errno 22, écriture refusée (antivirus, dossier)
     return ""
+
+
+def _ecriture_refusee(erreur):
+    """04/12/2026 : Windows refuse d'écrire le fichier (« Invalid argument », Errno 22 / WinError 87 ou 123),
+    ce n'est ni la connexion ni la place sur le disque."""
+    if not isinstance(erreur, OSError) or isinstance(erreur, (urllib.error.URLError, TimeoutError, PermissionError)):
+        return False
+    return getattr(erreur, "errno", None) == 22 or getattr(erreur, "winerror", None) in (87, 123)
+
+
+def _dossiers_secours():
+    """Autres dossiers où écrire l'installateur quand le dossier temporaire refuse (dans l'ordre)."""
+    dossiers = []
+    for base in (os.environ.get("LOCALAPPDATA"), os.path.expanduser("~")):
+        if base and os.path.isdir(base):
+            d = os.path.join(base, "Jarvis-mise-a-jour")
+            if d not in dossiers:
+                dossiers.append(d)
+    return dossiers
 
 
 PHRASES_CAUSE = {
@@ -736,6 +757,20 @@ def installer():
             _ecrire_installateur(programme)
         except Exception as e:
             erreur_dl = e
+    if _ecriture_refusee(erreur_dl):
+        # 04/12/2026 (rapport du PC 4c2f22, 4 fois) : « [Errno 22] Invalid argument » en écrivant dans le dossier
+        # temporaire (souvent un antivirus qui protège ce dossier, ou un dossier TEMP mal réglé). On essaie ailleurs.
+        _noter("Mise à jour : écriture refusée dans le dossier temporaire, nouvel essai dans un autre dossier :", erreur_dl)
+        for autre in _dossiers_secours():
+            try:
+                os.makedirs(autre, exist_ok=True)
+                programme = os.path.join(autre, f"Installer-Jarvis-{int(time.time())}.exe")
+                _ecrire_installateur(programme)
+                erreur_dl = None
+                _noter("Mise à jour : installateur écrit dans le dossier de secours.")
+                break
+            except Exception as e:
+                erreur_dl = e
     try:
         if erreur_dl is not None:
             raise erreur_dl
@@ -1179,6 +1214,66 @@ _PROBLEME_MAJ = re.compile(r"\b" + _SA_MAJ + r"\b.*\b(?:[ée]chou\w*|rat[ée]\w*
                            r"ne te mets pas)\b.*\b(?:mettre|[àa]) (?:[àa] )?jour\b")
 
 
+# 04/12/2026 (rapports des PC 4c2f22, ef2a20, a98596...) : beaucoup de façons de demander la mise à jour partaient vers
+# Claude ou Gemini, ou vers le catalogue de Windows (« Installe misageur 2.02 » -> « rien trouvé dans le catalogue »).
+def _simple(t):
+    import unicodedata
+    t = unicodedata.normalize("NFD", str(t or "").lower().replace("’", "'"))
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    # ce que la reconnaissance vocale fait souvent de « mise à jour »
+    t = re.sub(r"\bmis(?:e|es)?\s*a\s*jours?\b|\bmisageurs?\b|\bmise?\s*ajours?\b|\bmaj\b", "mise a jour", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+_NB = r"(?:\d|un|deux|zero)(?:\s*point\s*|\s*[.,]\s*)(?:zero|un|deux|trois|quatre|cinq|\d{1,2})(?:\s+(?:zero|un|deux|trois|\d{1,2}))?"
+_AUTRE_LOGICIEL = re.compile(r"\b(?:windows|pilotes?|drivers?|bios|chrome|edge|firefox|office|word|excel|nvidia|geforce|amd|"
+                             r"radeon|intel|antivirus|defender|python|ollama|claude|gemini|obsidian|steam|discord|spotify|"
+                             r"telephone|portable|tablette|android|iphone|tele|freebox|ps5|jeux?|appli\w*|logiciels?)\b")
+_JARVIS_OU_MAJ = re.compile(r"\b(?:jarvis|mises? a jour|nouvelle version|derniere version|ta version|toi[- ]meme)\b")
+_INSTALLER_MAJ = re.compile(
+    r"\b(?:install\w*|lance\w*|telecharg\w*|passe\w*|fai[st]|faire|demarre\w*|prends?|recupere\w*|mets?)\b.*\b(?:mises? a jour|nouvelle version|derniere version|nouveau jarvis|nouvelle mise|version " + _NB +
+    r"|jarvis " + _NB + r")\b")
+_VERSION_SEULE = re.compile(r"^\W*(?:jarvis\W+)?(?:l')?(?:install\w*|passe\w*|prends?|telecharg\w*)\W+"
+                            r"(?:(?:la|le|en|de|du|a|vers|version|nouvelle)\W+)*" + _NB + r"\W*$")
+_MAJ_SEULE = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:la|une|ta|nouvelle)\s+)?"
+                        r"mises? a jour(?:\s+(?:de\s+)?(?:jarvis|toi))?\W*$")
+_CHERCHE_SIMPLE = re.compile(r"\b(?:cherche|recherche|verifie|regarde|controle)\w*\b.*\bmises? a jour\b|"
+                             r"\b(?:y a-t-il|il y a|est-ce qu'il y a|y a|existe-t-il)\b.*\b(?:mises? a jour|nouvelle version)\b|"
+                             r"\b(?:es-tu|tu es|t'es) a jour\b")
+_SITE_MAJ = re.compile(r"\b(?:quel|quelle|ou|sur quoi|d'ou)\b.*\b(?:site|adresse|page|lien|endroit|serveur)\b.*"
+                       r"\b(?:mises? a jour|telecharg\w*|version|jarvis|installateur)\b|"
+                       r"\b(?:d'ou|ou)\b.*\b(?:viennent|vient|telecharges?|prends?)\b.*\b(?:mises? a jour|versions?)\b")
+_COMMENT_MAJ = re.compile(r"\b(?:comment|de quelle facon|que dois-je faire pour|qu'est-ce que je dois faire pour|"
+                          r"qu'est-ce qu'il faut faire pour|explique\w*)\b.*\b(?:install\w*|mettre a jour|fai\w* (?:la|ta) mise a jour|"
+                          r"avoir la (?:nouvelle|derniere) version|telecharg\w*|mettre (?:toi )?a jour)\b")
+_REP_SITE = ("Je prends mes mises à jour sur la page officielle de Jarvis, sur GitHub, chez TonyNio. Tu n'as rien à "
+             "télécharger toi-même : dis « mets-toi à jour » et je m'occupe de tout.")
+_REP_COMMENT = ("C'est moi qui m'en occupe : dis simplement « mets-toi à jour ». Je télécharge la nouvelle version sur ma "
+                "page officielle, puis je redémarre tout seul. Pour savoir s'il y en a une, dis « cherche les mises à jour ».")
+
+
+def _variantes_maj(t):
+    """La demande ramenée à une phrase que commande() connaît, une réponse toute prête (_REP_SITE, _REP_COMMENT),
+    ou None si elle parle d'un autre logiciel (elle n'est pas pour Jarvis)."""
+    s = _simple(t)
+    if not _JARVIS_OU_MAJ.search(s) and not _VERSION_SEULE.search(s):
+        return t
+    if _AUTRE_LOGICIEL.search(s) and not re.search(r"\b(?:jarvis|toi[- ]meme|ta version)\b", s):
+        return None
+    if _SITE_MAJ.search(s):
+        return _REP_SITE
+    if _COMMENT_MAJ.search(s) and re.search(r"\b(?:jarvis|mises? a jour|nouvelle version|derniere version|toi)\b", s):
+        return _REP_COMMENT
+    cherche = _MAJ_SEULE.search(s) or _CHERCHE_SIMPLE.search(s)
+    if cherche and not re.search(r"\b(?:install\w*|telecharg\w*)\b", s):
+        return "cherche les mises à jour"            # chercher d'abord : l'installation attend un « oui »
+    if _INSTALLER_MAJ.search(s) or _VERSION_SEULE.search(s):
+        return "mets-toi à jour"
+    if cherche:
+        return "cherche les mises à jour"
+    return t
+
+
 def explication_echec_maj():
     """Pourquoi la mise à jour de Jarvis n'a pas abouti, d'après le journal des essais ratés (sans rien inventer)."""
     d = _lire_echecs()
@@ -1215,6 +1310,12 @@ def commande(t, demander_confirmation):
         return explication_echec_maj()
     if _RELANCE_MAJ.search(tm):
         t = "mets-toi à jour"
+    else:
+        t = _variantes_maj(t)
+        if t in (_REP_SITE, _REP_COMMENT):
+            return t
+        if t is None:
+            return None
     if _METS_A_JOUR.search(t):
         try:
             trouve = verifier()
