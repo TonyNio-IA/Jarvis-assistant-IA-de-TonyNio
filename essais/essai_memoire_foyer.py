@@ -24,8 +24,8 @@ def verif(nom, cond):
 
 
 racine = tempfile.mkdtemp(prefix="jarvis_foyer_")
-os.makedirs(os.path.join(racine, "profils", "tiz"))
-os.makedirs(os.path.join(racine, "profils", "elo"))
+os.makedirs(os.path.join(racine, "profils", "leo"))
+os.makedirs(os.path.join(racine, "profils", "marie"))
 
 
 def ecrire(chemin, d):
@@ -34,14 +34,14 @@ def ecrire(chemin, d):
 
 
 ecrire(os.path.join(racine, "memoire.json"), {"faits": [
-    {"texte": "Élodie est née le 12 mai 1990", "date": "2026-11-01 10:00", "source": "toi"},
+    {"texte": "Marie est née le 12 mai 1990", "date": "2026-11-01 10:00", "source": "toi"},
     {"texte": "ma voiture est une Clio", "date": "2026-11-02 10:00", "source": "toi"}], "echanges": [
     {"date": "2026-12-04 08:00", "demande": "bonjour", "reponse": "bonjour"}]})
-ecrire(os.path.join(racine, "profils", "tiz", "memoire.json"), {"faits": [
+ecrire(os.path.join(racine, "profils", "leo", "memoire.json"), {"faits": [
     {"texte": "ma console est une PS5", "date": "2026-11-03 10:00", "source": "toi"},
     {"texte": "Ma date de naissance : le 3 mars 2015", "date": "2026-11-04 10:00", "source": "toi"}], "echanges": []})
 
-profils = {"tiz": {"prenom": "Tiziano", "enfant": True}, "elo": {"prenom": "Élodie"}}
+profils = {"leo": {"prenom": "Léo", "enfant": True}, "marie": {"prenom": "Marie"}}
 etat = {"actif": None, "enfant": False}
 P.actif = lambda: etat["actif"]
 P._lire = lambda: profils
@@ -55,7 +55,7 @@ M._invite = lambda: False
 
 def profil(ident):
     etat["actif"] = ident
-    etat["enfant"] = ident == "tiz"
+    etat["enfant"] = ident == "leo"
     M.FICHIER = os.path.join(racine, "memoire.json") if not ident else os.path.join(racine, "profils", ident, "memoire.json")
     M._donnees = None
 
@@ -65,47 +65,47 @@ try:
     textes = M.faits()
     verif("rangement : 4 souvenirs dans le foyer", len(textes) == 4)
     verif("foyer écrit", os.path.isfile(os.path.join(racine, "memoire_foyer.json")))
-    verif("copie de sécurité", os.path.isfile(os.path.join(racine, "profils", "tiz", "memoire.avant_foyer.json")))
+    verif("copie de sécurité", os.path.isfile(os.path.join(racine, "profils", "leo", "memoire.avant_foyer.json")))
     perso = json.load(open(os.path.join(racine, "memoire.json"), encoding="utf-8"))
     verif("profil principal : échanges gardés", len(perso["echanges"]) == 1 and perso["faits"] == [])
     dits = M.faits_dits()
-    verif("TonyNio voit la console de Tiziano", "Tiziano m'a dit : ma console est une PS5" in dits)
+    verif("TonyNio voit la console de Léo", "Léo m'a dit : ma console est une PS5" in dits)
     verif("ses propres souvenirs sans prénom", "ma voiture est une Clio" in dits)
-    verif("miens", M.faits(miens=True) == ["Élodie est née le 12 mai 1990", "ma voiture est une Clio"])
+    verif("miens", M.faits(miens=True) == ["Marie est née le 12 mai 1990", "ma voiture est une Clio"])
 
-    # profil Tiziano (enfant)
-    profil("tiz")
-    verif("Tiziano voit la date de naissance d'Élodie", "Élodie est née le 12 mai 1990" in M.faits())
+    # profil Léo (enfant)
+    profil("leo")
+    verif("Léo voit la date de naissance d'Marie", "Marie est née le 12 mai 1990" in M.faits())
     verif("sa date de naissance à lui", M.faits(miens=True)[-1] == "Ma date de naissance : le 3 mars 2015")
     verif("pas la voiture de TonyNio comme la sienne", "TonyNio m'a dit : ma voiture est une Clio" in M.faits_dits())
-    verif("l'enfant ne peut pas effacer un souvenir d'adulte", M.oublier("Élodie est née le 12 mai 1990") == M.PROTEGE)
+    verif("l'enfant ne peut pas effacer un souvenir d'adulte", M.oublier("Marie est née le 12 mai 1990") == M.PROTEGE)
     verif("l'enfant retient dans le foyer", M.retenir("le chat s'appelle Mimi") is True)
     verif("l'enfant peut effacer son propre souvenir", M.oublier("le chat s'appelle Mimi") == "le chat s'appelle Mimi")
     r = M.commande("retiens en secret que je prépare une carte pour maman")
     verif("secret retenu", r == ("dire", "C'est retenu, rien que pour toi."))
     verif("secret dans le profil", any(f.get("prive") for f in M._charger()["faits"]))
     M.tout_effacer()
-    verif("l'enfant efface tout : les souvenirs d'adultes restent", "Élodie est née le 12 mai 1990" in M.faits())
+    verif("l'enfant efface tout : les souvenirs d'adultes restent", "Marie est née le 12 mai 1990" in M.faits())
 
-    # profil Élodie : voit le foyer, pas le secret de Tiziano
-    profil("elo")
-    verif("Élodie ne voit pas le secret de Tiziano", not any("carte pour maman" in t for t in M.faits()))
-    verif("Élodie voit le foyer", "Élodie est née le 12 mai 1990" in M.faits())
+    # profil Marie : voit le foyer, pas le secret de Léo
+    profil("marie")
+    verif("Marie ne voit pas le secret de Léo", not any("carte pour maman" in t for t in M.faits()))
+    verif("Marie voit le foyer", "Marie est née le 12 mai 1990" in M.faits())
     verif("même phrase, autre personne : deux souvenirs", M.retenir("ma voiture est une Clio") is True)
     verif("déjà retenu pour elle", M.retenir("ma voiture est une Clio") is False)
     verif("corriger ne touche pas la voiture de TonyNio",
           M.corriger("ma voiture est une Twingo") == "ma voiture est une Clio")
     profil(None)
     verif("la voiture de TonyNio est toujours une Clio", "ma voiture est une Clio" in M.faits(miens=True))
-    verif("celle d'Élodie a changé", "Élodie m'a dit : ma voiture est une Twingo" in M.faits_dits())
+    verif("celle d'Marie a changé", "Marie m'a dit : ma voiture est une Twingo" in M.faits_dits())
     ctx = M.contexte()
-    verif("contexte : entête du foyer", "foyer de" in ctx and "Élodie m'a dit : ma voiture est une Twingo" in ctx)
-    verif("contexte assistants", "Élodie m'a dit : ma voiture" in M.contexte_assistant("voiture"))
-    verif("Tiziano avait effacé ce qu'il m'avait appris", not any("PS5" in t for t in M.faits()))
+    verif("contexte : entête du foyer", "foyer de" in ctx and "Marie m'a dit : ma voiture est une Twingo" in ctx)
+    verif("contexte assistants", "Marie m'a dit : ma voiture" in M.contexte_assistant("voiture"))
+    verif("Léo avait effacé ce qu'il m'avait appris", not any("PS5" in t for t in M.faits()))
     # changement fait par un autre profil pendant que celui-ci est chargé : relu
     M.faits()
     foyer = json.load(open(os.path.join(racine, "memoire_foyer.json"), encoding="utf-8"))
-    foyer["faits"].append({"texte": "le code du portail est 1234", "date": "2026-12-04 12:00", "auteur": "elo"})
+    foyer["faits"].append({"texte": "le code du portail est 1234", "date": "2026-12-04 12:00", "auteur": "marie"})
     import time
     time.sleep(0.05)
     ecrire(os.path.join(racine, "memoire_foyer.json"), foyer)

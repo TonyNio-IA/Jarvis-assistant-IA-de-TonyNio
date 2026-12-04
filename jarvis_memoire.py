@@ -285,8 +285,8 @@ def _vers_obsidian(demarrage=False):
 
 
 # ---------- 04/12/2026 : la mémoire du foyer ----------
-# Avant, chaque profil avait sa mémoire à lui : ce que TonyNio avait appris à Jarvis (les anniversaires d'Élodie...)
-# était inconnu sur le profil de Tiziano, et l'inverse. Maintenant :
+# Avant, chaque profil avait sa mémoire à lui : ce que TonyNio avait appris à Jarvis (les anniversaires d'Marie...)
+# était inconnu sur le profil de Léo, et l'inverse. Maintenant :
 #   - la mémoire du foyer (memoire_foyer.json, à côté de memoire.json) est partagée par tous les profils ;
 #   - chaque profil garde ses souvenirs « rien que pour moi » (« retiens en secret que... ») dans son memoire.json,
 #     avec le fil de ses échanges ;
@@ -354,7 +354,7 @@ def _concerne(fait):
 
 
 def dit_par(fait):
-    """Le souvenir tel qu'on le dit : « Tiziano m'a dit : ma console est une PS5 » quand il vient d'une autre personne
+    """Le souvenir tel qu'on le dit : « Léo m'a dit : ma console est une PS5 » quand il vient d'une autre personne
     du foyer (sinon « ma console » serait compris comme celle de la personne qui parle)."""
     texte = fait["texte"] if isinstance(fait, dict) else str(fait)
     if not isinstance(fait, dict) or _a_moi(fait):

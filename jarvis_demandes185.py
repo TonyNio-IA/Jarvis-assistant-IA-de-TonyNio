@@ -254,7 +254,7 @@ def _reecrire3(t):
             "réponse, je vous écoute encore quelques secondes. Si souvent je ne réagis pas, dites « change de micro »."))
     if _CLAUDE_RELIER.search(s) and len(s.split()) <= 14 and not re.search(r"\b(?:deconnect\w*|enleve\w*|retire\w*|desinstall\w*)\b", s):
         return ("claude", "ouvre la page assistants des réglages")
-    if _CONVERSATION.search(s) and len(s.split()) <= 16 and not re.search(r"\b(?:avec (?:elodie|lui|elle|eux|mon|ma|mes)|"
+    if _CONVERSATION.search(s) and len(s.split()) <= 16 and not re.search(r"\b(?:avec (?!toi\b|vous\b|jarvis\b)\w+|"
                                                                            r"telephone|whatsapp|discord)\b", s):
         return ("dire", _tu(
             "Parle-moi simplement à voix haute : dis « Jarvis », puis ta phrase. Après chaque réponse, je t'écoute encore "
