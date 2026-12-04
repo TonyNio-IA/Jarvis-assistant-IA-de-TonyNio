@@ -14,6 +14,8 @@ This line downloads the installer of the latest release published on this page (
 
 <p align="center"><img src="docs/jarvis.gif" alt="The Jarvis reactor: idle, listening, answering, reminder, compact mode" width="320"></p>
 
+**▶ New: Jarvis presented on video (9 min, in French): [I have a JARVIS on my PC: it does EVERYTHING by voice](https://youtu.be/8PO623X-7fw)**
+
 **▶ Installing and using Jarvis from A to Z, on video (13 min, in French): [the full tutorial, version 1.73](https://youtu.be/yesA0x9CbMM)**
 
 **▶ Voice conversation (beta), on video (3 min, in French): [the demo](https://youtu.be/37qGZVvGeFQ)**

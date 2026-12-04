@@ -12,6 +12,8 @@ $f="$env:TEMP\Installer-Jarvis.bat"; iwr https://github.com/TonyNio-IA/Jarvis-as
 
 <p align="center"><img src="docs/jarvis.gif" alt="Le réacteur de Jarvis : veille, écoute, réponse, rappel, mode discret" width="320"></p>
 
+**▶ Nouveau : la présentation de Jarvis, en vidéo (9 min) : [J'ai un JARVIS sur mon PC : il fait TOUT à la voix (gratuit, en français)](https://youtu.be/8PO623X-7fw)**
+
 **▶ Installer et utiliser Jarvis de A à Z, en vidéo (13 min) : [le tutoriel complet, version 1.73](https://youtu.be/yesA0x9CbMM)**
 
 **▶ La conversation vocale (bêta), en vidéo (3 min) : [la démo](https://youtu.be/37qGZVvGeFQ)**
