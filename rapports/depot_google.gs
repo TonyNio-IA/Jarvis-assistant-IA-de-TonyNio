@@ -43,6 +43,7 @@ function doPost(e) {
     if (genre === 'effacer') return reponse(effacer(id));
     if (genre === 'chat_envoyer') return reponse(chatEnvoyer(id, d));
     if (genre === 'chat_lire') return reponse(chatLire(id));
+    if (genre === 'chat_vu') return reponse(chatVu(id));            // 05/12/2026 : l'utilisateur a vu le message
     if (genre === 'chat_effacer') return reponse(chatEffacer(id));
     if (!SOUS_DOSSIERS[genre]) return reponse({ok: false, raison: 'genre'});
     if (doublon(id, genre, d, brut)) { signal(id, d); return reponse({ok: true, doublon: true}); }
@@ -176,9 +177,10 @@ function chatLigneConv(f, id) {
 function chatConv(id) {
   var f = chatFeuille('Conversations');
   var l = chatLigneConv(f, id);
-  if (!l) return {feuille: f, ligne: 0, etat: '', bloque: false, lu: null};
-  var v = f.getRange(l, 1, 1, 4).getValues()[0];
-  return {feuille: f, ligne: l, etat: String(v[1] || ''), bloque: String(v[2]) === 'oui', lu: v[3] instanceof Date ? v[3] : null};
+  if (!l) return {feuille: f, ligne: 0, etat: '', bloque: false, lu: null, releve: 0, lu_pc: 0};
+  var v = f.getRange(l, 1, 1, 6).getValues()[0];
+  return {feuille: f, ligne: l, etat: String(v[1] || ''), bloque: String(v[2]) === 'oui', lu: v[3] instanceof Date ? v[3] : null,
+          releve: v[4] instanceof Date ? v[4].getTime() : 0, lu_pc: v[5] instanceof Date ? v[5].getTime() : 0};
 }
 
 function chatRegler(id, colonne, valeur) {
@@ -225,10 +227,35 @@ function chatEnvoyer(id, d) {
 
 function chatLire(id) {
   PropertiesService.getScriptProperties().deleteProperty('chatpour_' + id);   // lu : plus rien n'attend
-  var liste = chatMessages(id).slice(-CHAT_MAX_RENDUS).map(function (m) {
+  var tous = chatMessages(id);
+  var liste = tous.slice(-CHAT_MAX_RENDUS).map(function (m) {
     return {date: m.date, sens: m.sens, texte: m.texte, numero: m.numero};
   });
+  // 05/12/2026 : « distribué » : un message du créateur plus récent que le dernier relevé vient d'être remis au PC
+  try {
+    var dernierC = 0;
+    tous.forEach(function (m) { if (m.sens === 'c' && m.date > dernierC) dernierC = m.date; });
+    if (dernierC) {
+      var conv = chatConv(id);
+      if (conv.releve < dernierC) { chatEntetes(); chatRegler(id, 5, new Date()); }
+    }
+  } catch (e) {}
   return {ok: true, messages: liste};
+}
+
+/** 05/12/2026 : les titres des colonnes des accusés (onglet Conversations), écrits une seule fois. */
+function chatEntetes() {
+  var f = chatFeuille('Conversations');
+  if (!f.getRange(1, 5).getValue()) f.getRange(1, 5, 1, 2).setValues([['Relevé par le PC le', 'Lu par le PC le']]);
+}
+
+/** 05/12/2026 : l'utilisateur a vu les messages du créateur (page Assistance, « lis le message », fiche ouverte). */
+function chatVu(id) {
+  var conv = chatConv(id);
+  if (!conv.ligne) return {ok: false, raison: 'conversation'};
+  chatEntetes();
+  chatRegler(id, 6, new Date());
+  return {ok: true};
 }
 
 function chatEffacer(id) {
@@ -290,7 +317,9 @@ function chatAdmin(d) {
   if (id.length < 16) return {ok: false, raison: 'id'};
   if (genre === 'admin_conversation') {
     chatRegler(id, 4, new Date());
-    return {ok: true, messages: chatMessages(id).map(function (m) { return {date: m.date, sens: m.sens, texte: m.texte, numero: m.numero, version: m.version}; })};
+    var accuses = chatConv(id);                                        // 05/12/2026 : distribué / lu
+    return {ok: true, releve: accuses.releve, lu_pc: accuses.lu_pc,
+            messages: chatMessages(id).map(function (m) { return {date: m.date, sens: m.sens, texte: m.texte, numero: m.numero, version: m.version}; })};
   }
   if (genre === 'admin_repondre') {
     var texte = chatTexte(d.texte);

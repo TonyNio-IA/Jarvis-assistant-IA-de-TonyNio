@@ -470,6 +470,12 @@ def speak(texte, interruption=None, toujours=False):
     En mode nuit, le texte est seulement écrit dans la fenêtre de discussion, sauf pour un rappel (toujours=True)."""
     if not texte:
         return False
+    try:                                           # 2.05 : demande venue de Telegram : la réponse part là-bas
+        import jarvis_telegram
+        if jarvis_telegram.capturer(texte, toujours):
+            return False
+    except Exception:
+        pass
     a_deux_voix = OUVRE_AUTRE_VOIX in texte
     if a_deux_voix and (mode_nuit() and not toujours or av is None or sd is None):
         texte = sans_balises_voix(texte)

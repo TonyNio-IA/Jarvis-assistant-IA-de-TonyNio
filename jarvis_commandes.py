@@ -1528,6 +1528,7 @@ def _commande_instantanee(textes, annoncer=None):
                     ("regles_refus", lambda: __import__("jarvis_regles").refus_local(t)),
                     ("jeux", lambda: __import__("jarvis_jeux").commande(t)),
                     ("mode_jeu", lambda: __import__("jarvis_mode_jeu").commande(t)),            # mode jeu (2.04)
+             ("telegram", lambda: __import__("jarvis_telegram_ui").commande(t)),      # « connecte Telegram » (2.05)
                     ("decisions", lambda: __import__("jarvis_decisions").commande(brut)),        # décisions et contradictions (1.82)
                     ("permissions", lambda: __import__("jarvis_permissions").commande(t, demander_confirmation)),
                     ("modules", lambda: __import__("jarvis_modules").commande(t, demander_confirmation)),
@@ -1593,6 +1594,9 @@ def _commande_instantanee(textes, annoncer=None):
                 reponse = _commande_alimentation(t)
                 if reponse:
                     return reponse
+            reponse = __import__("jarvis_chat").commande(t)    # « ouvre mes messages », « lis le message du créateur »
+            if reponse:
+                return reponse
             reponse = _commande_message_createur(t, brut)
             if reponse:
                 return reponse

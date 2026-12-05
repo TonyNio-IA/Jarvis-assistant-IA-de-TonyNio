@@ -1100,7 +1100,7 @@ def _reglages():
             "modele_voix": _existe("vosk-model-spk-0.4"),
             "mode_nuit_auto": bool(jarvis_config.HEURES_NUIT), "point_du_jour": bool(jarvis_config.SUJETS),
             "couleurs_choisies": _existe("apparence.json"), "reglages_modifies": _existe("preferences.json"),
-            "assistants": _assistants_branches(), "compte_claude": _compte_claude()}
+            "assistants": _assistants_branches(), "ia_locales": _ia_locales(), "compte_claude": _compte_claude()}
 
 
 _COMPTE_CLAUDE = {"absent": "absent", "deconnecte": "pas relié", "sans_abonnement": "compte gratuit",
@@ -1118,6 +1118,30 @@ def _compte_claude():
         return _COMPTE_CLAUDE.get(jc.etat_compte_claude(), "inconnu")
     except Exception:
         return "inconnu"
+
+
+# 2.05 : quelle IA tourne sur le PC (programme reconnu à son port habituel, modèle) : pour pouvoir aider l'utilisateur.
+# Ni adresse ni clé ne sont envoyées.
+_PORTS_IA_LOCALE = {11434: "Ollama", 1234: "LM Studio", 1337: "Jan", 4891: "GPT4All", 8080: "LocalAI ou llama.cpp",
+                    5001: "KoboldCpp", 5000: "text-generation-webui", 8000: "vLLM ou llama-cpp-python", 3928: "Jan (Nitro)"}
+
+
+def _ia_locales():
+    """[{programme, modele, port, actif}] pour chaque IA branchée qui tourne sur ce PC ; [] s'il n'y en a pas."""
+    try:
+        import jarvis_assistants as ja
+        sortie = []
+        for c in ja.charger().get("comptes", []):
+            if not (c.get("fournisseur") == "ollama" or ja.sur_ce_pc(c)):
+                continue
+            m = re.search(r":(\d{2,5})(?:/|$)", str(c.get("adresse") or ""))
+            port = int(m.group(1)) if m else (11434 if c.get("fournisseur") == "ollama" else 0)
+            programme = "Ollama" if c.get("fournisseur") == "ollama" else _PORTS_IA_LOCALE.get(port, "autre programme")
+            sortie.append({"programme": programme, "modele": str(c.get("modele") or "")[:60], "port": port,
+                           "actif": bool(c.get("actif", True))})
+        return sortie[:5]
+    except Exception:
+        return []
 
 
 def _assistants_branches():

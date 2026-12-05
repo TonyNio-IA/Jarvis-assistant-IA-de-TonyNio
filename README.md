@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.04**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.05**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -52,6 +52,16 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.05
+
+- **Jarvis sur ton téléphone avec Telegram** : écris ou envoie un vocal à Jarvis depuis ton téléphone, où que tu sois. Pour le brancher, dis « Jarvis, connecte Telegram » ou va dans Réglages, Comptes, « Téléphone (Telegram) » : un guide pas à pas t'aide à créer ton propre robot (gratuit, environ 5 minutes). Jarvis répond toujours par écrit, et ne fait jamais une action sans que tu la confirmes avec un bouton. Seul ton téléphone, relié par un code, peut lui parler. Les messages passent par les serveurs de Telegram. Le PC doit être allumé avec Jarvis lancé.
+- **Messages du créateur** : quand le créateur de Jarvis t'écrit, Jarvis te le dit juste après t'avoir répondu (pas en plein silence). Pour le lire : « Jarvis, ouvre mes messages ».
+- **La tablette connaît mieux la personne qui parle** : sur la tablette, Jarvis connaît ce que la mémoire de la maison sait de la personne qui parle (par exemple sa date de naissance), et rien sur les autres membres de la famille ni ce qui a été dit en secret.
+- **Plus de demandes comprises sans IA** : « ouvrons le Gestionnaire de tâches » et les autres ordres dits avec « nous », « ouvre une page web » ou « ouvre un site internet » (le navigateur s'ouvre).
+- **Mise à jour ratée mieux expliquée** : si une installation échoue, Jarvis cherche pourquoi (antivirus, installateur effacé, pas lancé, erreur) et te donne la bonne marche à suivre.
+- **Assistance** : le créateur voit quand son message est arrivé sur ton PC et quand tu l'as lu.
+- **Tout ce qui était dans la 2.04.**
 
 ## Nouveau en 2.04
 
@@ -1032,6 +1042,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.05 | Telegram (écrire ou envoyer un vocal à Jarvis depuis le téléphone, confirmation par bouton) ; message du créateur annoncé après une réponse ; la tablette connaît la personne qui parle ; gestionnaire de tâches et page web sans IA ; cause d'une mise à jour ratée ; accusés de lecture |
 | 2.04 | Mode jeu (Jarvis discret pendant un jeu, à la voix ou automatique) ; accord demandé avant une action sensible de l'IA ; clé API au coffre de Windows ; box de tous les opérateurs reconnue et test de débit ; mise à jour débloquée (installateur bloqué, réacteur léger après des plantages) ; plus de demandes sans IA |
 | 2.03 | Mémoire partagée par toute la maison (avec une partie privée par profil) ; souvenirs aussi pour Gemini et l'IA locale ; tuto vidéo conseillé dans le guide de l'IA locale ; micro de secours ; mails en plusieurs fois (adresse donnée après, texte collé) ; mise à jour réessayée dans un autre dossier ; plus de demandes faites sans IA ; reprend tout le contenu de la 2.02. |
 | 2.02 | Mise à jour bloquée : la cause est cherchée et le téléchargement réessayé autrement ; fiche d'aide du créateur ouverte en note sur le PC ; plus de demandes faites sans IA ; « FAIRE: » plus jamais lu à voix haute ; vraie raison quand un assistant ne répond pas ; reprend tout le contenu de la 2.01. |

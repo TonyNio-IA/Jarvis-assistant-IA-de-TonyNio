@@ -118,7 +118,7 @@ def _qui_a_repondu():
     return "secours"
 
 
-VERSION = "2.04"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.05"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -950,6 +950,12 @@ def baisser_son(insister=False):
     elle serait pile entre deux mots au premier coup d'œil."""
     if AudioUtilities is None or BAISSE_SON >= 1 or _volumes_baisses:
         return
+    try:                     # 2.05 : demande venue de Telegram : personne n'écoute au micro, on ne touche à rien
+        import jarvis_telegram
+        if jarvis_telegram.en_traitement():
+            return
+    except Exception:
+        pass
     try:
         origines = {}
         sessions = _sessions_son()
@@ -2521,6 +2527,38 @@ def preparer_ecoute(recognizer):
 
 
 def traiter(demande, recognizer):
+    """Traite une demande. Renvoie True si Jarvis a été interrompu.
+    05/12/2026 : ensuite, s'il y a un message du créateur pas encore lu, Jarvis le signale (la personne est là)."""
+    interrompu = _traiter_corps(demande, recognizer)
+    if not interrompu:
+        try:
+            _rappeler_message_createur()
+        except Exception as erreur_rappel:
+            print("(Rappel du message du créateur :", type(erreur_rappel).__name__, erreur_rappel, ")")
+    return interrompu
+
+
+def _rappeler_message_createur():
+    """Après une réponse : « Au fait, tu as reçu un message du créateur... » (jamais pendant une question en cours,
+    un jeu, une demande venue de Telegram, ni juste après avoir ouvert la page Assistance)."""
+    if jarvis_commandes.confirmation_en_attente() or _mode_jeu_actif():
+        return
+    try:
+        import jarvis_telegram
+        if jarvis_telegram.en_traitement():
+            return
+    except Exception:
+        pass
+    if re.search(r"\bassistance\b|message du cr[eé]ateur", derniere_reponse or "", re.I):
+        return
+    import jarvis_chat
+    phrase = jarvis_chat.rappel_apres_reponse()
+    if phrase:
+        print("(Rappel : message du créateur pas encore lu.)")
+        parler(phrase)
+
+
+def _traiter_corps(demande, recognizer):
     """Traite une demande. Renvoie True si Jarvis a été interrompu."""
     global derniere_reponse, duree_whisper
     print("Demande :", demande)
@@ -2819,6 +2857,22 @@ def traiter(demande, recognizer):
 
 
 def traiter_ecrit(demande, recognizer):
+    """2.05 : une demande venue de Telegram (jarvis_telegram.Demande) est traitée comme une demande écrite ;
+    ce que Jarvis dirait part sur Telegram au lieu d'être dit à la maison."""
+    telegram = False
+    try:
+        import jarvis_telegram
+        telegram = jarvis_telegram.debut_traitement(demande)
+    except Exception as erreur_telegram:
+        print("(Telegram :", type(erreur_telegram).__name__, erreur_telegram, ")")
+    try:
+        _traiter_ecrit_corps(str(demande), recognizer)
+    finally:
+        if telegram:
+            jarvis_telegram.fin_traitement()
+
+
+def _traiter_ecrit_corps(demande, recognizer):
     """Une demande tapée dans la fenêtre de discussion. Même traitement qu'une demande dite, et Jarvis répond
     aussi à voix haute (sauf en mode nuit, comme toujours) ; il ne guette pas de suite à la voix ensuite."""
     global _demande_ecrite
@@ -3793,6 +3847,11 @@ def main():
         jarvis_annonces.verifier_en_arriere_plan()   # une annonce signée du créateur ? (jamais bloquant)
     except Exception as erreur_annonces:
         print("Annonces :", erreur_annonces)
+    try:
+        import jarvis_telegram
+        jarvis_telegram.demarrer(demandes_ecrites.put)   # 2.05 : demandes envoyées depuis Telegram
+    except Exception as erreur_telegram:
+        print("Telegram :", erreur_telegram)
     try:
         import jarvis_chat
         jarvis_chat.suivre_en_arriere_plan()        # réponses du créateur au tchat d'assistance

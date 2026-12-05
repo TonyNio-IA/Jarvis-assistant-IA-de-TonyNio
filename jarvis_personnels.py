@@ -40,7 +40,8 @@ PASSAGERS = ("annonces_historique.json", "annonces_vues.json", "astuce_ia.txt", 
              # 2.04 : la box du foyer, retrouvée toute seule par le réseau
              "box.json")
 # Secrets : jamais recopiés sur le Bureau ni dans une sauvegarde (effacés à la désinstallation, à redonner ensuite)
-SECRETS = ("cle_api.txt",)
+SECRETS = ("cle_api.txt",
+           "telegram.json")       # 2.05 : le compte Telegram relié (la clé du robot, elle, est dans le coffre)
 # raccourci « démarrage désactivé » : gardé sur place, jamais recopié (l'installateur ne reprend aucun raccourci)
 RACCOURCIS = ("Jarvis-demarrage-desactive.lnk",)
 

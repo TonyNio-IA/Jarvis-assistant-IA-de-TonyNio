@@ -2472,6 +2472,28 @@ def _construire():
                   "Changer ou retirer" if adresse else "Relier ma boîte mail", jarvis_mails_ui.ouvrir, not adresse)
         except Exception as erreur:
             print("Réglages (mails) :", erreur)
+        section("Téléphone (Telegram)")
+        try:
+            import jarvis_telegram
+            import jarvis_telegram_ui
+            if jarvis_telegram_ui.deja_relie():
+                robot = jarvis_telegram.reglages().get("robot")
+
+                def deconnecter_telegram():
+                    if messagebox.askyesno("Jarvis", "Déconnecter Telegram ?\n\nJarvis ne répondra plus à ton robot, et "
+                                                     "la clé sera retirée du coffre de Windows.", parent=racine):
+                        jarvis_telegram.oublier()
+                        page_comptes()
+                carte("✓ Telegram relié" + (f" (robot @{robot})" if robot else "") + ".",
+                      "Écris ou envoie un vocal à ton robot, même loin de la maison : Jarvis te demande toujours de "
+                      "confirmer, et répond par écrit. Pour tout ce PC.",
+                      "Déconnecter", deconnecter_telegram, False)
+            else:
+                carte("Telegram n'est pas relié.",
+                      "Parle à Jarvis depuis ton téléphone, même loin de la maison : par écrit ou en vocal. Gratuit.",
+                      "Me guider pas à pas", jarvis_telegram_ui.ouvrir, True)
+        except Exception as erreur:
+            print("Réglages (Telegram) :", erreur)
         section("Navigateur")
         try:
             import jarvis_web
@@ -2484,7 +2506,7 @@ def _construire():
         bas = tk.Frame(page, bg=PANNEAU)
         bas.pack(fill="x", padx=18, pady=(14, 4))
         bouton(bas, "Actualiser", page_comptes).pack(side="left")
-        tk.Label(page, text="À la voix : « relie mon agenda », « relie mes mails ».", bg=PANNEAU, fg=DISCRET,
+        tk.Label(page, text="À la voix : « relie mon agenda », « relie mes mails », « connecte Telegram ».", bg=PANNEAU, fg=DISCRET,
                  font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
 
     def carte_action(texte, sous, libelle, action, fort):

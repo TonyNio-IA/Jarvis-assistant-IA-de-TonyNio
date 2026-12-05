@@ -554,6 +554,36 @@ def faits(miens=False):
         return [f["texte"] for f in _charger()["faits"] if not _perime(f) and (not miens or _a_moi(f))]
 
 
+def sur_la_personne(ident, prenom, maximum=12):
+    """05/12/2026 (un enfant, sur sa tablette : « c'est quoi ma date de naissance ? », sans réponse) : les souvenirs du
+    foyer qui concernent UNE personne, et seulement elle : ce qu'elle a dit elle-même, et ce que le foyer a retenu en
+    la nommant. Les souvenirs « en secret » et ceux des autres personnes ne sortent jamais d'ici.
+    ident : l'identifiant de son profil ("" = la personne qui a installé Jarvis)."""
+    if _invite():
+        return []
+    prenom = str(prenom or "").strip()
+    nom = _simple(_sans_accents(prenom)) if prenom else ""
+    with _verrou:
+        choisis = []
+        for f in _charger()["faits"]:
+            if f.get("prive") or _perime(f):
+                continue
+            texte = f.get("texte", "")
+            a_elle = "auteur" in f and str(f.get("auteur") or "") == str(ident or "")
+            nommee = bool(nom) and re.search(r"(?<![a-z0-9])" + re.escape(nom) + r"(?![a-z0-9])",
+                                             _simple(_sans_accents(texte)))
+            if a_elle:
+                choisis.append(f"{prenom} t'a dit : {texte}" if prenom else texte)
+            elif nommee:
+                choisis.append(texte)
+    return choisis[-maximum:]
+
+
+def _sans_accents(texte):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", str(texte or "")) if unicodedata.category(c) != "Mn")
+
+
 def faits_dits():
     """Les souvenirs tels qu'on les dit, avec le prénom de qui les a appris quand c'est une autre personne du foyer."""
     with _verrou:

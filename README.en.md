@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 2.04**
+**Français : [README.md](README.md)** · **Current version: 2.05**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,16 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.05
+
+- **Jarvis on your phone with Telegram**: write or send a voice message to Jarvis from your phone, wherever you are. To set it up, say « Jarvis, connecte Telegram » or go to Settings, Accounts, "Phone (Telegram)": a step-by-step guide helps you create your own bot (free, about 5 minutes). Jarvis always answers in writing and never takes an action until you confirm it with a button. Only your phone, linked with a code, can talk to it. Messages go through Telegram's servers. The PC must be on with Jarvis running.
+- **Messages from the creator**: when Jarvis's creator writes to you, Jarvis tells you right after answering you (not out of the blue). To read it: « Jarvis, ouvre mes messages ».
+- **The tablet knows the person speaking better**: on the tablet, Jarvis knows what the household memory knows about the person speaking (for example their date of birth), and nothing about other family members or anything said in secret.
+- **More requests understood without AI**: « ouvrons le Gestionnaire de tâches » and other orders said with « nous », « ouvre une page web » or « ouvre un site internet » (the browser opens).
+- **Failed updates better explained**: if an installation fails, Jarvis looks for the reason (antivirus, installer deleted, not started, error) and gives you the right steps.
+- **Support**: the creator can see when his message reached your PC and when you read it.
+- **Everything that was in 2.04.**
 
 ## New in 2.04
 

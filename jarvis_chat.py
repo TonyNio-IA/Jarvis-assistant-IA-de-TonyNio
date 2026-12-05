@@ -110,8 +110,31 @@ def non_lus():
 def marquer_lu():
     with _verrou:
         d = _lire_fichier()
+        avant = set(d.get("lus", []))
         d["lus"] = [m.get("numero") for m in d["messages"] if m.get("sens") == "c"][-200:]
+        nouveaux = [n for n in d["lus"] if n not in avant]
         _ecrire_fichier(d)
+    if nouveaux:
+        signaler_vu()
+
+
+def signaler_vu(attendre=False):
+    """Accusé « Lu » pour le créateur : prévient le dépôt, en arrière-plan, que ses messages ont été vus.
+    Ne bloque jamais Jarvis ; une panne réseau est simplement ignorée."""
+    ident = _mon_id()
+    if len(ident) < 16:
+        return False
+
+    def envoi():
+        try:
+            return bool(_poster({"genre": "chat_vu", "id": ident}, delai=15).get("ok"))
+        except Exception as erreur:
+            print("(Tchat : accusé de lecture non envoyé,", type(erreur).__name__, ")")
+            return False
+    if attendre:
+        return envoi()
+    threading.Thread(target=envoi, daemon=True).start()
+    return True
 
 
 def ecouter(fonction):
@@ -243,15 +266,101 @@ def _annoncer(m, premier=False):
         else:
             texte += " La suite est dans les réglages, onglet Assistance."
     else:
-        texte = " ".join(m["texte"].split())
-        if len(texte) > 240:
-            texte = texte[:230].rsplit(" ", 1)[0] + "... La suite est dans les réglages, onglet Assistance."
+        # 05/12/2026 : un message ordinaire n'est plus dit au hasard d'un moment calme (personne n'écoute peut-être) :
+        # Jarvis le signale juste après avoir répondu à une demande (rappel_apres_reponse), quand on est devant le PC
+        return
     try:
         import jarvis_annonces
         jarvis_annonces.signaler_local("chat-" + m["numero"], ("Message" if premier else "Réponse")
                                        + " du créateur de Jarvis : " + texte)
     except Exception as erreur:
         print("(Tchat, présentation :", type(erreur).__name__, ")")
+
+
+# ----- 05/12/2026 : le message du créateur, signalé juste après une réponse de Jarvis -----
+RAPPEL_S = 30 * 60               # tant qu'il n'est pas lu : rappelé au plus toutes les 30 minutes
+_rappel = {"t": 0.0, "numero": ""}
+
+
+def _vous():
+    try:
+        import jarvis_personnalite
+        return bool(jarvis_personnalite.vouvoiement())
+    except Exception:
+        return False
+
+
+def _derniers_non_lus():
+    d = _lire_fichier()
+    lus = set(d.get("lus", []))
+    return [m for m in d["messages"] if m.get("sens") == "c" and m.get("numero") not in lus
+            and not lire_marque_fiche(m.get("texte") or "")]
+
+
+def rappel_apres_reponse(maintenant=None):
+    """La phrase à dire juste après une réponse de Jarvis s'il y a un message du créateur pas encore lu (ou None).
+    Le premier rappel d'un nouveau message est immédiat ; ensuite, au plus toutes les 30 minutes."""
+    maintenant = time.time() if maintenant is None else maintenant
+    try:
+        attente = _derniers_non_lus()
+    except Exception:
+        return None
+    if not attente:
+        return None
+    dernier = attente[-1].get("numero") or ""
+    if dernier == _rappel["numero"] and maintenant - _rappel["t"] < RAPPEL_S:
+        return None
+    _rappel["t"], _rappel["numero"] = maintenant, dernier
+    n = len(attente)
+    if _vous():
+        quoi = "un message" if n == 1 else f"{n} messages"
+        return (f"Au fait, vous avez reçu {quoi} du créateur de Jarvis. Pour le lire, dites : Jarvis, ouvre mes messages.")
+    quoi = "un message" if n == 1 else f"{n} messages"
+    return f"Au fait, tu as reçu {quoi} du créateur de Jarvis. Pour le lire, dis : Jarvis, ouvre mes messages."
+
+
+_LIRE = re.compile(r"\b(?:ouvr\w*|lis|lit|lire|montr\w*|affich\w*|voir|vois|regard\w*|consult\w*|ou est|où est|"
+                   r"qu est ce que dit|que dit|c est quoi)\b.{0,40}\b(?:mes messages|mon message|messages? (?:du|de ton|de mon|de) "
+                   r"(?:createur|créateur|tonynio|tony)|messagerie de jarvis|assistance)\b")
+_ENVOYER = re.compile(r"\b(?:envoi\w*|envoy\w*|ecri\w*|écri\w*|transmet\w*|repon\w*|répon\w*)\b")
+_AUTRE_MESSAGERIE = re.compile(r"\b(?:mail|mails|e-mail|gmail|outlook|sms|whatsapp|telegram|messenger|discord)\b")
+
+
+def commande(t, ouvrir_reglages=None):
+    """« ouvre mes messages », « lis le message du créateur » : ouvre les Réglages page Assistance (ou lit le message)."""
+    s = str(t or "").lower().replace("'", " ").replace("’", " ")
+    if not _LIRE.search(s) or _ENVOYER.search(s) or _AUTRE_MESSAGERIE.search(s):
+        return None
+    if "mes messages" in s and not re.search(r"\b(?:de jarvis|du createur|du créateur|assistance)\b", s) \
+            and not a_une_conversation():
+        return None                                   # « ouvre mes messages » sans conversation : une autre messagerie
+    vous = _vous()
+    d = _lire_fichier()
+    du_createur = [m for m in d["messages"] if m.get("sens") == "c"]
+    if re.search(r"\b(?:lis|lit|lire|qu est ce que dit|que dit|c est quoi)\b", s) and du_createur:
+        texte = " ".join((lire_marque_fiche(du_createur[-1]["texte"]) or (du_createur[-1]["texte"],))[0].split())
+        marquer_lu()
+        if len(texte) > 600:
+            texte = texte[:590].rsplit(" ", 1)[0] + "... La suite est dans les réglages, page Assistance."
+        return "Voici le dernier message du créateur de Jarvis : " + texte
+    try:
+        (ouvrir_reglages or _ouvrir_assistance)()
+    except Exception as erreur:
+        print("(Tchat : réglages non ouverts :", type(erreur).__name__, ")")
+    if not du_createur:
+        return ("J'ouvre la page Assistance : vous n'avez pas de message du créateur pour l'instant." if vous
+                else "J'ouvre la page Assistance : tu n'as pas de message du créateur pour l'instant.")
+    return "J'ouvre mes réglages, page Assistance : le message du créateur est tout en bas."
+
+
+def _ouvrir_assistance():
+    import os
+    if any(os.environ.get(v) for v in ("JARVIS_SANS_VOIX", "JARVIS_DONNEES_ESSAI")):
+        print("(Tchat : Réglages non ouverts pendant un essai.)")
+        return
+    import jarvis_reglages_ui
+    jarvis_reglages_ui._fenetre["page"] = "Assistance"
+    jarvis_reglages_ui.ouvrir()
 
 
 # ----- 2.02 : les fiches d'aide du créateur (une note qui s'ouvre sur le PC bloqué) -----
@@ -309,7 +418,10 @@ def _afficher_note(contenu, copier_ligne=False):
 
 
 def ouvrir_fiche(texte, avec_ligne=False):
-    return _afficher_note(texte_note(texte, avec_ligne), avec_ligne)
+    ok = _afficher_note(texte_note(texte, avec_ligne), avec_ligne)
+    if ok:
+        signaler_vu()
+    return ok
 
 
 def rouvrir_note():

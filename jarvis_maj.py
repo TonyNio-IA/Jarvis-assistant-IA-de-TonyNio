@@ -311,7 +311,7 @@ def _rearmer_forcee():
     attente = NOUVEL_ESSAI_TELECHARGEMENT if _telechargement_rate else NOUVEL_ESSAI_INSTALLATION
     if time.time() - _forcee_lancee_le >= attente:
         if not _telechargement_rate:          # (un téléchargement raté est déjà compté par installer())
-            noter_echec("installation")        # lancé, mais Jarvis tourne toujours un quart d'heure plus tard
+            noter_echec("installation", enquete=_enquete_depuis_suivi())   # lancé, mais Jarvis tourne toujours 15 min après
             try:
                 os.remove(FICHIER_SUIVI)       # déjà compté : le bilan du prochain démarrage ne le recompte pas
             except OSError:
@@ -567,7 +567,96 @@ def _lire_echecs():
         return {}
 
 
-def noter_echec(genre, cible=None, ouvrir=True, cause=""):
+JOURNAL_INSTALLATEUR = os.path.join(tempfile.gettempdir(), "Jarvis-installation.log")
+_MOTS_ERREUR = re.compile(r"erreur|[ée]chou|refus|impossible|bloqu|exception|introuvable|denied|failed|error", re.I)
+
+
+def _anonyme(texte):
+    """Une ligne de journal sans le nom de l'utilisateur ni son dossier personnel."""
+    texte = str(texte or "")
+    maison = os.path.expanduser("~")
+    if maison and len(maison) > 3:
+        texte = re.sub(re.escape(maison), "~", texte, flags=re.I)
+    nom = os.environ.get("USERNAME") or ""
+    if len(nom) > 2:
+        texte = re.sub(re.escape(nom), "[nom]", texte, flags=re.I)
+    return re.sub(r"\s+", " ", texte).strip()
+
+
+def _detections_antivirus(depuis):
+    """Les alertes de l'antivirus de Windows (Defender) sur un fichier de Jarvis depuis « depuis » (secondes) :
+    ["Nom:De:La:Menace (fichier)"]. Lecture seule ; liste vide si Windows ne répond pas."""
+    minutes = max(5, min(2 * 24 * 60, int((time.time() - (depuis or time.time() - 3600)) / 60) + 5))
+    ps = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $d=(Get-Date).AddMinutes(-%d); "
+          "try { Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational'; Id=1116,1117; "
+          "StartTime=$d} -ErrorAction Stop | ForEach-Object { $m=$_.Message; if ($m -match '(?i)jarvis') { "
+          "$n = if ($m -match 'name=([^&\\s]+)') { $matches[1] } else { '?' }; "
+          "$f = if ($m -match '(?i)([\\w.-]*jarvis[\\w.-]*\\.(?:exe|bat|ps1|py|zip|pyd|dll))') { $matches[1] } else { '' }; "
+          "$n + '|' + $f } } } catch {}" % minutes)
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True,
+                           timeout=25, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+        sortie = r.stdout.decode("utf-8", errors="replace")
+    except Exception:
+        return []
+    trouves = []
+    for ligne in sortie.splitlines():
+        nom, _, fichier = ligne.strip().partition("|")
+        if nom:
+            texte = _anonyme(nom + (f" ({fichier})" if fichier else ""))[:120]
+            if texte not in trouves:
+                trouves.append(texte)
+    return trouves[:4]
+
+
+def enqueter_installation(lance_le=0.0, programme=""):
+    """Pourquoi l'installation n'a pas abouti ? Contrôles sans risque (rien n'est modifié). Renvoie un petit dict,
+    rangé avec les essais ratés : il part dans le rapport et s'affiche dans le Centre de contrôle du créateur."""
+    e = {}
+    try:
+        st = os.stat(JOURNAL_INSTALLATEUR)
+        e["journal_apres_lancement"] = (not lance_le) or st.st_mtime >= float(lance_le) - 5
+        with open(JOURNAL_INSTALLATEUR, encoding="utf-8", errors="replace") as f:
+            lignes = [l for l in f.read().splitlines() if l.strip()][-400:]
+        erreurs = [l for l in lignes if _MOTS_ERREUR.search(l)]
+        e["erreur"] = _anonyme(erreurs[-1])[:200] if erreurs else ""
+        e["fin_journal"] = [_anonyme(l)[:160] for l in lignes[-5:]]
+    except OSError:
+        e["journal_apres_lancement"] = False
+    if programme:
+        e["installateur_present"] = os.path.exists(programme)
+    try:
+        e["antivirus"] = _detections_antivirus(lance_le)
+    except Exception:
+        e["antivirus"] = []
+    if e["antivirus"]:
+        e["conclusion"] = "antivirus"
+    elif programme and not e.get("installateur_present"):
+        e["conclusion"] = "installateur_disparu"
+    elif not e.get("journal_apres_lancement"):
+        e["conclusion"] = "pas_lance"
+    elif e.get("erreur"):
+        e["conclusion"] = "erreur_installateur"
+    else:
+        e["conclusion"] = "inconnue"
+    return e
+
+
+def _enquete_depuis_suivi(suivi=None):
+    """L'enquête, d'après le suivi écrit au lancement de l'installateur (moment du lancement, chemin du fichier)."""
+    if suivi is None:
+        try:
+            with open(FICHIER_SUIVI, encoding="utf-8") as f:
+                suivi = json.load(f)
+        except (OSError, ValueError):
+            suivi = {}
+    try:
+        return enqueter_installation(float(suivi.get("lance_le") or 0), str(suivi.get("programme") or ""))
+    except Exception as erreur:
+        return {"conclusion": "inconnue", "erreur": "enquête impossible : " + type(erreur).__name__}
+
+
+def noter_echec(genre, cible=None, ouvrir=True, cause="", enquete=None):
     """Un essai de mise à jour n'a pas abouti. Au 2e essai raté vers la même version, Jarvis explique comment
     débloquer (une seule fois par version) : phrase dite + Bloc-notes avec la marche à suivre + ligne copiée.
     Renvoie True si l'aide vient d'être montrée."""
@@ -585,6 +674,10 @@ def noter_echec(genre, cible=None, ouvrir=True, cause=""):
         diag = diagnostiquer(reseau=montrer and genre == "telechargement")
     except Exception:
         diag = {"cause": ""}
+    if isinstance(enquete, dict):                       # 05/12/2026 : ce que Jarvis a trouvé après l'installation ratée
+        d["enquete"] = enquete
+        if enquete.get("conclusion") in ("antivirus", "installateur_disparu") and not cause:
+            cause = "antivirus"
     cause = diag.get("cause") if diag.get("cause") == "disque" else (cause or diag.get("cause") or d.get("cause") or "")
     d["cause"] = cause
     d["diagnostic"] = {k: v for k, v in diag.items() if k != "cause"}
@@ -828,7 +921,8 @@ def installer():
         return "Je n'arrive pas à télécharger la mise à jour. Vérifie la connexion Internet, puis redemande-le-moi."
     try:
         with open(FICHIER_SUIVI, "w", encoding="utf-8") as f:
-            json.dump({"depuis": version_actuelle(), "vers": cible, "quand": time.strftime("%d/%m/%Y %H:%M")}, f)
+            json.dump({"depuis": version_actuelle(), "vers": cible, "quand": time.strftime("%d/%m/%Y %H:%M"),
+                       "lance_le": time.time(), "programme": programme}, f)
     except OSError:
         pass
     source_essai = os.environ.get("JARVIS_MAJ_SOURCE")     # essais : fichiers pris dans un dossier local
@@ -1200,7 +1294,7 @@ def bilan_au_demarrage():
         return (f"Mise à jour terminée : je suis maintenant en version {actuelle}."
                 + (f" {phrase}" if phrase else (f" Les nouveautés : {nouveautes}." if nouveautes else ""))
                 + (f" {merci}" if merci else ""))
-    if noter_echec("installation", suivi.get("vers")):
+    if noter_echec("installation", suivi.get("vers"), enquete=_enquete_depuis_suivi(suivi)):
         return echec_a_dire()                  # 2e essai raté : la marche à suivre pour débloquer
     return (f"La mise à jour n'a pas abouti : je suis toujours en version {actuelle}. "
             "Le détail est dans le fichier installation.log, dans mon dossier.")
@@ -1310,6 +1404,11 @@ def explication_echec_maj():
         precise = {"disque": "il n'y a presque plus de place libre sur le disque", "droits": "Windows refuse d'écrire mon fichier "
                    "de mise à jour", "reseau": "je n'arrive pas à joindre github.com", "antivirus": "le fichier téléchargé a disparu, "
                    "sans doute retiré par un antivirus"}.get(d.get("cause") or "")
+        enq = d.get("enquete") if isinstance(d.get("enquete"), dict) else {}
+        if not precise and enq.get("conclusion") == "pas_lance":
+            precise = "l'installateur ne s'est jamais lancé : Windows ou un antivirus l'a sans doute bloqué"
+        elif not precise and enq.get("conclusion") == "erreur_installateur" and enq.get("erreur"):
+            precise = "l'installateur s'est arrêté sur cette erreur : " + str(enq["erreur"])[:150]
         cause = (precise if precise else "le téléchargement a échoué : souvent la connexion Internet, ou un antivirus qui supprime le fichier"
                  if d.get("dernier") == "telechargement" else
                  "l'installation s'est lancée sans aller au bout : souvent Windows ou un antivirus qui bloque le fichier")

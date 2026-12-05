@@ -69,7 +69,7 @@ A_FERMER = [
     (r"navigateur|internet|google", NAVIGATEUR, "le navigateur"),
     (r"calculatrice|calculette", "CalculatorApp.exe", "la calculatrice"),
     (r"bloc[- ]?notes?", "notepad.exe", "le bloc-notes"),
-    (r"gestionnaire des t[aâ]ches", "Taskmgr.exe", "le gestionnaire des tâches"),
+    (r"gestionnaire d(?:es|e|u) t[aâ]ches", "Taskmgr.exe", "le gestionnaire des tâches"),
     (r"param[eè]tres|r[eé]glages", "SystemSettings.exe", "les paramètres"),
 ]
 
@@ -93,10 +93,11 @@ APPLICATIONS = [
     (r"brave", "brave", "Brave"),
     (r"op[ée]ra", "opera", "Opera"),
     (r"vivaldi", "vivaldi", "Vivaldi"),
-    (r"navigateur|internet|google", NAVIGATEUR, "le navigateur"),
+    # 05/12/2026 (rapport du PC 35565d) : « ouvre une page web » partait vers l'IA, qui demandait quel site
+    (r"navigateur|internet|google|page (?:web|internet)|site (?:web|internet)", NAVIGATEUR, "le navigateur"),
     (r"calculatrice|calculette", "calc", "la calculatrice"),
     (r"bloc[- ]?notes?", "notepad", "le bloc-notes"),
-    (r"gestionnaire des t[aâ]ches", "taskmgr", "le gestionnaire des tâches"),
+    (r"gestionnaire d(?:es|e|u) t[aâ]ches", "taskmgr", "le gestionnaire des tâches"),
     (r"panneau de configuration", "control", "le panneau de configuration"),
     (r"param[eè]tres|r[eé]glages", "ms-settings:", "les paramètres"),
     (r"t[eé]l[eé]chargements?", os.path.join(DOSSIER_PERSO, "Downloads"), "tes téléchargements"),
@@ -853,6 +854,21 @@ _VOUS = {"ouvrez": "ouvre", "lancez": "lance", "fermez": "ferme", "quittez": "qu
 _VOUS_RE = re.compile(r"^(\W*(?:jarvis\W+)?)(" + "|".join(sorted(map(re.escape, _VOUS), key=len, reverse=True)) + r")(?![\w-])")
 
 
+# Les ordres au « nous » (« ouvrons le gestionnaire de tâches », « lançons Spotify ») : ramenés au « tu » (05/12/2026)
+_NOUS = {"ouvrons": "ouvre", "lançons": "lance", "lancons": "lance", "fermons": "ferme", "quittons": "quitte",
+         "mettons": "mets", "allumons": "allume", "éteignons": "éteins", "eteignons": "éteins", "baissons": "baisse",
+         "montons": "monte", "coupons": "coupe", "cherchons": "cherche", "affichons": "affiche", "jouons": "joue",
+         "passons": "passe", "redémarrons": "redémarre", "redemarrons": "redémarre", "démarrons": "démarre",
+         "demarrons": "démarre", "activons": "active", "désactivons": "désactive", "desactivons": "désactive"}
+
+
+_NOUS_RE = re.compile(r"^(\W*(?:jarvis\W+)?)(" + "|".join(sorted(map(re.escape, _NOUS), key=len, reverse=True)) + r")(?![\w-])")
+
+
+# « ouvre, le gestionnaire » : la virgule entendue juste après le verbe ne change rien
+_VERBE_VIRGULE = re.compile(r"^(\W*(?:jarvis\W+)?(?:ouvre|lance|ferme|quitte|mets|allume|éteins|démarre|affiche|joue))\s*,\s*")
+
+
 _VERBE_MOI = re.compile(r"\b(ouvre|lance|mets|joue|passe|affiche|monte|baisse|cherche|trouve|ferme)-moi\b")
 
 
@@ -861,6 +877,8 @@ def _sans_remplissage(t):
     court = _POLI_FIN.sub("", t).strip(" ,.!?")
     court = _QUE_TU.sub(lambda m: m.group(1) + _SUBJONCTIFS[m.group(2)], court)
     court = _VOUS_RE.sub(lambda m: m.group(1) + _VOUS[m.group(2)], court)    # « ouvrez Firefox » -> « ouvre Firefox »
+    court = _NOUS_RE.sub(lambda m: m.group(1) + _NOUS[m.group(2)], court)    # « ouvrons Firefox » -> « ouvre Firefox »
+    court = _VERBE_VIRGULE.sub(r"\1 ", court)                               # « ouvre, Firefox » -> « ouvre Firefox »
     # mal entendus : « offrir Spotify » (ouvrir), « quel fait-il » (quel temps fait-il), « metteur à jour » (mets-toi à jour)
     court = re.sub(r"^(\W*(?:jarvis\W+)?)(?:offrir|offre|offres|offrez)\s+(?=(?:l'application |le logiciel )?[\w'.-]+(?:\s+[\w'.-]+)?\W*$)",
                    r"\1ouvre ", court)
