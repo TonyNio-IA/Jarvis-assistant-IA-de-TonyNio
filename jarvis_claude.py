@@ -54,6 +54,7 @@ import jarvis_systeme
 import jarvis_voix
 import jarvis_comprendre
 import jarvis_conversation       # mode conversation vocale (essai, éteint par défaut, réservé à Claude Pro)
+import jarvis_reparation         # les mots que Whisper invente, réparés avec ceux de la première écoute
 jarvis_conversation.demarrer_verification()
 from jarvis_voix import speak, bip, preparer  # voix naturelle Henri (voix Windows en secours)
 import jarvis_config
@@ -118,7 +119,7 @@ def _qui_a_repondu():
     return "secours"
 
 
-VERSION = "2.05"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.06"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -1162,6 +1163,32 @@ _BAVARDAGE = re.compile(r"^\W*(?:bon|ok|okay|alors|euh|voilà|voila|donc|ah|oh|b
                         r".*\b(?:je suis|j'ai|je vais|je viens|on va|on est|c'était|il faut que je)\b", re.I)
 
 
+SUITE_RESSEMBLANCE_MIN = 0.5      # en dessous, les deux écoutes n'ont pas entendu la même phrase
+SUITE_MOTS_MIN = 4                # les phrases plus courtes ne sont pas jugées (trop peu de mots pour comparer)
+
+
+def _suite_incoherente(textes):
+    """Vrai si une « suite » entendue sans « Jarvis » n'est sans doute pas une demande : les deux écoutes (Whisper et
+    Vosk) n'ont pas entendu la même chose, signe d'une conversation ou d'une télé à côté du micro.
+    05/12/2026 (rapports des PC 8af60a et fca49c) : Jarvis répondait pendant des heures à des conversations qui ne lui
+    étaient pas adressées, chaque réponse terminée par une question rouvrant l'écoute. Mesuré sur 1 151 vraies
+    demandes : pour 4 mots et plus, les deux écoutes se ressemblent à moins de 0,5 dans 5 % des cas seulement."""
+    try:
+        if not textes or len(textes) < 2 or not textes[0] or not textes[1]:
+            return False
+        whisper_dit, vosk_dit = str(textes[0]), str(textes[1])
+        if re.search(r"\d", whisper_dit) or re.search(r"\b" + jarvis_nom_appel.motif() + r"\b", whisper_dit + " " + vosk_dit, re.I):
+            return False               # des chiffres (écrits différemment par les deux écoutes), ou on lui parle par son nom
+        a, b = _normaliser(whisper_dit).split(), _normaliser(vosk_dit).split()
+        if len(a) < SUITE_MOTS_MIN or not b:
+            return False
+        import difflib
+        return difflib.SequenceMatcher(a=" ".join(a), b=" ".join(b), autojunk=False).ratio() < SUITE_RESSEMBLANCE_MIN
+    except Exception as erreur:
+        print("Suite (cohérence) :", erreur)
+        return False
+
+
 def _bavardage(texte):
     """Une phrase entendue pendant les secondes de « suite » qui ressemble à une conversation entre personnes
     (« Bon, là, je suis repassé sur mon PC… ») plutôt qu'à une demande : Jarvis ne la prend pas."""
@@ -1181,8 +1208,9 @@ def _preparer_plus_tard(phrases):
     preparer(phrases)
 
 
-def transcrire(octets, texte_vosk, bip_au_debut=False):
-    """Retranscrit l'audio avec Whisper. En cas de souci, garde le texte de Vosk."""
+def transcrire(octets, texte_vosk, bip_au_debut=False, mots_vosk=None):
+    """Retranscrit l'audio avec Whisper. En cas de souci, garde le texte de Vosk.
+    « mots_vosk » : les mots de la première écoute avec leur confiance, pour réparer les mots que Whisper invente."""
     global duree_whisper, sons_perdus
     jarvis_conversation.fin_de_parole[0] = time.time()
     if whisper is None or not octets or not texte_vosk:
@@ -1231,7 +1259,16 @@ def transcrire(octets, texte_vosk, bip_au_debut=False):
     if sons_perdus:
         print(f"(Attention : {sons_perdus} morceau(x) de son perdu(s) par le micro pendant cette demande.)")
         sons_perdus = 0
-    garder_enregistrement(octets, texte, texte_vosk)
+    garder_enregistrement(octets, texte, texte_vosk)       # ce que Whisper a écrit, avant réparation (pour les mesures)
+    if mots_vosk:
+        try:
+            repare, changements = jarvis_reparation.reparer(texte, mots_vosk, _vocabulaire())
+            if changements:
+                print("Mots inventés par Whisper, réparés avec la première écoute :",
+                      " ; ".join(f"« {avant} » -> « {apres} »" for avant, apres in changements))
+                texte = repare
+        except Exception as erreur:
+            print("Réparation des mots impossible :", erreur)
     return texte
 
 
@@ -1311,6 +1348,15 @@ def chercher_reveil(resultat, audio):
     return None
 
 
+def _nom_seul(texte):
+    """« Jarvis » (ou l'autre nom d'appel) dit seul : la demande vient souvent après une pause, on l'attend comme
+    avant. Mesuré le 05/12 : sans cela, « Jarvis… ouvre ma note du jour » était coupé après « Jarvis »."""
+    try:
+        return bool(re.fullmatch(r"\W*(?:" + jarvis_nom_appel.motif() + r")\W*", texte or "", re.I))
+    except Exception:
+        return False
+
+
 def ecouter_demande(recognizer, delai_debut, silence_fin=SILENCE_FIN, bip_au_debut=False):
     """
     Écoute une demande complète, même si elle contient de petites pauses.
@@ -1325,6 +1371,14 @@ def ecouter_demande(recognizer, delai_debut, silence_fin=SILENCE_FIN, bip_au_deb
     debut = time.time()
     dernier_son = None
     partiel = affiche = ""
+    # Fin de la phrase repérée à la voix : le texte provisoire de Vosk reste affiché plus d'une seconde après le
+    # dernier mot, et passait pour de la parole (2,3 s de silence attendues au lieu de 1 s, mesuré le 05/12)
+    fin_voix = jarvis_conversation.FinDeParole()
+    jarvis_reparation.prechauffer()        # la liste des mots français, prête pour réparer les mots inventés
+    mots_vosk = []                         # les mots de la première écoute, avec leur confiance
+    silence_voix = max(silence_fin, SILENCE_FIN)
+    dernier_changement = None
+    texte_vu = ""
     while True:
         maintenant = time.time()
         if dernier_son is None and maintenant - debut > delai_debut:
@@ -1339,28 +1393,43 @@ def ecouter_demande(recognizer, delai_debut, silence_fin=SILENCE_FIN, bip_au_deb
             elif morceaux or partiel:
                 break
             dernier_son = None         # ce n'était qu'un bruit (le bip, un claquement) : on attend encore
+        if dernier_son is not None and (morceaux or partiel):
+            repere = fin_voix.repere(dernier_changement)
+            if repere is not None and maintenant - repere > silence_voix:
+                en_cours = " ".join(morceaux + ([partiel] if partiel else []))
+                if not (maintenant - repere <= max(silence_voix, SILENCE_FIN_LIAISON)
+                        and _MOT_DE_LIAISON.search(en_cours)) and not _nom_seul(en_cours):
+                    break              # plus de voix ni de nouveau mot depuis assez longtemps : la phrase est finie
         try:
             data = audio_queue.get(timeout=0.2)
         except queue.Empty:
             continue
         octets.extend(data)
+        fin_voix.bloc(data, time.time())
         if recognizer.AcceptWaveform(data):
-            texte = json.loads(recognizer.Result()).get("text", "").strip()
+            resultat = json.loads(recognizer.Result())
+            texte = resultat.get("text", "").strip()
             partiel = ""
             if texte:
                 morceaux.append(texte)
+                mots_vosk.extend(resultat.get("result") or [])
                 dernier_son = time.time()
         else:
             partiel = json.loads(recognizer.PartialResult()).get("partial", "").strip()
             if partiel:
                 dernier_son = time.time()
         en_cours = " ".join(morceaux + ([partiel] if partiel else []))
+        if en_cours != texte_vu:
+            texte_vu = en_cours
+            dernier_changement = time.time()
         if en_cours and en_cours != affiche:
             affiche = en_cours
             sous_titre(en_cours, en_direct=True)
-    fin = json.loads(recognizer.FinalResult()).get("text", "").strip()
+    resultat = json.loads(recognizer.FinalResult())
+    fin = resultat.get("text", "").strip()
     if fin:
         morceaux.append(fin)
+        mots_vosk.extend(resultat.get("result") or [])
     texte_vosk = " ".join(morceaux).strip()
     if texte_vosk:
         jarvis_voix.bip_fin_ecoute()           # « je t'ai entendu » : un son léger, différent du bip de réveil
@@ -1371,7 +1440,7 @@ def ecouter_demande(recognizer, delai_debut, silence_fin=SILENCE_FIN, bip_au_deb
         except Exception as erreur_voix:
             print("Empreinte de voix :", erreur_voix)
         return texte_vosk
-    precise = transcrire(bytes(octets), texte_vosk, bip_au_debut)
+    precise = transcrire(bytes(octets), texte_vosk, bip_au_debut, mots_vosk)
     if precise is None:
         return ""                      # ce n'était que du bruit
     return combiner(precise, texte_vosk)
@@ -1836,7 +1905,13 @@ def demander_avec_secours(message, demande, longue=False, morceau=None):
         print("Essai assistants :", erreur_essai)
     sauter = None
     try:                                   # 1.75 : compte déjà connu comme inutilisable (vérifié il y a moins de 5 min) :
-        etat_connu = _compte.get("etat") if time.time() - (_compte.get("quand") or 0) < 300 else ""
+        etat_connu = _compte.get("etat") or ""
+        if time.time() - (_compte.get("quand") or 0) >= 300:
+            # 05/12/2026 (rapport du PC fca49c : Claude installé mais pas relié, une demande sur trois attendait une
+            # minute) : après 5 minutes, on ne redemande plus à Claude lui-même s'il marche (60 s d'attente) ; on revérifie
+            # seulement le compte, ce qui prend une ou deux secondes. Dès que le compte est relié, Claude reprend.
+            etat_connu = (etat_compte_claude(force=True)
+                          if etat_connu in ("absent", "deconnecte", "sans_abonnement") else "")
         if etat_connu in ("absent", "deconnecte", "sans_abonnement"):   # on ne perd pas de temps à interroger Claude
             texte_etat = message_limite(etat_connu) if etat_connu != "absent" else ""
             if texte_etat and claude_indisponible(texte_etat):
@@ -2342,7 +2417,7 @@ _jarvis_dans_texte = False    # Jarvis prononce lui-même son nom : on ignore al
 _MOT_STOP_LIBRE = re.compile(r"\b(?:stop|stoppe|arr[êe]te|arr[êe]tes|tais[- ]toi|tait toi|tais toi|t'es toi|tes toi|chut|"
                              r"[ée]tat[- ]toi|[ée]tais[- ]toi|[ée]t[ée][- ]toi|taisez[- ]vous)\b")
 # « tais-toi » est souvent écrit « t'es toi », « tes toi », « tait-toi » par la reconnaissance (rapports 1.73)
-_STOP_SEUL = re.compile(r"\W*(?:jarvis\W+)?(?:stop|stoppe|arr[eê]te(?:[- ]toi)?|arr[eê]te de parler|tais[- ]toi|tait[- ]toi|t'es[- ]toi|tes[- ]toi|tais[- ]vous|taisez[- ]vous|silence|chut|ça suffit|ca suffit|arr[eê]tes[- ]toi|[ée]tat[- ]toi|[ée]tais[- ]toi|[ée]t[ée][- ]toi|est [àa] toi|est un toit|et tant[ôo]t|c'est bon,? j'ai compris|j'ai compris|tu peux te taire|mets[- ]toi en veille|met[- ]toi en veille|retourne en veille)\W*", re.I)
+_STOP_SEUL = re.compile(r"\W*(?:jarvis\W+)?(?:stop|stoppe|arr[eê]te(?:[- ]toi)?|arr[eê]te de parler|tais[- ]toi|tait[- ]toi|t'es[- ]toi|tes[- ]toi|tais[- ]vous|taisez[- ]vous|silence|chut|ça suffit|ca suffit|arr[eê]tes[- ]toi|[ée]tat[- ]toi|[ée]tais[- ]toi|[ée]t[ée][- ]toi|est [àa] toi|est un toit|et tant[ôo]t|c'est bon,? j'ai compris|j'ai compris|tu peux te taire|mets[- ]toi en veille|met[- ]toi en veille|retourne en veille)(?:\W+jarvis)?\W*", re.I)
 # « attends », « une seconde » : Jarvis attend la suite au lieu de répondre à « attends »
 _ATTENDS_SEUL = re.compile(r"\W*(?:jarvis\W+)?(?:euh\W+)?(?:attends?|attendez|patiente|patientez|une seconde|deux secondes|une minute|un instant|un moment|minute)(?:\W+(?:une seconde|deux secondes|un instant|un peu|jarvis))?\W*", re.I)
 _stop_libre = [0.0]           # dernier moment où la reconnaissance complète a entendu un mot d'arrêt
@@ -3161,8 +3236,11 @@ def conversation(demande, recognizer):
                     jarvis_conversation.rejouer_debut(audio_queue)
                 demande = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE, bip_au_debut=not par_la_voix)
                 jarvis_conversation.coupe_par_voix = False
-                if (par_la_voix and demande
-                        and jarvis_conversation.est_residu_d_echo([demande] + list(derniers_textes or []))):
+                residu = bool(par_la_voix and demande
+                              and jarvis_conversation.est_residu_d_echo([demande] + list(derniers_textes or [])))
+                if par_la_voix:        # coupé sans qu'on lui parle ensuite : c'était sa propre voix dans le micro
+                    jarvis_conversation.noter_coupure(bool(demande) and not residu)
+                if residu:
                     print("(Écho de Jarvis ignoré, ce n'était pas une demande. Entendu :", demande[:80], ")")
                     etat("ecoute")
                     demande = ecouter_demande(recognizer, jarvis_conversation.delai_suite(DELAI_SUITE))
@@ -3200,6 +3278,12 @@ def conversation(demande, recognizer):
         print("(J'écoute une éventuelle suite pendant", delai, "secondes...)")
         etat("ecoute")
         demande = ecouter_demande(recognizer, delai)
+        if (demande and not jarvis_commandes.confirmation_en_attente() and not jarvis_accueil.en_attente_de_reponse()
+                and _suite_incoherente(derniers_textes)):
+            print("(Suite ignorée : les deux écoutes n'ont pas entendu la même chose, sans doute une conversation à côté. "
+                  "Entendu :", demande[:80], ")")
+            rapport("faux_reveil", "suite incohérente")
+            break
         if demande and not attend_reponse and _bavardage(demande):
             print("(Suite ignorée : quelqu'un parle à côté, pas à Jarvis. Entendu :", demande[:80], ")")
             break

@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.05**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.06**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -52,6 +52,17 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.06
+
+- **Jarvis te comprend mieux** : quand la retranscription invente un mot qui n'existe pas (« crateur », « vérifiter »), Jarvis le répare avec ce que sa première écoute a entendu. Mesuré sur de vraies demandes : nettement moins de mots faux, sans une seconde de plus.
+- **Jarvis répond plus vite** : il repère à la voix le moment où tu as fini de parler. Il attendait plus de deux secondes de silence, il en attend une : environ une seconde gagnée à chaque demande.
+- **Il ne répond plus aux conversations à côté** : après une réponse, une phrase dite sans « Jarvis » n'est prise que si elle lui est clairement adressée. Finies les réponses en boucle à la télé ou à une discussion dans la pièce.
+- **Claude installé mais pas encore relié** : plus d'attente d'une minute de temps en temps, Jarvis passe tout de suite par ton autre assistant.
+- **Micro** : si tu dis « j'ai coupé le micro et tu réponds toujours », Jarvis te dit par quel micro il t'entend et comment couper le sien. En conversation vocale, il ne se laisse plus couper par sa propre voix.
+- **Place le réacteur à la voix** : « mets-toi en haut à droite », « en bas à gauche », « au centre », « sur mon écran de droite », « sur l'autre écran ».
+- **Plus de demandes comprises sans IA** : « utilise le GPU plutôt que la RAM » et « libère ma RAM pour jouer » (Jarvis explique, dit ce qui prend la mémoire et où tourne ton IA locale), « j'ai Gemini », « où en est la mise à jour », « je t'entends pas », « ouvre un site ».
+- **Tout ce qui était dans la 2.05.**
 
 ## Nouveau en 2.05
 
@@ -1042,6 +1053,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.06 | Jarvis comprend mieux (mots inventés réparés) et répond plus vite (fin de phrase repérée à la voix) ; ne répond plus aux conversations à côté ; Claude non relié sans attente ; micro expliqué ; réacteur placé à la voix ; GPU / RAM et d'autres demandes sans IA |
 | 2.05 | Telegram (écrire ou envoyer un vocal à Jarvis depuis le téléphone, confirmation par bouton) ; message du créateur annoncé après une réponse ; la tablette connaît la personne qui parle ; gestionnaire de tâches et page web sans IA ; cause d'une mise à jour ratée ; accusés de lecture |
 | 2.04 | Mode jeu (Jarvis discret pendant un jeu, à la voix ou automatique) ; accord demandé avant une action sensible de l'IA ; clé API au coffre de Windows ; box de tous les opérateurs reconnue et test de débit ; mise à jour débloquée (installateur bloqué, réacteur léger après des plantages) ; plus de demandes sans IA |
 | 2.03 | Mémoire partagée par toute la maison (avec une partie privée par profil) ; souvenirs aussi pour Gemini et l'IA locale ; tuto vidéo conseillé dans le guide de l'IA locale ; micro de secours ; mails en plusieurs fois (adresse donnée après, texte collé) ; mise à jour réessayée dans un autre dossier ; plus de demandes faites sans IA ; reprend tout le contenu de la 2.02. |

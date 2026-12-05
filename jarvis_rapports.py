@@ -323,7 +323,7 @@ def _motif_lieu(lieu):
 _SECRET = re.compile(r"\b(mots? de passe|mdp|password|code secret|code pin|code de carte|code bancaire|iban)\b\s*(?:est|:|=|c'est)?\s*\S+(?:\s+\S+)?", re.I)
 _AROBASE = re.compile(r"\b[\w.+-]+\s+(?:arobase|arobas|arrobase)\s+\S+(?:\s+point\s+\w+)?", re.I)
 _EPELE = re.compile(r"\b(?:[A-Za-z][\s-]){4,}[A-Za-z]\b")
-_REP_ERREUR = re.compile(r"n'arrive pas|pas pu |pas disponible|limite|probl[eè]me|erreur|n'ai pas (?:Claude|trouv)|je ne trouve pas", re.I)
+_REP_ERREUR = re.compile(r"n'arrive pas|pas pu |pas disponible|limite|probl[eè]me|(?<!sauf )erreur|n'ai pas (?:Claude|trouv)|je ne trouve pas", re.I)
 
 
 _REP_ECHEC = re.compile(r"pas possible|je ne peux pas|n'arrive pas|pas pu |pas acc[èe]s|n'ai pas acc[èe]s|pas de moyen|"

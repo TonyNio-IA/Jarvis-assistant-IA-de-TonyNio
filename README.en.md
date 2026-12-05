@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 2.05**
+**Français : [README.md](README.md)** · **Current version: 2.06**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,17 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.06
+
+- **Jarvis understands you better**: when the transcription invents a word that does not exist, Jarvis repairs it with what its first listening pass heard. Measured on real requests: clearly fewer wrong words, with no extra delay.
+- **Jarvis answers faster**: it now detects by voice when you have finished speaking. It used to wait more than two seconds of silence, it now waits one: about one second saved on every request.
+- **It no longer answers side conversations**: after an answer, a sentence said without « Jarvis » is only taken if it is clearly meant for it. No more endless replies to the TV or to people talking in the room.
+- **Claude installed but not linked yet**: no more one-minute wait from time to time, Jarvis goes straight to your other assistant.
+- **Microphone**: if you say « j'ai coupé le micro et tu réponds toujours », Jarvis tells you which microphone it hears you through and how to mute its own. In voice conversation, it no longer lets its own voice interrupt it.
+- **Place the reactor by voice**: « mets-toi en haut à droite », « en bas à gauche », « au centre », « sur mon écran de droite », « sur l'autre écran ».
+- **More requests understood without AI**: « utilise le GPU plutôt que la RAM » and « libère ma RAM pour jouer » (Jarvis explains, says what is using memory and where your local AI runs), « j'ai Gemini », « où en est la mise à jour », « je t'entends pas », « ouvre un site ».
+- **Everything that was in 2.05.**
 
 ## New in 2.05
 

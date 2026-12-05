@@ -381,6 +381,74 @@ class CoupureParole:
 _coupure = CoupureParole()
 
 
+# ----- Fin de la phrase repérée à la voix -----
+
+FIN_PAR_LA_VOIX = True      # False : la fin de la phrase est repérée comme avant (au texte de la première écoute)
+SEUIL_FIN_VOIX = 0.5        # probabilité de parole (Silero) à partir de laquelle on parle encore
+_chargement_vad = [False]
+
+
+def _charger_vad_en_fond():
+    """Prépare la détection de voix sans faire attendre l'écoute (une seule tentative)."""
+    if _chargement_vad[0]:
+        return
+    _chargement_vad[0] = True
+
+    def charger():
+        try:
+            _modele()
+        except Exception as erreur:
+            print("Détection de voix indisponible (fin de phrase repérée comme avant) :", erreur)
+
+    threading.Thread(target=charger, daemon=True).start()
+
+
+class FinDeParole:
+    """Repère à la voix le moment où l'on a fini de parler. À appeler avec chaque bloc de son d'une demande.
+
+    Mesuré le 05/12 sur 517 vraies demandes : Jarvis attendait 2,3 s de silence après le dernier mot au lieu
+    de 1 s, parce que le texte provisoire de la première écoute (Vosk) comptait comme de la parole tant qu'il
+    n'était pas validé. Tant que la détection de voix n'est pas prête (ou si elle est en panne), « repere »
+    rend None et l'écoute se termine exactement comme avant."""
+
+    FENETRE = 8192     # 0,5 s de son gardé
+
+    def __init__(self):
+        self.tampon = np.zeros(0, dtype=np.float32)
+        self.derniere_voix = None
+        self.pret = False
+
+    def bloc(self, octets, instant):
+        if not FIN_PAR_LA_VOIX:
+            return
+        try:
+            bloc = np.frombuffer(octets, dtype=np.int16).astype(np.float32) / 32768.0
+            self.tampon = np.concatenate([self.tampon, bloc])[-self.FENETRE:]
+            if _vad is None:
+                _charger_vad_en_fond()
+                self.pret = False
+                return
+            if len(self.tampon) < self.FENETRE:
+                return
+            probabilites = probabilite_voix(self.tampon)
+        except Exception as erreur:
+            if self.pret:
+                print("Détection de voix en panne (fin de phrase repérée comme avant) :", erreur)
+            self.pret = False
+            return
+        voix = bool(len(probabilites) and float(np.max(probabilites[-4:])) >= SEUIL_FIN_VOIX)
+        if voix or not self.pret:
+            self.derniere_voix = instant          # premier avis : par prudence, on fait comme si l'on parlait
+        self.pret = True
+
+    def repere(self, dernier_changement):
+        """Le dernier instant où l'on parlait encore : voix entendue, ou texte de la première écoute qui
+        change (une voix très basse que la détection n'entendrait pas). None : pas d'avis."""
+        if not self.pret or self.derniere_voix is None or dernier_changement is None:
+            return None
+        return max(self.derniere_voix, dernier_changement)
+
+
 coupe_par_voix = False      # vrai quand Jarvis vient d'être coupé par la voix (et non par « stop » ou « Jarvis »)
 audio_coupure = []          # le début de la phrase qui a coupé Jarvis, pour ne pas le perdre
 
@@ -422,11 +490,40 @@ def abandonner_generation(hote, fil, flux, demande):
         hote.derniere_reponse = dit
 
 
+# 05/12/2026 (rapport du PC 80271e : « quand tu parles, ça coupe », cinq réponses coupées) : quand Jarvis s'est laissé
+# couper par la voix et que personne ne lui a rien dit ensuite (rien d'entendu, ou seulement son propre écho), c'est
+# sa voix dans le micro qui l'a coupé. Au bout de deux fois de suite, il ne se laisse plus couper par la voix pendant
+# dix minutes : « Jarvis » et « stop » le coupent toujours.
+FAUSSES_COUPURES_MAX = 2
+FENETRE_FAUSSES_COUPURES = 180.0
+PAUSE_COUPURE = 600.0
+_fausses_coupures = collections.deque(maxlen=FAUSSES_COUPURES_MAX)
+_coupure_en_pause = [0.0]
+
+
+def noter_coupure(utile, instant=None):
+    """À appeler après chaque coupure par la voix. « utile » : une vraie demande a suivi."""
+    t = time.time() if instant is None else instant
+    if utile:
+        _fausses_coupures.clear()
+        return
+    _fausses_coupures.append(t)
+    if len(_fausses_coupures) >= FAUSSES_COUPURES_MAX and t - _fausses_coupures[0] <= FENETRE_FAUSSES_COUPURES:
+        _fausses_coupures.clear()
+        _coupure_en_pause[0] = t + PAUSE_COUPURE
+        print("(Jarvis s'est coupé deux fois sans qu'on lui parle : sa propre voix revient dans le micro. Pendant dix "
+              "minutes, il ne se laisse plus couper par la voix ; « Jarvis » et « stop » le coupent toujours.)")
+
+
+def coupure_en_pause(instant=None):
+    return (time.time() if instant is None else instant) < _coupure_en_pause[0]
+
+
 def coupure_par_la_voix(octets, entendu, dit, instant=None):
     """Vrai si l'on parle par-dessus Jarvis. « entendu » : ce que la reconnaissance entend en ce moment ;
     « dit » : le morceau que Jarvis est en train de dire. Avec un casque, la voix seule suffit ; avec des
     haut-parleurs, il faut en plus des mots qui ne sont pas ceux de Jarvis."""
-    if not actif():
+    if not actif() or coupure_en_pause(instant):
         return False
     if dit and (not _recents or _recents[-1] != dit):
         noter_dit(dit)

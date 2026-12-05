@@ -359,6 +359,15 @@ class Affichage:
             # Une position qui dépasse un peu du bord est ramenée dans l'écran (avant, elle était ignorée)
             x = max(0, min(largeur_ecran - self.w, px))
             y = max(0, min(hauteur_ecran - self.h, py))
+            # 05/12/2026 : le réacteur peut être sur un AUTRE écran (« mets-toi sur l'écran de droite ») : sa place est
+            # gardée telle quelle tant qu'elle tient en entier dans un écran branché (écran débranché : écran principal)
+            if (x, y) != (px, py) and not migre:
+                try:
+                    import jarvis_placement
+                    if jarvis_placement.place_visible(px, py, self.w, self.h):
+                        x, y = px, py
+                except Exception as erreur:
+                    print("Affichage (autre écran) :", erreur)
         except (OSError, ValueError, IndexError):
             pass
 

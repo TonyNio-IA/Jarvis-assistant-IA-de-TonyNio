@@ -687,7 +687,15 @@ def _commande_fermer_absent(t):
     return None
 
 
+_OUVRE_UN_SITE = re.compile(r"^\W*(?:jarvis\W+)?(?:ouvre|ouvrir|ouvres|lance|lancer)(?:[- ](?:moi|nous))?\s+(?:un|une|le|la)\s+"
+                            r"(?:site|page)(?:\s+(?:web|internet))?(?:\s+pour\s+(?:nous|moi))?"
+                            r"(?:\W+s'il (?:te|vous) pla[iî]t)?\W*$", re.I)
+
+
 def _commande_ouvrir(t):
+    # 05/12/2026 (rapport du PC 4f6d84) : « ouvre un site pour nous » partait vers l'IA, qui demandait quel site
+    if _OUVRE_UN_SITE.match(t):
+        t = "ouvre le navigateur"
     m = re.search(r"\b(ouvre|ouvrir|ouvres|lance|lancer|lances|démarre|démarrer)\b(.*)", t)
     if not m:
         # « lance » mal entendu (« lors / lorses l'application Riot Games ») ou verbe avalé (« l'application Deezer ») :
@@ -802,10 +810,29 @@ def _applications_store():
     return _store
 
 
+def preparer_programmes(dossier=None, pause=0.02):
+    """2.06 : la première commande après une installation ou une mise à jour attendait environ 2 s de plus, le temps
+    que Python prépare les programmes de Jarvis chargés à ce moment-là. Ils sont préparés d'avance, un par un et
+    sans presser (une petite pause entre deux, pour ne pas gêner l'écoute). Ceux qui sont déjà prêts ne sont pas
+    refaits. Renvoie le nombre de programmes vus ; ne lève jamais d'erreur (dossier protégé, fichier abîmé...)."""
+    import compileall, glob
+    dossier = dossier or os.path.dirname(os.path.abspath(__file__))
+    vus = 0
+    for chemin in sorted(glob.glob(os.path.join(dossier, "jarvis_*.py"))):
+        try:
+            compileall.compile_file(chemin, quiet=2)
+            vus += 1
+        except Exception:
+            pass
+        time.sleep(pause)
+    return vus
+
+
 def _prechauffer():
     """Le premier « ouvre … » après le démarrage était lent sur un petit PC (5 s sur un Celeron) : le navigateur de
     Windows, les raccourcis du menu Démarrer et la liste du Store sont lus d'avance, en arrière-plan."""
-    for etape in (jarvis_web.navigateur_par_defaut, _menu_demarrer, applications_connues, _applications_store):
+    for etape in (jarvis_web.navigateur_par_defaut, _menu_demarrer, applications_connues, _applications_store,
+                  preparer_programmes):
         try:
             etape()
         except Exception as erreur:
@@ -1529,6 +1556,7 @@ def _commande_instantanee(textes, annoncer=None):
                     ("jeux", lambda: __import__("jarvis_jeux").commande(t)),
                     ("mode_jeu", lambda: __import__("jarvis_mode_jeu").commande(t)),            # mode jeu (2.04)
              ("telegram", lambda: __import__("jarvis_telegram_ui").commande(t)),      # « connecte Telegram » (2.05)
+                    ("placement", lambda: __import__("jarvis_placement").commande(t)),          # « mets-toi en haut à droite » (05/12)
                     ("decisions", lambda: __import__("jarvis_decisions").commande(brut)),        # décisions et contradictions (1.82)
                     ("permissions", lambda: __import__("jarvis_permissions").commande(t, demander_confirmation)),
                     ("modules", lambda: __import__("jarvis_modules").commande(t, demander_confirmation)),

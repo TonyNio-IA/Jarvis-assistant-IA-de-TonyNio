@@ -1141,6 +1141,10 @@ def nouveautes_de(version, notes=None, maximum=3):
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
 # Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
+    # 2.06 (phrase validée par TonyNio le 05/12/2026 : la compréhension corrigée et des réponses plus rapides, mesurées
+    # sur de vraies demandes) ; la forme « vous » est dans phrase_de_version
+    "2.06": ("Je te comprends mieux et je te réponds plus vite : ma façon d'écouter a été corrigée. "
+             "Pour le reste, demande-moi : quoi de neuf ?"),
     # 2.02 (phrase choisie par TonyNio le 03/12/2026) ; la forme « vous » est dans phrase_de_version
     "2.02": ("Je comprends plus de choses sans IA, et si une mise à jour bloque, je trouve pourquoi. "
              "Pour le reste, demande-moi : quoi de neuf ?"),
@@ -1205,8 +1209,11 @@ def phrase_de_version(depuis, actuelle):
     if not franchies:
         return ""
     version = max(franchies, key=_nombres)
-    if version == "2.02" and "2.0" in franchies:
-        version = "2.0"               # 2.02 : qui arrive d'avant Jarvis 2 entend d'abord la grande nouvelle (Jarvis 2)
+    if version in ("2.02", "2.06") and "2.0" in franchies:
+        version = "2.0"               # qui arrive d'avant Jarvis 2 entend d'abord la grande nouvelle (Jarvis 2)
+    if version == "2.06":
+        return ("Je vous comprends mieux et je vous réponds plus vite : ma façon d'écouter a été corrigée. "
+                "Pour le reste, demandez-moi : quoi de neuf ?") if _vous() else PHRASES_DE_VERSION["2.06"]
     if version == "2.02":
         return ("Je comprends plus de choses sans IA, et si une mise à jour bloque, je trouve pourquoi. "
                 "Pour le reste, demandez-moi : quoi de neuf ?") if _vous() else PHRASES_DE_VERSION["2.02"]
@@ -1360,7 +1367,13 @@ _MAJ_SEULE = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:la|une|ta|nouvelle)\s+)?"
                         r"mises? a jour(?:\s+(?:de\s+)?(?:jarvis|toi))?\W*$")
 _CHERCHE_SIMPLE = re.compile(r"\b(?:cherche|recherche|verifie|regarde|controle)\w*\b.*\bmises? a jour\b|"
                              r"\b(?:y a-t-il|il y a|est-ce qu'il y a|y a|existe-t-il)\b.*\b(?:mises? a jour|nouvelle version)\b|"
-                             r"\b(?:es-tu|tu es|t'es) a jour\b")
+                             r"\b(?:es-tu|tu es|t'es) a jour\b|"
+                             # 05/12/2026 (rapport du PC ef2a20) : « où en est la mise à jour ? » partait vers l'IA
+                             r"\b(?:ou en (?:est|es|sont|suis)|ou (?:tu )?en es|a quel (?:niveau|stade|point)|avancement de)\b.*"
+                             r"\b(?:mises? a jour|nouvelle version)\b|"
+                             r"\b(?:mises? a jour|nouvelle version)\b.*\b(?:en est ou|en sont ou|ou en est|ou ca en est|avance\w*|"
+                             r"a quel (?:niveau|stade|point)|(?:est|sont|a ete)(?: bien| deja)? (?:fini\w*|termine\w*|faite?s?|"
+                             r"passee?s?|installee?s?))\b")
 _SITE_MAJ = re.compile(r"\b(?:quel|quelle|ou|sur quoi|d'ou)\b.*\b(?:site|adresse|page|lien|endroit|serveur)\b.*"
                        r"\b(?:mises? a jour|telecharg\w*|version|jarvis|installateur)\b|"
                        r"\b(?:d'ou|ou)\b.*\b(?:viennent|vient|telecharges?|prends?)\b.*\b(?:mises? a jour|versions?)\b")

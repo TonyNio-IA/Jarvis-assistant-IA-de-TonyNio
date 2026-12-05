@@ -1168,11 +1168,51 @@ def _commande_reglage_micro(t, annoncer):
             "je te dis quand c'est fini.")
 
 
+# 05/12/2026 (rapports des PC 80271e et 4c2f22) : « j'ai coupé le micro et tu réponds toujours », « comment ça se fait
+# que tu m'entends malgré le micro coupé ? ». La personne a coupé un autre micro (son casque, une autre application) :
+# Jarvis dit par quel micro il entend, et comment couper le sien.
+# (toujours un état, « coupé », jamais un ordre, « coupe » : l'accent fait la différence)
+_MICRO_ETAT_COUPE = re.compile(r"\bmicro(?:phone)?s?\b.{0,40}\b(?:coupée?s?|[ée]teint|d[ée]branchée?|fermée?|muet|mutée?|"
+                               r"d[ée]sactivée?)(?!\w)|\b(?:coupé|[ée]teint|d[ée]branché|fermé|muté|d[ée]sactivé)"
+                               r"(?!\w).{0,25}\bmicro(?:phone)?\b")
+_MICRO_ENTEND = re.compile(r"\btu (?:m'|nous |me )?(?:entends?|[ée]coutes?|r[ée]ponds?|captes?|comprends?)\b|"
+                           r"\b(?:à|a) m'entendre\b|\btu continues\b")
+
+
+def _nom_du_micro():
+    """Le nom du micro par lequel Jarvis écoute (celui choisi dans ses réglages, sinon celui de Windows), ou « »."""
+    try:
+        import sounddevice as sd
+        import jarvis_audio_choix
+        index = jarvis_audio_choix.index_micro()
+        infos = sd.query_devices(index, "input") if index is not None else sd.query_devices(kind="input")
+        return re.sub(r"\s+", " ", str(infos.get("name") or "")).strip()
+    except Exception as erreur:
+        print("Nom du micro :", type(erreur).__name__, erreur)
+        return ""
+
+
+def _micro_encore_entendu(t):
+    """« J'ai coupé le micro et tu réponds toujours ? » : l'explication, ou None si ce n'est pas la question."""
+    if not (_MICRO_ETAT_COUPE.search(t) and _MICRO_ENTEND.search(t)):
+        return None
+    if _MICRO_COUPER.search(t) or _MICRO_RALLUMER.search(t) or _MICRO_COMMENT.search(t):
+        return None                                 # un ordre ou « comment couper le micro » : traités comme avant
+    nom = _nom_du_micro()
+    par = f"par le micro « {nom} »" if nom else "par le micro que Windows me donne"
+    return (f"Je t'entends {par}. Si tu as coupé un autre micro, celui d'un casque par exemple, celui-ci est resté "
+            "allumé. Pour que je n'écoute plus, dis « Jarvis, coupe le micro ». Pour choisir mon micro, ouvre mes "
+            "réglages, page Voix et son.")
+
+
 def commande_micro(t):
     """« Coupe le micro » : depuis le 30/11/2026, Jarvis ne le coupe plus à la voix, il explique comment faire (clic droit
     sur le réacteur, « Couper le micro »). « Rallume le micro » le rallume, comme avant."""
     import jarvis_claude
     t = re.sub(r"^\W*jarvis\W+", "", t)             # « Jarvis, éteins le micro » : le nom devant ne gêne pas
+    encore = _micro_encore_entendu(t)
+    if encore:
+        return encore
     if _MICRO_COMMENT.search(t):                    # une question : on explique
         return _EXPLICATION_MICRO
     if _MICRO_COUPER.search(t):

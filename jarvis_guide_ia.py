@@ -342,10 +342,26 @@ def _gemini_branche():
         return False
 
 
+# 05/12/2026 (rapport du PC 35565d) : « J'ai Gemini » dit à un Jarvis sans IA partait vers « je ne sais pas faire ça
+# sans Claude ». La personne annonce qu'elle a Gemini : on lui propose de le brancher (ou on lui dit qu'il l'est déjà).
+_J_AI_GEMINI = re.compile(r"^\W*(?:jarvis\W+)?(?:mais |moi |bah |ben |si |oui )*j ai (?:deja |aussi |bien |moi |pourtant )*"
+                          r"(?:une? |mon |ma |le |la )?(?:cle |compte |abonnement |appli(?:cation)? )?(?:api )?(?:de |du |d )?"
+                          r"(?:google )?(?:gemini|[zjg]h?[ei]m+[ie]n[iy]e?)(?: moi| aussi| deja| pourtant| google)*\W*$")
+
+
 def commande(t):
-    s = _norm(t).replace("'", " ").replace("-", " ")
-    if not ((_OBJET.search(s) and _VERBE.search(s)) or _BRANCHER_GRATUIT.search(s)) or _AUTRES.search(s):
+    s = _norm(t).replace("'", " ").replace("’", " ").replace("-", " ")
+    j_ai = bool(_J_AI_GEMINI.search(s))
+    if not (j_ai or (_OBJET.search(s) and _VERBE.search(s)) or _BRANCHER_GRATUIT.search(s)) or _AUTRES.search(s):
         return None
+    if j_ai and _gemini_branche():
+        try:
+            import jarvis_personnalite
+            vous = bool(jarvis_personnalite.vouvoiement())
+        except Exception:
+            vous = False
+        return ("Oui, Gemini est déjà connecté. Vous pouvez me poser votre question." if vous
+                else "Oui, Gemini est déjà connecté. Tu peux me poser ta question.")
     if re.search(r"\b(?:sur (?:mon|ton|le|cet) (?:pc|ordinateur)|en local|locale?|hors ligne|ollama)\b", s):
         return None                                   # l'IA qui tourne sur le PC : c'est jarvis_ia_locale
     if re.search(r"\b(?:retir\w*|supprim\w*|enlev\w*|desactiv\w*|arret\w*|deconnect\w*)\b", s):

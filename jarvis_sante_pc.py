@@ -722,6 +722,71 @@ def batterie_sante():
     return _dire(texte)
 
 
+# ---------- « Utilise le GPU plutôt que la RAM », « libère ma RAM pour jouer » (05/12/2026) ----------
+# Demandé par trois utilisateurs le même jour (PC 4f6d84, fca49c, b5c708) : les IA répondaient à côté. Jarvis dit
+# simplement pourquoi ce n'est pas possible tel quel, ce qui prend la mémoire, où tourne l'IA locale, et propose le mode jeu.
+# (la reconnaissance vocale écrit souvent « rame », « ranne » ou « rome » pour « RAM »)
+_GRAPHIQUE = r"\b(?:gpu|g p u|carte graphique|carte video|memoire video|vram)\b"
+_MEMOIRE_DITE = r"\b(?:ram|rame|ranne|rome|memoire(?: vive)?|cpu|processeur)\b"
+_GPU_PLUTOT = re.compile(
+    _GRAPHIQUE + r".{0,40}\b(?:plutot que|au lieu|a la place|plus que|moins|que de)\b.{0,25}" + _MEMOIRE_DITE + "|"
+    + r"\b(?:plus de|plutot|mieux)\b.{0,15}" + _GRAPHIQUE + r".{0,30}\b(?:que|moins)\b.{0,25}" + _MEMOIRE_DITE + "|"
+    + r"^\W*(?:jarvis\W+)?(?:utilise[rsz]?|sers[- ]toi d[eu]|passe[rsz]? (?:sur|par)|bascule[rsz]? sur|prends?|privilegie[rsz]?)"
+    + r" (?:le |la |du |de la |ta |ton |ma |mon )?" + _GRAPHIQUE + r"\W*$")
+_RAM_POUR_JOUER = re.compile(
+    r"\b(?:libere[rsz]?|vide[rsz]?|nettoie[rsz]?|recupere[rsz]?)\b.{0,25}\b(?:ram|rame|ranne|memoire)\b.{0,50}"
+    r"\b(?:jeux?|jouer|joue|gaming|game|partie)\b|"
+    r"\b(?:jeux?|jouer|joue|gaming|game|partie)\b.{0,60}\b(?:libere[rsz]?|vide[rsz]?|nettoie[rsz]?|recupere[rsz]?)\b.{0,25}"
+    r"\b(?:ram|rame|ranne|memoire)\b")
+
+
+def _ia_locale_ou():
+    """Où tourne l'IA locale (Ollama) en ce moment : une phrase, ou « » si elle n'est pas ouverte ou qu'aucun modèle
+    n'est chargé. On ne demande rien si le programme Ollama ne tourne pas (pas une seconde perdue)."""
+    try:
+        if not any("ollama" in (p.info.get("name") or "").lower() for p in psutil.process_iter(["name"])):
+            return ""
+        import json
+        import urllib.request
+        with urllib.request.urlopen("http://localhost:11434/api/ps", timeout=1.5) as r:
+            modeles = (json.loads(r.read().decode("utf-8", "replace")) or {}).get("models") or []
+    except Exception as erreur:
+        print("IA locale (où tourne-t-elle) :", type(erreur).__name__, erreur)
+        return ""
+    for m in modeles:
+        taille, video = float(m.get("size") or 0), float(m.get("size_vram") or 0)
+        if taille <= 0:
+            continue
+        nom = str(m.get("name") or "ton IA locale").split(":")[0]
+        part = video / taille
+        if part >= 0.95:
+            return f"Ton IA locale, {nom}, tourne déjà entièrement sur la carte graphique."
+        if part <= 0.05:
+            return (f"Ton IA locale, {nom}, tourne sur le processeur et la mémoire vive, pas sur la carte graphique : "
+                    "c'est ce qui la rend lente. Un modèle plus petit tiendrait dans la carte graphique.")
+        return (f"Ton IA locale, {nom}, tourne à {part * 100:.0f} % sur la carte graphique : le reste déborde dans la "
+                "mémoire vive, ce qui la ralentit. Un modèle plus petit tiendrait en entier dans la carte graphique.")
+    return ""
+
+
+def gpu_et_memoire():
+    """« Utilise le GPU plutôt que la RAM » : pourquoi ce n'est pas possible tel quel, et ce que Jarvis peut faire."""
+    par_nom, _ = processus()
+    ram = psutil.virtual_memory()
+    top = sorted(par_nom.items(), key=lambda x: -x[1][1])[:3]
+    morceaux = ["Je ne peux pas remplacer la mémoire vive par la carte graphique : elles ne font pas le même travail, "
+                "et c'est chaque programme qui choisit laquelle il utilise.",
+                f"En ce moment, il te reste {_taille(ram.available)} de mémoire libre sur {_taille(ram.total)}."]
+    if top:
+        morceaux.append("Ce qui en prend le plus : " + _liste([f"{n} ({_taille(v[1])})" for n, v in top]) + ".")
+    locale = _ia_locale_ou()
+    if locale:
+        morceaux.append(locale)
+    morceaux.append("Pour jouer tranquille, dis « active le mode jeu » : je me fais discret. "
+                    "Je ne ferme aucun programme moi-même.")
+    return _dire(" ".join(morceaux))
+
+
 def commande(t):
     """La réponse à dire, ou None si la demande n'est pas l'une de celles-ci."""
     s = _simple(t)
@@ -731,6 +796,8 @@ def commande(t):
         return virus()
     if est_batterie_sante(s):
         return batterie_sante()
+    if _GPU_PLUTOT.search(s) or _RAM_POUR_JOUER.search(s):
+        return gpu_et_memoire()
     if _DEMARRAGE_RETIRER.search(s):
         return demarrage(s)                    # le nom est cherché dans toute la phrase
     if _DEMARRAGE_LISTE.search(s):

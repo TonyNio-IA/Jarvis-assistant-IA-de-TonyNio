@@ -24,8 +24,9 @@ import unicodedata
 MAX_ACTIONS = 3
 # 04/12/2026 (rapport du PC ef2a20) : Gemini a écrit « FAIR: lance la mise à jour de Jarvis » (sans le E) : la ligne était
 # lue à voix haute. Les fautes FAIR / FAIS sont aussi reconnues.
-_MOT = r"(?:FAIRE|FAIR|FAIS)"
-_LIGNE = re.compile(r"^[ \t]*(?:(?i:FAIRE|FAIR)|FAIS)[ \t]*:[ \t]*(.+?)[ \t]*$", re.M)
+# 05/12/2026 (rapport du PC 8af60a) : Gemini a écrit « FAIRERE: mets le volume à 90 pourcent » : la ligne s'affichait.
+_MOT = r"(?:FAIRE(?:RE|E)*|FAIR|FAIS)"
+_LIGNE = re.compile(r"^[ \t]*(?:(?i:FAIRE(?:RE|E)*|FAIR)|FAIS)[ \t]*:[ \t]*(.+?)[ \t]*$", re.M)
 # 2.02 (rapport du PC 4c2f22, 03/12/2026) : Gemini a écrit la ligne au bout d'une phrase, « ... je passe par Google Gemini.
 # FAIRE: ouvre Discord », sans retour à la ligne : elle était lue à voix haute au lieu d'être exécutée. On la reconnaît aussi
 # après une fin de phrase, mais seulement en MAJUSCULES (un « faire : » ordinaire dans une phrase n'est jamais une action).

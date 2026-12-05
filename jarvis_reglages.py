@@ -112,10 +112,49 @@ _POURQUOI_SILENCE = re.compile(
     r"|\b(?:réponds|reponds|répondre|repondre)\b.*\b(?:voix|oral)\b")
 
 
-def commande_pourquoi_silence(t):
-    """En mode nuit seulement : explique pourquoi Jarvis répond par écrit et comment le désactiver."""
-    if not jarvis_voix.mode_nuit():
+# 05/12/2026 (rapport du PC 4f6d84 : « test tes systeme je tentend pas », tapé au clavier, parti vers l'IA qui a répondu
+# à côté). Hors mode nuit, Jarvis parle : si on ne l'entend pas, c'est le son du PC. Il regarde et le dit.
+_ENTENDS_PAS = re.compile(
+    r"\bje (?:ne |n')?(?:t'? ?|te |vous )(?:en ?tend\w*|entant\w*) (?:pas|plus|rien)\b"
+    r"|\bje (?:ne )?t ?en ?tend\w* (?:pas|plus|rien)\b"
+    r"|\bje ten ?tend\w* (?:pas|plus|rien)\b"
+    r"|\bon (?:ne |n')?(?:t'? ?|te |vous )entend\w* (?:pas|plus|rien)\b"
+    r"|\bpourquoi (?:tu|vous) (?:ne |n')?parle\w* (?:pas|plus)\b"
+    r"|\btu (?:ne )?parles? (?:pas|plus)\b(?! (?:vite|lentement|fort|doucement|bas|haut|de|du|des|d'))", re.I)
+
+
+def _son_du_pc():
+    """(volume en pour cent, son coupé ?) du haut-parleur que Jarvis utilise, ou None si on ne peut pas le lire."""
+    try:
+        import jarvis_audio_choix
+        v = jarvis_audio_choix.volume_choisi()
+        return int(round(v.GetMasterVolumeLevelScalar() * 100)), bool(v.GetMute())
+    except Exception:
         return None
+
+
+def _pourquoi_pas_de_son(t):
+    if not _ENTENDS_PAS.search(t) or len(t.split()) > 14:
+        return None
+    son = _son_du_pc()
+    if son is None:
+        return ("Je parle normalement. Si tu ne m'entends pas, regarde le volume de Windows et le haut-parleur choisi : "
+                "réglages de Jarvis, Voix et son.")
+    volume, coupe = son
+    if coupe:
+        return "Le son de ton PC est coupé, c'est pour ça que tu ne m'entends pas. Dis « remets le son », ou écris-le-moi."
+    if volume <= 10:
+        return (f"Le volume de ton PC est à {volume} pour cent, c'est pour ça que tu ne m'entends pas. "
+                "Dis « mets le volume à 50 », ou écris-le-moi.")
+    return (f"Je parle normalement et le volume est à {volume} pour cent. Si tu ne m'entends pas, le son sort peut-être "
+            "sur un autre appareil : choisis le bon haut-parleur dans mes réglages, Voix et son.")
+
+
+def commande_pourquoi_silence(t):
+    """En mode nuit : explique pourquoi Jarvis répond par écrit et comment le désactiver. Hors mode nuit (05/12/2026) :
+    « je t'entends pas » -> Jarvis regarde le son du PC et dit ce qui cloche."""
+    if not jarvis_voix.mode_nuit():
+        return _pourquoi_pas_de_son(_sans_jarvis(t))
     t = _sans_jarvis(t)
     if not _POURQUOI_SILENCE.search(t):
         return None
