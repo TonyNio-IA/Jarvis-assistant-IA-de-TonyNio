@@ -1,7 +1,7 @@
 {
  "annonces": [
   {
-   "id": "2026-12-05-ancienne-version-1",
+   "id": "2026-12-05-ancienne-version-2",
    "texte": "Message important du créateur de Jarvis. Votre version de Jarvis est trop ancienne : elle ne peut plus se mettre à jour toute seule. Pour retrouver les mises à jour, ouvrez les réglages de Jarvis, onglet Assistance : la marche à suivre y est écrite. Cela prend quelques minutes.",
    "version_max": "1.85"
   }
