@@ -6,6 +6,9 @@ av==19.0.2
 faster-whisper==1.2.1
 # ctranslate2 vient avec faster-whisper : version fixee (la 4.9.1 etait bloquee par le Controle intelligent des applications sur un PC teste, pas la 4.9.0)
 ctranslate2==4.9.0
+# 07/12/2026 : retranscription Parakeet (NVIDIA), 4 fois plus juste et plus rapide que Whisper base sur les vraies demandes
+onnxruntime==1.32.0
+onnx-asr==0.12.0
 pycaw==20260927
 comtypes==1.5.0
 psutil==7.2.2

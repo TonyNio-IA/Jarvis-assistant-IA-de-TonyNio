@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.06**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.07**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -52,6 +52,17 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.07
+
+- **Jarvis t'entend beaucoup mieux** : nouvelle retranscription de la voix (Parakeet de NVIDIA, gratuite, qui tourne sur ton PC sans Internet). Mesurée sur près de 500 vraies demandes : bien plus juste que l'ancienne écoute, et plus rapide (environ une seconde par phrase). Au premier lancement, Jarvis télécharge ce modèle (environ 640 Mo) en arrière-plan ; en attendant, il utilise l'ancienne écoute.
+- **S'il n'est pas sûr, il demande** : une phrase de conversation ne lance plus de musique ou de vidéo par erreur. « Mets <un nom> » sans mot de musique : si YouTube ne trouve pas clairement une musique, Jarvis te demande avant de lancer.
+- **Les infos** : « quelles sont les infos ? » : Jarvis te lit les derniers titres de franceinfo et du Monde.
+- **Plus de demandes comprises sans IA** : « ouvre les paramètres de Windows », « change mon nom », « comment désinstaller Jarvis », « tu marches sans Internet ? », « quel modèle tu utilises ? », vider la corbeille, ouvrir un dossier « sur mon bureau », « entre dans WhatsApp », « vérifie le micro », « désactive Jarvis », « Jarvis, Chrome ».
+- **Pause et lecture** : Jarvis dit ce qu'il a fait (« J'ai appuyé sur pause. », « J'ai relancé la lecture. »). Les nombres dits en lettres sont mieux compris.
+- **Mise à jour bloquée par un antivirus** : Jarvis te le dit clairement, au lieu de te demander de vérifier ta connexion.
+- **Un PC qui plantait déjà ne refuse plus les mises à jour** : si Jarvis plantait déjà de la même façon avec la version d'avant, ces plantages ne sont plus pris pour « la nouvelle version ne démarre pas ».
+- **Tout ce qui était dans la 2.06.**
 
 ## Nouveau en 2.06
 
@@ -1053,6 +1064,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.07 | Jarvis entend beaucoup mieux (retranscription Parakeet sur le PC, plus juste et plus rapide) ; s'il n'est pas sûr, il demande ; les infos ; plus de demandes sans IA ; mise à jour bloquée par un antivirus expliquée |
 | 2.06 | Jarvis comprend mieux (mots inventés réparés) et répond plus vite (fin de phrase repérée à la voix) ; ne répond plus aux conversations à côté ; Claude non relié sans attente ; micro expliqué ; réacteur placé à la voix ; GPU / RAM et d'autres demandes sans IA |
 | 2.05 | Telegram (écrire ou envoyer un vocal à Jarvis depuis le téléphone, confirmation par bouton) ; message du créateur annoncé après une réponse ; la tablette connaît la personne qui parle ; gestionnaire de tâches et page web sans IA ; cause d'une mise à jour ratée ; accusés de lecture |
 | 2.04 | Mode jeu (Jarvis discret pendant un jeu, à la voix ou automatique) ; accord demandé avant une action sensible de l'IA ; clé API au coffre de Windows ; box de tous les opérateurs reconnue et test de débit ; mise à jour débloquée (installateur bloqué, réacteur léger après des plantages) ; plus de demandes sans IA |

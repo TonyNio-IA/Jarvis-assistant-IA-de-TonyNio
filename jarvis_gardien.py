@@ -227,6 +227,44 @@ def alleger_affichage():
     return True
 
 
+def plantait_deja_avant(journal=None):
+    """2.07 (PC e955ca, 07/12/2026) : ce PC plante en accès mémoire 20 à 110 s après chaque démarrage, quelle que soit
+    la version. Après la mise à jour 2.06, ces mêmes plantages ont été pris pour « la 2.06 ne démarre pas » : retour en
+    2.05 et 2.06 refusée, donc PC bloqué pour toujours. Vrai si le journal montre au moins 3 plantages rapides en accès
+    mémoire dans les 14 jours AVANT la mise à jour en attente (donc avec la version d'avant)."""
+    import datetime
+    infos = sauvegarde_en_attente()
+    if not isinstance(infos, dict):
+        return False
+    try:
+        quand = float(infos.get("quand") or 0)
+    except (TypeError, ValueError):
+        quand = 0
+    if not quand:
+        return False
+    maj = datetime.datetime.fromtimestamp(quand)
+    try:
+        with open(journal or JOURNAL, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 3_000_000))
+            texte = f.read().decode("utf-8", "replace")
+    except OSError:
+        return False
+    n = 0
+    for m in re.finditer(r"\[gardien (\d\d)/(\d\d) (\d\d):(\d\d):(\d\d)\] Jarvis s'est arrêté tout seul "
+                         r"\(code (3221225477|-1073741819)\) après (\d+) s", texte):
+        j, mo, h, mi, s, _, duree = (int(x) for x in m.groups())
+        try:
+            t = datetime.datetime(maj.year, mo, j, h, mi, s)
+        except ValueError:
+            continue
+        if t > maj + datetime.timedelta(days=1):           # passage d'une année à l'autre
+            t = t.replace(year=maj.year - 1)
+        if duree < ARRET_RAPIDE and maj - datetime.timedelta(days=14) <= t < maj:
+            n += 1
+    return n >= 3
+
+
 def apres_arret(code, duree, arrets_rapides):
     """Jarvis vient de s'arrêter (ni arrêt demandé, ni redémarrage à la voix) : note la cause, et remet la version
     d'avant si la nouvelle ne démarre pas. Renvoie le nouveau compte d'arrêts rapides."""
@@ -253,6 +291,10 @@ def apres_arret(code, duree, arrets_rapides):
     arrets_rapides += 1                                    # juste après une mise à jour : elle ne démarre pas ?
     if arrets_rapides < ARRETS_AVANT_RETOUR:
         return arrets_rapides
+    if code == CODE_ACCES_MEMOIRE and plantait_deja_avant():
+        noter("arrêts rapides après la mise à jour, mais la version d'avant plantait déjà de la même façon sur ce PC : "
+              "ce n'est pas la nouvelle version, pas de retour en arrière.")
+        return 0
     retour = revenir_en_arriere()
     if retour:
         noter(f"la version {retour[0]} ne démarre pas sur ce PC ({ARRETS_AVANT_RETOUR} arrêts de suite) : "

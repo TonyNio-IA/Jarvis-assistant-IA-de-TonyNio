@@ -63,7 +63,7 @@ $CLE        = 'HKCU:\Software\Jarvis-TonyNio'
 $AUTO       = [bool]$env:JARVIS_AUTO          # mode sans question (essais automatiques)
 $JOURNAL    = Join-Path $env:TEMP 'Jarvis-installation.log'
 $TEMP       = Join-Path $env:TEMP 'Jarvis-installation'
-$PERSONNELS = 'config.json','ville.txt','position.txt','volumes.json','reglages_voix.json','apparence.json','accueil.json','preferences.json','enfant.json','profils.json','personnalite.json','nom_appel.json','mode_leger.json','obsidian.json','rapports.json','permissions.json','jeux_autorisation.json','bonjour_ouverture.json','applications.json','cameras.json','tablette.json','vigilance.json','modules_etat.json','veille.json','alertes.json','audio_choix.json','messagerie_choisie.txt','memoire.json','memoire_foyer.json','memoire.avant_foyer.json','memoire_index.db','notes.txt','liste.json','rappels.json','rappels_faits.json','calendrier.json','messages.json','recette.json','infos.json','routines.json','routines_prog.json','anniversaires.date','salutation.date','corrections.json','apprentissage.json','initiative.json','regles.json','assistants.json','assistants_journal.jsonl','historique_actions.db','mission.json','mission_rapport.txt','mise_a_jour.json','reprise.json','profils','tele','mot_appel','tablette','Jarvis-demarrage-desactive.lnk'   # = jarvis_personnels.py (outils\ligne_personnels_ps.py)
+$PERSONNELS = 'config.json','ville.txt','position.txt','volumes.json','reglages_voix.json','apparence.json','accueil.json','preferences.json','enfant.json','profils.json','personnalite.json','nom_appel.json','mode_leger.json','obsidian.json','rapports.json','permissions.json','jeux_autorisation.json','bonjour_ouverture.json','applications.json','cameras.json','tablette.json','vigilance.json','modules_etat.json','veille.json','alertes.json','audio_choix.json','messagerie_choisie.txt','memoire.json','memoire_foyer.json','memoire.avant_foyer.json','memoire_index.db','notes.txt','liste.json','rappels.json','rappels_faits.json','calendrier.json','messages.json','recette.json','infos.json','routines.json','routines_prog.json','anniversaires.date','salutation.date','sites_perso.json','corrections.json','apprentissage.json','initiative.json','regles.json','assistants.json','assistants_journal.jsonl','historique_actions.db','mission.json','mission_rapport.txt','mise_a_jour.json','reprise.json','profils','tele','mot_appel','tablette','Jarvis-demarrage-desactive.lnk'   # = jarvis_personnels.py (outils\ligne_personnels_ps.py)
 $UTF8       = New-Object Text.UTF8Encoding $false
 $FERMER     = $false                          # vrai quand la fenêtre de l'installateur peut se fermer sans attendre
 
@@ -84,6 +84,26 @@ function Titre($texte) { Write-Host ''; Write-Host ("  " + $texte) -ForegroundCo
 function Bon($texte) { Dire ("  [OK] " + $texte) 'Green' }
 function Attention($texte) { Dire ("  [!]  " + $texte) 'Yellow' }
 function Echec($texte) { throw $texte }
+function Decompresser-Zip($zip, $destination) {
+    # Décompression par .NET, sans Expand-Archive : le module Microsoft.PowerShell.Archive ne se charge pas
+    # sur les Windows en français auxquels manque sa traduction (fr-FR\ArchiveResources.psd1) quand
+    # $ErrorActionPreference vaut 'Stop' (vu le 07/12/2026 sur un Windows neuf). Écrase les fichiers existants,
+    # comme Expand-Archive -Force, et refuse tout chemin qui sortirait du dossier de destination.
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $racine = [IO.Path]::GetFullPath($destination).TrimEnd('\') + '\'
+    [void][IO.Directory]::CreateDirectory($racine)
+    $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+    try {
+        foreach ($e in $archive.Entries) {
+            $chemin = [IO.Path]::GetFullPath([IO.Path]::Combine($racine, $e.FullName))
+            if (-not $chemin.StartsWith($racine, [StringComparison]::OrdinalIgnoreCase)) { throw "chemin refusé dans l'archive : $($e.FullName)" }
+            if ($e.FullName.EndsWith('/') -or $e.FullName.EndsWith('\')) { [void][IO.Directory]::CreateDirectory($chemin); continue }
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($chemin))
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $chemin, $true)
+        }
+    } finally { $archive.Dispose() }
+}
 
 # ---------- La fenêtre de l'installateur (au lieu de la console noire) ----------
 # Pour un nouvel utilisateur, une console noire où défilent des lignes fait peur. L'installateur montre donc une
@@ -870,7 +890,7 @@ function Reprendre-Fichiers($source, $dossier) {
         if ($source -like '*.zip') {
             $origine = Join-Path $TEMP 'fichiers-gardes'
             if (Test-Path -LiteralPath $origine) { Remove-Item -LiteralPath $origine -Recurse -Force }
-            Expand-Archive -LiteralPath $source -DestinationPath $origine -Force
+            Decompresser-Zip $source $origine
         }
         $n = 0
         Get-ChildItem -LiteralPath $origine -Force | Where-Object { $_.Name -in $PERSONNELS -and $_.Name -notlike '*.lnk' } | ForEach-Object {
@@ -1022,7 +1042,7 @@ function Preparer-Programme($dossier) {
         Telecharger "https://github.com/$DEPOT/archive/refs/tags/$etiquette.zip" $zip "Jarvis ($etiquette)"
         $extrait = Join-Path $TEMP 'jarvis'
         if (Test-Path -LiteralPath $extrait) { Remove-Item -LiteralPath $extrait -Recurse -Force }
-        Expand-Archive -LiteralPath $zip -DestinationPath $extrait -Force
+        Decompresser-Zip $zip $extrait
         $source = (Get-ChildItem -LiteralPath $extrait -Directory | Select-Object -First 1).FullName
         if (-not (Test-Path -LiteralPath (Join-Path $source 'jarvis_gardien.py'))) { Echec "Les fichiers de Jarvis sont incomplets (jarvis_gardien.py absent de $source)." }
         Controler-Code $source $manifeste
@@ -1098,7 +1118,7 @@ function Installer-Vosk($dossier) {
             Echec "Par sécurité, l'installation s'arrête : le modèle vocal téléchargé n'est pas celui attendu (empreinte différente).`n  Rien n'a été décompressé. Relance l'installateur ; si cela se répète, signale-le sur la page GitHub du projet."
         }
     }
-    Expand-Archive -LiteralPath $zip -DestinationPath $dossier -Force
+    Decompresser-Zip $zip $dossier
     if (-not (Test-Path -LiteralPath (Join-Path $cible 'am'))) { Echec "Le modèle vocal n'a pas pu être décompressé dans $cible." }
     Bon "Modèle vocal installé."
 }
@@ -1118,7 +1138,7 @@ function Installer-Vosk-Voix($dossier) {
                 throw "empreinte différente de celle attendue : fichier refusé"
             }
         }
-        Expand-Archive -LiteralPath $zip -DestinationPath $dossier -Force
+        Decompresser-Zip $zip $dossier
         if (-not (Test-Path -LiteralPath (Join-Path $cible 'final.ext.raw'))) { throw "fichiers absents après décompression" }
         Bon "Modèle des empreintes de voix installé (reconnaissance de qui parle)."
     } catch {

@@ -133,10 +133,24 @@ def _son_du_pc():
         return None
 
 
+# 06/12/2026 (questionnaire du PC da06b9 : « j'aimerais qu'il me réponde oralement ») : la demande de réponse à voix haute
+# partait vers l'IA hors mode nuit. Jarvis parle déjà : il regarde le son du PC, comme pour « je ne t'entends pas ».
+_ORAL = re.compile(
+    r"\b(?:r[ée]ponds?|r[ée]pondre|r[ée]pondez|parle|parles|parler|parlez)[- ]?(?:moi|nous)?\b.{0,25}"
+    r"\b(?:oralement|[àa] voix haute|[àa] haute voix|avec (?:ta|votre|une) voix|de vive voix|en vocal|"
+    r"vocalement|en parlant|au lieu d'[ée]crire|pas par [ée]crit)\b"
+    r"|\b(?:j'aimerais|je voudrais|je veux|il faut) (?:que )?(?:tu|qu'il|que tu) (?:me )?(?:r[ée]ponde?s?|parles?)\b.{0,20}"
+    r"\b(?:oralement|[àa] voix haute|avec (?:ta|sa) voix|vocalement)\b", re.I)
+
+
 def _pourquoi_pas_de_son(t):
-    if not _ENTENDS_PAS.search(t) or len(t.split()) > 14:
+    oral = bool(_ORAL.search(t)) and not _ENTENDS_PAS.search(t)
+    if not (oral or _ENTENDS_PAS.search(t)) or len(t.split()) > 20:
         return None
     son = _son_du_pc()
+    if oral and son is not None and not son[1] and son[0] > 10:
+        return (f"Je réponds déjà à voix haute, et le volume de ton PC est à {son[0]} pour cent. Si tu ne m'entends pas, "
+                "le son sort peut-être sur un autre appareil : choisis le bon haut-parleur dans mes réglages, Voix et son.")
     if son is None:
         return ("Je parle normalement. Si tu ne m'entends pas, regarde le volume de Windows et le haut-parleur choisi : "
                 "réglages de Jarvis, Voix et son.")

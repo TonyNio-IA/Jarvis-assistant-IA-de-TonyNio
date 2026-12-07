@@ -257,6 +257,14 @@ INTEGREES = (
     (r"^(\W*(?:jarvis\W+)?)pose[- ]moi une question\W*$", r"\1pose-moi une devinette"),
     # « éteins-toi » entendu « étend-toi », « étant toi »
     (r"^(\W*(?:jarvis\W+)?)(?:étend|étends|étant|étang|et teins)[- ]toi(\W*)$", r"\1éteins-toi\2"),
+    # 06/12/2026 (PC 0e2c9d) : « Python » entendu « piton », « piton pouce » - seulement à côté d'un mot de programmation
+    # (le piton d'une montagne reste un piton)
+    (r"\b((?:programm\w*|langage|codage|code|coder|script\w*|d[ée]velopp\w*|apprendre|apprends|cours)\s+(?:en |du |de |le )?)"
+     r"(?:piton|pitton|pithon|pyton|pythons?)(?:[- ](?:pouce|pousse|pouces))?\b", r"\1python"),
+    (r"\b(?:piton|pitton|pithon|pyton)(?:[- ](?:pouce|pousse|pouces))?(\s+(?:programm\w*|langage|code|script\w*))", r"python\1"),
+    # 06/12/2026 (PC 0e2c9d) : « montre les mails » entendu « mentre les mois » (toute la demande)
+    (r"^(\W*(?:jarvis\W+)?)(?:mentre|mantre|menthe|montre|montrent) (?:les|mes|lé|mé) (?:mois|mêles?|mailles?|mèles?|mails?|mel|mels)(\W*)$",
+     r"\1lis mes mails\2"),
 )
 
 # seulement dans une phrase de minuteur

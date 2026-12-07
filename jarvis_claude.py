@@ -70,6 +70,7 @@ import jarvis_extras
 import jarvis_accueil
 import jarvis_profils
 import jarvis_locuteur
+import jarvis_parakeet              # 07/12/2026 : retranscription Parakeet (Whisper reste en secours)
 import jarvis_famille
 import jarvis_foyer
 import jarvis_infos
@@ -119,7 +120,7 @@ def _qui_a_repondu():
     return "secours"
 
 
-VERSION = "2.06"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.07"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -635,6 +636,7 @@ def _essai_rallumer_rate():
 
 
 derniers_textes = []          # les retranscriptions (Whisper, Vosk) de la dernière demande
+deux_ecoutes = []             # 07/12/2026 : les deux écoutes, toujours (pour repérer une conversation à côté)
 rec_stop = None               # reconnaissance réduite aux mots « stop »
 rec_coupure = None            # reconnaissance complète, pour entendre « Jarvis » pendant qu'il parle
 point_pret = queue.Queue()    # point du jour préparé en arrière-plan, en attente de lecture
@@ -1213,7 +1215,7 @@ def transcrire(octets, texte_vosk, bip_au_debut=False, mots_vosk=None):
     « mots_vosk » : les mots de la première écoute avec leur confiance, pour réparer les mots que Whisper invente."""
     global duree_whisper, sons_perdus
     jarvis_conversation.fin_de_parole[0] = time.time()
-    if whisper is None or not octets or not texte_vosk:
+    if (whisper is None and not jarvis_parakeet.pret()) or not octets or not texte_vosk:
         return texte_vosk
     _enregistrer_diagnostic(octets)
     try:
@@ -1228,20 +1230,49 @@ def transcrire(octets, texte_vosk, bip_au_debut=False, mots_vosk=None):
         print("Niveau du micro (crête) : %.2f" % crete)
         if 0.01 < crete < 0.5:
             audio = audio * (0.7 / crete)       # voix trop faible : on l'amplifie
-        if WHISPER_SILENCE:
-            audio = np.concatenate((np.zeros(int(SAMPLE_RATE * WHISPER_SILENCE), dtype=np.float32), audio))
-        debut_whisper = time.time()
-        with verrou_whisper:
-            # Deux essais au plus quand la voix est peu claire (au lieu de six) : mesuré le 21/11 sur 24 vraies
-            # demandes, le plus long passe de 12,7 s à 7,4 s, et 23 retranscriptions sur 24 restent identiques
-            debut_calcul = time.time()
-            segments, _ = whisper.transcribe(audio, language="fr", beam_size=jarvis_conversation.faisceau(WHISPER_FAISCEAU),
-                                             initial_prompt=_vocabulaire(), temperature=WHISPER_TEMPERATURES,
-                                             **WHISPER_OPTIONS)
-            texte = " ".join(s.text for s in segments).strip()
-            calcul = time.time() - debut_calcul
-        duree_whisper = time.time() - debut_whisper
-        noter_duree_whisper(calcul)
+        texte = None
+        par_parakeet = False
+        if jarvis_parakeet.pret():              # 07/12/2026 : Parakeet, 4 fois plus juste et plus rapide (jarvis_parakeet)
+            try:
+                debut_calcul = time.time()
+                texte = jarvis_parakeet.transcrire(audio)
+                calcul = time.time() - debut_calcul
+                duree_whisper = calcul
+                noter_duree_whisper(calcul)
+                print(f"Parakeet ({calcul:.2f} s) :", texte)
+                if whisper is not None and jarvis_parakeet.douteux(texte, texte_vosk):
+                    # rien, de l'anglais, ou un ou deux mots inconnus : Whisper (qui connaît « Jarvis » et les
+                    # prénoms de la maison) réécoute ; c'est rare et ne concerne que des phrases très courtes
+                    print("Parakeet n'est pas sûr : Whisper réécoute.")
+                    texte = None
+                par_parakeet = texte is not None
+                if par_parakeet:
+                    try:                                # les prénoms de la maison (« pôle » -> « Paul »)
+                        connus = [p.get("prenom", "") for p in jarvis_profils._lire().values()]
+                        autre = jarvis_nom_appel.nom()
+                        texte = jarvis_parakeet.prenoms(texte, connus + ([autre.capitalize()] if autre else []))
+                    except Exception as erreur_prenoms:
+                        print("Prénoms (Parakeet) :", erreur_prenoms)
+            except Exception as erreur_parakeet:
+                print("Parakeet : erreur, Whisper prend le relais :", erreur_parakeet)
+                texte = None
+        if texte is None:
+            if whisper is None:
+                return texte_vosk
+            if WHISPER_SILENCE:
+                audio = np.concatenate((np.zeros(int(SAMPLE_RATE * WHISPER_SILENCE), dtype=np.float32), audio))
+            debut_whisper = time.time()
+            with verrou_whisper:
+                # Deux essais au plus quand la voix est peu claire (au lieu de six) : mesuré le 21/11 sur 24 vraies
+                # demandes, le plus long passe de 12,7 s à 7,4 s, et 23 retranscriptions sur 24 restent identiques
+                debut_calcul = time.time()
+                segments, _ = whisper.transcribe(audio, language="fr", beam_size=jarvis_conversation.faisceau(WHISPER_FAISCEAU),
+                                                 initial_prompt=_vocabulaire(), temperature=WHISPER_TEMPERATURES,
+                                                 **WHISPER_OPTIONS)
+                texte = " ".join(s.text for s in segments).strip()
+                calcul = time.time() - debut_calcul
+            duree_whisper = time.time() - debut_whisper
+            noter_duree_whisper(calcul)
     except Exception as erreur:
         print("Erreur Whisper :", erreur)
         return texte_vosk
@@ -1251,7 +1282,7 @@ def transcrire(octets, texte_vosk, bip_au_debut=False, mots_vosk=None):
     if _repetitif(texte):
         print("Whisper a inventé une phrase en boucle (bruit) : demande ignorée. Vosk :", texte_vosk)
         return None
-    if _recopie_du_vocabulaire(texte, texte_vosk):
+    if not par_parakeet and _recopie_du_vocabulaire(texte, texte_vosk):   # Parakeet n'a pas de vocabulaire à recopier
         print("Whisper a recopié son vocabulaire (bruit) : je garde ce qu'a entendu Vosk :", texte_vosk,
               "| Whisper :", texte)
         return texte_vosk
@@ -1260,7 +1291,9 @@ def transcrire(octets, texte_vosk, bip_au_debut=False, mots_vosk=None):
         print(f"(Attention : {sons_perdus} morceau(x) de son perdu(s) par le micro pendant cette demande.)")
         sons_perdus = 0
     garder_enregistrement(octets, texte, texte_vosk)       # ce que Whisper a écrit, avant réparation (pour les mesures)
-    if mots_vosk:
+    # 07/12/2026 : pas de « réparation » avec la première écoute (Vosk) quand Parakeet a retranscrit : elle servait à
+    # corriger les mots inventés par Whisper base, et Vosk se trompe bien plus souvent que Parakeet
+    if mots_vosk and not par_parakeet:
         try:
             repare, changements = jarvis_reparation.reparer(texte, mots_vosk, _vocabulaire())
             if changements:
@@ -1284,8 +1317,14 @@ _HALLUCINATION = re.compile(
 
 def combiner(texte_whisper, texte_vosk):
     """Texte envoyé à Claude : une version si elles concordent, sinon les deux."""
-    global derniers_textes
+    global derniers_textes, deux_ecoutes
     derniers_textes = [t for t in (texte_whisper, texte_vosk) if t]
+    deux_ecoutes = list(derniers_textes)         # pour repérer une conversation à côté (les deux écoutes diffèrent)
+    if texte_whisper and jarvis_parakeet.pret():
+        # 07/12/2026 : avec Parakeet, la retranscription est fiable : la première écoute (Vosk, bien moins juste) ne sert
+        # plus ni aux commandes (elle en déclenchait au hasard quand la vraie phrase n'en était pas une) ni à l'IA
+        derniers_textes = [texte_whisper]
+        return texte_whisper
     if not texte_vosk or _normaliser(texte_whisper) == _normaliser(texte_vosk):
         return texte_whisper or texte_vosk
     if not texte_whisper:
@@ -3279,7 +3318,7 @@ def conversation(demande, recognizer):
         etat("ecoute")
         demande = ecouter_demande(recognizer, delai)
         if (demande and not jarvis_commandes.confirmation_en_attente() and not jarvis_accueil.en_attente_de_reponse()
-                and _suite_incoherente(derniers_textes)):
+                and _suite_incoherente(deux_ecoutes)):
             print("(Suite ignorée : les deux écoutes n'ont pas entendu la même chose, sans doute une conversation à côté. "
                   "Entendu :", demande[:80], ")")
             rapport("faux_reveil", "suite incohérente")
@@ -3800,7 +3839,9 @@ def main():
         print("Permissions :", erreur_permissions)
     # Tout ce que Jarvis dit s'écrit aussi dans la fenêtre de discussion (en mode nuit, il l'écrit sans le dire)
     jarvis_voix.afficher = lambda texte: sous_titre(texte, reponse=True)
-    threading.Thread(target=charger_whisper, daemon=True).start()   # Jarvis 2 : Whisper se charge PENDANT Vosk (avant : après tout le reste)
+    # Jarvis 2 : Whisper se charge PENDANT Vosk (avant : après tout le reste). 07/12/2026 : puis Parakeet (téléchargé
+    # une fois en arrière-plan) ; Whisper sert jusqu'à ce que Parakeet soit prêt, et reste en secours.
+    threading.Thread(target=lambda: (charger_whisper(), jarvis_parakeet.charger()), daemon=True).start()
     print("Chargement du modèle français...")
     model = Model(MODEL_PATH)
     recognizer = KaldiRecognizer(model, SAMPLE_RATE)

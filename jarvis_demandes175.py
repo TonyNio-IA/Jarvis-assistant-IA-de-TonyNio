@@ -339,7 +339,22 @@ _REGLAGES = re.compile(r"\b(?:ouvre|ouvrir|affiche|montre|va dans|vas dans|acces
                        r"|\b(?:ton|tes) (?:parametrage|reglages?|options)\b.{0,15}\b(?:ou|comment|stp|s'il te plait)\b")
 
 
+# 07/12/2026 : « ouvre les paramètres de Windows / du PC / de l'ordinateur » : ceux de Windows, pas ceux de Jarvis
+# (vu dans les conversations : Jarvis ouvrait ses propres réglages)
+_WINDOWS = re.compile(r"\b(?:ouvre|ouvrir|affiche|montre|va dans|vas dans|acces a|lance)\b.{0,20}"
+                      r"\b(?:parametrage|parametres|reglages?|options)\b.{0,6}\b(?:de |du |d')?(?:windows|l'ordinateur|"
+                      r"l'ordi|ordinateur|pc|systeme|mon pc|mon ordinateur)\b")
+
+
 def reglages(s):
+    if _WINDOWS.search(s):
+        import os
+        try:
+            os.startfile("ms-settings:")
+            return "J'ouvre les paramètres de Windows."
+        except Exception as erreur:
+            print("Paramètres de Windows :", erreur)
+            return "Je n'arrive pas à ouvrir les paramètres de Windows. Tu peux les ouvrir avec les touches Windows et I."
     if _ASSISTANTS.search(s):
         _reglages()
         return _tv("J'ouvre mes réglages : tu y choisis, ajoutes ou retires les assistants (Claude, ChatGPT, Gemini...).",
@@ -600,6 +615,13 @@ def ouvrir_par_nom(s):
     if not m:
         return None
     genre, nom = m.group(1), (m.group(2) or "").strip()
+    # 07/12/2026 (essai à la voix) : « ouvre le dossier topless sur mon bureau » cherchait un dossier nommé
+    # « topless sur mon bureau ». L'endroit dit à la fin n'est pas dans le nom (la recherche regarde déjà le Bureau,
+    # les Documents, les Téléchargements...).
+    lieu = re.search(r"[\s,]+(?:sur|dans|du|de) (?:mon |le |mes |les |ma |la )?(?:bureau|documents?|t[ée]l[ée]chargements?|"
+                     r"images|photos|vid[ée]os|musiques?|pc|ordinateur|ordi)\s*$", nom, re.I)
+    if lieu and lieu.start() > 0:
+        nom = nom[:lieu.start()].strip()
     # 1.81 : « ouvre mon dossier » tout court : on demande lequel (avant, Jarvis cherchait une application « dossier »)
     if _norm_nom(nom) in ("dossier", "dossiers", "repertoire", "un dossier", "mon dossier", "le dossier", "fichier", "un fichier",
                           "mon fichier", "le fichier", "document", "un document", "mon document") and not genre:

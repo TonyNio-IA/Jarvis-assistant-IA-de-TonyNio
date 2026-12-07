@@ -367,11 +367,19 @@ def _commande_lecture(t):
     if re.search(r"\bprécédente?\b", t) and re.search(rf"\b{media}\b", t):
         _touche(0xB1)
         return "Précédent."
-    if re.search(rf"\b(pause|reprends|relance|remets|arrête|stoppe)\b.*\b{media}\b", t) \
-            or re.search(rf"\b{media}\b.*\b(en pause|sur pause)\b", t) \
-            or re.search(r"^(mets (en |sur )?pause|pause|lecture|reprends)$", t):
-        _touche(0xB3)
-        return "Je l'ai lancé, mais je ne peux pas le confirmer."
+    # 07/12/2026 : la réponse dit ce qui a été fait (« arrête ma musique » répondait « Je l'ai lancé ») ;
+    # « coupe la musique » partait à l'IA, qui échouait.
+    # Le verbe et la musique doivent être proches : « Stop Jarvis, c'est la vidéo qui parle » n'est pas
+    # « mets la vidéo en pause » (le verbe et « vidéo » sont séparés par toute une phrase).
+    proche = r"(?:\s+\S+){0,2}?\s+"
+    arret = re.search(rf"\b(pause|arrête|arrete|stoppe|stop|coupe|coupes|éteins)\b{proche}{media}\b", t) \
+        or re.search(rf"\b{media}\b{proche}(en pause|sur pause)\b", t) \
+        or re.search(r"^\W*(?:jarvis\W+)?(mets (en |sur )?pause|pause)\W*$", t)
+    reprise = re.search(rf"\b(reprends|relance|remets)\b{proche}{media}\b", t) \
+        or re.search(r"^\W*(?:jarvis\W+)?(lecture|reprends|reprends la lecture)\W*$", t)
+    if arret or reprise:
+        _touche(0xB3)                          # la touche lecture/pause du clavier
+        return "J'ai appuyé sur pause." if arret else "J'ai relancé la lecture."
     return None
 
 
@@ -768,9 +776,19 @@ def _commande_ouvrir(t):
         # ni application, ni site connu : réponse locale (sans appeler Claude) pour « l'application X » ou quand personne d'autre ne peut répondre
         if 1 <= len(demande.split()) <= 3 and (re.search(r"\b(application|appli|logiciel|programme|jeu)\b", reste)
                                               or jarvis_comprendre._sans_aide()):
+            # 06/12/2026 (« ouvre mon ENT ») : si ce n'est pas une application, c'est peut-être un site propre à chacun,
+            # qui s'apprend une fois (jarvis_sites_perso)
+            nom_ = demande.strip()
+            try:
+                site = (not re.search(r"\b(application|appli|logiciel|programme|jeu)\b", reste)
+                        and __import__("jarvis_sites_perso").peut_etre_un_site(nom_))
+            except Exception:
+                site = False
             return jarvis_comprendre._tu(
-                f"Je ne trouve pas « {demande.strip()} » sur ce PC. Vérifie le nom, ou installe-le d'abord.",
-                f"Je ne trouve pas « {demande.strip()} » sur ce PC. Vérifiez le nom, ou installez-le d'abord.")
+                f"Je ne trouve pas « {nom_} » sur ce PC. Vérifie le nom, ou installe-le d'abord."
+                + (f" Si c'est un site internet, ouvre-le une fois, puis dis : retiens ce site comme {nom_}." if site else ""),
+                f"Je ne trouve pas « {nom_} » sur ce PC. Vérifiez le nom, ou installez-le d'abord."
+                + (f" Si c'est un site internet, ouvrez-le une fois, puis dites : retiens ce site comme {nom_}." if site else ""))
     return None
 
 
@@ -989,7 +1007,10 @@ def _corbeille():
 
 
 def _commande_corbeille(t):
-    if not re.search(r"\b(?:vide|vider|vides|nettoie|nettoyer|efface|vidange)\b.*\bcorbeille\b", t):
+    # 07/12/2026 : « supprime les fichiers de la corbeille » partait à l'IA (toujours avec un « oui » avant de vider)
+    if not re.search(r"\b(?:vide|vider|vides|nettoie|nettoyer|efface|effacer|vidange|supprime|supprimer|enl[èe]ve|"
+                     r"enlever|jette|jeter)\b.*\bcorbeille\b", t) or re.search(r"\b(?:restaure|r[ée]cup[èe]re|remets)\b", t) \
+            or re.search(r"\b(?:à|a|dans) la corbeille\b", t):     # « jette ce fichier à la corbeille » : pas la vider
         return None
     etat = _corbeille()
     if etat is None:
@@ -1146,6 +1167,32 @@ def _commande_dictee(t, brut):
 
 # ---------- Musique et vidéos sur YouTube ----------
 
+# 07/12/2026 (relecture de toutes les conversations) : une phrase de conversation, une question ou une phrase mal
+# entendue n'est jamais une demande de musique
+_PHRASE_PARLEE = (r"\b(?:je|j'|tu|il|elle|on|nous|vous|(?<!-)moi|que|qu'|hein|est-ce|pourquoi|comment|quoi|quand|où|"
+                  r"là-t-il|parce|peut-être|faut)\b|\?")
+# Ce que « mets ... » demande souvent et qui n'est pas de la musique
+_PAS_DE_MUSIQUE = (r"\b(?:infos?|informations?|actualit[ée]s?|actus?|nouvelles|journal|imp[ôo]ts?|m[ée]t[ée]o|temps qu'il fait|"
+                   r"standby|stand-by|veille|couleurs?|th[èe]mes?|fond d'[ée]cran|lecture|param[èe]tres|"
+                   r"r[ée]glages|options|sous-titres|traduction|minuteur|alarme|r[ée]veil|rappel|t[ée]l[ée]|cha[îi]ne)\b")
+# Mots qui disent clairement « musique » (même avec un mot de la liste au-dessus : « mets la chanson du journal de 20 h »)
+_MOTS_MUSIQUE_SURS = r"\b(?:musiques?|chansons?|morceaux?|album|playlist|clip|g[ée]n[ée]riques?)\b"
+
+_MARQUES_MUSIQUE = re.compile(r"\b(?:official|officiel(?:le)?|clip|audio|lyrics?|paroles|music video|vid[ée]o officielle|"
+                              r"ft\.?|feat\.?|remix|live|album|vevo|topic|son officiel|visualizer|acoustic|acoustique)\b", re.I)
+
+
+def _video_de_musique(demande, titre):
+    """Vrai si le titre de la vidéo trouvée est clairement un morceau de musique qui correspond à la demande."""
+    import unicodedata
+
+    def n(x):
+        x = unicodedata.normalize("NFD", (x or "").lower())
+        return "".join(c for c in x if unicodedata.category(c) != "Mn")
+    mots = [m for m in re.findall(r"\w+", n(demande)) if len(m) >= 3]
+    return bool(mots) and all(m in n(titre) for m in mots) and bool(_MARQUES_MUSIQUE.search(titre or ""))
+
+
 def _youtube(recherche):
     """Première vidéo trouvée pour cette recherche : (identifiant, titre), ou None."""
     url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote(recherche)
@@ -1201,10 +1248,20 @@ def _commande_musique_adulte(t):
         return None                              # « lance YouTube » : on ouvre YouTube (plus bas), sans musique
     # « mets » est souvent entendu « mais », « mes » ou « les » : on le rétablit quand la
     # phrase parle clairement de musique (« mais de la musique », « mais 50 Cent sur YouTube »).
+    # 07/12/2026 : pas quand la phrase est une question ou une phrase de conversation (« mais moi je vais comment
+    # pour regarder la vidéo » lançait une chanson).
     if re.match(r"\W*(mais|mes|mai|m'est|les)\b", t) and re.search(_MOTS_MUSIQUE, t) \
-            and len(t.split()) <= 10:
+            and len(t.split()) <= 10 and not re.search(_PHRASE_PARLEE, t):
         t = re.sub(r"^\W*(mais|mes|mai|m'est|les)\b", "mets", t)
     if not re.match(r"\W*(mets|mets-moi|met|mettre|joue|joue-moi|jouer|lance|passe|passe-moi)\b", t):
+        return None
+    # 07/12/2026 : « mets les infos », « mets les impôts », « mets tout en standby », « mets les couleurs de Vice City »
+    # ne sont pas de la musique (vidéos lancées au hasard, vues dans les conversations).
+    if re.search(_PAS_DE_MUSIQUE, t) and not re.search(_MOTS_MUSIQUE_SURS, t):
+        return None
+    # Une phrase de conversation (« mets moi je vais comment pour regarder la vidéo », réécrite plus haut) n'est
+    # jamais une demande de musique, sauf avec un mot sûr (« mets la chanson que j'aime bien »)
+    if re.search(_PHRASE_PARLEE, t) and not re.search(_MOTS_MUSIQUE_SURS, t):
         return None
     # Avec un mot comme « musique » ou « chanson », ou bien « mets » / « joue » suivi d'un titre.
     # (Minuteur, volume, pause, veille... sont reconnus avant d'arriver ici.)
@@ -1215,6 +1272,29 @@ def _commande_musique_adulte(t):
     if not (re.search(_MOTS_MUSIQUE, t)
             or re.match(r"\W*joue\b", t) or simple):
         return None
+    # 07/12/2026 : Jarvis n'agit que s'il a compris. « mets » + des mots sans rien qui parle de musique
+    # (« mets la phonétique ») : il demande avant de lancer quoi que ce soit ; une phrase de conversation
+    # ou mal entendue (« je », « que », « comment »...) n'est jamais prise pour un titre.
+    if not re.search(_MOTS_MUSIQUE, t) and not re.match(r"\W*joue\b", t):
+        if re.search(_PHRASE_PARLEE, t) or len(t.split()) > 7:
+            return None
+        titre = re.sub(r"^\W*(mets-moi|mets|met|mettre)\s+", "", t).strip(" .,!?")
+        titre_sans = re.sub(r"^(?:la |le |les |l'|un |une |des |du |de la |de )", "", titre).strip()
+        if not titre_sans:
+            return None
+        # Ce que YouTube trouve décide : si la première vidéo est clairement un morceau de musique qui porte ces
+        # mots (« mets daft punk » -> « Daft Punk - Get Lucky (Official Audio) »), Jarvis est sûr et la lance ;
+        # sinon (« mets les impôts » -> une vidéo pour le CE2), il demande avant.
+        try:
+            video = _youtube(titre_sans)
+        except Exception as erreur:
+            print("YouTube :", erreur)
+            video = None
+        if video and _video_de_musique(titre_sans, video[1]):
+            jarvis_web.ouvrir_devant("https://www.youtube.com/watch?v=" + video[0])
+            return f"Je lance {video[1]}."
+        demander_confirmation(lambda: _commande_musique_adulte("mets la musique " + titre_sans))
+        return f"Tu veux que je cherche « {titre_sans} » sur YouTube ? Dis oui."
     recherche = re.sub(r"^\W*(mets-moi|mets|met|mettre|joue-moi|joue|jouer|lance|passe-moi|passe)\b", " ", t)
     recherche = re.sub(r"\b(sur youtube|youtube|s'il te plaît|stp)\b", " ", recherche)
     for _ in range(2):                           # « une vidéo de recettes » -> « recettes »
@@ -1547,6 +1627,8 @@ def _commande_instantanee(textes, annoncer=None):
                     ("nom_appel", lambda: __import__("jarvis_nom_appel").commande(t, enfant=enfant_, invite=invite_)),
                     ("boutons", lambda: __import__("jarvis_boutons").commande(t, enfant=enfant_, invite=invite_)),
                     ("recherche_web", lambda: __import__("jarvis_recherche_web").commande(t, enfant=enfant_)),
+                    ("actualites", lambda: None if enfant_ else __import__("jarvis_actualites").commande(t)),   # « mets les infos » (07/12)
+                    ("faits", lambda: __import__("jarvis_faits").commande(t)),                 # vrai sur Jarvis, sans IA (07/12)
                     ("routines_prog", lambda: __import__("jarvis_routines_prog").commande(t, enfant=enfant_, invite=invite_)),
                     ("routines", lambda: __import__("jarvis_routines").commande(
                         t, lambda ph: commande_instantanee([ph], annoncer), confirmation_en_attente, enfant=enfant_,
@@ -1561,6 +1643,8 @@ def _commande_instantanee(textes, annoncer=None):
                     ("permissions", lambda: __import__("jarvis_permissions").commande(t, demander_confirmation)),
                     ("modules", lambda: __import__("jarvis_modules").commande(t, demander_confirmation)),
                     ("mission", lambda: __import__("jarvis_mission").commande(t, demander_confirmation)),
+                    ("demandes207", lambda: __import__("jarvis_demandes207").commande(
+                        t, lambda ph: _commande_instantanee([ph], annoncer))),                 # vues sur le Drive après la 2.06
                     ("demandes185", lambda: __import__("jarvis_demandes185").commande(
                         t, lambda ph: _commande_instantanee([ph], annoncer))),                 # variantes vues sur le Drive (1.85)
                     ("musique_locale", lambda: __import__("jarvis_musique_locale").commande(t, enfant=enfant_, invite=invite_)),
@@ -1814,6 +1898,15 @@ def _commande_instantanee(textes, annoncer=None):
                 return reponse
         except Exception as erreur:
             print("Commande la plus proche impossible :", erreur)
+    # 06/12/2026 : « Jarvis, Chrome. » : le nom d'une application ou d'un site connu, dit seul, et que rien d'autre n'a compris
+    if not confirmation_en_attente():
+        try:
+            reponse = __import__("jarvis_demandes207").nom_seul(textes, lambda ph: _commande_instantanee([ph], annoncer))
+            if reponse:
+                DERNIER_MODULE["nom"] = "nom_seul"
+                return reponse
+        except Exception as erreur:
+            print("Nom d'application seul :", erreur)
     # Jarvis installé sans Claude : une question qu'il ne sait pas traiter est proposée en recherche Google
     for brut in textes:
         if brut:

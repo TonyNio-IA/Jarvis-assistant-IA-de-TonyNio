@@ -276,8 +276,14 @@ def _naissance(t, avec_aide):
 # --- conversation de tous les jours
 _AU_REVOIR = re.compile(r"^\W*(?:jarvis\W+)?(?:au revoir|revoir|à plus tard|a plus tard|à plus|à bientôt|a bientôt|à tout à l'heure|"
                         r"à toute|bonne journée|bonne soirée|ciao|tchao|bye|bye bye)(?:\W+jarvis)?\W*$")
-_DORS = re.compile(r"^\W*(?:jarvis\W+)?(?:met(?:s|tez)?[- ](?:toi|vous) en (?:mode )?(?:veille|pause|stand[- ]?by|sommeil|attente)|mets? tout en (?:veille|stand[- ]?by)|ferme-toi|éteins-toi|va dormir|va te coucher|dors|endors-toi|ferme jarvis|"
-                   r"quitte jarvis|éteins jarvis|arrête jarvis|ferme-toi jarvis|éteins-toi jarvis)(?:\W+jarvis)?\W*$")
+# 07/12/2026 : avec une raison derrière (« mets-toi en pause et je peux manger », « je voulais dire, mets-toi en pause,
+# je te rappelle plus tard ») : c'est toujours la veille de Jarvis, pas la touche lecture/pause
+_DORS_RAISON = (r"(?:\W+(?:et\s+)?(?:je|j'|car|parce|le temps|pendant|on se|tu me|à plus|a plus|merci)\b.*)?")
+_DORS = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:je voulais dire|non|bon|ok|alors)\W+)?(?:met(?:s|tez)?[- ](?:toi|vous) en (?:mode )?(?:veille|pause|stand[- ]?by|sommeil|attente)|mets? tout en (?:veille|stand[- ]?by)|ferme-toi|éteins-toi|va dormir|va te coucher|dors|endors-toi|ferme jarvis|"
+                   r"quitte jarvis|éteins jarvis|arrête jarvis|ferme-toi jarvis|éteins-toi jarvis)(?:\W+jarvis)?\W*$|"
+                   r"^\W*(?:jarvis\W+)?(?:(?:je voulais dire|non|bon|ok|alors)\W+)?"
+                   r"(?:met(?:s|tez)?[- ](?:toi|vous) en (?:mode )?(?:veille|pause|stand[- ]?by|sommeil)|mets? tout en (?:veille|stand[- ]?by))"
+                   + _DORS_RAISON + r"$")
 _REVEIL = re.compile(r"^\W*(?:(?:jarvis\W*){1,3}|(?:jarvis\W+)?(?:réveille-toi|tu es là|t'es là|es-tu là|tu dors|tu m'entends|tu m'écoutes)(?:\W+jarvis)?\W*\??)$")   # 1.84 : « Jarvis, Jarvis. » (le nom seul, une à trois fois)
 _VERBE_SEUL = re.compile(r"^\W*(?:jarvis\W+)?(ferme|ouvre|lance|mets|cherche|monte|baisse|coupe|joue|affiche)\W*$")
 _PERROQUET = re.compile(r"^\W*(?:jarvis\W+)?(?:répète|repete|répètes|réplique|redis|dis)\s+(?:après moi|comme moi|"

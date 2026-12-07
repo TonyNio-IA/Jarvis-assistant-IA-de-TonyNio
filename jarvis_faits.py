@@ -1,0 +1,40 @@
+# -*- coding: utf-8 -*-
+"""JARVIS - réponses vraies sur Jarvis lui-même, données sans IA (07/12/2026).
+
+Vu dans les conversations : ces questions partaient à l'IA, qui inventait (« je fonctionne hors ligne », « je suis un
+modèle d'Anthropic », « pour me désinstaller, supprimez le dossier »), ou renvoyaient vers Google. Chaque réponse
+ici a été vérifiée dans le programme (07/12/2026)."""
+import re
+
+_NOM = re.compile(r"\b(?:change|changer|modifie|modifier|corrige|corriger)\b.{0,10}\b(?:mon|le) (?:pr[ée]nom|nom)\b"
+                  r"|\bcomment (?:tu )?(?:changer|modifier|corriger) (?:mon|le) (?:pr[ée]nom|nom)\b"
+                  r"|\btu (?:m'appelles|dis) (?:mal|pas bien) mon (?:pr[ée]nom|nom)\b")
+_DESINSTALLER = re.compile(r"\b(?:d[ée]sinstall\w*|supprimer jarvis|enlever jarvis|retirer jarvis)\b"
+                           r"|\b(?:te|t') (?:supprimer|enlever|retirer|effacer) (?:de|du) (?:mon |l')?(?:pc|ordi\w*)\b")
+_HORS_LIGNE = re.compile(r"\b(?:hors[- ]ligne|sans (?:internet|connexion|r[ée]seau|wi-?fi)|offline)\b")
+_MODELE = re.compile(r"\b(?:quel|quelle)\b.{0,6}\b(?:mod[èe]le|ia|intelligence artificielle|cerveau)\b.{0,12}"
+                     r"\b(?:es[- ]tu|tu es|utilises?[- ]tu|tu utilises|t'es|derri[èe]re|qui te fait)\b"
+                     r"|\b(?:tu es|es[- ]tu) (?:quel|quelle) (?:mod[èe]le|ia)\b|\bc'est quoi ton mod[èe]le\b")
+_SALUTS = re.compile(r"^\W*(?:salem|salam|salam aleykoum|salamalec|merhaba|selam|hello|hi|hola|ciao|buongiorno|guten tag|"
+                     r"hallo|bonjourno)\W*(?:jarvis)?\W*$")
+
+
+def commande(t):
+    t = str(t or "").lower().replace("’", "'").strip()
+    if _SALUTS.match(t):
+        return "Bonjour ! Je parle français. Dis-moi ce que tu veux, par exemple : quelle heure est-il ?"
+    if _NOM.search(t):
+        return "Pour changer ton prénom, dis-moi : appelle-moi, suivi de ton prénom. Par exemple : appelle-moi Paul."
+    if _DESINSTALLER.search(t) and re.search(r"\b(?:comment|tu peux|peux-tu|je veux|j'aimerais|je voudrais|"
+                                             r"o[uù]|explique)\b|^\W*(?:jarvis\W+)?d[ée]sinstall", t):
+        return ("Pour me désinstaller : ouvre mes réglages, onglet « À propos », puis le bouton « Désinstaller Jarvis ». "
+                "Je ne me désinstalle pas tout seul à la voix.")
+    if _HORS_LIGNE.search(t) and re.search(r"\?|\b(?:tu|est-ce|peux|marches?|fonctionnes?)\b", t):
+        return ("En partie. Sans Internet, je t'entends et je fais les commandes de l'ordinateur : l'heure, les minuteurs, "
+                "les rappels, le volume, ouvrir et fermer des applications. La météo, les actualités, les recherches et les "
+                "IA comme Gemini ou Claude ont besoin d'Internet ; une IA installée sur ce PC, elle, marche sans.")
+    if _MODELE.search(t):
+        return ("Je suis Jarvis. Pour entendre ta voix, j'utilise des modèles de reconnaissance installés sur ce PC. "
+                "Pour les questions libres, j'utilise l'IA reliée dans mes réglages, page Assistants : Gemini, Claude, "
+                "ou une autre.")
+    return None

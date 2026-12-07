@@ -893,6 +893,27 @@ def arrets_inattendus(lignes):
         if code.startswith("-"):                       # certains Windows donnent le code en négatif
             code = str(int(code) + 2 ** 32)
         avant = []
+        # 07/12/2026 (PC e955ca, 25 arrêts 0xC0000005 sans cause visible) : le relevé de Python liste D'ABORD le fil qui
+        # a planté (« Current thread 0x… ») puis les autres ; les 8 dernières lignes ne montraient que le fil principal.
+        # On garde donc en priorité l'erreur et les lignes du fil fautif.
+        fenetre = lignes[max(0, i - 120):i]
+        for k, l in enumerate(fenetre):
+            if re.match(r"\s*Current thread 0x", l):
+                bloc = [l.strip()]
+                for suite in fenetre[k + 1:k + 12]:
+                    if not suite.strip().startswith("File "):
+                        break
+                    bloc.append(suite.strip())
+                cause = [x.strip() for x in fenetre[max(0, k - 3):k] if re.search(r"fatal|exception", x, re.I)]
+                # seul le nom du fichier du programme est gardé (jarvis_systeme.py, vosk\__init__.py…), jamais le dossier
+                avant = [anonymiser(re.sub(r'File "[^"]*?([^"\\/]+[\\/][^"\\/]+)"', r'File "\1"', x), 120)
+                         for x in (cause + bloc)[:10]]
+                break
+        if avant:
+            arrets.append({"code": code, "apres_s": int(m.group(2)),
+                           "explication": _CODES_ARRET.get(code, "code inconnu") + f", après {m.group(2)} s de marche",
+                           "avant": avant})
+            continue
         for precedente in reversed(lignes[max(0, i - 60):i]):
             precedente = precedente.strip()
             if not precedente or precedente.startswith("[gardien") or _LIGNE_PERSONNELLE.match(precedente):

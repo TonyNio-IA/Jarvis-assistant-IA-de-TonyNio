@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 11
 
-**Français : [README.md](README.md)** · **Current version: 2.06**
+**Français : [README.md](README.md)** · **Current version: 2.07**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,17 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.07
+
+- **Jarvis hears you much better**: new speech transcription (NVIDIA Parakeet, free, running on your PC without Internet). Measured on almost 500 real requests: far more accurate than the old listening, and faster (about one second per sentence). On first launch, Jarvis downloads this model (about 640 MB) in the background; meanwhile it uses the old listening.
+- **When it is not sure, it asks**: a conversational sentence no longer starts music or a video by mistake. « Mets <a name> » without a music word: if YouTube does not clearly find music, Jarvis asks you before playing.
+- **News**: « quelles sont les infos ? »: Jarvis reads you the latest headlines from franceinfo and Le Monde.
+- **More requests understood without AI**: « ouvre les paramètres de Windows », « change mon nom », « comment désinstaller Jarvis », « tu marches sans Internet ? », « quel modèle tu utilises ? », emptying the recycle bin, opening a folder « sur mon bureau », « entre dans WhatsApp », « vérifie le micro », « désactive Jarvis », « Jarvis, Chrome ».
+- **Pause and play**: Jarvis says what it did (« J'ai appuyé sur pause. », « J'ai relancé la lecture. »). Numbers said in words are better understood.
+- **Update blocked by an antivirus**: Jarvis tells you so clearly, instead of asking you to check your connection.
+- **A PC that was already crashing no longer refuses updates**: if Jarvis was already crashing the same way with the previous version, those crashes are no longer taken as « the new version does not start ».
+- **Everything that was in 2.06.**
 
 ## New in 2.06
 

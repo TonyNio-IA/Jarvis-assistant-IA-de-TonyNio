@@ -453,7 +453,10 @@ def _cause_de(erreur):
     if isinstance(erreur, (urllib.error.URLError, TimeoutError)):
         return "reseau"
     if _ecriture_refusee(erreur):
-        return "droits"                                   # 04/12/2026 : Errno 22, écriture refusée (antivirus, dossier)
+        # 06/12/2026 (PC 921d80, 9 essais) : on n'arrive ici qu'après avoir essayé le dossier temporaire ET les
+        # dossiers de secours. Le même fichier refusé partout alors que d'autres s'écrivent : c'est son contenu qui
+        # est bloqué, par un antivirus (Windows renvoie alors « Invalid argument »). Ce n'est pas la connexion.
+        return "antivirus"
     return ""
 
 
@@ -462,7 +465,7 @@ def _ecriture_refusee(erreur):
     ce n'est ni la connexion ni la place sur le disque."""
     if not isinstance(erreur, OSError) or isinstance(erreur, (urllib.error.URLError, TimeoutError, PermissionError)):
         return False
-    return getattr(erreur, "errno", None) == 22 or getattr(erreur, "winerror", None) in (87, 123)
+    return getattr(erreur, "errno", None) == 22 or getattr(erreur, "winerror", None) in (87, 123, 225, 226)
 
 
 def _dossiers_secours():
@@ -482,6 +485,9 @@ PHRASES_CAUSE = {
     "droits": "Ma mise à jour n'arrive pas à s'installer : son fichier est déjà utilisé ou bloqué, souvent par Windows ou "
               "un antivirus. J'ai ouvert le Bloc-notes avec les étapes pour débloquer, et la ligne à coller est déjà "
               "copiée : Contrôle V.",
+    "antivirus": "Ma mise à jour n'arrive pas à s'installer : un antivirus bloque son fichier. Ce n'est pas ta connexion "
+                 "Internet. J'ai ouvert le Bloc-notes avec les étapes pour débloquer, et la ligne à coller est déjà "
+                 "copiée : Contrôle V.",
     "reseau": "Ma mise à jour n'arrive pas à s'installer : je n'arrive pas à joindre la page officielle, à cause de la "
               "connexion Internet ou d'un antivirus qui me bloque. J'ai ouvert le Bloc-notes avec les étapes à suivre, et "
               "la ligne à coller est déjà copiée : Contrôle V.",
@@ -516,8 +522,9 @@ def texte_cause(cause, diag=None):
                 "2. Si la page s'ouvre, un pare-feu ou un antivirus bloque sans doute Jarvis : va à la solution 3 ci-dessous.\n"
                 "3. Quand la connexion est revenue, dis « Jarvis, mets-toi à jour ».\n\n")
     if cause == "antivirus":
-        return ("CE QUI BLOQUE : le fichier de mise à jour a été téléchargé, puis il a disparu : c'est le signe d'un antivirus "
-                "qui l'a retiré. Va à la solution 3 ci-dessous.\n\n")
+        return ("CE QUI BLOQUE : un antivirus bloque le fichier de mise à jour de Jarvis : Windows refuse de l'enregistrer, "
+                "ou il disparaît juste après le téléchargement. Ce n'est pas ta connexion Internet. "
+                "Va à la solution 3 ci-dessous.\n\n")
     return ""
 
 
@@ -781,6 +788,150 @@ def sauvegarder_version(cible=None):
         return 0
 
 
+# ---------- Mise à jour sans installateur (07/12/2026) ----------
+# Un antivirus ou Windows bloque parfois Installer-Jarvis.exe (« Permission denied », « stratégie de contrôle
+# d'application »). Quand la nouvelle version le permet (« mise_a_jour_directe » dans son manifeste SIGNÉ), Jarvis
+# télécharge lui-même le code de la version, vérifie chaque fichier avec le manifeste, le range dans
+# « mise_a_jour_prete », puis jarvis_appliquer_maj.py (avec le Python de Jarvis, aucun .exe) l'arrête, remplace les
+# fichiers, et le relance. Au moindre souci, les anciens fichiers sont remis et l'installateur prend le relais.
+DOSSIER_PRETE = jarvis_config.chemin("mise_a_jour_prete")
+RESULTAT_DIRECTE = jarvis_config.chemin("mise_a_jour_directe.json")      # écrit par jarvis_appliquer_maj.py
+
+
+def a_copier(relatif):
+    """Les fichiers que l'installateur met dans le dossier de Jarvis (même règle que A-Copier dans corps.ps1)."""
+    if relatif.startswith("docs/"):
+        return True
+    if "/" in relatif:
+        return False
+    return ((relatif.startswith("jarvis_") and relatif.endswith(".py")) or relatif.endswith(".md")
+            or relatif in ("requirements.txt", "requirements-ps5.txt", "config.exemple.json", ".gitignore"))
+
+
+def directe_ratee(cible):
+    """Vrai si la mise à jour directe vers cette version a déjà échoué ici (l'installateur prend alors le relais)."""
+    try:
+        with open(RESULTAT_DIRECTE, encoding="utf-8") as f:
+            r = json.load(f)
+        return not r.get("ok") and _nombres(str(r.get("version"))) == _nombres(cible)
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def directe_possible(m, cible):
+    if os.environ.get("JARVIS_SANS_MAJ_DIRECTE") or not isinstance(m, dict) or m.get("mise_a_jour_directe") is not True:
+        return False
+    if directe_ratee(cible):
+        _noter("Mise à jour directe déjà ratée vers cette version : l'installateur prend le relais.")
+        return False
+    return (os.path.exists(jarvis_config.chemin("python-env", "Scripts", "pythonw.exe"))
+            and os.path.exists(jarvis_config.chemin("jarvis_appliquer_maj.py")))
+
+
+def _code_de_la_version(m):
+    """{chemin relatif : octets} des fichiers à copier, pris dans l'archive de la version sur GitHub
+    (ou dans JARVIS_MAJ_SOURCE pour les essais)."""
+    fichiers = {}
+    source = os.environ.get("JARVIS_MAJ_SOURCE")
+    if source:
+        for racine, _dossiers, noms in os.walk(source):
+            for nom in noms:
+                rel = os.path.relpath(os.path.join(racine, nom), source).replace("\\", "/")
+                if a_copier(rel):
+                    with open(os.path.join(racine, nom), "rb") as f:
+                        fichiers[rel] = f.read()
+        return fichiers
+    import io
+    import zipfile
+    adresse = f"https://github.com/{DEPOT}/archive/refs/tags/{m['etiquette']}.zip"
+    with zipfile.ZipFile(io.BytesIO(_telecharger(adresse, 180))) as archive:
+        for info in archive.infolist():
+            if info.is_dir() or "/" not in info.filename:
+                continue
+            rel = info.filename.split("/", 1)[1]          # sans le dossier « Projet-v2.07/ » de GitHub
+            if rel and a_copier(rel):
+                fichiers[rel] = archive.read(info)
+    return fichiers
+
+
+def preparer_directe(m):
+    """Télécharge, vérifie et range la nouvelle version dans mise_a_jour_prete. Renvoie le plan. ValueError si un
+    fichier n'est pas exactement celui de la version signée (rien n'est alors gardé)."""
+    attendus = {rel: str(h).upper() for rel, h in (m.get("code") or {}).items() if a_copier(rel)}
+    if not any(rel.startswith("jarvis_") for rel in attendus):
+        raise ValueError("le manifeste ne liste aucun programme")
+    fichiers = _code_de_la_version(m)
+    plan = {}
+    for rel, donnees in fichiers.items():
+        if rel not in attendus:
+            raise ValueError(f"le fichier {rel} n'est pas dans la version signée")
+        if empreinte_canonique(rel, donnees) != attendus[rel]:
+            raise ValueError(f"le fichier {rel} a été modifié depuis la signature (empreinte différente)")
+        plan[rel] = attendus[rel]
+    manquants = sorted(set(attendus) - set(plan))
+    if manquants:
+        raise ValueError(f"il manque {len(manquants)} fichier(s) de la version signée, dont {manquants[0]}")
+
+    def change(nom):
+        try:
+            with open(jarvis_config.chemin(nom), "rb") as f:
+                return empreinte_canonique(nom, f.read()) != attendus.get(nom)
+        except OSError:
+            return True
+    shutil.rmtree(DOSSIER_PRETE, ignore_errors=True)
+    for rel, donnees in fichiers.items():
+        chemin = os.path.join(DOSSIER_PRETE, "fichiers", *rel.split("/"))
+        os.makedirs(os.path.dirname(chemin), exist_ok=True)
+        with open(chemin, "wb") as f:
+            f.write(donnees)
+    contenu = {"version": str(m.get("version") or ""), "etiquette": m.get("etiquette"), "depuis": version_actuelle(),
+               "fichiers": plan, "modules": change("requirements.txt"), "modules_ps5": change("requirements-ps5.txt")}
+    with open(os.path.join(DOSSIER_PRETE, "plan.json"), "w", encoding="utf-8") as f:
+        json.dump(contenu, f, ensure_ascii=False, indent=1)
+    _noter(f"Mise à jour directe : {len(plan)} fichiers téléchargés et vérifiés"
+           f"{', nouveaux modules Python' if contenu['modules'] else ''}.")
+    return contenu
+
+
+def _lancer_directe(cible, plan):
+    """Programme jarvis_appliquer_maj.py (qui arrête Jarvis, remplace les fichiers et le relance). Renvoie la phrase."""
+    global _installation_lancee_le, lancee
+    dossier = jarvis_config.chemin()
+    try:
+        os.remove(RESULTAT_DIRECTE)
+    except OSError:
+        pass
+    try:
+        with open(FICHIER_SUIVI, "w", encoding="utf-8") as f:
+            json.dump({"depuis": version_actuelle(), "vers": cible, "quand": time.strftime("%d/%m/%Y %H:%M"),
+                       "lance_le": time.time(), "programme": "mise à jour directe"}, f)
+    except OSError:
+        pass
+
+    def lancer():
+        global lancee
+        sauvegarder_version(cible)             # si la nouvelle version ne démarre pas, le gardien revient à celle-ci
+        try:
+            subprocess.Popen([jarvis_config.chemin("python-env", "Scripts", "pythonw.exe"),
+                              jarvis_config.chemin("jarvis_appliquer_maj.py"), dossier],
+                             cwd=dossier, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+            _noter("Mise à jour directe lancée (sans installateur).")
+        except OSError as erreur:
+            _noter("Lancement de la mise à jour directe refusé :", erreur)
+            lancee = False
+            try:                                # l'essai suivant passera par l'installateur
+                with open(RESULTAT_DIRECTE, "w", encoding="utf-8") as f:
+                    json.dump({"ok": False, "version": cible, "erreur": str(erreur)[:200], "quand": int(time.time())}, f)
+            except OSError:
+                pass
+    _installation_lancee_le = time.time()
+    minuteur = threading.Timer(ATTENTE_AVANT_INSTALLATION, lancer)
+    minuteur.daemon = True
+    minuteur.start()
+    return (f"Je lance la mise à jour vers la version {cible}. Je vais m'arrêter un instant, "
+            "puis je redémarrerai tout seul.")
+
+
 def _ecrire_installateur(programme):
     """Télécharge l'installateur dans `programme` et le contrôle (forme, taille, empreinte signée). Lève une erreur sinon."""
     requete = urllib.request.Request(_installateur or INSTALLATEUR, headers={"User-Agent": "Jarvis"})
@@ -852,6 +1003,19 @@ def installer():
         _noter(f"Mise à jour : manifeste signé vérifié (clé {_m.get('_cle')}, {len(_m.get('code') or {})} fichiers).")
     except Exception as erreur:
         return _refuser_signature(cible, erreur)
+    # 07/12/2026 : d'abord sans installateur, quand la nouvelle version le permet (aucun .exe à bloquer)
+    if directe_possible(_m, cible):
+        try:
+            plan = preparer_directe(_m)
+            return _lancer_directe(cible, plan)
+        except ValueError as erreur:                 # un fichier différent de la version signée : refus, comme avant
+            if re.search(r"signée|empreinte|modifié|manque", str(erreur)):
+                shutil.rmtree(DOSSIER_PRETE, ignore_errors=True)
+                return _refuser_signature(cible, erreur)
+            _noter("Mise à jour directe impossible, l'installateur prend le relais :", erreur)
+        except Exception as erreur:                  # Internet, disque... : l'installateur habituel prend le relais
+            _noter("Mise à jour directe impossible, l'installateur prend le relais :", type(erreur).__name__, erreur)
+        shutil.rmtree(DOSSIER_PRETE, ignore_errors=True)
     for ancien in glob.glob(os.path.join(dossier, "Installer-Jarvis-*.exe")):       # 2.02 : les fichiers à autre nom d'avant
         try:
             if time.time() - os.path.getmtime(ancien) > 86400:
@@ -887,10 +1051,23 @@ def installer():
                 break
             except Exception as e:
                 erreur_dl = e
+    seulement_lot = None
     try:
         if erreur_dl is not None:
             raise erreur_dl
     except Exception as erreur:
+        # 07/12/2026 (PC 50705c : 19 essais « Permission denied », 47e594) : un antivirus refuse d'ENREGISTRER le .exe.
+        # Avant, Jarvis abandonnait ; le .bat (lancé par cmd.exe, signé par Microsoft) ne servait que si Windows
+        # refusait de LANCER le .exe. Maintenant, le même installateur en .bat prend le relais dans les deux cas.
+        if not (isinstance(erreur, PermissionError) and _installateur_tourne()) and (
+                isinstance(erreur, PermissionError) or _cause_de(erreur) in ("antivirus", "droits")):
+            seulement_lot = _telecharger_lot(dossier)
+            if seulement_lot:
+                _noter("Mise à jour : le .exe ne peut pas être enregistré (", type(erreur).__name__, erreur,
+                       ") : le même installateur en .bat prend le relais.")
+                erreur = None
+    if erreur_dl is not None and not seulement_lot:
+        erreur = erreur_dl
         if isinstance(erreur, PermissionError) and _installateur_tourne():   # 2.0 : installateur déjà lancé : pas la connexion
             lancee = False
             if _arreter_installateur_bloque():
@@ -918,11 +1095,18 @@ def installer():
             return echec_a_dire()
         if cause == "disque":
             return "Je n'arrive pas à télécharger la mise à jour : il n'y a presque plus de place sur ton disque."
+        if cause == "antivirus":                    # 06/12/2026 : jamais « vérifie la connexion » dans ce cas
+            return ("Je n'arrive pas à enregistrer le fichier de ma mise à jour : un antivirus le bloque sans doute. "
+                    "Ce n'est pas ta connexion Internet. Je réessaie dans quelques minutes ; si ça recommence, "
+                    "je t'ouvre la marche à suivre pour le débloquer.")
+        if cause == "droits":
+            return ("Windows refuse d'enregistrer le fichier de ma mise à jour, souvent à cause d'un antivirus. "
+                    "Ce n'est pas ta connexion Internet. Réessaie dans quelques minutes, ou redémarre l'ordinateur.")
         return "Je n'arrive pas à télécharger la mise à jour. Vérifie la connexion Internet, puis redemande-le-moi."
     try:
         with open(FICHIER_SUIVI, "w", encoding="utf-8") as f:
             json.dump({"depuis": version_actuelle(), "vers": cible, "quand": time.strftime("%d/%m/%Y %H:%M"),
-                       "lance_le": time.time(), "programme": programme}, f)
+                       "lance_le": time.time(), "programme": seulement_lot or programme}, f)
     except OSError:
         pass
     source_essai = os.environ.get("JARVIS_MAJ_SOURCE")     # essais : fichiers pris dans un dossier local
@@ -942,20 +1126,22 @@ def installer():
         # console cachée : seule la fenêtre claire d'avancement se voit (le journal installation.log garde tout)
         drapeaux = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
         sauvegarder_version(cible)             # si la nouvelle version ne démarre pas, le gardien revient à celle-ci
+        if not seulement_lot:                  # (07/12/2026 : .exe impossible à enregistrer : directement le .bat)
+            try:
+                subprocess.Popen([programme], cwd=dossier, env=environnement, creationflags=drapeaux)
+                _noter("Mise à jour : installateur .exe lancé (accepté par Windows).")
+                return
+            except OSError as erreur:
+                # Windows (Contrôle intelligent des applications) peut refuser un .exe neuf : on lance alors le même
+                # installateur en fichier .bat, que cmd.exe (signé par Microsoft) accepte
+                _noter("Lancement de l'installateur refusé par Windows :", erreur)
         try:
-            subprocess.Popen([programme], cwd=dossier, env=environnement, creationflags=drapeaux)
-            _noter("Mise à jour : installateur .exe lancé (accepté par Windows).")
-            return
-        except OSError as erreur:
-            # Windows (Contrôle intelligent des applications) peut refuser un .exe neuf : on lance alors le même
-            # installateur en fichier .bat, que cmd.exe (signé par Microsoft) accepte
-            _noter("Lancement de l'installateur refusé par Windows :", erreur)
-        try:
-            lot = _telecharger_lot(dossier)
+            lot = seulement_lot or _telecharger_lot(dossier)
             if lot:
                 interpreteur = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "cmd.exe")
                 subprocess.Popen([interpreteur, "/c", lot], cwd=dossier, env=environnement, creationflags=drapeaux)
-                _noter("Mise à jour : installateur .bat lancé via cmd.exe (le .exe avait été refusé).")
+                _noter("Mise à jour : installateur .bat lancé via cmd.exe (le .exe avait été "
+                       + ("bloqué à l'enregistrement)." if seulement_lot else "refusé)."))
                 return
         except OSError as erreur:
             _noter("Lancement de l'installateur (.bat) refusé aussi :", erreur)
@@ -1141,6 +1327,10 @@ def nouveautes_de(version, notes=None, maximum=3):
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
 # Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
+    # 2.07 (07/12/2026 : nouvelle retranscription Parakeet ; Jarvis redemande quand il n'est pas sûr) ;
+    # la forme « vous » est dans phrase_de_version
+    "2.07": ("Je t'entends beaucoup mieux : j'ai une nouvelle écoute, plus juste et plus rapide. "
+             "Et quand je ne suis pas sûr, je te demande. Pour le reste, demande-moi : quoi de neuf ?"),
     # 2.06 (phrase validée par TonyNio le 05/12/2026 : la compréhension corrigée et des réponses plus rapides, mesurées
     # sur de vraies demandes) ; la forme « vous » est dans phrase_de_version
     "2.06": ("Je te comprends mieux et je te réponds plus vite : ma façon d'écouter a été corrigée. "
@@ -1209,8 +1399,12 @@ def phrase_de_version(depuis, actuelle):
     if not franchies:
         return ""
     version = max(franchies, key=_nombres)
-    if version in ("2.02", "2.06") and "2.0" in franchies:
+    if version in ("2.02", "2.06", "2.07") and "2.0" in franchies:
         version = "2.0"               # qui arrive d'avant Jarvis 2 entend d'abord la grande nouvelle (Jarvis 2)
+    if version == "2.07":
+        return ("Je vous entends beaucoup mieux : j'ai une nouvelle écoute, plus juste et plus rapide. "
+                "Et quand je ne suis pas sûr, je vous demande. Pour le reste, demandez-moi : quoi de neuf ?") \
+            if _vous() else PHRASES_DE_VERSION["2.07"]
     if version == "2.06":
         return ("Je vous comprends mieux et je vous réponds plus vite : ma façon d'écouter a été corrigée. "
                 "Pour le reste, demandez-moi : quoi de neuf ?") if _vous() else PHRASES_DE_VERSION["2.06"]
@@ -1415,8 +1609,8 @@ def explication_echec_maj():
     if n:
         vers = d.get("vers", "?")
         precise = {"disque": "il n'y a presque plus de place libre sur le disque", "droits": "Windows refuse d'écrire mon fichier "
-                   "de mise à jour", "reseau": "je n'arrive pas à joindre github.com", "antivirus": "le fichier téléchargé a disparu, "
-                   "sans doute retiré par un antivirus"}.get(d.get("cause") or "")
+                   "de mise à jour", "reseau": "je n'arrive pas à joindre github.com", "antivirus": "un antivirus bloque le fichier "
+                   "de mise à jour (ce n'est pas la connexion Internet)"}.get(d.get("cause") or "")
         enq = d.get("enquete") if isinstance(d.get("enquete"), dict) else {}
         if not precise and enq.get("conclusion") == "pas_lance":
             precise = "l'installateur ne s'est jamais lancé : Windows ou un antivirus l'a sans doute bloqué"

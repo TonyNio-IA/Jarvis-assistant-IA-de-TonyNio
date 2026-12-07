@@ -21,6 +21,7 @@ FICHIERS = (
     "memoire.json", "memoire_foyer.json", "memoire.avant_foyer.json", "memoire_index.db", "notes.txt", "liste.json", "rappels.json", "rappels_faits.json",
     "calendrier.json", "messages.json", "recette.json", "infos.json", "routines.json", "routines_prog.json",
     "anniversaires.date", "salutation.date",
+    "sites_perso.json",                                          # 06/12/2026 : ENT, Pronote et sites retenus
     # ce que Jarvis a appris
     "corrections.json", "apprentissage.json", "initiative.json", "regles.json", "assistants.json",
     "assistants_journal.jsonl", "historique_actions.db", "mission.json", "mission_rapport.txt",
@@ -38,7 +39,9 @@ PASSAGERS = ("annonces_historique.json", "annonces_vues.json", "astuce_ia.txt", 
              # 2.02 : la dernière fiche d'aide reçue du créateur (et sa copie ouverte dans le Bloc-notes, dans TEMP)
              "note_createur.txt", "Jarvis-note-de-Tonynio.txt",
              # 2.04 : la box du foyer, retrouvée toute seule par le réseau
-             "box.json")
+             "box.json",
+             # 07/12/2026 : le résultat de la mise à jour sans installateur (jarvis_appliquer_maj.py)
+             "mise_a_jour_directe.json")
 # Secrets : jamais recopiés sur le Bureau ni dans une sauvegarde (effacés à la désinstallation, à redonner ensuite)
 SECRETS = ("cle_api.txt",
            "telegram.json")       # 2.05 : le compte Telegram relié (la clé du robot, elle, est dans le coffre)
@@ -53,6 +56,6 @@ SAUVEGARDE = ("config.json", "ville.txt", "memoire.json", "memoire_foyer.json", 
               "apparence.json", "accueil.json", "profils.json", "calendrier.json", "messages.json",
               "preferences.json", "rappels_faits.json", "memoire_index.db", "obsidian.json",
               "routines.json", "routines_prog.json", "apprentissage.json", "initiative.json", "corrections.json",
-              "personnalite.json")
+              "personnalite.json", "sites_perso.json")
 DOSSIERS_SAUVEGARDE = ("profils",)
 assert set(SAUVEGARDE) <= set(FICHIERS) and set(DOSSIERS_SAUVEGARDE) <= set(DOSSIERS)

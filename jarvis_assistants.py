@@ -193,10 +193,18 @@ def reponse_action(demande, claude_present=True):
             phrase = (debut + "je ne peux pas faire cette demande en plusieurs étapes. "
                       "Demande-moi une seule chose à la fois, par exemple : ouvre Chrome.")
         else:
-            nom = re.sub(r"^(?:(?:le|la|les|l'|mon|ma|mes|un|une|moi)\s*)+", "", reste, flags=re.I)
+            # (06/12/2026 : un espace exigé après l'article, sinon « machin » devenait « chin »)
+            nom = re.sub(r"^(?:(?:le|la|les|mon|ma|mes|un|une|moi)\s+|l'\s*)+", "", reste, flags=re.I)
             nom = re.sub(r"^(?:logiciel|application|appli|programme|jeu)\s+", "", nom, flags=re.I).strip() or reste
             phrase = (debut + f"je n'ai pas trouvé « {nom} » parmi les applications de ce PC. "
                       "Redis-moi son nom, ou vérifie qu'elle est bien installée.")
+            # 06/12/2026 (« ouvre mon ENT ») : un site propre à chacun s'apprend une fois (jarvis_sites_perso) ;
+            # seulement pour un nom qui n'est pas un mot de tous les jours (« ouvre la porte » : pas de site proposé)
+            try:
+                if __import__("jarvis_sites_perso").peut_etre_un_site(nom):
+                    phrase += f" Si c'est un site internet, ouvre-le une fois, puis dis : retiens ce site comme {nom}."
+            except Exception:
+                pass
         return phrase[0].upper() + phrase[1:]
     except Exception as erreur:
         print("Assistants, action locale :", erreur)
