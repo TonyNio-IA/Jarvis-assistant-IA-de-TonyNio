@@ -22,7 +22,7 @@ $f="$env:TEMP\Installer-Jarvis.bat"; iwr https://github.com/TonyNio-IA/Jarvis-as
 
 **▶ Tout ce qu'il sait faire, en vidéo (20 min) : [J'ai créé mon propre JARVIS : tout ce qu'il sait faire](https://www.youtube.com/watch?v=xOM06Lr_elk)** · la première démo (6 min) : [Je parle à mon PC et il m'obéit](https://www.youtube.com/watch?v=3Xd91q7618U)
 
-**Jarvis est un assistant vocal en français pour Windows 11.** Tu dis « Jarvis », il comprend ta demande, y répond à voix haute et agit sur ton PC : ouvrir une application, gérer les fenêtres, lancer de la musique, poser un rappel, lire ou traduire un texte copié, décrire ce qui est à l'écran. Les demandes simples sont traitées sur le PC en une seconde ; les autres sont confiées à Claude.
+**Jarvis est un assistant vocal en français pour Windows 10 et 11.** Tu dis « Jarvis », il comprend ta demande, y répond à voix haute et agit sur ton PC : ouvrir une application, gérer les fenêtres, lancer de la musique, poser un rappel, lire ou traduire un texte copié, décrire ce qui est à l'écran. Les demandes simples sont traitées sur le PC en une seconde ; les autres sont confiées à Claude.
 
 Un réacteur animé, toujours visible dans un coin de l'écran, montre ce qu'il fait : il écoute, il réfléchit, il répond.
 
@@ -660,7 +660,7 @@ Voir [Jarvis sur la tablette](#jarvis-sur-la-tablette).
 
 ## Ce qu'il te faut
 
-- **Windows 11** (64 bits) et un **micro**.
+- **Windows 10 ou 11** (64 bits) et un **micro**.
 - Une connexion Internet pendant l'installation, et environ **3 Go** libres sur le disque.
 - Facultatif : un **abonnement Claude** (Pro ou supérieur), pour lui poser toutes tes questions. Sans lui, Jarvis répond aux commandes immédiates : heure, météo, minuteurs, fenêtres, musique.
 - Rien d'autre à payer : la reconnaissance vocale et la voix utilisent des outils gratuits.
@@ -710,7 +710,7 @@ Ne colle jamais dans le Terminal une commande reçue par message, par mail ou tr
    - Claude Code (depuis claude.ai), si tu l'as choisi ;
    - un raccourci « Jarvis » sur le Bureau et au démarrage de Windows.
 2. **Si tu as choisi Claude**, ton navigateur s'ouvre pour te connecter à ton compte Claude. Sur un PC neuf, il montre peut-être d'abord son propre écran d'accueil : passe-le. Connecte-toi, accepte l'autorisation, puis reviens dans la fenêtre de l'installateur.
-3. **À la fin, Jarvis démarre.** Le premier lancement prend une minute ou deux : il télécharge son second modèle vocal (Whisper). La toute première vérification peut aussi être lente sur un PC neuf, le temps que Windows examine les nouveaux fichiers.
+3. **À la fin, Jarvis démarre.** Le premier lancement prend une minute ou deux : il télécharge son modèle vocal Whisper. Ensuite, en arrière-plan, il télécharge Parakeet (environ 640 Mo), sa meilleure écoute : Jarvis marche déjà pendant ce temps. La toute première vérification peut aussi être lente sur un PC neuf, le temps que Windows examine les nouveaux fichiers.
 
 <p align="center">
 <img src="docs/installateur_accueil.png" alt="L'installateur de Jarvis : les questions du début, et en vert la consigne « clique sur le bouton Oui »" width="49%">
@@ -1027,7 +1027,7 @@ Facultatif : avec une clé de l'API officielle de Météo-France (portail-api.me
 | `jarvis_imprimante3d.py` | Les imprimantes 3D : ce que Jarvis ne sait pas piloter, il le dit |
 | `jarvis_transparence.py` | La vraie transparence de la fenêtre du réacteur (Mode Holo) |
 | `config.exemple.json` | Le modèle de réglages personnels à copier |
-| `installation-stable.txt` | Une ligne : la version sur laquelle démarre une nouvelle installation, actuellement la 2.05 (les mises à jour vont toujours vers la dernière version) |
+| `installation-stable.txt` | Une ligne : la version sur laquelle démarre une nouvelle installation, actuellement la 2.07 (les mises à jour vont toujours vers la dernière version) |
 | `installateur/` | L'installateur : `Installer-Jarvis.bat` fait tout le travail ; `lanceur.cs` est le petit programme `.exe` qui porte l'icône du réacteur et lance ce `.bat` ; `Lisez-moi-si-Windows-bloque.txt` est l'aide en cas de blocage par Windows |
 | `requirements.txt` | Les modules Python nécessaires |
 | `LICENSE.md` | La licence (PolyForm Strict 1.0.0) |
@@ -1036,7 +1036,7 @@ Facultatif : avec une clé de l'API officielle de Météo-France (portail-api.me
 ## Comment ça marche
 
 1. **Vosk** (hors ligne) écoute en permanence et repère le mot « Jarvis ».
-2. **Whisper** (modèle « base », sur le PC) retranscrit la demande plus précisément. Si Vosk et Whisper ne sont pas d'accord, les deux versions sont envoyées à Claude.
+2. **Parakeet** (modèle de NVIDIA, sur le PC, sans Internet) retranscrit la demande, depuis la 2.07. Quand il n'est pas sûr, **Whisper** (modèle « base », sur le PC) réécoute la phrase. Tant que Parakeet n'est pas encore téléchargé, c'est Whisper qui retranscrit ; si Vosk et Whisper ne sont pas d'accord, les deux versions sont envoyées à Claude.
 3. **Claude Code** reste ouvert en continu (modèle Sonnet) : une réponse simple arrive en 1 à 2 secondes.
    Il est lancé en version allégée (sans extensions, quatre outils seulement) : environ 4 fois moins de quota par question.
 4. **edge-tts** lit la réponse avec la voix d'Henri.
@@ -1056,7 +1056,7 @@ Jarvis est publié sous licence **PolyForm Strict 1.0.0** (fichier `LICENSE.md`)
 - tu ne peux pas le modifier, ni en publier une copie ou une version à toi ;
 - les nouveautés arrivent avec les versions publiées ici.
 
-Jarvis s'appuie sur des modules libres, installés avec lui : Vosk, faster-whisper, edge-tts, PyAV, pygame-ce, androidtvremote2 (Apache 2.0, pour la télé), pyatv (MIT, pour l'Apple TV), segno (BSD, pour le QR code), cryptography (Apache 2.0, pour la liaison chiffrée avec la tablette), entre autres. Certaines idées de la 1.25 (infos pratiques, façon de parler, tâches de fond, mot d'appel) sont reprises du projet [Cornelius](https://github.com/lfpoulain/Cornelius) des Frères Poulain (licence MIT) et réécrites pour Jarvis.
+Jarvis s'appuie sur des modules libres, installés avec lui : Vosk, faster-whisper, onnxruntime (MIT), onnx-asr (MIT), edge-tts, PyAV, pygame-ce, androidtvremote2 (Apache 2.0, pour la télé), pyatv (MIT, pour l'Apple TV), segno (BSD, pour le QR code), cryptography (Apache 2.0, pour la liaison chiffrée avec la tablette), entre autres. La retranscription de la voix utilise le modèle [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA, sous licence [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), téléchargé tel quel sur le PC (Jarvis ne le modifie pas). Certaines idées de la 1.25 (infos pratiques, façon de parler, tâches de fond, mot d'appel) sont reprises du projet [Cornelius](https://github.com/lfpoulain/Cornelius) des Frères Poulain (licence MIT) et réécrites pour Jarvis.
 
 Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **Issues**, en français ou en anglais : c'est la bonne façon de faire avancer le projet.
 

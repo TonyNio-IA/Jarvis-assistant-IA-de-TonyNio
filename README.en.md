@@ -1,4 +1,4 @@
-# Jarvis, a French voice assistant for Windows 11
+# Jarvis, a French voice assistant for Windows 10 and 11
 
 **Français : [README.md](README.md)** · **Current version: 2.07**
 
@@ -24,7 +24,7 @@ This line downloads the installer of the latest release published on this page (
 
 **▶ Everything it can do, on video (20 min, in French): [I built my own JARVIS: everything it can do](https://www.youtube.com/watch?v=xOM06Lr_elk)** · the first demo (6 min): [watch on YouTube](https://www.youtube.com/watch?v=3Xd91q7618U)
 
-**Jarvis is a voice assistant for Windows 11 that speaks and understands French.** Say "Jarvis", then your request: it answers aloud and acts on your PC. It opens apps, manages windows, plays music, sets reminders, reads or translates copied text, and describes what is on screen. Simple requests are handled on the PC in about a second; everything else is sent to Claude.
+**Jarvis is a voice assistant for Windows 10 and 11 that speaks and understands French.** Say "Jarvis", then your request: it answers aloud and acts on your PC. It opens apps, manages windows, plays music, sets reminders, reads or translates copied text, and describes what is on screen. Simple requests are handled on the PC in about a second; everything else is sent to Claude.
 
 An animated reactor sits in a corner of the screen and shows what Jarvis is doing: listening, thinking, answering.
 
@@ -634,7 +634,7 @@ Jarvis adapts to what you use, instead of requiring Chrome and iCloud.
 
 ## What you need
 
-- **Windows 11** (64-bit) and a **microphone**.
+- **Windows 10 or 11** (64-bit) and a **microphone**.
 - An Internet connection during setup, and about **3 GB** of free disk space.
 - Optional: a **Claude subscription** (Pro or higher), to ask it anything. Without it, Jarvis answers the instant commands: time, weather, timers, windows, music.
 - Nothing else to pay for: speech recognition and the voice use free tools.
@@ -680,7 +680,7 @@ Never paste into the Terminal a command received by message or email, or found o
    - Claude Code (from claude.ai), if you chose it;
    - a "Jarvis" shortcut on the desktop and at Windows startup.
 2. **If you chose Claude**, your browser opens so you can sign in to your Claude account. On a new PC, it may first show its own welcome screen: skip it. Sign in, accept the authorization, then go back to the installer window.
-3. **At the end, Jarvis starts.** The first launch takes a minute or two: it downloads its second speech model (Whisper). The very first check can also be slow on a new PC, while Windows examines the new files.
+3. **At the end, Jarvis starts.** The first launch takes a minute or two: it downloads its Whisper speech model. Then, in the background, it downloads Parakeet (about 640 MB), its best listening: Jarvis already works in the meantime. The very first check can also be slow on a new PC, while Windows examines the new files.
 
 <p align="center">
 <img src="docs/installateur_accueil.png" alt="The Jarvis installer: the first questions, with the 'click Yes' instruction in green" width="49%">
@@ -822,7 +822,7 @@ The commands below are the French phrases Jarvis understands, with their meaning
 ## How it works
 
 1. **Vosk** (offline) listens all the time and spots the word "Jarvis".
-2. **Whisper** ("base" model, on the PC) transcribes the request more precisely. When Vosk and Whisper disagree, both versions are sent to Claude.
+2. **Parakeet** (NVIDIA model, on the PC, no Internet needed) transcribes the request, since 2.07. When it is not sure, **Whisper** ("base" model, on the PC) listens to the sentence again. Until Parakeet has been downloaded, Whisper transcribes; when Vosk and Whisper disagree, both versions are sent to Claude.
 3. **Claude Code** stays open in the background (Sonnet model): a simple answer takes 1 to 2 seconds. It runs in a light mode (no extensions, four tools only) to use less of your quota.
 4. **edge-tts** reads the answer with the French voice "Henri".
 
@@ -979,7 +979,7 @@ Jarvis is published under the **PolyForm Strict 1.0.0** license (file `LICENSE.m
 - you may not modify it, or publish a copy or your own version of it;
 - new features arrive with the versions published here.
 
-Jarvis relies on free modules installed with it, among them Vosk, faster-whisper, edge-tts, PyAV, pygame-ce, androidtvremote2 (Apache 2.0, TV), pyatv (MIT, Apple TV) segno (BSD, QR code) and cryptography (Apache 2.0, encrypted link with the tablet). Some 1.25 ideas (everyday info, speaking style, background tasks, wake word) come from the [Cornelius](https://github.com/lfpoulain/Cornelius) project by Les Frères Poulain (MIT license), rewritten for Jarvis.
+Jarvis relies on free modules installed with it, among them Vosk, faster-whisper, onnxruntime (MIT), onnx-asr (MIT), edge-tts, PyAV, pygame-ce, androidtvremote2 (Apache 2.0, TV), pyatv (MIT, Apple TV) segno (BSD, QR code) and cryptography (Apache 2.0, encrypted link with the tablet). Speech transcription uses NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) model, licensed under [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), downloaded as is to the PC (Jarvis does not modify it). Some 1.25 ideas (everyday info, speaking style, background tasks, wake word) come from the [Cornelius](https://github.com/lfpoulain/Cornelius) project by Les Frères Poulain (MIT license), rewritten for Jarvis.
 
 An idea, a bug, a missing command? Open a request in the **Issues** tab, in French or in English: that is the way to move the project forward.
 
