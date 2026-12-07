@@ -161,3 +161,9 @@ box.json
 telegram.json
 # 07/12/2026 : modèle Parakeet (640 Mo), téléchargé par Jarvis au premier lancement, jamais publié
 parakeet/
+# Fichiers propres a ce PC (sites perso, mise a jour sans installateur)
+sites_perso.json
+sites_perso.json.tmp
+mise_a_jour_prete/
+mise_a_jour_sauvegarde/
+mise_a_jour_directe.json
