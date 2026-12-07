@@ -37,7 +37,7 @@ verif("voix : lecture normale", f.readinto(bytearray(10)) == 3 and f.readinto(by
 import jarvis_maj as M
 e22 = OSError(22, "Invalid argument", "C:\\x")
 verif("maj : errno 22 reconnu", M._ecriture_refusee(e22))
-verif("maj : cause droits", M._cause_de(e22) == "droits")
+verif("maj : cause antivirus (06/12 : refusé partout = antivirus)", M._cause_de(e22) == "antivirus")
 verif("maj : réseau pas confondu", not M._ecriture_refusee(M.urllib.error.URLError("x")))
 verif("maj : permission pas confondue", not M._ecriture_refusee(PermissionError(13, "x")))
 verif("maj : disque", M._cause_de(OSError(28, "x")) == "disque")

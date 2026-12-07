@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """Essai des taches de fond (1.85) : deux a la fois, rapports gardes, reprise apres un arret avec accord. Sans Claude ni Internet."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import json
 import os
 import sys
@@ -7,7 +9,7 @@ import tempfile
 import threading
 import time
 
-sys.path.insert(0, "C:/Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_dossier_rapports as RAP
 import jarvis_taches as tf
 
@@ -27,7 +29,7 @@ def verif(nom, cond, detail=""):
 
 
 dits = []
-tf.configurer("claude.exe", "sonnet", "WebSearch,WebFetch", "auto", [], r"C:\Jarvis", lambda texte, erreur: dits.append((texte, erreur)))
+tf.configurer("claude.exe", "sonnet", "WebSearch,WebFetch", "auto", [], _RACINE, lambda texte, erreur: dits.append((texte, erreur)))
 portes = {}                     # tache -> evenement qui la libere
 resultats = {}                  # tache -> (texte, erreur)
 

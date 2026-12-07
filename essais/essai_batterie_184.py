@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """Essai 1.84 : santé de la batterie (« bilan de ma batterie ») et « Jarvis, Jarvis. » seul.
 Rien n'est lancé pour de vrai sauf une lecture : powercfg est remplacé par de faux rapports, sauf un dernier appel réel (lecture seule)."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, sys, subprocess
 sys.stdout.reconfigure(encoding="utf-8")
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_sante_pc as sp
 import jarvis_comprendre as jc
 

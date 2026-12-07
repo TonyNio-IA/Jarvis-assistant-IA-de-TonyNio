@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """Essai 1.25 : informations du quotidien (jarvis_infos), par le circuit complet des commandes instantanées.
 Réglages réels intacts : fichier temporaire, ville de test (Toulouse). Affiche ÉCHEC en cas de problème."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, re, sys, tempfile
-sys.path.insert(0, r"C:\Jarvis")
-os.chdir(r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
+os.chdir(_RACINE)
 import jarvis_infos as _ji, shutil as _sh   # jamais le vrai infos.json (son cache est réécrit quand il est périmé)
 _copie = os.path.join(tempfile.mkdtemp(), "infos.json")
 if os.path.exists(_ji.FICHIER):
@@ -137,7 +139,7 @@ if os.path.exists(p.FICHIER):
 # ----- Tâches de fond (Claude simulé : aucun quota consommé) -----
 import jarvis_taches as tf
 annonces = []
-tf.configurer("claude.exe", "sonnet", "WebSearch,WebFetch", "auto", [], r"C:\Jarvis",
+tf.configurer("claude.exe", "sonnet", "WebSearch,WebFetch", "auto", [], _RACINE,
               lambda texte, erreur: annonces.append((texte, erreur)))
 tf._executer = lambda tache: (time.sleep(0.5), (f"Résultat pour : {tache}", False))[1]
 for phrase, attendu in [

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, sys, tempfile
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_rapports as R
 import jarvis_annonces as A
 

@@ -1,10 +1,12 @@
 ﻿# -*- coding: utf-8 -*-
 """Essai des boutons Windows (1.85) : lecture, confirmation avant chaque clic, boutons interdits. Logique avec faux Windows,
 puis essai reel (vraie fenetre tkinter lue par UI Automation) si Windows repond."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import sys
 import time
 
-sys.path.insert(0, "C:/Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_boutons as B
 
 bons = mauvais = 0

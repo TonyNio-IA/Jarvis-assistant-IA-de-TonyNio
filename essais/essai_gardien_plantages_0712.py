@@ -68,17 +68,17 @@ verifier("apres_arret : retour quand la nouvelle version est seule en cause", ap
 # rapport d'un arrêt inattendu : le fil qui a planté passe avant les autres
 session = ["Windows fatal exception: access violation", "",
            "Current thread 0x00001a2c (most recent call first):",
-           '  File "C:\\Jarvis\\python-env\\Lib\\site-packages\\vosk\\__init__.py", line 147 in __init__',
-           '  File "C:\\Jarvis\\jarvis_claude.py", line 3722 in main',
+           '  File "D:\\Assistant\\python-env\\Lib\\site-packages\\vosk\\__init__.py", line 147 in __init__',
+           '  File "D:\\Assistant\\jarvis_claude.py", line 3722 in main',
            "", "Thread 0x00000cb8 (most recent call first):",
-           '  File "C:\\Jarvis\\jarvis_reacteur.py", line 2958 in lancer',
+           '  File "D:\\Assistant\\jarvis_reacteur.py", line 2958 in lancer',
            "[gardien 06/12 21:20:00] Jarvis s'est arrêté tout seul (code 3221225477) après 25 s : relance."]
 a = R.arrets_inattendus(session)
 texte = " | ".join(a[0]["avant"]) if a else ""
 print("   ", texte)
 verifier("le rapport garde l'erreur et le fil fautif", "access violation" in texte and "Current thread" in texte
          and "in __init__" in texte and "lancer" not in texte)
-verifier("le nom du module est gardé, pas le dossier", "vosk" in texte and "Jarvis\\python-env" not in texte)
+verifier("le nom du module est gardé, pas le dossier", "vosk" in texte and "Assistant\\python-env" not in texte)
 
 print(f"{ok} réussis, {ko} ratés.")
 sys.exit(1 if ko else 0)

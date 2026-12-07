@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 """Essai de la recherche approfondie (1.85) : citations verifiees sur le PC, Claude puis Gemini. Sans Internet ni vrai assistant."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import json
 import os
 import sys
 import tempfile
 import time
 
-sys.path.insert(0, "C:/Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_approfondie as A
 import jarvis_dossier_rapports as RAP
 import jarvis_taches as tf
@@ -112,7 +114,7 @@ rep = tempfile.mkdtemp()
 tf.FICHIER = os.path.join(rep, "taches_fond.json")
 RAP.DOSSIER_FORCE = os.path.join(rep, "Rapports de Jarvis")
 dits = []
-tf.configurer("claude.exe", "sonnet", "WebSearch,WebFetch", "auto", [], r"C:\Jarvis", lambda texte, erreur: dits.append((texte, erreur)))
+tf.configurer("claude.exe", "sonnet", "WebSearch,WebFetch", "auto", [], _RACINE, lambda texte, erreur: dits.append((texte, erreur)))
 A_faire = A.faire
 A.faire = lambda q, ex: A_faire(q, [("Claude", lambda _q: json.dumps(mel))])
 rep_cmd = tf.commande(["jarvis fais une recherche approfondie sur les voitures électriques d'occasion"], False)

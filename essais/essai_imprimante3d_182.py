@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """1.82 : imprimante 3D (rapport du PC 7912fb : « connecte-toi à ma Anycubic Kobra X »), ajouter une imprimante,
 et « à quel Wi-Fi est connecté le PC ». Rien n'est ouvert ni lu pour de vrai : tout est simulé."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import sys
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 sys.stdout.reconfigure(encoding="utf-8")
 import jarvis_imprimante3d as i3, jarvis_wifi as w, jarvis_vouvoyer as v
 ok = ko = 0

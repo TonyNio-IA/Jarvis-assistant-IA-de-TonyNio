@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Essai 1.69 : un refus des rapports n'est jamais réactivé ; « Technique » reste le défaut d'une installation neuve.
 Tout se passe dans un dossier provisoire (ni les vrais réglages, ni le vrai journal, ni le dépôt)."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import json
 import os
 import subprocess
@@ -10,7 +12,7 @@ import time
 
 TMP = tempfile.mkdtemp(prefix="jarvis-essai-refus-")
 os.environ["JARVIS_JOURNAL_ESSAI"] = os.path.join(TMP, "journal.jsonl")
-RACINE = os.environ.get("JARVIS_RACINE", r"C:\Jarvis")
+RACINE = os.environ.get("JARVIS_RACINE", _RACINE)
 sys.path.insert(0, RACINE)
 import jarvis_rapports as jr  # noqa: E402
 

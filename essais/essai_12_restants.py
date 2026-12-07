@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """Les 13 questions sans réponse dans essai_eventail_local, passées cette fois dans TOUTE la chaîne de Jarvis
 (commande_instantanee), sans Claude. Les lancements sont neutralisés : rien n'est ouvert, fermé ni éteint."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, subprocess, sys
-sys.path.insert(0, r"C:\Jarvis")
-os.chdir(r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
+os.chdir(_RACINE)
 os.startfile = lambda *a, **k: print("      (aurait ouvert", a, ")")
 import jarvis_commandes as c
 import jarvis_claude_reglages

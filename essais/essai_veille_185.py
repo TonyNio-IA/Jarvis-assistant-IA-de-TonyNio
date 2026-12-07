@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 """Essai de la veille d'un sujet (1.85) : voix, flux, nouveautes, profils, garde-fous. Aucun acces a Internet."""
 import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
+import os
 import sys
 import tempfile
 import time
 
-sys.path.insert(0, "C:/Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_routines as R
 import jarvis_veille as V
 

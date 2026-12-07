@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """Essai du mot de remerciement après une mise à jour (jarvis_maj.merci_utilisateur). Ne touche pas aux vrais réglages."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import sys
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:

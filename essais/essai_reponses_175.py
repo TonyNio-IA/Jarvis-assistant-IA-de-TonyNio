@@ -1,7 +1,9 @@
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, sys, shutil, tempfile, json
-d = tempfile.mkdtemp(); shutil.copy(r"C:\Jarvis\jarvis_rapports.py", d)
+d = tempfile.mkdtemp(); shutil.copy(os.path.join(_RACINE, "jarvis_rapports.py"), d)
 for f in ("jarvis_config.py", "jarvis_donnees.py"):
-    p = os.path.join(r"C:\Jarvis", f)
+    p = os.path.join(_RACINE, f)
     if os.path.exists(p): shutil.copy(p, d)
 os.chdir(d); sys.path.insert(0, d)
 sys.stdout.reconfigure(encoding="utf-8")

@@ -3,13 +3,15 @@
 disparition en veille. Ouvre un réacteur d'essai quelques secondes, sans toucher au Jarvis qui tourne
 ni à sa position. Images dans tests\\rendus\\discussion_*.png."""
 import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
+import os
 import socket
 import sys
 import tempfile
 import time
 
-sys.path.insert(0, r"C:\Jarvis")
-os.chdir(r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
+os.chdir(_RACINE)
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
@@ -39,7 +41,7 @@ with open(r.FICHIER_POSITION, "w") as f:               # une position d'avant la
 aff = jarvis_affichage.Affichage(r)
 jarvis_claude.afficher_texte = r.changer_texte
 jarvis_voix.afficher = lambda texte: jarvis_claude.sous_titre(texte, reponse=True)
-os.makedirs(r"C:\Jarvis\tests\rendus", exist_ok=True)
+os.makedirs(os.path.join(_RACINE, "tests", "rendus"), exist_ok=True)
 
 
 def tourner(secondes, nom=None):
@@ -50,7 +52,7 @@ def tourner(secondes, nom=None):
         pygame.display.flip()
         time.sleep(1 / 60)
     if nom:
-        pygame.image.save(aff.ecran, rf"C:\Jarvis\tests\rendus\discussion_{nom}.png")
+        pygame.image.save(aff.ecran, os.path.join(_RACINE, "tests", "rendus", f"discussion_{nom}.png"))
 
 
 # --- Position : le réacteur ne bouge pas, la fenêtre a grandi vers le haut

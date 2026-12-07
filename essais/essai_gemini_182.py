@@ -4,8 +4,10 @@
  - avec Gemini : « Je suis désormais un véritable majordome britannique. Pour le reste des nouveautés, ... quoi de neuf ? »
    sans guide.
 Tutoiement ou vouvoiement selon le PC. Jamais en mode enfant ni invité. « Quoi de neuf ? » lit les nouveautés."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, sys
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 sys.stdout.reconfigure(encoding="utf-8")
 import jarvis_maj as m, jarvis_guide_ia, jarvis_enfant, jarvis_extras, threading
 ok = ko = 0

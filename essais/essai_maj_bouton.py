@@ -1,5 +1,7 @@
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import sys, os, time, socket, subprocess
-sys.path.insert(0, r"C:\Jarvis"); os.chdir(r"C:\Jarvis")
+sys.path.insert(0, _RACINE); os.chdir(_RACINE)
 socket.socket.bind = lambda *a, **k: None; socket.socket.listen = lambda *a, **k: None
 import jarvis_reacteur, jarvis_affichage, jarvis_reglages_ui as R
 import tkinter as tk
@@ -29,8 +31,8 @@ def espion(*a, **k):
         print("etat:", [t for t in textes if "jour" in t or "GitHub" in t or "version" in t.lower()], flush=True)
         racine.lift(); racine.attributes("-topmost", True); racine.update()
         x, y, w, h = racine.winfo_rootx(), racine.winfo_rooty(), racine.winfo_width(), racine.winfo_height()
-        os.makedirs(r"C:\Jarvis\tests\rendus", exist_ok=True)
-        subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", r"C:\Jarvis\tests\capture_zone.ps1", str(x), str(y), str(w), str(h), r"C:\Jarvis\tests\rendus\a_propos.png"])
+        os.makedirs(os.path.join(_RACINE, "tests", "rendus"), exist_ok=True)
+        subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", os.path.join(_RACINE, "tests", "capture_zone.ps1"), str(x), str(y), str(w), str(h), os.path.join(_RACINE, "tests", "rendus", "a_propos.png")])
         racine.destroy()
     racine.after(1500, etape1)
     return racine

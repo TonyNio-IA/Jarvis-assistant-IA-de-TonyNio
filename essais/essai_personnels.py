@@ -68,7 +68,10 @@ AILLEURS = {  # cités dans le code mais pas à la racine : sous-dossiers, Inter
     "jarvis-essai-erreurs.txt", "jarvis-essai-modules-erreurs.txt", "jarvis-essai-modules.txt", "jarvis-essai.txt",
     "journal.jsonl", "manifeste.json", "minuteurs.json", "plan.json", "tablettes_vues.json", "teles.json",
     "version.json", "vigilance-hexagone-tree.json", "voix.json", "voix_auto.json"}
-connus = F | set(P.PASSAGERS) | set(P.SECRETS) | AILLEURS
+# fichiers du programme lui-même (publiés, jamais des données) que la mise à jour sans installateur lit (07/12/2026)
+PROGRAMME = {"requirements.txt", "requirements-ps5.txt",
+             "vocab.txt"}   # 07/12/2026 : un fichier du modèle Parakeet (dossier parakeet/, jamais publié, téléchargé une fois)
+connus = F | set(P.PASSAGERS) | set(P.SECRETS) | AILLEURS | PROGRAMME
 motif = re.compile(r"[\"']([A-Za-z0-9_\-]+\.(?:json|jsonl|db|txt|date))[\"']")
 inconnus = {}
 for f in sorted(glob.glob(os.path.join(RACINE, "jarvis_*.py"))):

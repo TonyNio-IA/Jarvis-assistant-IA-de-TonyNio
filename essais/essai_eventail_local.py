@@ -3,9 +3,11 @@
 calendrier, savoir, calculs, conversions) : aucune action sur le PC, rien n'est ouvert ni modifié.
   python essai_eventail_local.py           -> résumé par famille
   python essai_eventail_local.py tout      -> chaque phrase et sa réponse"""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, re, sys
-sys.path.insert(0, r"C:\Jarvis")
-os.chdir(r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
+os.chdir(_RACINE)
 import jarvis_commandes as jc
 import jarvis_local, jarvis_savoir, jarvis_pratique, jarvis_extras
 try:

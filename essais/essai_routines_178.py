@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 """Essai des routines vocales (1.78) : fichier temporaire, faux exécuteur, faux profil. Rien de réel n'est touché."""
 import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
+import os
 import sys
 import tempfile
 import time
 import types
 
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_routines as r
 
 reussis = total = 0

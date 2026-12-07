@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """La question de premiers pas est dite à part, après la réponse (rien n'est réellement prononcé : parler est remplacé)."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, sys
-sys.path.insert(0, r"C:\Jarvis")
-os.chdir(r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
+os.chdir(_RACINE)
 import jarvis_claude as jc
 
 dits, echecs = [], 0

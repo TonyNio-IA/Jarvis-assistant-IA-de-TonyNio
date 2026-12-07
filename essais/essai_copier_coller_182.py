@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """1.82 : fenêtre de discussion au-dessus du réacteur : le clic droit y ouvre Coller / Copier / Couper / Tout effacer
 (et plus le menu de Jarvis) ; Ctrl+C et Ctrl+X. Sans fenêtre et sans toucher au vrai presse-papiers."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, sys, types
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 sys.stdout.reconfigure(encoding="utf-8")
 import pygame
 import jarvis_affichage as A

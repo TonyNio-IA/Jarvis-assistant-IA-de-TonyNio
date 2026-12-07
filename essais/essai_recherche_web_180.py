@@ -2,8 +2,10 @@
 """1.80 : recherches YouTube / Google / Wikipedia / Amazon faites en local (phrases vues chez une utilisatrice : Gemini n'a pas
 Internet et repondait "je ne peux pas faire de recherche"), couleur du reacteur mal entendue, "l'application YouTube".
 Tout se passe dans le bac a sable : rien n'est ouvert sur le PC."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import sys
-sys.path.insert(0, r"C:\Jarvis\tests"); sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, os.path.join(_RACINE, "tests")); sys.path.insert(0, _RACINE)
 import bac_a_sable as b
 n = e = 0
 def ok(c, nom):

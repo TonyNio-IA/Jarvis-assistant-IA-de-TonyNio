@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """1.78 : « pas sur le profil X » (= « passe » mal entendu) et « rappelle-moi l'adresse encore » (ambigu)."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import sys
-sys.path.insert(0, r"C:\Jarvis\tests"); sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, os.path.join(_RACINE, "tests")); sys.path.insert(0, _RACINE)
 import bac_a_sable as b
 n = e = 0
 def ok(c, nom):

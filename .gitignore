@@ -159,3 +159,5 @@ memoire_foyer.json.tmp
 memoire.avant_foyer.json
 box.json
 telegram.json
+# 07/12/2026 : modèle Parakeet (640 Mo), téléchargé par Jarvis au premier lancement, jamais publié
+parakeet/

@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """Essai de jarvis_assistants SANS réseau et sans toucher au vrai assistants.json."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import sys, os, tempfile, time
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_assistants as ja
 
 echecs = 0

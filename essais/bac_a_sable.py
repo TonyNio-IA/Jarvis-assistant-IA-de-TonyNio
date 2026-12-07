@@ -6,9 +6,11 @@ touchés), puis bloque, AVANT de charger Jarvis : les lancements de programmes, 
 Freebox), le clavier et la souris simulés, les fenêtres (devant, déplacées, fermées), le presse-papiers, le son, la veille
 et l'extinction, les fenêtres Tk, le registre en écriture et les captures d'écran. Chaque action bloquée est notée.
   python bac_a_sable.py fichier_de_phrases.txt   (une phrase par ligne)"""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import ctypes, glob, json, os, shutil, socket, subprocess, sys, tempfile
 
-SOURCE = os.environ.get("JARVIS_BAC_SOURCE") or r"C:\Jarvis"   # Jarvis 2 : une copie figée pour comparer avant / après
+SOURCE = os.environ.get("JARVIS_BAC_SOURCE") or _RACINE   # Jarvis 2 : une copie figée pour comparer avant / après
 bloque = []
 
 

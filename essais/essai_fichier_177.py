@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """Essai SIMULE : faux dossiers dans le dossier temporaire, os.startfile remplace (rien ne s'ouvre)."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, sys, tempfile
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_complements as c
 
 racine = tempfile.mkdtemp(prefix="essai_fichier_")

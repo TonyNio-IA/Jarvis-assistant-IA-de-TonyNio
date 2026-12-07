@@ -1,6 +1,8 @@
 """1.72 : Jarvis sans Claude (causette, problèmes, raison des assistants, secours). Sans réseau sauf la recherche."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, sys, time, json, tempfile
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 ok = ko = 0
 
 

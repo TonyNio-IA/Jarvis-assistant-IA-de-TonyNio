@@ -1,6 +1,8 @@
 # Essai du module jarvis_infos (sans toucher aux réglages réels : fichier temporaire, ville de test Toulouse).
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import datetime, os, sys, tempfile
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_infos as i
 
 i.FICHIER = os.path.join(tempfile.gettempdir(), "jarvis_infos_essai.json")

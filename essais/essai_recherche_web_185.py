@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """Essai de la recherche web par phrase (1.85) : actualites, prix en fourchette, comparaison. Sans Internet (faux resultats)."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import sys
 
-sys.path.insert(0, "C:/Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_recherche_web as W
 
 bons = mauvais = 0

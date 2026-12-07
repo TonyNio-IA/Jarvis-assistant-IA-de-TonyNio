@@ -1,5 +1,7 @@
-﻿import io, json, sys
-sys.path.insert(0, r"C:\Jarvis")
+﻿import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
+import io, json, sys
+sys.path.insert(0, _RACINE)
 import urllib.request
 import jarvis_maj as m
 m._testeur = lambda: False

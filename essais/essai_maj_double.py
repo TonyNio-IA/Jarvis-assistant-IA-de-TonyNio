@@ -1,7 +1,9 @@
 # Essai (03/12/2026) : pas de second lancement de la mise a jour + journal de mise a jour du rapport propre.
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, sys, tempfile, time, json, types
-sys.path.insert(0, r"C:\Jarvis")
-os.chdir(r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
+os.chdir(_RACINE)
 bac = tempfile.mkdtemp(prefix="essai_maj_")
 tempfile.gettempdir = lambda: bac            # rien n'est ecrit dans le vrai dossier temporaire
 import jarvis_maj as m

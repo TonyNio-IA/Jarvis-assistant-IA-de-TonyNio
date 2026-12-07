@@ -74,8 +74,8 @@ if juge:
         verifie("2. vraie suite gardée : « %s »" % w, not juge([w, v]))
     verifie("2. une seule écoute (commande simple) : jamais ignorée", not juge(["mets pause"]) and not juge([]) and not juge(None))
 conv = extrait("conversation")
-verifie("2. le filtre est branché sur l'écoute des suites", "_suite_incoherente(derniers_textes)" in conv)
-verifie("2. jamais quand Jarvis attend un oui ou un non", "not jarvis_commandes.confirmation_en_attente()" in conv.split("_suite_incoherente(derniers_textes)")[0][-200:])
+verifie("2. le filtre est branché sur l'écoute des suites", "_suite_incoherente(deux_ecoutes)" in conv)   # 07/12/2026 : les deux écoutes gardées à part (Parakeet)
+verifie("2. jamais quand Jarvis attend un oui ou un non", "not jarvis_commandes.confirmation_en_attente()" in conv.split("_suite_incoherente(deux_ecoutes)")[0][-200:])
 
 import jarvis_actions_ia as A
 rep = "Très bien.\nFAIRERE: mets le volume à 90 pourcent"

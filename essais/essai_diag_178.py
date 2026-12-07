@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 """Essai du diagnostic complété (1.78) : tablette, modules et conseils de dépannage. Rien de réel n'est touché."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import json
 import os
 import sys
 import tempfile
 
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_sante as s
 import jarvis_modules as mod
 import jarvis_tablette as tab

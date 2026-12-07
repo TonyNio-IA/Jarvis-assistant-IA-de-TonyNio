@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """Agenda iCloud : un agenda d'essai (jamais le vrai) passe par le calendrier familial et « c'est quand… »."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import datetime, os, re, sys, tempfile
-sys.path.insert(0, r"C:\Jarvis")
-os.chdir(r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
+os.chdir(_RACINE)
 import jarvis_infos as _ji, shutil as _sh   # jamais le vrai infos.json (son cache est réécrit quand il est périmé)
 _copie = os.path.join(tempfile.mkdtemp(), "infos.json")
 if os.path.exists(_ji.FICHIER):

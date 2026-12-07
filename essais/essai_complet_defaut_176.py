@@ -2,11 +2,13 @@
 """Essai 1.76 : « Technique » (choisi ou non) et « jamais choisi » -> « Complet » dès le premier lancement ;
 « Rien » reste « Rien », fenêtre tout de suite (une seule fois) ; compteur anonyme : plantages (nombre) et micro oui/non.
 Dossier temporaire, rien n'est envoyé."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import json, os, sys, tempfile, time
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if not os.path.isfile(os.path.join(RACINE, "jarvis_rapports.py")):
-    RACINE = r"C:\Jarvis"
+    RACINE = _RACINE
 sys.path.insert(0, RACINE)
 import jarvis_rapports as R
 

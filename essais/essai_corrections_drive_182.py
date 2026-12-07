@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """1.82 : corrections tirées des rapports du 30/11/2026 (Gemini qui prétend agir, « pour le moment » en double,
 réponse cachée à tort dans le rapport, mots mal entendus), et le créateur qui écrit le premier."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, sys, tempfile, json
 os.environ["JARVIS_JOURNAL_ESSAI"] = os.path.join(tempfile.mkdtemp(prefix="corr_drive_"), "journal.jsonl")
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 sys.stdout.reconfigure(encoding="utf-8")
 import jarvis_assistants as A, jarvis_caractere as K, jarvis_corrections as C, jarvis_rapports as R
 ok = ko = 0
@@ -32,7 +34,7 @@ verif("la consigne interdit de prétendre agir (Jarvis 2 : l'action passe par un
 
 # 2. « pour le moment » n'est plus doublé
 K_vous = getattr(K, "habiller", None) or getattr(K, "appliquer", None)
-src = open(r"C:\Jarvis\jarvis_caractere.py", encoding="utf-8").read()
+src = open(os.path.join(_RACINE, "jarvis_caractere.py"), encoding="utf-8").read()
 import re
 motif = re.compile(r"^Je n'arrive pas à joindre (?P<x>[^.:!?]{2,40}?)(?: pour le moment| pour l'instant| en ce moment| maintenant)?\.(?: Réessayez(?: plus tard| dans un instant| dans un moment)\.)?$")
 m = motif.match("Je n'arrive pas à joindre GitHub pour le moment. Réessayez plus tard.")

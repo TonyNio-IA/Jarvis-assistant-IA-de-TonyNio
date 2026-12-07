@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 """Essai 1.76 : erreur exacte des outils de Claude dans le rapport, Git Bash dans le matériel, consigne anti fausses confirmations.
 Hors ligne : rien n'est envoyé, rien n'est lancé."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import os, sys, tempfile
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if not os.path.isfile(os.path.join(RACINE, "jarvis_claude.py")):
-    RACINE = r"C:\Jarvis"
+    RACINE = _RACINE
 sys.path.insert(0, RACINE)
 os.environ.setdefault("JARVIS_DOSSIER_DONNEES", tempfile.mkdtemp())
 

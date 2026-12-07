@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 """Le son enregistré par l'application Android (AAC dans un fichier MP4, 16 kHz) est-il bien lu par la tablette ?
 Un son d'une seconde est fabriqué dans ce format, puis décodé comme une vraie demande. Rien n'est gardé."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import io
 import os
 import sys
 
-sys.path.insert(0, r"C:\Jarvis")
-os.chdir(r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
+os.chdir(_RACINE)
 sys.stdout.reconfigure(encoding="utf-8")
 import av
 import numpy as np

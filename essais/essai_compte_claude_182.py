@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """1.82 : l'état du compte Claude part dans les rapports, en un mot, sans rien du compte lui-même."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import sys, types
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 sys.stdout.reconfigure(encoding="utf-8")
 import jarvis_rapports as R
 ok = ko = 0

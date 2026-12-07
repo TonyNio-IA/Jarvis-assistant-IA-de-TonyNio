@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """Essai 1.86 : les demandes ratées vues dans les rapports du 01/12/2026, rejouées dans le bac à sable.
 Vérifie aussi que Gemini / l'IA locale ne peuvent plus prétendre avoir agi (« Je m'en occupe immédiatement »)."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import json, os, subprocess, sys, tempfile
 sys.stdout.reconfigure(encoding="utf-8")
 ICI = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 ok = ko = 0
 
 
@@ -59,7 +61,7 @@ def simple(s):
 with tempfile.TemporaryDirectory() as tmp:
     entree, sortie = os.path.join(tmp, "p.txt"), os.path.join(tmp, "r.json")
     open(entree, "w", encoding="utf-8").write("\n".join(p for p, _ in CAS))
-    subprocess.run([sys.executable, (os.path.join(ICI, "bac_a_sable.py") if os.path.exists(os.path.join(ICI, "bac_a_sable.py")) else r"C:\Jarvis\tests\bac_a_sable.py"), entree, sortie], capture_output=True, timeout=900)
+    subprocess.run([sys.executable, (os.path.join(ICI, "bac_a_sable.py") if os.path.exists(os.path.join(ICI, "bac_a_sable.py")) else os.path.join(_RACINE, "tests", "bac_a_sable.py")), entree, sortie], capture_output=True, timeout=900)
     res = json.load(open(sortie, encoding="utf-8"))
 for (phrase, attendu), r in zip(CAS, res):
     rep = simple(r["reponse"])

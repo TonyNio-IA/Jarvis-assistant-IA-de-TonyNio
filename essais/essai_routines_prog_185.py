@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 """Essai des routines programmees (1.85) : comprehension, confirmation, declenchement, profils, garde-fous."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import datetime
 import os
 import sys
 import tempfile
 import time
 
-sys.path.insert(0, "C:/Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_routines as R
 import jarvis_routines_prog as P
 

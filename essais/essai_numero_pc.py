@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """Essai du numéro anonyme lié au PC (1.63) : aucun envoi réseau, dossier temporaire, vrais réglages intacts."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import json
 import os
 import re
@@ -7,7 +9,7 @@ import sys
 import tempfile
 
 sys.stdout.reconfigure(encoding="utf-8")
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_rapports as r  # noqa: E402
 
 erreurs = []

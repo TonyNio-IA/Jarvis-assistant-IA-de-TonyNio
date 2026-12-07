@@ -1,5 +1,7 @@
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import sys, os, json, tempfile, shutil, hashlib, zipfile, socket
-sys.path.insert(0, r"C:\Jarvis"); os.chdir(r"C:\Jarvis")
+sys.path.insert(0, _RACINE); os.chdir(_RACINE)
 socket.socket.bind = lambda *a, **k: None; socket.socket.listen = lambda *a, **k: None
 def h(p): return hashlib.sha256(open(p, "rb").read()).hexdigest()[:10] if os.path.exists(p) else None
 perso = ("memoire.json", "notes.txt", "profils.json", "reglages_voix.json", "apparence.json", "preferences.json", "rappels.json")

@@ -2,6 +2,8 @@
 """Essai des profils de la tablette (jarvis_tablette) : codes, sessions, couleurs, applications et recherches lancées
 sans Claude, historique, voix reconnue, application Android proposée. Profils inventés, réglages dans un dossier
 temporaire, faux Claude : ni réseau, ni quota, ni fichier personnel touché."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import json
 import os
 import ssl
@@ -12,8 +14,8 @@ import types
 import urllib.error
 import urllib.request
 
-sys.path.insert(0, r"C:\Jarvis")
-os.chdir(r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
+os.chdir(_RACINE)
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:

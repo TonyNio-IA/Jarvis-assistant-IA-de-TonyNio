@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """Essais automatiques de la 1.65 (sans toucher aux vrais fichiers de Jarvis : tout se passe dans un dossier temporaire)."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import io, json, os, shutil, sys, tempfile, time, types
-sys.path.insert(0, r"C:\Jarvis")
-os.chdir(r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
+os.chdir(_RACINE)
 resultats = []
 
 

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Essai 1.68 : le bloc « ecoute » des rapports (le micro capte-t-il ? « Jarvis » est-il reconnu ?).
 Tout se passe dans un dossier provisoire : ni le vrai journal, ni les vrais réglages, ni le dépôt Google."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import json
 import os
 import re
@@ -10,7 +12,7 @@ import time
 
 TMP = tempfile.mkdtemp(prefix="jarvis-essai-ecoute-")
 os.environ["JARVIS_JOURNAL_ESSAI"] = os.path.join(TMP, "journal.jsonl")
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_rapports as jr  # noqa: E402
 
 jr.JOURNAL = os.path.join(TMP, "journal.jsonl")
@@ -147,7 +149,7 @@ jr.noter("incompris", texte="essai", raison="trop court")
 verifie("un rapport sans écoute part comme avant", jr.envoyer_rapport() is True and envois[-1]["ecoute"] == {})
 
 print("--- 5. Les branchements dans jarvis_claude.py")
-source = open(r"C:\Jarvis\jarvis_claude.py", encoding="utf-8").read()
+source = open(os.path.join(_RACINE, "jarvis_claude.py"), encoding="utf-8").read()
 for nom, motif in [
     ("chaque morceau de son de la veille est compté", r'rapport\("ecoute_bloc", BLOC_AUDIO / SAMPLE_RATE, niveau_micro, micro_coupe\)'),
     ("chaque phrase entendue est comptée, sans ses mots", r'print\("Entendu :", phrase\)\s+rapport\("ecoute", "phrase"\)'),
@@ -159,7 +161,7 @@ for nom, motif in [
     verifie(nom, re.search(motif, source) is not None)
 verifie("aucun compteur ne reçoit le texte entendu",
         not re.search(r'rapport\("ecoute(_bloc)?",[^)\n]*(phrase\b(?!")|demande|texte|precise)', source))
-ui = open(r"C:\Jarvis\jarvis_rapports_ui.py", encoding="utf-8").read()
+ui = open(os.path.join(_RACINE, "jarvis_rapports_ui.py"), encoding="utf-8").read()
 verifie("la fenêtre des rapports dit que ces compteurs sont envoyés", "des compteurs, jamais vos paroles" in ui)
 
 # vitesse : appelé dix fois par seconde dans la boucle d'écoute

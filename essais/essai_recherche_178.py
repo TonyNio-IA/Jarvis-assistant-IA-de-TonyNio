@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """1.78 : recherche locale dans les rappels et la mission (jarvis_recherche_locale), avec de faux rappels et une fausse mission."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import datetime, sys, time
-sys.path.insert(0, r"C:\Jarvis\tests"); sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, os.path.join(_RACINE, "tests")); sys.path.insert(0, _RACINE)
 import jarvis_recherche_locale as R
 import bac_a_sable as b
 n = e = 0

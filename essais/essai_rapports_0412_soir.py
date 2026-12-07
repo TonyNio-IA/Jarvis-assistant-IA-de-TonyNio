@@ -19,6 +19,9 @@ except Exception:
 
 import jarvis_actions_ia as A
 import jarvis_box as B
+import jarvis_config as _config
+with open(_config.chemin("box.json"), "w", encoding="utf-8") as _f:   # 05/12 : départ sans box connue (la copie
+    _f.write("{}")                                                    # provisoire reprenait sinon celle du PC)
 import jarvis_conversation as CV
 import jarvis_demandes0412 as D
 

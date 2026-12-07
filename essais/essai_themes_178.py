@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """1.78 : thèmes par défaut + « Mes thèmes » (jarvis_extras), sur un faux fichier apparence.json."""
+import os
+_RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import json, os, sys, tempfile, types
-sys.path.insert(0, r"C:\Jarvis")
+sys.path.insert(0, _RACINE)
 import jarvis_extras as X
 n = e = 0
 def ok(c, nom):
