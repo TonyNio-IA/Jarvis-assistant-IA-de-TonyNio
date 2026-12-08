@@ -211,8 +211,9 @@ verifie("à la fin du mode jeu : le salut et le point du jour reviennent dans la
 verifie("jarvis_claude : la file passe par _prochaine_parole (micro et sans micro)",
         SC.count("suivant = _prochaine_parole() if not point_pret.empty() else None") == 2
         and "texte, erreur = point_pret.get()" not in SC)
-verifie("jarvis_claude : mise à jour forcée retenue pendant le mode jeu (2 endroits)",
-        SC.count("point_pret.empty() and not _mode_jeu_actif()") == 2)
+# P2 (08/12/2026) : le préavis d'une minute est lui aussi retenu pendant le mode jeu (2 endroits x 2)
+verifie("jarvis_claude : mise à jour forcée et son préavis retenus pendant le mode jeu (2 endroits)",
+        SC.count("point_pret.empty() and not _mode_jeu_actif()") == 4)
 verifie("jarvis_claude : annonce de mise à jour retenue", "and not _mode_jeu_actif() and jarvis_maj.a_annoncer()" in SC)
 verifie("jarvis_claude : pas d'écoute de suite en mode jeu", "if not attend_reponse and _mode_jeu_actif():" in SC)
 verifie("jarvis_claude : pas de question ni d'astuce après une réponse", "if _mode_jeu_actif():                        # 2.04" in SC)

@@ -24,6 +24,10 @@ verifier("forcée : aucune attente juste après le démarrage", m.calme_requis()
 m.DEMARRAGE -= 10 * 60
 verifier("forcée : 20 s de veille ensuite", m.calme_requis() == 20)
 verifier("forcée : en attente", m.forcee_en_attente())
+# P2 (08/12/2026) : hors démarrage, la mise à jour forcée est annoncée une minute avant (« dis attends »)
+verifier("forcée : pas d'installation sans préavis", not m.forcee_a_installer())
+verifier("forcée : préavis dit une fois", bool(m.preavis_a_dire()) and m.preavis_a_dire() is None)
+m._preavis_le -= m.PREAVIS_S + 1
 verifier("forcée : 1er essai accordé", m.forcee_a_installer() and m.premier_essai_forcee())
 verifier("forcée : pas deux essais à la fois", not m.forcee_a_installer())
 m._telechargement_rate = True
