@@ -180,6 +180,11 @@ def _commande_ville(brut):
     nom, indice = _separer_indice(nom)           # « Saint-Martin, dans la Manche » : la ville et son département
     if (not nom and not code) or len(nom.split()) > 5 or len(indice.split()) > 6:
         return None
+    # 08/12/2026 (bilan des conversations) : des villes enregistrées « La Maison », « Ok »... Ce ne sont pas des villes.
+    if not code and re.fullmatch(r"(?:la |le |l'|à la |a la |chez )?(?:maison|moi|nous|ici|ok|okay|oui|non|rien|pas|bien|"
+                                 r"là|la|quoi|ça|ca|bon|d'accord|dacord|merci|bonjour|salut|jarvis|nulle part)",
+                                 _sans_accents(nom).lower().strip()):
+        return f"« {nom} » n'est pas une ville. Dis-moi le nom de ta ville, par exemple : ma ville est Toulouse."
     choix = None
     for essai in range(2):                       # 1.85 : un service en ligne qui hoquette est réessayé une fois
         try:
@@ -196,6 +201,18 @@ def _commande_ville(brut):
         return f"Plusieurs communes ont le code postal {code}. Dis-moi aussi le nom de la ville, par exemple : ma ville est Toulouse, 31000."
     if not choix:
         return _VILLE_INCONNUE + f"Je ne trouve pas la ville {nom}. Redis-la-moi, par exemple : ma ville est Toulouse."
+    # 08/12/2026 (bilan des conversations : « Papouasie » enregistré après une phrase mal entendue) : une ville trouvée
+    # hors des pays francophones proches, sans code postal, est d'abord confirmée.
+    if not code and (choix.get("country_code") or "").upper() not in ("FR", "BE", "CH", "LU", "MC", "CA", "RE", "GP", "MQ",
+                                                                       "GF", "YT", "NC", "PF", "PM", "BL", "MF", "WF"):
+        pays = ", ".join(x for x in (choix.get("admin1"), choix.get("country")) if x)
+        demander_confirmation(lambda: _enregistrer_ville(choix))
+        return f"J'ai trouvé {choix['name']}" + (f", {pays}" if pays else "") + ". C'est bien ta ville ? Dis oui."
+    return _enregistrer_ville(choix)
+
+
+def _enregistrer_ville(choix):
+    global VILLE_DEFAUT, VILLE_PRECISION
     with open(FICHIER_VILLE, "w", encoding="utf-8") as f:
         f.write(f"{choix['name']};{choix['latitude']:.4f};{choix['longitude']:.4f}\n"
                 + (f"\n{LIEUX_CONNUS}\n" if LIEUX_CONNUS else ""))     # les lieux notés en 3e ligne sont gardés
@@ -231,7 +248,7 @@ def _commande_meteo(t, brut):
     # Demande composée (« ouvre Chrome et cherche la météo ») : pour Claude
     if re.search(r"\b(ouvre|lance|cherche|recherche|site|page)\b", t):
         return None
-    # Demandes plus fines (semaine, week-end, ce soir, un jour précis...) : pour Claude
+    # Demandes plus fines (semaine, week-end, ce soir, un jour précis...) : jarvis_local._meteo, puis Claude
     if re.search(r"\b(semaine|week|weekend|soir|nuit|matin|midi|heures?|" + "|".join(JOURS) + r")\b", t):
         return None
     jour = 2 if re.search(r"après[- ]demain", t) else 1 if "demain" in t else 0
@@ -311,6 +328,14 @@ def _commande_volume(t):
         t = "baisse le son"
     elif re.search(r"\b(?:son|volume)\b.*\b(?:trop (?:faible|bas)|pas assez fort)\b", t):
         t = "monte le son"
+    # 08/12/2026 (demandé par TonyNio) : « la voix est trop basse », « monte ta voix », « ta voix est trop forte »
+    # partaient à l'IA : c'est le volume auquel Jarvis parle.
+    elif re.search(r"\b(?:la |ta |votre )?voix\b.{0,15}\b(?:trop (?:basse|faible|douce)|pas assez forte|(?:trop )?faible)\b"
+                   r"|\b(?:monte|augmente|hausse)[sz]? (?:ta|la|votre) voix\b|\bparle(?:s|z)? (?:un peu )?plus haut\b", t):
+        t = "monte le son"
+    elif re.search(r"\b(?:la |ta |votre )?voix\b.{0,15}\btrop (?:forte|haute)\b"
+                   r"|\b(?:baisse|diminue)[sz]? (?:ta|la|votre) voix\b|\bparle(?:s|z)? (?:un peu )?moins haut\b", t):
+        t = "baisse le son"
     if not re.search(r"\b(son|volume|sourdine|muet)\b", t):
         return None
     if len(t.split()) > 16:          # une longue phrase mal entendue ne doit pas toucher au volume
@@ -850,11 +875,28 @@ def _prechauffer():
     """Le premier « ouvre … » après le démarrage était lent sur un petit PC (5 s sur un Celeron) : le navigateur de
     Windows, les raccourcis du menu Démarrer et la liste du Store sont lus d'avance, en arrière-plan."""
     for etape in (jarvis_web.navigateur_par_defaut, _menu_demarrer, applications_connues, _applications_store,
-                  preparer_programmes):
+                  preparer_programmes, _prechauffer_reponses):
         try:
             etape()
         except Exception as erreur:
             print("Préparation des applications :", type(erreur).__name__, erreur)
+
+
+def _prechauffer_reponses():
+    """P1 (08/12/2026, PC 1716b1 : première réponse sans assistant en 27,5 s, les suivantes en 0,2 s) : ce que la
+    première demande « pour l'IA » charge (recherche, Wikipédia, assistants, liste des fenêtres) est préparé d'avance,
+    en arrière-plan. Lecture seule : rien n'est ouvert, rien n'est envoyé."""
+    for nom in ("jarvis_recherche", "jarvis_wikipedia", "jarvis_assistants", "jarvis_rapports_ui", "jarvis_demandes",
+                "jarvis_demandes175", "jarvis_caractere", "jarvis_parole", "jarvis_regles", "jarvis_modules"):
+        try:
+            __import__(nom)
+        except Exception as erreur:
+            print("Préparation des réponses :", nom, type(erreur).__name__)
+    try:
+        import jarvis_fenetres
+        jarvis_fenetres.contexte()
+    except Exception as erreur:
+        print("Préparation des réponses : fenêtres", type(erreur).__name__)
 
 
 def precharger_applications(delai=25):
@@ -1255,6 +1297,8 @@ def _commande_musique_adulte(t):
         t = re.sub(r"^\W*(mais|mes|mai|m'est|les)\b", "mets", t)
     if not re.match(r"\W*(mets|mets-moi|met|mettre|joue|joue-moi|jouer|lance|passe|passe-moi)\b", t):
         return None
+    # 08/12/2026 : la reconnaissance vocale écrit souvent « mets moi » sans trait d'union
+    t = re.sub(r"^(\W*)(mets|joue|passe)\s+moi\b", r"\1\2-moi", t)
     # 07/12/2026 : « mets les infos », « mets les impôts », « mets tout en standby », « mets les couleurs de Vice City »
     # ne sont pas de la musique (vidéos lancées au hasard, vues dans les conversations).
     if re.search(_PAS_DE_MUSIQUE, t) and not re.search(_MOTS_MUSIQUE_SURS, t):
@@ -1308,6 +1352,10 @@ def _commande_musique_adulte(t):
         recherche = "générique " + generique.group(1).strip()
     if recherche in ("musique", "musiques", "de musique", "les musiques"):
         recherche = ""
+    # 08/12/2026 (bilan des conversations) : « mets la vidéo » sans dire laquelle lançait « musique du moment » :
+    # Jarvis demande laquelle au lieu de lancer n'importe quoi.
+    if not recherche and re.search(r"\b(?:vid[ée]os?|clips?|film)\b", t) and not re.search(r"\bmusiques?\b", t):
+        return "Quelle vidéo veux-tu ? Par exemple : mets une vidéo de recettes de crêpes."
     precise = bool(recherche)
     try:
         video = _youtube(recherche or MUSIQUE_PAR_DEFAUT)
@@ -1509,12 +1557,46 @@ def _commande_message_createur(t, brut):
     return "Oui, je t'écoute."
 
 
+_derniere_locale = {"texte": "", "quand": 0.0}      # P3 : la dernière commande faite par Jarvis seul
+
+
+def _refaire_corrige(corrige, annoncer=None):
+    """P3 : « non, douze » juste après une commande. Minuteur : il est remplacé (jamais deux minuteurs), seulement
+    pour une nouvelle durée. Volume, côté de l'écran... : la commande corrigée est refaite (sans risque de doublon)."""
+    if re.search(r"\b(?:minuteurs?|rappelle|rappels?|pr[ée]viens|compte [àa] rebours|r[ée]veille|alarmes?)\b", corrige, re.I):
+        duree = None
+        for m in re.finditer(r"\d+(?:[.,]\d+)?\s*(?:minutes?|mn|min|secondes?|sec|heures?|h)\b", corrige, re.I):
+            duree = m.group(0)
+        if not duree:
+            return None
+        return _commande_correction_minuteur(_propre("non " + duree))
+    return commande_instantanee([corrige], annoncer)
+
+
 def commande_instantanee(textes, annoncer=None):
     """Comme _commande_instantanee, avec le suivi de la conversation : « et demain ? » juste après la date ou la
     météo devient la demande complète (voir jarvis_comprendre.suivi)."""
     if dictee_createur_en_attente():             # « Oui, je t'écoute. » : cette phrase est le message
         return _suite_dictee_createur(textes)
     textes = jarvis_comprendre.suivi(textes, _propre) or textes
+    if getattr(_PROFONDEUR, "n", 0) == 0:          # P3 : se reprendre en parlant (voir jarvis_reprise)
+        try:
+            import jarvis_reprise
+            textes = [jarvis_reprise.dans_la_phrase(x) if x else x for x in textes]
+            corrige = jarvis_reprise.apres_coup(next((b for b in textes if b), ""), _derniere_locale.get("texte"),
+                                                _derniere_locale.get("quand"))
+            if corrige:
+                reponse = _refaire_corrige(corrige, annoncer)
+                if reponse:
+                    _derniere_locale.update(texte=corrige, quand=time.time())
+                    try:                           # le caractère (et le vouvoiement), comme les autres réponses
+                        import jarvis_caractere
+                        reponse = jarvis_caractere.habiller(reponse)
+                    except Exception as erreur:
+                        print("Caractère :", erreur)
+                    return reponse
+        except Exception as erreur:
+            print("Reprise :", type(erreur).__name__, erreur)
     textes_dits = list(textes)
     textes = jarvis_apprentissage.reecrire(textes)          # Jarvis 2 : les phrases apprises toutes seules
     DERNIER_MODULE["nom"] = ""
@@ -1534,6 +1616,8 @@ def commande_instantanee(textes, annoncer=None):
             print("Apprentissage :", erreur)
     if reponse and not DERNIER_MODULE["nom"]:
         DERNIER_MODULE["nom"] = "commandes"
+    if _PROFONDEUR.n == 0:                         # P3 : « non, douze » dans les 20 s corrige cette commande
+        _derniere_locale.update(texte=next((b for b in textes if b), "") if reponse else "", quand=time.time())
     try:                                           # historique des actions (« qu'est-ce que tu as fait ? »)
         import jarvis_permissions
         brut = next((b for b in textes if b), "")
@@ -1715,6 +1799,9 @@ def _commande_instantanee(textes, annoncer=None):
             ensemble = _informations_ensemble(t, brut)
             if ensemble:
                 return ensemble
+            reponse = jarvis_maj.rassurer(t)              # P2 : « ta mise à jour va couper mon jeu ? », « attends »
+            if reponse:
+                return reponse
             reponse = (__import__("jarvis_regles").commande(t, demander_confirmation)   # « ne clique jamais dans… » (1.74)
                        or __import__("jarvis_regles").refus_local(t)                  # une demande qu'une règle interdit
                        or __import__("jarvis_jeux").commande(t))                      # « oui, je prends le risque »
@@ -1907,6 +1994,16 @@ def _commande_instantanee(textes, annoncer=None):
                 return reponse
         except Exception as erreur:
             print("Nom d'application seul :", erreur)
+    # 08/12/2026 (bilan des conversations) : sans IA, un mot isolé que rien n'a compris (« caca », « Philips Philips »)
+    # reçoit une réponse courte au lieu du long message sur Claude ou d'une recherche Google
+    if not confirmation_en_attente():
+        try:
+            reponse = __import__("jarvis_faits").bruit(_propre(textes[0] if textes else ""))
+            if reponse:
+                DERNIER_MODULE["nom"] = "bruit_court"
+                return reponse
+        except Exception as erreur:
+            print("Mot isolé :", erreur)
     # Jarvis installé sans Claude : une question qu'il ne sait pas traiter est proposée en recherche Google
     for brut in textes:
         if brut:

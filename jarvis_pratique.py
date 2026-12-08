@@ -568,9 +568,11 @@ def _commande_liste(t):
 
 # ---------- Aide ----------
 
-_AIDE = re.compile(r"\b(qu'est-ce que tu sais faire|que sais-tu faire|tu sais faire quoi|qu'est-ce que tu peux faire|"
-                   r"que peux-tu faire|tu peux faire quoi|quelles sont tes commandes|liste de tes commandes|"
-                   r"comment (?:on |je )?t'utiliser|à quoi tu sers|a quoi tu sers)\b")
+# 08/12/2026 (bilan des conversations) : « qu'est ce que tu sais faire » (sans trait d'union) n'était pas reconnu.
+_AIDE = re.compile(r"\b(qu'?est[- ]?ce que tu (?:sais|peux) faire|que sais[- ]tu faire|tu sais faire quoi|"
+                   r"que peux[- ]tu faire|tu peux faire quoi|quelles sont tes (?:commandes|fonctions|capacit[ée]s)|"
+                   r"liste de tes commandes|comment (?:on |je )?t'utiliser|à quoi tu sers|a quoi tu sers|"
+                   r"tu fais quoi comme (?:trucs?|choses?)|qu'est[- ]ce que tu fais comme (?:trucs?|choses?))\b")
 
 
 def _claude_installe():

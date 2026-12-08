@@ -31,7 +31,7 @@ FICHIERS = (
 DOSSIERS = ("profils", "tele", "mot_appel", "tablette")       # voix des profils, télés, mot d'appel, tablette
 # Écrits par Jarvis mais PAS personnels (états passagers, caches, journaux d'envoi) : ni gardés ni sauvegardés.
 # Un essai exige que chaque fichier écrit par Jarvis soit dans FICHIERS ou ici : un nouveau fichier oblige à choisir.
-PASSAGERS = ("annonces_historique.json", "annonces_vues.json", "astuce_ia.txt", "astuce_voix.json",
+PASSAGERS = ("annonces_historique.json", "annonces_vues.json", "astuce_ia.txt", "astuce_voix.json", "messages_dits.json", "parakeet_suivi.json",
              "ateliers_en_cours.json", "chat_assistance.json", "disque.json", "jarvis_en_vie.txt",
              "mise_a_jour_echecs.json", "nom_appel_demande.json", "obsidian_auto.json", "rapports_journal.jsonl",
              "reseau_max.txt", "retour_version.json", "signature_refusee.json", "taches_fond.json",

@@ -65,5 +65,17 @@ def commande(t, teles_seulement=False):
     for motif, cle, nom in (TELES if teles_seulement else TELES + AUTRES):
         if motif.search(t):
             _noter(cle)
-            return f"Je ne sais pas encore piloter {nom}. Je le note pour une prochaine version."
+            return f"Je ne sais pas encore piloter {nom}." + _suite_rapport()
     return None
+
+
+def _suite_rapport():
+    """08/12/2026 (bilan des conversations, « fausses promesses ») : on ne dit « c'est noté » que si c'est vrai, c'est-à-dire
+    si les rapports partent vers le créateur."""
+    try:
+        import jarvis_rapports
+        if jarvis_rapports.niveau() in ("technique", "complet"):
+            return " C'est noté dans mon rapport pour mon créateur."
+    except Exception:
+        pass
+    return ""

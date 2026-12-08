@@ -7,8 +7,10 @@ Pourquoi : Whisper « base » se trompait sur un mot sur trois (mesuré sur les 
 Le modèle (640 Mo) est téléchargé une seule fois, en arrière-plan ; tant qu'il n'est pas prêt, ou s'il ne peut pas
 tourner sur ce PC, Jarvis garde Whisper : rien ne change pour la personne.
 config.json : "parakeet": false pour revenir à Whisper."""
+import json
 import os
 import re
+import shutil
 import threading
 import time
 
@@ -27,6 +29,142 @@ modele = None
 etat = {"message": "pas encore chargé", "duree_chargement": None}
 _verrou = threading.Lock()
 
+# ---------- P5 (08/12/2026) : suivre le téléchargement ----------
+# Vu au Centre le 08/12 : sur 7 PC en 2.07, le journal s'arrêtait sur « Parakeet : téléchargement de
+# encoder-model.int8.onnx. », sans erreur ni « prête », parfois plus de 12 h après. Le téléchargement est maintenant fait
+# par Jarvis lui-même : l'avancée (Mo reçus) est notée, un téléchargement coupé REPREND où il s'était arrêté (fichier
+# « .part »), un délai d'attente évite de rester bloqué, et la raison d'un échec est dite simplement (rapports, signal).
+ADRESSE = "https://huggingface.co/{depot}/resolve/main/{fichier}"
+TOTAL_MO = 640                   # taille approximative des quatre fichiers (pour dire « 320 Mo sur ~640 »)
+DELAI_RESEAU = 45                # secondes sans rien recevoir avant d'abandonner un essai
+MORCEAU = 1 << 20
+ESSAIS_PAR_DEMARRAGE = 3
+ATTENTES = (30, 180)             # secondes entre deux essais du même démarrage
+PLACE_MINIMUM = 900 * 1024 * 1024
+FICHIER_SUIVI = jarvis_config.chemin("parakeet_suivi.json")
+compteurs = {"parakeet": 0, "whisper": 0}     # demandes retranscrites depuis le démarrage (un nombre, jamais le texte)
+
+
+def _suivi():
+    try:
+        with open(FICHIER_SUIVI, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _noter_suivi(**champs):
+    try:
+        d = _suivi()
+        d.update(champs)
+        os.makedirs(os.path.dirname(FICHIER_SUIVI), exist_ok=True)
+        with open(FICHIER_SUIVI + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        os.replace(FICHIER_SUIVI + ".tmp", FICHIER_SUIVI)
+    except Exception:
+        pass
+
+
+def compter(qui):
+    """Une demande retranscrite par « parakeet » ou par « whisper » (pour le bloc « Écoute » des rapports)."""
+    try:
+        compteurs[qui] = compteurs.get(qui, 0) + 1
+    except Exception:
+        pass
+
+
+def raison_echec(erreur):
+    """La raison d'un échec, en mots simples (jamais d'adresse ni de chemin de dossier)."""
+    import socket
+    import ssl
+    import urllib.error
+    texte = f"{type(erreur).__name__} {erreur}".lower()
+    if isinstance(erreur, urllib.error.HTTPError):
+        return f"site injoignable (erreur {erreur.code})"
+    if isinstance(erreur, (socket.timeout, TimeoutError)) or "timed out" in texte or "délai" in texte:
+        return "trop lent (délai dépassé)"
+    if isinstance(erreur, ssl.SSLError) or "certificate" in texte or "ssl" in texte:
+        return "certificat refusé (antivirus ou proxy ?)"
+    if isinstance(erreur, PermissionError):
+        return "accès refusé (antivirus ?)"
+    if isinstance(erreur, OSError) and getattr(erreur, "errno", None) == 28 or "no space" in texte or "disque plein" in texte:
+        return "disque plein"
+    raison = getattr(erreur, "reason", None)
+    if isinstance(raison, socket.gaierror) or "getaddrinfo" in texte or "name or service" in texte:
+        return "pas d'Internet (site introuvable)"
+    if isinstance(raison, (ConnectionResetError, ConnectionAbortedError)) or "reset" in texte or "aborted" in texte:
+        return "connexion coupée"
+    if isinstance(raison, ConnectionRefusedError) or "refused" in texte:
+        return "connexion refusée (pare-feu ?)"
+    if "interrompu" in texte or "incomplete" in texte:
+        return "téléchargement interrompu"
+    return "erreur " + type(erreur).__name__
+
+
+def _mo(octets):
+    return int(round(octets / (1024 * 1024)))
+
+
+def _deja_recu():
+    """Octets déjà sur le disque : fichiers finis et morceaux « .part »."""
+    total = 0
+    for f in FICHIERS:
+        for chemin in (os.path.join(DOSSIER, f), os.path.join(DOSSIER, f + ".part")):
+            try:
+                total += os.path.getsize(chemin)
+            except OSError:
+                pass
+    return total
+
+
+def _avancee(recu_total):
+    mo = _mo(recu_total)
+    etat["recu_mo"] = mo
+    etat["message"] = f"téléchargement {mo}/{TOTAL_MO} Mo"
+    if mo - etat.get("_dernier_mo_dit", -1000) >= 64:            # dans le journal : tous les 64 Mo
+        etat["_dernier_mo_dit"] = mo
+        print(f"Parakeet : {mo} Mo reçus sur ~{TOTAL_MO}.")
+        _noter_suivi(recu_mo=mo, maj=time.time())
+
+
+def _telecharger_un(f):
+    """Télécharge un fichier, en reprenant le morceau « .part » s'il existe. Lève une erreur en cas d'échec."""
+    import urllib.error
+    import urllib.request
+    final = os.path.join(DOSSIER, f)
+    part = final + ".part"
+    deja = os.path.getsize(part) if os.path.exists(part) else 0
+    entetes = {"User-Agent": "Jarvis-assistant (Parakeet)"}
+    if deja:
+        entetes["Range"] = f"bytes={deja}-"
+    requete = urllib.request.Request(ADRESSE.format(depot=DEPOT, fichier=f), headers=entetes)
+    try:
+        reponse = urllib.request.urlopen(requete, timeout=DELAI_RESEAU)
+    except urllib.error.HTTPError as erreur:
+        if erreur.code == 416 and deja:              # le morceau était déjà complet
+            os.replace(part, final)
+            return
+        raise
+    with reponse:
+        if deja and reponse.status != 206:           # le site ne reprend pas : on repart de zéro pour ce fichier
+            deja = 0
+        plage = re.search(r"/(\d+)", reponse.headers.get("Content-Range") or "")
+        total = int(plage.group(1)) if plage else deja + int(reponse.headers.get("Content-Length") or 0)
+        autres = _deja_recu() - (os.path.getsize(part) if os.path.exists(part) else 0)
+        recu = deja
+        with open(part, "ab" if deja else "wb") as sortie:
+            while True:
+                bloc = reponse.read(MORCEAU)
+                if not bloc:
+                    break
+                sortie.write(bloc)
+                recu += len(bloc)
+                _avancee(autres + recu)
+    if total and recu < total:
+        raise IOError(f"téléchargement interrompu ({_mo(recu)} Mo sur {_mo(total)})")
+    os.replace(part, final)
+
 
 def actif():
     return jarvis_config._lu.get("parakeet", True) is not False
@@ -41,12 +179,78 @@ def present():
 
 
 def _telecharger():
-    from huggingface_hub import hf_hub_download
+    """Télécharge les fichiers qui manquent ; jusqu'à 3 essais par démarrage (les suivants reprennent où le précédent
+    s'est arrêté). Lève la dernière erreur si rien n'a marché."""
     os.makedirs(DOSSIER, exist_ok=True)
-    for f in FICHIERS:
-        if not os.path.isfile(os.path.join(DOSSIER, f)):
-            print(f"Parakeet : téléchargement de {f}…")
-            hf_hub_download(repo_id=DEPOT, filename=f, local_dir=DOSSIER)
+    suivi = _suivi()
+    if not suivi.get("debut"):
+        _noter_suivi(debut=time.time())
+    derniere = None
+    for essai in range(ESSAIS_PAR_DEMARRAGE):
+        if essai:
+            time.sleep(ATTENTES[min(essai - 1, len(ATTENTES) - 1)])
+        try:
+            libre = shutil.disk_usage(DOSSIER).free
+            if libre + _deja_recu() < PLACE_MINIMUM:
+                raise OSError(28, "disque plein")
+            for f in FICHIERS:
+                if not os.path.isfile(os.path.join(DOSSIER, f)):
+                    print(f"Parakeet : téléchargement de {f}.")
+                    _telecharger_un(f)
+            _noter_suivi(recu_mo=_mo(_deja_recu()), raison="", termine_le=time.time())
+            return
+        except Exception as erreur:
+            derniere = erreur
+            raison = raison_echec(erreur)
+            essais = int(_suivi().get("essais_rates", 0)) + 1
+            etat["raison"] = raison
+            etat["message"] = f"échec : {raison}"
+            _noter_suivi(essais_rates=essais, raison=raison, recu_mo=_mo(_deja_recu()), maj=time.time())
+            print(f"Parakeet : échec du téléchargement ({raison}), essai {essais}. "
+                  f"{_mo(_deja_recu())} Mo déjà reçus : la suite reprendra où elle s'est arrêtée.")
+            if raison == "disque plein":
+                break                                 # inutile de réessayer tout de suite
+    raise derniere
+
+
+def resume_court():
+    """L'état de Parakeet en quelques mots, pour le signal (envoyé par tous les PC, même réglés sur « Rien ») :
+    « prêt », « téléchargement 320/640 Mo », « échec : site injoignable », « désactivé », « chargement »...
+    Rien d'autre : ni chemin, ni nom, ni texte dit."""
+    try:
+        if not actif():
+            return "désactivé"
+        if modele is not None:
+            return "prêt"
+        message = str(etat.get("message") or "")
+        if message.startswith(("téléchargement", "échec", "chargement")):
+            return message[:60]
+        if message.startswith("indisponible"):
+            return "erreur au chargement"
+        if present():
+            return "chargement"
+        recu = _mo(_deja_recu())
+        return f"téléchargement {recu}/{TOTAL_MO} Mo" if recu else "pas encore commencé"
+    except Exception:
+        return "inconnu"
+
+
+def bloc_rapport():
+    """Le bloc « Écoute » des rapports technique et complet : des informations techniques seulement, jamais une phrase
+    de l'utilisateur."""
+    suivi = _suivi()
+    bloc = {"etat": resume_court(), "recu_mo": _mo(_deja_recu()), "total_mo": TOTAL_MO,
+            "essais_rates": int(suivi.get("essais_rates", 0) or 0),
+            "retranscrites": {"parakeet": compteurs.get("parakeet", 0), "whisper": compteurs.get("whisper", 0)}}
+    if suivi.get("debut"):
+        bloc["depuis_h"] = round((time.time() - float(suivi["debut"])) / 3600, 1)
+    if suivi.get("raison"):
+        bloc["raison"] = str(suivi["raison"])[:80]
+    if etat.get("duree_chargement") is not None:
+        bloc["chargement_s"] = etat["duree_chargement"]
+    if str(etat.get("message") or "").startswith("indisponible"):
+        bloc["erreur_chargement"] = re.sub(r"[A-Za-z]:\\[^\s'\"]*", "[dossier]", str(etat["message"]))[:160]
+    return bloc
 
 
 def charger():
@@ -58,7 +262,7 @@ def charger():
     debut = time.time()
     try:
         if not present():
-            etat["message"] = "téléchargement"
+            etat["message"] = f"téléchargement {_mo(_deja_recu())}/{TOTAL_MO} Mo"
             _telecharger()
         etat["message"] = "chargement"
         import onnxruntime as ort
@@ -71,6 +275,7 @@ def charger():
         etat["duree_chargement"] = round(time.time() - debut, 1)
         etat["message"] = "prêt"
         print(f"Reconnaissance précise (Parakeet) prête en {time.time() - debut:.0f} s ({FILS} fils).")
+        _noter_suivi(pret_le=time.time(), raison="")
     except Exception as erreur:
         modele = None
         etat["message"] = f"indisponible : {type(erreur).__name__}: {str(erreur)[:150]}"

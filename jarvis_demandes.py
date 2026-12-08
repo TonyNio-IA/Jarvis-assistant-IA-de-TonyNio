@@ -89,11 +89,13 @@ def musique(s):
 
 # ---------- couleur choisie, sans question ensuite ----------
 
-_COULEUR = re.compile(r"\b(?:couleur|en|theme|teinte)\s+(?:de |du )?(bleue?|verte?|rouge|violet(?:te)?|orange|vice city|iron man|"
-                      r"ocean|foret|aurore|galaxie|graphite)\b|\b(?:mets|met|passe|habille)[- ]toi en "
+# 08/12/2026 (bilan des conversations) : « mets les couleurs de Vice City » et « Mais les couleurs de Vice City » (« mets »
+# mal entendu) partaient à l'IA : « couleurs » au pluriel et « mais / mes » en tête de phrase sont reconnus.
+_COULEUR = re.compile(r"\b(?:couleurs?|en|themes?|teintes?)\s+(?:de |du |d')?(bleue?|verte?|rouge|violet(?:te)?|orange|vice city|"
+                      r"iron man|ocean|foret|aurore|galaxie|graphite)\b|\b(?:mets|met|passe|habille)[- ]toi en "
                       r"(bleue?|verte?|rouge|violet(?:te)?|orange)\b")
 _COULEUR_VERBE = re.compile(r"\b(?:prefere|aime|veux|voudrais|mets|met|passe|choisis|prends|parametre|regle|garde|habille|"
-                            r"change)\w*\b")
+                            r"change)\w*\b|^\W*(?:mais|mes|mai)\s+(?:les |la |le |en )?(?:couleurs?|themes?)\b")
 
 
 _COULEUR_NUE = re.compile(r"\b(?:je veux|je voudrais|veux|voudrais|mets|met|passe|prends|choisis)\s+(?:du |de la |le |la |en )?"

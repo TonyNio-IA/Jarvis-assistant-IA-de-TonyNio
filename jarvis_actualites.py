@@ -12,15 +12,20 @@ import time
 
 _POLI = r"(?:(?:est-ce que |est ce que )?(?:tu peux|peux-tu|peux tu|pourrais-tu|tu pourrais|tu veux bien|veux-tu)\s+)?"
 _VERBE = (r"(?:(?:me |nous )?(?:mettre|mets|mets-moi|met|mais|lire|lis|lis-moi|dire|dis|dis-moi|donner|donne|"
-          r"donne-moi|raconter|raconte|raconte-moi|annoncer|annonce)\s+)?")
-_QUOI = (r"(?:les |des |l'|la |le )?(?:infos?|informations|actualit[ée]s|actus?|nouvelles|titres|"
-         r"journal|flash info|derni[èe]res nouvelles)")
-_FIN = r"(?:\s+(?:du jour|d'aujourd'hui|de (?:ce )?(?:matin|midi|soir)|de la journée|en france|en ce moment|s'il te pla[îi]t|stp))*"
+          r"donne-moi|raconter|raconte|raconte-moi|annoncer|annonce|r[ée]sume|r[ée]sume-moi|fais-moi|fais)\s+)?")
+# 08/12/2026 : « donne-moi les news », « les gros titres », « résume-moi l'actualité », « c'est quoi les infos
+# aujourd'hui », « quoi de neuf dans le monde » (ce dernier donnait les nouveautés de Jarvis).
+_QUOI = (r"(?:les |des |l'|la |le |un |une )?(?:infos?|informations|actualit[ée]s?|actus?|nouvelles|titres|news|"
+         r"gros titres|journal|flash info|point (?:sur l'|de l')actualit[ée]|r[ée]sum[ée] de l'actualit[ée]|"
+         r"derni[èe]res nouvelles)")
+_FIN = (r"(?:\s+(?:du jour|d'aujourd'hui|aujourd'hui|de (?:ce )?(?:matin|midi|soir)|ce (?:matin|soir)|de la journée|"
+        r"du moment|en france|dans le monde|en ce moment|s'il te pla[îi]t|stp))*")
 INFOS = re.compile(r"^\W*(?:jarvis\W+)?(?:bonjour\W+)?" + _POLI + _VERBE + _QUOI + _FIN + r"\W*$")
 QUESTION = re.compile(r"^\W*(?:jarvis\W+)?(?:quelles sont les|c'est quoi les|qu'est-ce qu'il y a (?:comme|dans les)|"
-                      r"quoi de neuf dans les|il y a quoi (?:comme|dans les))\s+" + r"(?:infos?|informations|actualit[ée]s|actus?|nouvelles)"
+                      r"quoi de neuf dans les|il y a quoi (?:comme|dans les))\s+" + r"(?:infos?|informations|actualit[ée]s|actus?|nouvelles|news)"
                       + _FIN + r"\W*$|"   # « quoi de neuf ? » seul : la nouveauté de Jarvis (jarvis_maj), pas les infos
-                      r"^\W*(?:jarvis\W+)?(?:qu'est-ce qui se passe|que se passe-t-il) (?:dans le monde|en france)(?: aujourd'hui)?\W*$")
+                      r"^\W*(?:jarvis\W+)?(?:qu'est-ce qui se passe|que se passe-t-il|quoi de neuf|quoi de nouveau|"
+                      r"qu'est-ce qu'il y a de neuf) (?:dans le monde|en france|dans l'actualit[ée])(?: aujourd'hui)?\W*$")
 NOMBRE = 5
 
 

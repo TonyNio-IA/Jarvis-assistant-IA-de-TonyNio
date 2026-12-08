@@ -46,7 +46,7 @@ DETAIL = ("Rapport technique : les phrases mal comprises, les erreurs, les fonct
           "Avant l'envoi, les textes sont nettoyés : prénoms des profils, ville, adresses mail, numéros de téléphone et "
           "codes sont remplacés. Aucune voix n'est envoyée. Les rapports sont gardés 12 mois, puis effacés.\n\n"
           "Dans tous les cas, un compteur anonyme (un numéro propre à ce PC, sans lien avec vous, la version de Jarvis et de Windows, et le "
-          "type de matériel : processeur, mémoire, carte graphique, portable ou fixe, et depuis la 1.76 deux indicateurs sans texte : le nombre de plantages et si un micro est branché, oui ou non) sert à "
+          "type de matériel : processeur, mémoire, carte graphique, portable ou fixe, et depuis la 1.76 deux indicateurs sans texte : le nombre de plantages et si un micro est branché, oui ou non, et depuis la 2.08 où en est l'installation de l'écoute Parakeet, en quelques mots comme « prête » ou « téléchargement 320/640 Mo ») sert à "
           "compter les utilisateurs ; il se coupe dans les réglages.\n\n"
           "Jarvis peut aussi recevoir des annonces ou des réponses du créateur (Réglages, rubrique « Aide »). "
           "Il ne fait que les lire : rien n'est envoyé, et l'interrupteur s'y trouve.\n\n"

@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.07**
+**Français : [README.md](README.md)** · **Current version: 2.08**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,17 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.08
+
+- **You can correct yourself while speaking**: « mets un minuteur de quinze minutes, non douze » sets a single twelve-minute timer. It also works for the volume and the screen side, and « non, douze » said right after corrects the previous command. « Non merci » changes nothing.
+- **Important update during a game**: Jarvis warns one minute before installing, « attends » postpones it by ten minutes, and it reassures you: its update only touches Jarvis (your game, downloads and windows keep going).
+- **The download of the new listening (Parakeet) no longer gets stuck**: it resumes where it stopped, and Jarvis can tell why it fails (no Internet, full disk, antivirus...).
+- **More requests understood without AI**: the weather for the weekend, the week or a given day, news about a topic or your town, « la voix est trop basse », « qu'est-ce que tu sais faire », « mets moi une vidéo » (Jarvis asks which one).
+- **The AI says accurate things about Jarvis**: no more false promises (« I will note it for the creator ») or wrong information about what Jarvis can do.
+- **More security**: an action requested by the AI after reading a page or a file asks for your approval; so does opening a remote-control program (TeamViewer, AnyDesk...).
+- **The anonymous counter tells whether the new listening installed correctly** (« ready », « downloading 320/640 MB »...), in a few words only: explained on the privacy page.
+- **Everything that was in 2.07.**
 
 ## New in 2.07
 

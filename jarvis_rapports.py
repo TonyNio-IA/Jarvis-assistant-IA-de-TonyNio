@@ -6,7 +6,8 @@ Ce que Jarvis envoie, et quand (le détail est dans docs/confidentialite.md) :
   - Compteur anonyme (tout le monde, désactivable dans les réglages) : un numéro propre à ce PC (l'empreinte,
     à sens unique, de l'identifiant que Windows garde pour la machine ; jamais l'identifiant lui-même),
     la version de Jarvis et celle de Windows, au démarrage puis toutes les heures. Il sert à compter les
-    installations et les utilisateurs actifs. Rien d'autre.
+    installations et les utilisateurs actifs. Depuis la 2.08 : l'état de l'écoute Parakeet en quelques mots
+    (« prête », « téléchargement 320/640 Mo », « échec : site injoignable »). Rien d'autre.
   - Rapport technique (activé par défaut, l'utilisateur peut le couper ou choisir « Complet ») : toutes les heures s'il y a du nouveau, les phrases mal comprises,
     les erreurs, les fonctions utilisées, les temps de réponse, les faux réveils, les demandes refaites ou
     annulées, les demandes confiées à Claude, la qualité du micro, les réglages jamais faits, les assistants de
@@ -1537,6 +1538,11 @@ def construire_rapport():
         rapport["contexte"] = {"erreur": type(erreur).__name__}
     if niveau() == "complet":
         rapport["journal_fin"] = journal_pour_rapport(50)   # 1.85 : les 50 dernières lignes du journal, nettoyées
+    try:                                           # P5 (08/12/2026) : l'écoute (Parakeet), des infos techniques seulement
+        import jarvis_parakeet
+        rapport["parakeet"] = jarvis_parakeet.bloc_rapport()     # (« ecoute » est déjà le bilan du micro, 1.68)
+    except Exception as erreur:
+        rapport["parakeet"] = {"erreur": type(erreur).__name__}
     if ignores:
         rapport["evenements_ignores"] = ignores           # trop nombreux : seuls les plus récents de leur sorte sont là
     if niveau() in ("complet", "technique"):
@@ -1591,6 +1597,11 @@ def _signal():
               "niveau": niveau() + (" + testeur" if valeur("testeur") else "")}
     signal["plantages"] = _plantages[0]       # 1.76 : un nombre, aucun texte d'erreur
     signal["micro_detecte"] = _micro_detecte()  # 1.76 : oui ou non, jamais le nom du micro
+    try:                                   # P5 (08/12/2026) : l'état de Parakeet en quelques mots, pour TOUS les PC
+        import jarvis_parakeet
+        signal["ecoute"] = jarvis_parakeet.resume_court()
+    except Exception:
+        pass
     try:                                   # le type de matériel seulement : rien qui dise qui est la personne
         signal["materiel"] = materiel_du_compteur()
     except Exception:

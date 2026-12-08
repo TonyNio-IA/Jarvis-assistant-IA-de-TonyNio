@@ -17,11 +17,13 @@ Jarvis garde deux choses dans le fichier memoire.json, qui reste sur ce PC
 Ces informations sont données à Claude au début de chaque conversation.
 """
 
+import contextlib
 import datetime
 import difflib
 import json
 import os
 import re
+import shutil
 import threading
 
 import jarvis_config
@@ -407,6 +409,53 @@ def _ecrire_json(chemin, donnees):
     os.replace(provisoire, chemin)
 
 
+def _ecrire_ensemble(ecritures):
+    """08/12/2026 (sécurité S5) : écrit plusieurs fichiers ensemble (mémoire du profil + mémoire du foyer). Tous les
+    fichiers provisoires sont d'abord écrits ; s'il en manque un, rien ne change. Puis ils remplacent les anciens ; si un
+    remplacement échoue, ceux déjà remplacés reviennent à leur version d'avant : les deux mémoires ne divergent jamais."""
+    prets = []
+    try:
+        for chemin, donnees in ecritures:
+            provisoire = chemin + ".tmp"
+            with open(provisoire, "w", encoding="utf-8") as f:
+                json.dump(donnees, f, ensure_ascii=False, indent=1)
+            prets.append((chemin, provisoire))
+    except Exception:
+        for _c, p in prets:
+            with contextlib.suppress(OSError):
+                os.remove(p)
+        raise
+    faits_ok = []
+    sauvegarde = None
+    try:
+        for chemin, provisoire in prets:
+            sauvegarde = None
+            if os.path.exists(chemin):
+                sauvegarde = chemin + ".avant"
+                shutil.copy2(chemin, sauvegarde)
+            os.replace(provisoire, chemin)
+            faits_ok.append((chemin, sauvegarde))
+            sauvegarde = None
+    except Exception:
+        if sauvegarde:                     # la copie du fichier dont le remplacement a échoué (lui n'a pas bougé)
+            with contextlib.suppress(OSError):
+                os.remove(sauvegarde)
+        for chemin, sauvegarde in reversed(faits_ok):
+            with contextlib.suppress(OSError):
+                if sauvegarde:
+                    os.replace(sauvegarde, chemin)
+                else:
+                    os.remove(chemin)
+        for _c, p in prets:
+            with contextlib.suppress(OSError):
+                os.remove(p)
+        raise
+    for _chemin, sauvegarde in faits_ok:
+        if sauvegarde:
+            with contextlib.suppress(OSError):
+                os.remove(sauvegarde)
+
+
 def _enfants():
     try:
         import jarvis_profils
@@ -432,7 +481,9 @@ def _ranger_dans_le_foyer(foyer, commun, ecrire=True):
     « privé » restent à leur profil). Une copie de chaque mémoire est gardée avant. Renvoie la mémoire du foyer.
     ecrire=False : seulement le résultat, sans rien écrire."""
     faits = [f for f in (commun.get("faits") or []) if isinstance(f, dict) and f.get("texte")]
-    vus = {_simple(f["texte"]) for f in faits}
+    # 08/12/2026 (sécurité S4) : un souvenir identique retenu par deux profils n'est gardé qu'une fois, mais sans perdre
+    # qui l'a dit : les autres profils sont notés dans « aussi ».
+    vus = {_simple(f["texte"]): f for f in faits}
     racine = _racine_officielle()
     fichiers = []
     if racine:
@@ -456,13 +507,17 @@ def _ranger_dans_le_foyer(foyer, commun, ecrire=True):
         for f in lu.get("faits") or []:
             if not isinstance(f, dict) or not f.get("texte") or f.get("prive"):
                 continue
-            if _simple(f["texte"]) in vus:
+            auteur = f.get("auteur", ident)
+            deja = vus.get(_simple(f["texte"]))
+            if deja is not None:
+                if auteur != deja.get("auteur", "") and auteur not in (deja.get("aussi") or []):
+                    deja.setdefault("aussi", []).append(auteur)
                 continue
-            nouveau = dict(f, auteur=f.get("auteur", ident))
+            nouveau = dict(f, auteur=auteur)
             if ident in enfants:
                 nouveau["enfant"] = True
             faits.append(nouveau)
-            vus.add(_simple(f["texte"]))
+            vus[_simple(f["texte"])] = nouveau
         a_reecrire.append((chemin, lu))
     faits.sort(key=lambda f: f.get("date", ""))
     commun = {"faits": faits, "migre": True}
@@ -525,9 +580,9 @@ def _enregistrer():
         faits = _donnees["faits"]
         if not _lire_json(foyer).get("migre"):       # première écriture hors du Jarvis qui tourne : on range d'abord
             _ranger_dans_le_foyer(foyer, _lire_json(foyer))
-        _ecrire_json(FICHIER, {"faits": [f for f in faits if f.get("prive")], "echanges": _donnees["echanges"],
-                               "foyer_migre": True})
-        _ecrire_json(foyer, {"faits": [f for f in faits if not f.get("prive")], "migre": True})
+        _ecrire_ensemble([(FICHIER, {"faits": [f for f in faits if f.get("prive")], "echanges": _donnees["echanges"],
+                                     "foyer_migre": True}),
+                          (foyer, {"faits": [f for f in faits if not f.get("prive")], "migre": True})])
         _donnees["_cle"], _donnees["_mtime"] = (FICHIER, foyer), _mtime(foyer)
         ecriture_ratee = False
         _vers_obsidian()

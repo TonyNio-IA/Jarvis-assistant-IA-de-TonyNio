@@ -2317,8 +2317,8 @@ def _construire():
         cadre = ligne()
         interrupteur(cadre, jarvis_rapports.valeur("compteur", True),
                      lambda v: jarvis_rapports.regler("compteur", bool(v))).pack(side="right", padx=12)
-        _texte_souple(tk.Label(cadre, text="Compteur anonyme (combien de personnes utilisent Jarvis, et sur quel "
-                                           "type de PC)",
+        _texte_souple(tk.Label(cadre, text="Compteur anonyme (combien de personnes utilisent Jarvis, sur quel "
+                                           "type de PC, et si l'écoute Parakeet s'est bien installée)",
                                wraplength=px(400), justify="left", anchor="w", bg=PANNEAU2, fg=TEXTE, font=POLICE))
         cadre = ligne()
         interrupteur(cadre, jarvis_rapports.valeur("testeur", False),

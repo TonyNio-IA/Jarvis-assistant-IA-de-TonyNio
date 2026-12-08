@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.07**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.08**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -52,6 +52,17 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.08
+
+- **Tu peux te reprendre en parlant** : « mets un minuteur de quinze minutes, non douze » fait un seul minuteur de douze minutes. Ça marche aussi pour le volume et le côté de l'écran, et « non, douze » dit juste après corrige la commande d'avant. « Non merci » ne change rien.
+- **Mise à jour importante pendant un jeu** : Jarvis prévient une minute avant de s'installer, « attends » la repousse de dix minutes, et il te rassure : sa mise à jour ne touche qu'à lui (ton jeu, tes téléchargements et tes fenêtres continuent).
+- **Le téléchargement de la nouvelle écoute (Parakeet) ne reste plus bloqué** : il reprend où il s'était arrêté, et Jarvis sait dire pourquoi il échoue (pas d'Internet, disque plein, antivirus...).
+- **Plus de demandes comprises sans IA** : la météo du week-end, de la semaine ou d'un jour précis, les actualités d'un sujet ou de ta ville, « la voix est trop basse », « qu'est-ce que tu sais faire », « mets moi une vidéo » (Jarvis demande laquelle).
+- **L'IA dit des choses justes sur Jarvis** : plus de fausses promesses (« je le noterai pour le créateur ») ni d'informations fausses sur ce que Jarvis sait faire.
+- **Plus de sécurité** : une action demandée par l'IA après avoir lu une page ou un fichier demande ton accord ; ouvrir un logiciel de prise en main à distance (TeamViewer, AnyDesk...) aussi.
+- **Le compteur anonyme dit si la nouvelle écoute s'est bien installée** (« prête », « téléchargement 320/640 Mo »...), en quelques mots seulement : c'est expliqué dans la page de confidentialité.
+- **Tout ce qui était dans la 2.07.**
 
 ## Nouveau en 2.07
 
@@ -1064,6 +1075,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.08 | Se reprendre en parlant ; mise à jour importante annoncée une minute avant (« attends ») ; téléchargement de Parakeet qui reprend et dit pourquoi il échoue ; plus de demandes sans IA ; plus de sécurité |
 | 2.07 | Jarvis entend beaucoup mieux (retranscription Parakeet sur le PC, plus juste et plus rapide) ; s'il n'est pas sûr, il demande ; les infos ; plus de demandes sans IA ; mise à jour bloquée par un antivirus expliquée |
 | 2.06 | Jarvis comprend mieux (mots inventés réparés) et répond plus vite (fin de phrase repérée à la voix) ; ne répond plus aux conversations à côté ; Claude non relié sans attente ; micro expliqué ; réacteur placé à la voix ; GPU / RAM et d'autres demandes sans IA |
 | 2.05 | Telegram (écrire ou envoyer un vocal à Jarvis depuis le téléphone, confirmation par bouton) ; message du créateur annoncé après une réponse ; la tablette connaît la personne qui parle ; gestionnaire de tâches et page web sans IA ; cause d'une mise à jour ratée ; accusés de lecture |

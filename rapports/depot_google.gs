@@ -371,7 +371,7 @@ function chatListe(tous) {
     tableau().getSheetByName('PC').getDataRange().getValues().slice(1).forEach(function (r) {
       pc[String(r[0])] = {signal: r[2] instanceof Date ? r[2].getTime() : 0, version: lireVersion(r[3]), nom: String(r[6] || ''),
                           premier: r[1] instanceof Date ? r[1].getTime() : 0, windows: String(r[4] || ''), niveau: String(r[5] || ''),
-                          materiel: String(r[8] || ''), micro: String(r[9] || '')};
+                          materiel: String(r[8] || ''), micro: String(r[9] || ''), ecoute: String(r[10] || '')};
     });
   } catch (e) {}
   var messagesParPc = {};
@@ -382,7 +382,8 @@ function chatListe(tous) {
     return {pc: id, numero: c.numero, etat: c.etat || '', bloque: !!c.bloque, messages: c.messages, non_lus: nonLus,
             dernier: c.dernier ? {date: c.dernier.date, sens: c.dernier.sens, texte: c.dernier.texte.slice(0, 200)} : null,
             signal: p.signal || 0, version: p.version || c.version_message || '', nom: p.nom || '',
-            premier: p.premier || 0, windows: p.windows || '', niveau: p.niveau || '', materiel: p.materiel || '', micro: p.micro || ''};
+            premier: p.premier || 0, windows: p.windows || '', niveau: p.niveau || '', materiel: p.materiel || '', micro: p.micro || '',
+            ecoute: p.ecoute || ''};
   });
   if (tous) {   // option « tous les PC » : aussi ceux du tableau qui n'ont jamais écrit (sans créer de conversation)
     Object.keys(pc).forEach(function (id) {
@@ -390,7 +391,8 @@ function chatListe(tous) {
       var p = pc[id];
       liste.push({pc: id, numero: court(id), etat: '', bloque: false, messages: 0, non_lus: 0, dernier: null,
                   signal: p.signal || 0, version: p.version || '', nom: p.nom || '',
-                  premier: p.premier || 0, windows: p.windows || '', niveau: p.niveau || '', materiel: p.materiel || '', micro: p.micro || ''});
+                  premier: p.premier || 0, windows: p.windows || '', niveau: p.niveau || '', materiel: p.materiel || '', micro: p.micro || '',
+                  ecoute: p.ecoute || ''});
     });
   }
   return {ok: true, conversations: liste, maintenant: Date.now()};
@@ -521,6 +523,12 @@ function signal(id, d) {
         if (f.getRange(1, 10).getValue() === '') f.getRange(1, 10).setValue("Micro (d'après les rapports)");
         f.getRange(ligne, 10).setValue(String(m.micro).replace(/[\r\n\t]/g, ' ').slice(0, 100));
       }
+    }
+    // 2.08 (08/12/2026) : l'état de l'écoute Parakeet en quelques mots (« prêt », « téléchargement 320/640 Mo »,
+    // « échec : site injoignable »), envoyé par tous les PC avec le compteur anonyme, en colonne K
+    if (d.ecoute) {
+      if (f.getRange(1, 11).getValue() === '') f.getRange(1, 11).setValue('Écoute (compteur anonyme)');
+      f.getRange(ligne, 11).setValue(String(d.ecoute).replace(/[\r\n\t]/g, ' ').slice(0, 60));
     }
   } finally {
     verrou.releaseLock();

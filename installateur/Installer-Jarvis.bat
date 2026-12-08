@@ -1689,7 +1689,7 @@ function Installer($dossierExistant) {
         Dire "  - Le modèle de reconnaissance vocale Vosk (environ 40 Mo) et celui qui reconnaît qui parle (environ 13 Mo)"
         if ($avecClaude -and -not (Test-Path -LiteralPath $CLAUDE_EXE)) { Dire "  - Claude Code (depuis claude.ai, environ 370 Mo)" }
         Dire "  - Un raccourci « Jarvis » sur le Bureau$(if ($auDemarrage) { ' et au démarrage de Windows' })"
-        Dire "  Au premier lancement, Jarvis téléchargera aussi son second modèle vocal (Whisper, environ 150 Mo)."
+        Dire "  Au premier lancement, Jarvis téléchargera aussi ses modèles vocaux : Whisper (environ 150 Mo), puis Parakeet, sa meilleure écoute (environ 640 Mo), en arrière-plan. Jarvis marche déjà pendant ce temps."
         Dire ''
         if (-not (OuiNon "Lancer l'installation ?" $true 'JARVIS_OK')) { Dire "  Installation annulée : rien n'a été installé."; return }
     }

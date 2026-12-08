@@ -331,18 +331,110 @@ def premier_essai_forcee():
 def forcee_en_attente():
     _rearmer_forcee()
     return bool(disponible and forcee and not _forcee_lancee
-                and time.time() - _activite_tablette >= CALME_TABLETTE)
+                and time.time() - _activite_tablette >= CALME_TABLETTE
+                and time.time() >= _repousse_jusqua)
 
 
 def forcee_a_installer():
     """Vrai une seule fois quand une mise à jour forcée attend : Jarvis l'installe alors aussitôt."""
     global _forcee_lancee, _forcee_lancee_le, _forcee_essais
-    if disponible and forcee and not _forcee_lancee:
+    if (disponible and forcee and not _forcee_lancee and time.time() >= _repousse_jusqua
+            and (calme_requis() == 0 or (_preavis_le and time.time() - _preavis_le >= PREAVIS_S))):
         _forcee_lancee = True
         _forcee_lancee_le = time.time()
         _forcee_essais += 1
         return True
     return False
+
+
+# ---------- P2 (08/12/2026) : rassurer quand une mise à jour forcée arrive pendant autre chose ----------
+# Vu sur le PC 1716b1 : « j'ai un jeu qui s'installe, t'arrêter maintenant risque de le stopper » partait vers l'IA
+# (« Je ne sais pas encore faire ça sans Claude »). Vérifié dans le code : la mise à jour n'arrête QUE Jarvis
+# (jarvis_appliquer_maj.processus_de_jarvis : les programmes Python de ce dossier ; l'installateur : Arreter-Jarvis,
+# jarvis_gardien.py et jarvis_reacteur.py) ; aucun jeu, téléchargement ou fenêtre de l'utilisateur n'est touché.
+# On peut aussi la repousser de 10 minutes, trois fois au plus par démarrage de Jarvis (elle reste obligatoire).
+REPOUSSER_S = 10 * 60
+REPOUSSER_MAX = 3
+PREAVIS_S = 60               # la mise à jour forcée est annoncée une minute avant (sauf juste après le démarrage)
+_repousse_jusqua = 0.0
+_repousse_fois = 0
+_preavis_le = 0.0
+
+
+def preavis_a_dire():
+    """Une minute avant d'installer une mise à jour forcée (pas juste après le démarrage de Jarvis) : la phrase à dire,
+    une seule fois ; ensuite None. L'utilisateur peut alors dire « attends » (dix minutes de plus)."""
+    global _preavis_le
+    if (disponible and forcee and not _forcee_lancee and not _preavis_le and calme_requis() > 0
+            and time.time() >= _repousse_jusqua):
+        _preavis_le = time.time()
+        if _repousse_fois >= REPOUSSER_MAX:
+            return "Je m'installe dans une minute, comme prévu. Ma mise à jour ne touche qu'à moi."
+        return ("Une mise à jour importante de Jarvis est arrivée : je m'installe dans une minute. Elle ne touche "
+                "qu'à moi, rien d'autre sur ton PC. Si ce n'est pas le moment, dis « attends ».")
+    return None
+_MAJ_MOTS = re.compile(r"\b(?:mises? [àa] jour|maj|update|t'arr[êe]t\w*|tu (?:vas )?t'arr[êe]t\w*|ton arr[êe]t|"
+                       r"te (?:mettre|mets) [àa] jour|tu te mets [àa] jour|red[ée]marr\w*|t'install\w*|tu t'install\w*|"
+                       r"tu (?:vas )?te fermer|te fermer|t'[ée]teindre)\b")
+_INQUIETUDE = re.compile(
+    r"\b(?:couper|coupe|coupes|coup[ée]|arr[êe]ter|arr[êe]te|arr[êe]tes|stopper|stoppe|fermer|fermes?|ferm[ée]|"
+    r"interromp\w*|bloquer|bloques?|casser|casses?|perdre|perds?|planter|plantes?|g[êe]ner|g[êe]nes?|ralenti\w*|"
+    r"toucher|touches?|risque\w*|emp[êe]ch\w*|abîmer|abimer)\b.{0,60}?"
+    r"\b(?:t[ée]l[ée]chargements?|jeux?|partie|installation|installe|fen[êe]tres?|programmes?|applications?|"
+    r"applis?|logiciels?|travail|film|vid[ée]o|steam|epic|pc|ordi|ordinateur|musique|appel|discord|stream|live)\b"
+    r"|\b(?:jeu|t[ée]l[ée]chargement|installation)\b.{0,40}?\b(?:s'installe|en cours|qui s'install\w*|"
+    r"qui t[ée]l[ée]charge|pas fini)\b")
+_ATTENDRE = re.compile(
+    r"^\W*(?:(?:non|oh|euh|stop|attention)\W+)?(?:jarvis\W+)?(?:attends?|patiente|pas (?:tout de suite|maintenant)|"
+    r"plus tard|repousse|retarde|d[ée]cale|laisse[- ]moi finir|une minute|deux minutes|attends? un peu)\b"
+    r"|\b(?:repousse|retarde|d[ée]cale|reporte)\w*\b.{0,25}\b(?:mises? [àa] jour|maj|installation)\b"
+    r"|\b(?:mises? [àa] jour|maj)\b.{0,25}\b(?:plus tard|pas maintenant|apr[èe]s|tout [àa] l'heure)\b"
+    r"|\b(?:je suis en pleine partie|je suis en train de jouer|je joue l[àa]|en plein jeu|en pleine game)\b")
+RASSURER = ("Ma mise à jour ne touche qu'à moi : ton jeu, tes téléchargements et tes fenêtres continuent normalement. "
+            "Je m'arrête seulement quelques minutes, puis je redémarre tout seul.")
+
+
+def _forcee_annoncee_recemment():
+    """Une mise à jour forcée attend, ou vient d'être annoncée (moins de 10 minutes)."""
+    return bool(disponible and forcee and (not _forcee_lancee or time.time() - _forcee_lancee_le < 10 * 60))
+
+
+def repousser():
+    """Repousse la mise à jour forcée de 10 minutes. Renvoie la phrase à dire."""
+    global _repousse_jusqua, _repousse_fois
+    if _forcee_lancee and time.time() - _forcee_lancee_le < NOUVEL_ESSAI_INSTALLATION:
+        return ("L'installation est déjà lancée, je ne peux plus l'arrêter. Elle ne touche qu'à moi : ton jeu et tes "
+                "téléchargements continuent, et je redémarre tout seul dans quelques minutes.")
+    if _repousse_fois >= REPOUSSER_MAX:
+        return ("Je l'ai déjà repoussée trois fois : je m'installerai dès que tu ne me parles plus. Elle ne touche "
+                "qu'à moi, ton jeu et tes téléchargements continuent.")
+    global _preavis_le
+    _repousse_fois += 1
+    _repousse_jusqua = time.time() + REPOUSSER_S
+    _preavis_le = 0.0                     # un nouveau préavis sera dit avant l'installation
+    return ("D'accord, j'attends dix minutes avant de m'installer. Et rassure-toi : ma mise à jour ne touche qu'à moi, "
+            "ton jeu et tes téléchargements continuent.")
+
+
+def rassurer(t):
+    """« ta mise à jour va couper mon téléchargement ? », « attends, pas maintenant » (une mise à jour forcée attend) :
+    la phrase à dire, ou None. Ne lève jamais d'erreur."""
+    try:
+        t = str(t or "").lower().replace("’", "'")
+        en_attente = _forcee_annoncee_recemment()
+        if en_attente and _ATTENDRE.search(t) and len(t.split()) <= 16:
+            return repousser()
+        ordre = re.match(r"^\W*(?:jarvis\W+)?(?:arr[êe]te|ferme|coupe|stoppe|bloque|interromps|lance|mets|ouvre|baisse|"
+                         r"monte|relance|red[ée]marre|installe)\b", t)       # « arrête la musique » : un ordre, pas une inquiétude
+        if not ordre and _INQUIETUDE.search(t) and (_MAJ_MOTS.search(t) or en_attente) and len(t.split()) <= 30:
+            if en_attente and not _forcee_lancee:
+                return RASSURER + " Si tu préfères, dis « attends » : je patiente dix minutes."
+            return RASSURER
+        if en_attente and re.search(r"\b(?:tu vas fermer|ça va fermer|ca va fermer|tu fermes)\b.{0,30}\bfen[êe]tres?\b", t):
+            return RASSURER
+    except Exception as erreur:
+        print("Rassurer (mise à jour) :", type(erreur).__name__, erreur)
+    return None
 
 
 def a_annoncer():

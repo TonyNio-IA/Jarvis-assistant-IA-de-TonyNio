@@ -135,8 +135,9 @@ def consigne(longue=False):
     texte += ("Tu n'as pas accès à Internet. Pour une information qui ne change pas (un film ou un "
               "jeu déjà sorti et sa note, l'histoire, la géographie, la science...), réponds avec ce que tu sais, en "
               "précisant « d'après mes connaissances » si un chiffre peut varier selon les sites. Seulement si on te "
-              "demande une information très récente (actualités, météo, scores, prix du jour), dis simplement que tu ne "
-              "peux pas la vérifier sur Internet pour le moment (la recherche Google sera proposée juste après). Pour une action que tu ne "
+              "demande une information très récente (scores, prix du jour), dis simplement que tu ne "
+              "peux pas la vérifier sur Internet pour le moment (la recherche Google sera proposée juste après) ; la météo "
+              "et les actualités, Jarvis les donne lui-même (voir les lignes FAIRE plus bas). Pour une action que tu ne "
               "sais pas faire (modifier ou chercher un fichier, par exemple), dis simplement et gentiment qu'elle n'est "
               "pas possible pour le moment. N'écris jamais qu'une action est faite : c'est la ligne FAIRE qui la fait.")
     try:                                             # Jarvis 2 : l'assistant demande à Jarvis d'agir (lignes FAIRE:)
@@ -640,9 +641,27 @@ def _poser(c, texte, longue=False, historique=()):
         sortie = (r["choices"][0]["message"].get("content") or "").strip()
     except Exception:
         raise Erreur("autre", "Réponse inattendue du service.")
-    sortie = re.sub(r"<think>.*?</think>", "", sortie, flags=re.S).strip()
+    sortie = sans_reflexion(sortie)
     sortie = re.sub(r"[*_#`]+", "", sortie)
     return sortie[:MAX_REPONSE]
+
+
+_REFLEXION = re.compile(r"^\s*(?:let me|let's|okay[,. ]|ok[,. ]|alright|so[, ]|hmm|first[, ]|the user|i need|i should|i'll|"
+                        r"i will|we need|thinking|reasoning|analysis|now[, ]|wait[, ])", re.I)
+
+
+def sans_reflexion(sortie):
+    """08/12/2026 (bilan des conversations : une IA locale lisait à voix haute « Let me parse this voice command
+    carefully… ») : enlève la réflexion des modèles qui « pensent » avant de répondre (bloc <think>, balise de fin
+    seule, ou paragraphes de réflexion en anglais avant la vraie réponse)."""
+    sortie = re.sub(r"<think>.*?</think>", "", str(sortie or ""), flags=re.S | re.I)
+    if re.search(r"</think>", sortie, re.I):                   # balise de fin sans le début : tout ce qui précède est réflexion
+        sortie = re.split(r"</think>", sortie, flags=re.I)[-1]
+    sortie = re.sub(r"<think>.*$", "", sortie, flags=re.S | re.I)   # réflexion coupée avant la fin
+    paragraphes = [p for p in re.split(r"\n\s*\n", sortie.strip()) if p.strip()]
+    while len(paragraphes) > 1 and _REFLEXION.match(paragraphes[0]):
+        paragraphes.pop(0)
+    return "\n\n".join(paragraphes).strip()
 
 
 # Mémoire de la conversation : seulement en mémoire vive (jamais écrite sur le disque), pour que « et demain ? »

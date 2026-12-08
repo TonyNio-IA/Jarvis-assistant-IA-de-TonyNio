@@ -250,7 +250,9 @@ _NOUVEAUTES = re.compile(r"\b(?:quoi de neuf|qu'est[- ]ce qui a change|qu'est[- 
 
 
 def nouveautes(s):
-    if not _NOUVEAUTES.search(s) or re.search(r"\b(?:actualite|info|journal|jeu|film|serie|iphone|windows|youtube)\b", s):
+    # 08/12/2026 : « quoi de neuf dans le monde / en France » sont les actualités, pas les nouveautés de Jarvis
+    if not _NOUVEAUTES.search(s) or re.search(r"\b(?:actualites?|infos?|actus?|news|journal|jeu|film|serie|iphone|windows|"
+                                              r"youtube|monde|france|pays|politique|sport)\b", s):
         return None
     # 1.81 : « les nouveautés de la mise à jour de Minecraft » = un jeu, pas Jarvis
     if re.search(r"\b(?:mises? a jour|patch\w*|maj|updates?)\s+(?:de|du|des|d')\s*(?:la |le |l'|les )?(?!jarvis\b|toi\b)\w", s):

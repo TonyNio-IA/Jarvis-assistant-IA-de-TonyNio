@@ -34,6 +34,32 @@ def journal(texte):
         pass
 
 
+# 08/12/2026 (sécurité S1) : si le contrôle des permissions plante, une commande sensible est bloquée (les autres passent,
+# pour que Jarvis ne devienne pas muet). Copie simplifiée des familles de jarvis_permissions, pour le cas où il ne se
+# charge même pas.
+SENSIBLE_SECOURS = re.compile(
+    r"remove-item|\brm\s+-\w*[rf]|\bdel\b|\brd\s+/s|\brmdir\b|format-volume|\bformat\s+[a-z]:|clear-recyclebin|rmtree|"
+    r"\bcipher\b|\breg(?:\.exe)?\s+(?:add|delete|import|load)|-itemproperty[^|;\n]*hk(?:lm|cu):|\bbcdedit\b|\bschtasks\b|"
+    r"scheduledtask|\bsc(?:\.exe)?\s+(?:config|create|delete|stop)|set-executionpolicy|optionalfeature|\bdiskpart\b|"
+    r"\bbootrec\b|-service\b|mppreference|realtimemonitoring|advfirewall|netfirewall|windefend|enablelua|consentprompt|"
+    r"send-mailmessage|smtp|outlook\.application|sendmail|\bwinget\b|\bchoco|\bscoop\b|\bpip3?\b|\bnpm\b|\bmsiexec\b|"
+    r"appxpackage|invoke-webrequest|invoke-restmethod|\biwr\b|\birm\b|bitstransfer|\bcurl|\bwget\b|downloadfile", re.I)
+
+
+def _sensible(commande):
+    try:
+        import jarvis_permissions
+        return bool(jarvis_permissions.classer(commande)) or bool(SENSIBLE_SECOURS.search(commande or ""))
+    except Exception:
+        return bool(SENSIBLE_SECOURS.search(commande or ""))
+
+
+REFUS_ERREUR = ("Bloqué par Jarvis : le contrôle de sécurité de Jarvis a eu une erreur, et cette commande touche à quelque "
+                "chose de sensible (suppression, système, sécurité, envoi ou installation). Par prudence, ne la lance pas et "
+                "n'essaie pas autrement. Dis simplement à l'utilisateur que Jarvis n'a pas pu vérifier cette action, et qu'il "
+                "peut réessayer après avoir redémarré Jarvis (« Jarvis, redémarre-toi »).")
+
+
 def decision(commande):
     """None si la commande peut passer, sinon la raison du refus (pour Claude)."""
     try:                                      # permissions à niveaux (suppression, système, sécurité, envoi, installation)
@@ -42,7 +68,10 @@ def decision(commande):
         if refus:
             return refus
     except Exception as erreur:
-        journal("permissions : erreur (la commande passe) : " + repr(erreur)[:200])
+        if _sensible(commande):
+            journal("permissions : erreur, commande sensible bloquée par prudence : " + repr(erreur)[:200])
+            return REFUS_ERREUR
+        journal("permissions : erreur (commande sans risque, elle passe) : " + repr(erreur)[:200])
     if not SIMULATION.search(commande or ""):
         return None
     import jarvis_jeux
@@ -84,6 +113,13 @@ def main():
         commande = str((d.get("tool_input") or {}).get("command", ""))
         raison = decision(commande)
     except Exception as erreur:
+        try:
+            if _sensible(commande):          # 08/12/2026 (S1) : une commande sensible ne passe pas sur une erreur
+                journal("erreur, commande sensible bloquée par prudence : " + repr(erreur)[:300])
+                sys.stderr.write(REFUS_ERREUR)
+                return 2
+        except Exception:
+            pass
         journal("erreur (la commande passe) : " + repr(erreur)[:300])
         return 0
     if raison:

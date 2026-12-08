@@ -98,6 +98,30 @@ def rapport(nom, *args, **kwargs):
     except Exception as erreur_rapport:
         print("(Rapports :", nom, type(erreur_rapport).__name__, ")")
 
+# P1 (08/12/2026, PC 1716b1 : première réponse sans assistant en 27,5 s, cause inconnue) : chaque étape d'une demande
+# est chronométrée ; quand une réponse dépasse 3 s, le détail des étapes longues part dans le rapport (« etape »).
+_chrono = {}
+
+
+def _chrono_noter(nom, depuis):
+    """Ajoute à l'étape « nom » le temps écoulé depuis « depuis » (time.time()). Ne lève jamais d'erreur."""
+    try:
+        _chrono[nom] = _chrono.get(nom, 0.0) + max(0.0, time.time() - depuis)
+    except Exception:
+        pass
+
+
+def _chrono_detail(total):
+    """« (avant 0.2 s, notes 25.1 s...) » si la réponse a pris 3 s ou plus, sinon "" (étapes de 0,5 s ou plus)."""
+    try:
+        if total < 3:
+            return ""
+        longues = [f"{k} {v:.1f} s" for k, v in _chrono.items() if v >= 0.5]
+        return (" (" + ", ".join(longues) + ")") if longues else ""
+    except Exception:
+        return ""
+
+
 _secours_dernier = {"nom": None}      # 1.80 : l'assistant de secours qui a répondu à la demande en cours (None : Claude)
 
 
@@ -120,7 +144,7 @@ def _qui_a_repondu():
     return "secours"
 
 
-VERSION = "2.07"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.08"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -479,8 +503,8 @@ CONSIGNES = (
     "Ne supprime jamais de fichiers et ne modifie jamais les scripts existants "
     "sans qu'on te le demande explicitement. "
     "Ne modifie jamais les fichiers de Jarvis lui-même (son dossier et son code), même si on te le "
-    "demande à la voix : une erreur pourrait l'empêcher de redémarrer. Dis plutôt que l'amélioration "
-    "sera faite dans une prochaine version. "
+    "demande à la voix : une erreur pourrait l'empêcher de redémarrer. Dis plutôt que tu ne peux pas modifier ton "
+    "propre code. "
     "Ne crée jamais toi-même de tâche planifiée, de service, de règle de démarrage ou de rappel système "
     "(schtasks, msg, Register-ScheduledTask...), et ne touche pas aux réglages de Windows avec PowerShell : "
     "pour les rappels, minuteurs, réveils, la liste, le calendrier, les messages, les notes et tout ce que Jarvis "
@@ -1287,6 +1311,7 @@ def transcrire(octets, texte_vosk, bip_au_debut=False, mots_vosk=None):
               "| Whisper :", texte)
         return texte_vosk
     print("Whisper :", texte, "| Vosk :", texte_vosk)
+    jarvis_parakeet.compter("parakeet" if par_parakeet else "whisper")   # P5 : un nombre pour le bloc « Écoute »
     if sons_perdus:
         print(f"(Attention : {sons_perdus} morceau(x) de son perdu(s) par le micro pendant cette demande.)")
         sons_perdus = 0
@@ -1706,11 +1731,35 @@ SANS_CLAUDE_ACTION = ("Cette demande est une action sur ton PC : seul Claude peu
 _derniers_messages = {}
 
 
+_FICHIER_MESSAGES_DITS = jarvis_config.chemin("messages_dits.json")
+# Seulement quand Jarvis tourne vraiment (mis à vrai au démarrage) : les essais qui appellent ces fonctions ne lisent
+# ni n'écrivent le fichier (sinon un essai changeait la réponse du suivant, et écrivait dans les vrais fichiers).
+_MESSAGES_SUR_DISQUE = False
+
+
 def _une_fois_par_heure(cle, duree=3600):
-    """True si ce message complet n'a pas été dit depuis une heure (sinon on donne la version courte)."""
+    """True si ce message complet n'a pas été dit depuis une heure (sinon on donne la version courte).
+    08/12/2026 (bilan des conversations : « Claude est installé, mais pas encore relié... » au début de presque chaque
+    réponse de Gemini) : le moment est gardé sur le disque, pour qu'un redémarrage de Jarvis ne le fasse pas redire."""
     maintenant = time.time()
+    if _MESSAGES_SUR_DISQUE and not _derniers_messages.get("_charge"):
+        _derniers_messages["_charge"] = 1
+        try:
+            with open(_FICHIER_MESSAGES_DITS, encoding="utf-8") as f:
+                lu = json.load(f)
+            for k, v in (lu.items() if isinstance(lu, dict) else []):
+                if isinstance(v, (int, float)) and v > _derniers_messages.get(k, 0):
+                    _derniers_messages[k] = v
+        except (OSError, ValueError):
+            pass
     if maintenant - _derniers_messages.get(cle, 0) > duree:
         _derniers_messages[cle] = maintenant
+        if _MESSAGES_SUR_DISQUE:
+            try:
+                with open(_FICHIER_MESSAGES_DITS, "w", encoding="utf-8") as f:
+                    json.dump({k: v for k, v in _derniers_messages.items() if k != "_charge"}, f)
+            except OSError:
+                pass
         return True
     return False
 
@@ -1943,6 +1992,7 @@ def demander_avec_secours(message, demande, longue=False, morceau=None):
     except Exception as erreur_essai:
         print("Essai assistants :", erreur_essai)
     sauter = None
+    t_etape = time.time()
     try:                                   # 1.75 : compte déjà connu comme inutilisable (vérifié il y a moins de 5 min) :
         etat_connu = _compte.get("etat") or ""
         if time.time() - (_compte.get("quand") or 0) >= 300:
@@ -1962,18 +2012,24 @@ def demander_avec_secours(message, demande, longue=False, morceau=None):
     except Exception as erreur_saut:
         print("Saut de Claude :", erreur_saut)
         sauter = None
+    _chrono_noter("compte", t_etape)
+    t_etape = time.time()
     if sauter:
         reponse, erreur = sauter, True
         print("Claude sauté : compte inutilisable (", etat_connu, ")")
     else:
         reponse, erreur = claude.demander(message, morceau=morceau)
+    _chrono_noter("claude", t_etape)
     if not erreur or not claude_indisponible(reponse):
         return reponse, erreur
     if not longue:
+        t_etape = time.time()
         rattrape = rattrapage_local(demande)           # ce que Jarvis sait encore faire sans Claude
+        _chrono_noter("rattrapage", t_etape)
         if rattrape:
             return rattrape, False
     module = None
+    t_etape = time.time()
     try:
         import jarvis_assistants
         module = jarvis_assistants
@@ -1999,8 +2055,12 @@ def demander_avec_secours(message, demande, longue=False, morceau=None):
                 return texte, False
     except Exception as erreur_secours:
         print("Secours :", erreur_secours)
+    finally:
+        _chrono_noter("assistants", t_etape)
     if not longue:                                 # personne pour répondre : Jarvis cherche lui-même (Wikipédia)
+        t_etape = time.time()
         trouve = recherche_seule(demande)
+        _chrono_noter("wikipedia", t_etape)
         if trouve:
             return trouve, False
     raison = _raison_assistants(module) if module else ""
@@ -2684,6 +2744,7 @@ def _traiter_corps(demande, recognizer):
     except Exception as erreur_echo:
         print("(Écho :", type(erreur_echo).__name__, erreur_echo, ")")
     debut_traitement = time.time()
+    _chrono.clear()
     rapport("demande", demande)                    # demandes refaites ou annulées juste après
     _secours_dernier["nom"] = None                 # 1.80 : quel assistant de secours répondra (Gemini...), pour les rapports
     try:
@@ -2770,8 +2831,11 @@ def _traiter_corps(demande, recognizer):
         return interrompu
 
     # Commandes instantanées : réponse immédiate, sans Claude
+    _chrono_noter("avant", debut_traitement)
+    t_etape = time.time()
     reponse = commande_instantanee(derniers_textes or [demande],
                                    annoncer=lambda texte: point_pret.put((texte, "rappel")))
+    _chrono_noter("commandes", t_etape)
     if jarvis_extras.redemarrer_claude:            # mode invité activé ou désactivé : conversation neuve
         jarvis_extras.redemarrer_claude = False
         threading.Thread(target=claude.demarrer, daemon=True).start()
@@ -2779,8 +2843,9 @@ def _traiter_corps(demande, recognizer):
         derniere_reponse = reponse
         print("Commande instantanée :", reponse)
         print(f"(Durées : {mesure}commande {time.time() - debut_traitement:.2f} s" + (f", dont voix {duree_voix:.2f} s" if duree_voix >= 0.05 else "") + ")")
-        rapport("reponse", demande, "local", time.time() - debut_traitement + whisper_ici,
-                etape=f"whisper {whisper_ici:.1f} s" if whisper_ici else "")
+        total_local = time.time() - debut_traitement
+        rapport("reponse", demande, "local", total_local + whisper_ici,
+                etape=((f"whisper {whisper_ici:.1f} s" if whisper_ici else "") + _chrono_detail(total_local)).strip())
         jarvis_memoire.noter_echange(derniers_textes[0] if derniers_textes else demande, reponse, "local", demande)
         etat("reponse")
         interrompu = parler(avec_salutation(bonjour_profil + reponse))
@@ -2809,6 +2874,7 @@ def _traiter_corps(demande, recognizer):
     etat("traitement")
     # Claude travaille pendant que Jarvis parle : on ne perd pas de temps
     resultat = {}
+    t_notes = time.time()
 
     # Claude sait ce qui est ouvert à l'écran : il comprend « ferme ça » ou un nom mal entendu
     try:
@@ -2830,11 +2896,17 @@ def _traiter_corps(demande, recognizer):
         histoire = False
 
     note = jarvis_extras.note_recette(demande) + note
+    try:                                         # 08/12/2026 : vrais faits sur Jarvis, météo et actualités, si la demande en parle
+        note = jarvis_actions_ia.note_pour_claude(" ".join(derniers_textes or [demande])) + note
+    except Exception as erreur_rappel:
+        print("Rappel pour Claude :", erreur_rappel)
+    t_agenda = time.time()
     try:                                         # « c'est quand la piscine ? » cherché en vain dans l'agenda iCloud
         if not jarvis_extras.invite():           # jamais l'agenda de la famille en mode invité
             note = jarvis_agenda.note_claude(" ".join(derniers_textes or [demande])) + note
     except Exception as erreur_agenda:
         print("Agenda :", erreur_agenda)
+    _chrono_noter("agenda", t_agenda)
     if re.search(r"\b(?:télé|tele|tv|télévision|chaîne|chaine|apple|player)\b", minuscules):
         note = ("(Note : Jarvis pilote lui-même la télé (Freebox Player) et l'Apple TV, par des commandes directes. "
                 "Si cette demande en parlait, c'est qu'il ne l'a pas comprise : ne dis pas que tu ne peux pas piloter "
@@ -2868,6 +2940,8 @@ def _traiter_corps(demande, recognizer):
                                         patience=phrase_patience(minuscules))
         if jarvis_conversation.est_salutation(demande):
             flux._sans_hesitation = True          # « Bonjour Jarvis » : pas de « Alors… » avant « Bonjour ! »
+
+    _chrono_noter("notes", t_notes)
 
     def travail():
         try:
@@ -2906,8 +2980,9 @@ def _traiter_corps(demande, recognizer):
     print("Claude :", reponse)
     print(f"(Durées : {mesure}Claude {time.time() - debut_traitement:.1f} s)")
     par_ia = _qui_a_repondu()
-    rapport("reponse", demande, par_ia, time.time() - debut_traitement + whisper_ici, erreur=bool(erreur),
-            etape=f"whisper {whisper_ici:.1f} s, claude {time.time() - debut_traitement:.1f} s")
+    total_claude = time.time() - debut_traitement
+    rapport("reponse", demande, par_ia, total_claude + whisper_ici, erreur=bool(erreur),
+            etape=f"whisper {whisper_ici:.1f} s, claude {total_claude:.1f} s" + _chrono_detail(total_claude))
     if erreur:
         rapport("erreur", "claude", texte=str(reponse))
         try:        # 1.77 : la réponse dite est notée dans le rapport complet (jamais dans la mémoire), sinon on ne sait pas ce qui a été répondu
@@ -2935,9 +3010,15 @@ def _traiter_corps(demande, recognizer):
             bloque = jarvis_contenu_externe.risque_recent()
         except Exception:
             bloque = False
+        try:                     # 08/12/2026 (sécurité S2) : l'IA vient de lire elle-même une page, une recherche, un fichier
+            import jarvis_contenu_externe
+            lecture = jarvis_contenu_externe.outil_exterieur_recent()
+        except Exception:
+            lecture = True       # dans le doute, les actions demandent l'accord
         reponse, resultats_actions = jarvis_actions_ia.executer(
             reponse, lambda c: commande_instantanee([c], annoncer=lambda texte: point_pret.put((texte, "rappel"))),
-            bloque=bloque, confirmer=jarvis_commandes.demander_confirmation)
+            bloque=bloque, confirmer=jarvis_commandes.demander_confirmation, lecture_exterieure=lecture,
+            demande=(derniers_textes[0] if derniers_textes else demande))
         if resultats_actions:
             reponse = (reponse.strip() + " " + resultats_actions).strip()
         reponse = jarvis_memoire.appliquer_balises(reponse) or "C'est noté."
@@ -3066,6 +3147,11 @@ def _question_accueil(reponse=""):
         return ""
     if reponse and _REPONSE_RATEE.match(str(reponse)):   # après un « je ne trouve pas… », pas de question ni de visite :
         return ""                                        # elle attendra la prochaine réponse
+    # 08/12/2026 (bilan des conversations, 3 fois) : la réponse posait déjà une question (« tu veux que je... ? »), puis
+    # l'astuce « apprends ma voix ? Dis oui » s'ajoutait : le « oui » de la personne lançait l'apprentissage de la voix.
+    # Une réponse qui se termine par une question n'a plus de question d'accueil ni d'astuce derrière elle.
+    if reponse and re.search(r"\?\s*(?:dis(?:es)? oui\W*)?$|\bdis(?:es)? oui\W*$", str(reponse).strip(), re.I):
+        return ""
     try:
         question = jarvis_accueil.question()
         if question:
@@ -3851,6 +3937,8 @@ def main():
     jarvis_locuteur.preparer(model)              # reconnaissance de la voix de chaque profil (si le modèle est là)
     # Tout le reste se charge en arrière-plan : Jarvis écoute dès que Vosk est prêt
     jarvis_systeme.demarrer()
+    global _MESSAGES_SUR_DISQUE
+    _MESSAGES_SUR_DISQUE = True                  # Jarvis tourne vraiment : les messages déjà dits sont gardés sur le disque
     rapport("demarrer")                          # rapports (compteur anonyme ; le reste avec l'accord de l'utilisateur)
     try:                                         # la question de l'accord (une fois), puis le questionnaire à 7 jours
         import jarvis_rapports_ui
@@ -3998,7 +4086,16 @@ def main():
     def hors_micro():
         """Sans micro : les demandes écrites, les rappels, les alertes et les mises à jour forcées sont traités."""
         _battre_ecoute()
+        preavis = None
         if (jarvis_maj.forcee_en_attente() and time.time() - derniere_activite >= jarvis_maj.calme_requis()
+                and demandes_ecrites.empty() and point_pret.empty() and not _mode_jeu_actif()):
+            preavis = jarvis_maj.preavis_a_dire()          # P2 : une minute avant, avec « dis attends »
+            if preavis:
+                etat("reponse")
+                sous_titre(preavis, reponse=True)
+                parler(preavis)
+        if (not preavis and jarvis_maj.forcee_en_attente()
+                and time.time() - derniere_activite >= jarvis_maj.calme_requis()
                 and demandes_ecrites.empty() and point_pret.empty() and not _mode_jeu_actif()
                         and jarvis_maj.forcee_a_installer()):
             etat("reponse")
@@ -4064,6 +4161,16 @@ def main():
                 # Mise à jour forcée publiée sur GitHub : installée sans question, dès le démarrage de Jarvis,
                 # sinon après vingt secondes de veille
                 # (personne ne parle à Jarvis, aucune demande en cours)
+                if (jarvis_maj.forcee_en_attente() and time.time() - derniere_activite >= jarvis_maj.calme_requis()
+                        and demandes_ecrites.empty() and point_pret.empty() and not _mode_jeu_actif()):
+                    preavis = jarvis_maj.preavis_a_dire()  # P2 : une minute avant, avec « dis attends »
+                    if preavis:
+                        etat("reponse")
+                        sous_titre(preavis, reponse=True)
+                        parler(preavis)
+                        tampon.clear()
+                        etat("veille")
+                        continue
                 if (jarvis_maj.forcee_en_attente() and time.time() - derniere_activite >= jarvis_maj.calme_requis()
                         and demandes_ecrites.empty() and point_pret.empty() and not _mode_jeu_actif()
                         and jarvis_maj.forcee_a_installer()):

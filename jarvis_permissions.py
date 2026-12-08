@@ -132,13 +132,16 @@ def classer(commande):
 
 
 def _restreint():
-    """Mode enfant ou invité : personne ne peut autoriser une action protégée ni assouplir une permission."""
+    """Mode enfant ou invité : personne ne peut autoriser une action protégée ni assouplir une permission.
+    08/12/2026 (sécurité S1) : si la vérification plante, on fait comme si le mode était actif. Cela ne bloque que les
+    actions protégées et l'assouplissement des permissions : le reste de Jarvis continue de marcher."""
     try:
         import jarvis_enfant
         import jarvis_extras
         return bool(jarvis_enfant.actif() or jarvis_extras.invite())
-    except Exception:
-        return False
+    except Exception as erreur:
+        print("Permissions : vérification du mode enfant / invité impossible, par prudence on bloque :", repr(erreur)[:150])
+        return True
 
 
 def _verbes(commande):

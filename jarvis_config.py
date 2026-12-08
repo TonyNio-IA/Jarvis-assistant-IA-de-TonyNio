@@ -15,6 +15,37 @@ import os
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
 
 
+def _certificats():
+    """08/12/2026 (installation de la 2.07 dans le Bac à sable Windows : « CERTIFICATE_VERIFY_FAILED » à la vérification
+    des mises à jour) : sur un Windows neuf, le magasin de certificats de Windows n'a pas encore tous les certificats
+    racine (Windows les télécharge au fil de l'eau). Les connexions sécurisées de Jarvis utilisent donc AUSSI la liste
+    de certificats de Mozilla (module certifi, installé avec Jarvis), en plus de celle de Windows. La vérification reste
+    entière : on ajoute des autorités reconnues, on n'en retire aucune et on ne désactive rien."""
+    try:
+        import ssl
+        import certifi
+        cafile = certifi.where()
+        if not os.path.isfile(cafile):
+            return
+        original = ssl.create_default_context
+
+        def contexte(*args, **kwargs):
+            ctx = original(*args, **kwargs)
+            try:
+                ctx.load_verify_locations(cafile=cafile)
+            except Exception:
+                pass
+            return ctx
+        if not getattr(ssl, "_jarvis_certifi", False):
+            ssl._create_default_https_context = contexte
+            ssl._jarvis_certifi = True
+    except Exception:
+        pass
+
+
+_certificats()
+
+
 # Essais seulement (jamais chez un utilisateur) : avec JARVIS_DONNEES_ESSAI=<dossier provisoire>, les fichiers de données
 # (.json, .txt, .db…) sont lus et écrits dans ce dossier, où ils sont copiés à la première demande. Les vrais fichiers
 # de Jarvis ne sont donc jamais modifiés par un essai, et plusieurs essais peuvent tourner en même temps.

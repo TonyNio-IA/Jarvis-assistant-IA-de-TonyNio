@@ -138,9 +138,21 @@ def _reserver_au_compte(chemin):
         pass
 
 
+AVERTISSEMENT_FICHIER = ("Attention : le coffre de Windows n'a pas accepté la clé sur ce PC. Elle est donc gardée dans "
+                         "le fichier cle_api.txt du dossier de Jarvis, lisible seulement par ton compte Windows, mais pas "
+                         "chiffrée. Si quelqu'un d'autre utilise ce compte, dis « retire ma clé API ».")
+
+
+def en_clair():
+    """08/12/2026 (sécurité S6) : vrai si la clé est gardée dans cle_api.txt parce que le coffre de Windows ne marche
+    pas (et non au coffre, comme prévu depuis la 2.04)."""
+    return bool(_lire_fichier()) and (FICHIER == _FICHIER_D_ORIGINE and os.name == "nt")
+
+
 def enregistrer(cle, dossier_fichier=None):
     """Écrit la clé (écriture complète puis remplacement : jamais un fichier à moitié écrit). Lève ValueError si la
-    forme est mauvaise."""
+    forme est mauvaise. Renvoie « coffre » (rangée dans le coffre de Windows) ou « fichier » (gardée dans cle_api.txt,
+    08/12/2026 : l'utilisateur en est alors prévenu)."""
     cle = (cle or "").strip()
     if not cle_valide(cle):
         raise ValueError("forme de clé invalide")
@@ -148,12 +160,15 @@ def enregistrer(cle, dossier_fichier=None):
     if not dossier_fichier and _coffre_actif() and _ranger_au_coffre(cle):      # 2.04 : au coffre, pas dans le fichier
         _vider_fichier(chemin)
         _reserver_au_compte(chemin)
-        return
+        return "coffre"
     tmp = chemin + ".tmp"
     with open(tmp, "w", encoding="utf-8", newline="\r\n") as f:
         f.write(ENTETE + cle + "\n")
     os.replace(tmp, chemin)
     _reserver_au_compte(chemin)
+    if not dossier_fichier and _coffre_actif():
+        print("Clé API : le coffre de Windows a refusé la clé, elle reste dans cle_api.txt (l'utilisateur est prévenu).")
+    return "fichier"
 
 
 def retirer(dossier_fichier=None):
@@ -299,6 +314,8 @@ def _etat_vocal():
                 f"Je la réessaie dans {max(1, reste // 60)} minutes.")
     resultat = tester(cle, delai=45)
     if resultat == "ok":
+        if _coffre_actif() and en_clair():           # 08/12/2026 (S6) : le coffre de Windows ne marche pas ici
+            return "Ta clé API est enregistrée et elle fonctionne : Jarvis l'utilise. " + AVERTISSEMENT_FICHIER
         return "Ta clé API est enregistrée et elle fonctionne : Jarvis l'utilise."
     if resultat == "reseau":
         return "Tu as une clé API enregistrée, mais je n'ai pas pu la tester pour l'instant."
@@ -420,14 +437,18 @@ def _fenetre():
             return
         if mot == "ok":
             try:
-                enregistrer(cle)
+                ou = enregistrer(cle)
             except Exception:
                 etat.config(text="Je n'ai pas pu écrire le fichier de la clé.", fg="#b00020")
                 bouton.config(state="normal")
                 return
             resultat["code"] = 0
-            etat.config(text="Clé enregistrée : elle fonctionne. Jarvis l'utilise maintenant.", fg="#0a7d28")
             saisie.set("")
+            if ou == "fichier" and _coffre_actif():     # 08/12/2026 (S6) : on le dit, et on laisse le temps de lire
+                etat.config(text="Clé enregistrée : elle fonctionne. " + AVERTISSEMENT_FICHIER, fg="#9a5b00")
+                racine.after(12000, racine.destroy)
+                return
+            etat.config(text="Clé enregistrée : elle fonctionne. Jarvis l'utilise maintenant.", fg="#0a7d28")
             racine.after(1800, racine.destroy)
         else:
             etat.config(text=MESSAGES_TEST.get(mot, MESSAGES_TEST["reseau"]), fg="#b00020")
