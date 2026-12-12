@@ -144,7 +144,7 @@ def _qui_a_repondu():
     return "secours"
 
 
-VERSION = "2.08"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.09"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -1777,17 +1777,20 @@ _MSG_COMPTE = {     # état : (complet tu, complet vous, court tu, court vous)
         "je peux te montrer comment brancher un assistant gratuit : dis oui.",
         "Claude a atteint sa limite d'utilisation : elle se remet à zéro toute seule. Pour continuer tout de suite, "
         "je peux vous montrer comment brancher un assistant gratuit : dites oui.",
-        "Claude est encore à sa limite.", "Claude est encore à sa limite."),
+        "Claude est encore à sa limite. Dis « branche Gemini » pour continuer avec une IA gratuite.",
+        "Claude est encore à sa limite. Dites « branche Gemini » pour continuer avec une IA gratuite."),
     "deconnecte": (
         "Claude est installé, mais pas encore relié à ton compte. Dis oui, et j'ouvre mes réglages pour le connecter.",
         "Claude est installé, mais pas encore relié à votre compte. Dites oui, et j'ouvre mes réglages pour le connecter.",
-        "Claude n'est toujours pas relié à ton compte.", "Claude n'est toujours pas relié à votre compte."),
+        "Claude n'est toujours pas relié à ton compte : dis « connecte Claude », ou « branche Gemini » pour une IA gratuite.",
+        "Claude n'est toujours pas relié à votre compte : dites « connecte Claude », ou « branche Gemini » pour une IA gratuite."),
     "sans_abonnement": (
         "Ton compte Claude est un compte gratuit, et Claude ne marche avec moi qu'avec un abonnement. "
         "Pour brancher une IA gratuite à la place, dis oui.",
         "Votre compte Claude est un compte gratuit, et Claude ne marche avec moi qu'avec un abonnement. "
         "Pour brancher une IA gratuite à la place, dites oui.",
-        "Claude ne marche pas avec un compte gratuit.", "Claude ne marche pas avec un compte gratuit."),
+        "Claude ne marche pas avec un compte gratuit : dis « branche Gemini » pour une IA gratuite.",
+        "Claude ne marche pas avec un compte gratuit : dites « branche Gemini » pour une IA gratuite."),
 }
 
 

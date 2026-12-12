@@ -371,7 +371,8 @@ function chatListe(tous) {
     tableau().getSheetByName('PC').getDataRange().getValues().slice(1).forEach(function (r) {
       pc[String(r[0])] = {signal: r[2] instanceof Date ? r[2].getTime() : 0, version: lireVersion(r[3]), nom: String(r[6] || ''),
                           premier: r[1] instanceof Date ? r[1].getTime() : 0, windows: String(r[4] || ''), niveau: String(r[5] || ''),
-                          materiel: String(r[8] || ''), micro: String(r[9] || ''), ecoute: String(r[10] || '')};
+                          materiel: String(r[8] || ''), micro: String(r[9] || ''),
+                          ecoute: String(r[10] || '') === '[object Object]' ? '' : String(r[10] || '')};
     });
   } catch (e) {}
   var messagesParPc = {};
@@ -525,8 +526,9 @@ function signal(id, d) {
       }
     }
     // 2.08 (08/12/2026) : l'état de l'écoute Parakeet en quelques mots (« prêt », « téléchargement 320/640 Mo »,
-    // « échec : site injoignable »), envoyé par tous les PC avec le compteur anonyme, en colonne K
-    if (d.ecoute) {
+    // « échec : site injoignable »), envoyé par tous les PC avec le compteur anonyme, en colonne K.
+    // Seulement un TEXTE : un rapport passe aussi par ici, et son champ « ecoute » est le bilan du micro (un objet).
+    if (typeof d.ecoute === 'string' && d.ecoute) {
       if (f.getRange(1, 11).getValue() === '') f.getRange(1, 11).setValue('Écoute (compteur anonyme)');
       f.getRange(ligne, 11).setValue(String(d.ecoute).replace(/[\r\n\t]/g, ' ').slice(0, 60));
     }

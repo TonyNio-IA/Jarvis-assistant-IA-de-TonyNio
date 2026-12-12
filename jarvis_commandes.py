@@ -744,8 +744,11 @@ def _commande_ouvrir(t):
     reste = m.group(2)
     # Une demande plus complexe (« ouvre Chrome et cherche... », « ferme ça et ouvre Chrome »)
     # reste pour Claude : sinon Jarvis n'en ferait que la moitié
-    if re.search(r"\b(et|puis|pour|avec|sur|dans)\b", reste) \
-            or re.search(r"\b(et|puis|ferme\w*|quitte\w*)\b", t[:m.start()]):
+    # 12/12/2026 (Drive) : sauf si tout le reste est le nom d'une application connue (« Liaison avec le téléphone »)
+    nom_seul = re.sub(r"^\s*(?:le |la |les |l'|mon |ma |mes )", "", reste.strip(" .!?,"))
+    entier = any(re.fullmatch(rf"(?:{motif})", nom_seul) for motif, _, _ in APPLICATIONS)
+    if not entier and (re.search(r"\b(et|puis|pour|avec|sur|dans)\b", reste)
+                       or re.search(r"\b(et|puis|ferme\w*|quitte\w*)\b", t[:m.start()])):
         return None
     for motif, cible, nom in APPLICATIONS:
         if re.search(rf"\b(?:{motif})\b", reste):
@@ -1299,6 +1302,20 @@ def _commande_musique_adulte(t):
         return None
     # 08/12/2026 : la reconnaissance vocale écrit souvent « mets moi » sans trait d'union
     t = re.sub(r"^(\W*)(mets|joue|passe)\s+moi\b", r"\1\2-moi", t)
+    # 09/12/2026 (Drive, PC d8365c : « Lance moi sur YouTube Damien 16 Château de Brume » refusé) : « lance-moi »
+    t = re.sub(r"^(\W*)lance[- ]moi\b", r"\1lance", t)
+    # 12/12/2026 (Drive) : « lance AC/DC sur Deezer », « mets Daft Punk sur Spotify » : la recherche sur ce service
+    service = re.match(r"\W*(?:mets-moi|mets|met|mettre|joue-moi|joue|jouer|lance|passe-moi|passe)\s+(.+?)\s+"
+                       r"(?:sur|avec|dans)\s+(deezer|spotify)\W*$", t)
+    if service:
+        quoi = re.sub(r"^(?:la musique |la chanson |le morceau |l'album |la playlist |du |de la |des |de |d')", "",
+                      service.group(1)).strip(" .,!?")
+        if quoi:
+            if service.group(2) == "deezer":
+                jarvis_web.ouvrir_devant("https://www.deezer.com/search/" + urllib.parse.quote(quoi))
+                return f"J'ouvre la recherche de « {quoi} » sur Deezer : lancez le morceau qui vous plaît."
+            jarvis_web.ouvrir_devant("https://open.spotify.com/search/" + urllib.parse.quote(quoi))
+            return f"J'ouvre la recherche de « {quoi} » sur Spotify : lancez le morceau qui vous plaît."
     # 07/12/2026 : « mets les infos », « mets les impôts », « mets tout en standby », « mets les couleurs de Vice City »
     # ne sont pas de la musique (vidéos lancées au hasard, vues dans les conversations).
     if re.search(_PAS_DE_MUSIQUE, t) and not re.search(_MOTS_MUSIQUE_SURS, t):
@@ -1539,6 +1556,12 @@ def _suite_dictee_createur(textes):
     propre = re.sub(r"^\W*jarvis\W+", "", _propre(brut))
     if len(propre.split()) <= 5 and _ANNULE_DICTEE.search(propre.strip(" ,.!")):     # « non laisse tomber », « annule », « rien finalement »
         return "D'accord, je n'envoie rien."
+    # 09/12/2026 (PC cf24f0 : le message reçu était « envoie un message à ton créateur ») : la commande répétée n'est
+    # pas le message. Jarvis redemande, une fois de plus, et n'envoie rien.
+    if _MESSAGE_CREATEUR.search(propre) and not re.search(
+            r"(?:" + _CREATEUR + r")\s*(?:pour lui dire|pour dire|que|qu'|:|,)\s*\S+\s+\S+\s+\S+", propre):
+        _attente = ("message_createur", time.time() + DELAI_DICTEE)
+        return "Je t'écoute : dis-moi directement ton message, par exemple : la météo ne marche pas chez moi."
     return _envoyer_au_createur(brut)
 
 

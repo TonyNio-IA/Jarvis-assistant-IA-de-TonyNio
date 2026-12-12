@@ -190,7 +190,9 @@ def reponse_action(demande, claude_present=True):
                 r"ferme\w*|quitte\w*|pas|plus|comment|pourquoi)\b", reste, re.I):
             return None
         debut = "Claude n'est pas disponible, et sans lui " if claude_present else ""
-        if re.search(r"\b(et|puis|pour|avec|sur|dans)\b", reste, re.I):
+        # 12/12/2026 (Drive) : « ouvre Liaison avec le téléphone » (une vraie application) et « lance AC/DC sur
+        # Deezer » étaient refusés comme « plusieurs étapes » : seuls « et », « puis », « ensuite » en font plusieurs.
+        if re.search(r"\b(et|puis|ensuite)\b", reste, re.I):
             phrase = (debut + "je ne peux pas faire cette demande en plusieurs étapes. "
                       "Demande-moi une seule chose à la fois, par exemple : ouvre Chrome.")
         else:

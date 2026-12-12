@@ -876,6 +876,7 @@ _CODES_ARRET = {
     "3221225781": "une bibliothèque manque (0xC0000135)",
     "3221226356": "mémoire saturée (0xC0000374)",
     "3221225495": "plus assez de mémoire (0xC0000017)",
+    "3489660927": "arrêté de force par Windows (0xCFFFFFFF), souvent à l'extinction ou à la mise en veille du PC",
 }
 # Lignes du journal qui contiennent ce que la personne a dit ou ce que Jarvis a répondu : jamais dans ce relevé
 _LIGNE_PERSONNELLE = re.compile(r"^\s*(?:Entendu|Demande|JARVIS\s*:|Whisper\s*:|Vosk|Commande instantanée|Tablette, réponse"
@@ -893,6 +894,13 @@ def arrets_inattendus(lignes):
         code = m.group(1)
         if code.startswith("-"):                       # certains Windows donnent le code en négatif
             code = str(int(code) + 2 ** 32)
+        # 12/12/2026 (Drive) : pas des plantages, donc pas relevés comme tels :
+        # - 0xC000026B : Windows s'éteignait ou fermait la session (« après 0 s de marche ») ;
+        # - code 1 juste après « s'arrête de lui-même » : relance voulue (micro perdu), le gardien relance Jarvis.
+        if code == "3221226091":
+            continue
+        if code == "1" and any("s'arrête de lui-même" in l for l in lignes[max(0, i - 15):i]):
+            continue
         avant = []
         # 07/12/2026 (PC e955ca, 25 arrêts 0xC0000005 sans cause visible) : le relevé de Python liste D'ABORD le fil qui
         # a planté (« Current thread 0x… ») puis les autres ; les 8 dernières lignes ne montraient que le fil principal.

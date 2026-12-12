@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.08**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.09**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -52,6 +52,16 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.09
+
+- **Plus de phrases comprises sans IA, même mal écrites** : « étteint toi », « ouvre tes paremetre », « done moi lheur », « règle l'heure » (réglages de la date et de l'heure), « instal gemeni », « tu peux parler plus fort ? » (le volume, plus le mode nuit).
+- **Musique sur Deezer et Spotify** : « lance AC/DC sur Deezer », « mets Daft Punk sur Spotify » ouvrent la recherche sur ce service ; « continue la musique de Spotify » relance la lecture.
+- **Des applications qui s'ouvrent enfin** : « Liaison avec le téléphone » (Lien avec Windows) et « le player de Windows » (Lecteur multimédia) ; « lance-moi … sur YouTube » est compris.
+- **Sans Claude relié, Jarvis dit quoi faire** : au lieu de « Claude n'est toujours pas relié à votre compte. », il propose « connecte Claude » ou « branche Gemini » (une IA gratuite).
+- **Message au créateur** : quand Jarvis dit « je vous écoute », vous pouvez dicter directement votre message.
+- **Rapports plus justes** : l'extinction du PC ou une relance voulue de Jarvis ne sont plus comptées comme des plantages.
+- **Tout ce qui était dans la 2.08.**
 
 ## Nouveau en 2.08
 
@@ -1075,6 +1085,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.09 | Phrases mal écrites comprises sans IA ; musique sur Deezer et Spotify ; Lien avec le téléphone et Lecteur multimédia ; Jarvis dit quoi faire sans Claude relié ; rapports plus justes |
 | 2.08 | Se reprendre en parlant ; mise à jour importante annoncée une minute avant (« attends ») ; téléchargement de Parakeet qui reprend et dit pourquoi il échoue ; plus de demandes sans IA ; plus de sécurité |
 | 2.07 | Jarvis entend beaucoup mieux (retranscription Parakeet sur le PC, plus juste et plus rapide) ; s'il n'est pas sûr, il demande ; les infos ; plus de demandes sans IA ; mise à jour bloquée par un antivirus expliquée |
 | 2.06 | Jarvis comprend mieux (mots inventés réparés) et répond plus vite (fin de phrase repérée à la voix) ; ne répond plus aux conversations à côté ; Claude non relié sans attente ; micro expliqué ; réacteur placé à la voix ; GPU / RAM et d'autres demandes sans IA |

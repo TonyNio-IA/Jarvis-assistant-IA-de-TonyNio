@@ -51,6 +51,25 @@ _REGLES = [
     (re.compile(r"\byou ?tub(?:e|es)?\b|\byoutu ?be\b|\byou tube\b"), "youtube"),
     # « éteint toi », « ferme toi », « réveil toi » : l'impératif bien écrit
     (re.compile(r"\b(?:éteint|eteint|éteins|eteins|étends)[- ]toi\b"), "éteins-toi"),
+    # 12/12/2026 (rapports) : « étteint toi », « étein toi », « j'éteins toi » restaient sans réponse
+    (re.compile(r"(?:\bj'|\bje |\b)(?:é|e)tt?ein(?:t|ts|s|d|ds)?[- ]toi\b"), "éteins-toi"),
+    # « tu peux parler plus fort ? » : le volume (pas le mode nuit)
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:est-ce que )?(?:tu peux|tu pourrais|peux-tu|pourrais-tu|vous pouvez|pouvez-vous)"
+                r"\s+parler\s+(?:un peu\s+)?(plus|moins) fort\b.*$"), r"\1parle \2 fort"),
+    # 12/12/2026 (Drive) : fautes d'écriture vues dans les rapports
+    (re.compile(r"\bl'?heur\b"), "l'heure"),                                   # « done moi lheur », « regle l'heur »
+    (re.compile(r"^(\W*(?:jarvis\W+)?)don(?:e|ne|nes)[- ]moi\b"), r"\1donne-moi"),
+    (re.compile(r"^(\W*(?:jarvis\W+)?)r[eè]gles? (?:l'heure|la date|la date et l'heure|l'horloge)\W*$"),
+     r"\1ouvre date et heure"),
+    (re.compile(r"\b(?:gem[ei]n[iy]e?|gimini|jemini|gemeni)\b"), "gemini"),
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:instal|installe|instale|install)\s+(?=gemini\b)"), r"\1installe "),
+    (re.compile(r"^(\W*(?:jarvis\W+)?)branch(?:e|es)? (?:du |de |le )?mini\W*$"), r"\1branche gemini"),
+    # « continue la musique de Spotify », « fais jouer Spotify » : la lecture reprend (touche lecture)
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:continue|reprends|relance|remets)\s+(?:la musique|la lecture|le morceau)\s+"
+                r"(?:de|sur|dans)\s+(?:spotify|deezer)\W*$|^(\W*(?:jarvis\W+)?)fais jouer (?:spotify|deezer)\W*$"),
+     "reprends la musique"),
+    # « ouvre tes paremetre », « ouvre t'es paramètre » : les réglages de Jarvis
+    (re.compile(r"\b(?:t'es|tes|tais)\s+(?:par[ae]m[eè]t?res?|param[eè]tres?|parametre|reglages?|réglages?)\b"), "tes paramètres"),
     (re.compile(r"\bfermes?[- ]toi\b"), "ferme-toi"),
     (re.compile(r"\b(?:réveil|réveille|reveil|reveille)s?[- ]toi\b"), "réveille-toi"),
     (re.compile(r"\btai[st][- ]toi\b"), "tais-toi"),

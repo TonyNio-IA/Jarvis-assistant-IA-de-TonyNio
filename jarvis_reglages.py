@@ -70,7 +70,7 @@ def commande_mode_nuit(t):
     t = re.sub(r"\bh[âa]tive\b", "active", t)
     if re.search(r"\b(?:active|désactive|desactive|mets|passe|enlève|enleve|coupe|arrête|arrete|quitte|sors)\b", t):
         t = _NUIT_MAL_ENTENDU.sub("mode nuit", t)
-    if not re.search(r"\bmode (?:nuit|silencieux|silence|jour)\b|\bparle normalement\b|\btu peux (?:re)?parler\b|"
+    if not re.search(r"\bmode (?:nuit|silencieux|silence|jour)\b|\bparle normalement\b|\btu peux (?:re)?parler\b(?! (?:un peu )?(?:plus|moins)\b)|"
                      r"\bne parle plus\b|\bchuchote\b", t):
         return None
     # une question (« est-ce que le mode nuit est activé ? », écrit parfois « … est active ») ne change jamais rien
@@ -82,7 +82,7 @@ def commande_mode_nuit(t):
         return "Le mode nuit est activé : je réponds par écrit." if jarvis_voix.mode_nuit() else \
             "Le mode nuit n'est pas activé."
     arreter = re.search(r"\b(désactive|desactive|enlève|enleve|retire|arrête|arrete|coupe|quitte|sors du|stop|fin du|"
-                        r"sans)\b.*\bmode (?:nuit|silencieux|silence)\b|\bparle normalement\b|\btu peux (?:re)?parler\b|"
+                        r"sans)\b.*\bmode (?:nuit|silencieux|silence)\b|\bparle normalement\b|\btu peux (?:re)?parler\b(?! (?:un peu )?(?:plus|moins)\b)|"
                         r"\bmode jour\b", t)
     if arreter:
         _garder_nuit()

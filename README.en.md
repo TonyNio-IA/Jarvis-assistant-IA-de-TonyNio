@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.08**
+**Français : [README.md](README.md)** · **Current version: 2.09**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,16 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.09
+
+- **More sentences understood without AI, even misspelled**: « étteint toi », « ouvre tes paremetre », « done moi lheur », « règle l'heure » (date and time settings), « instal gemeni », « tu peux parler plus fort ? » (the volume, no longer night mode).
+- **Music on Deezer and Spotify**: « lance AC/DC sur Deezer », « mets Daft Punk sur Spotify » open the search on that service; « continue la musique de Spotify » resumes playback.
+- **Apps that finally open**: « Liaison avec le téléphone » (Phone Link) and « le player de Windows » (Media Player); « lance-moi … sur YouTube » is understood.
+- **Without Claude linked, Jarvis says what to do**: instead of « Claude is still not linked to your account. », it suggests « connecte Claude » or « branche Gemini » (a free AI).
+- **Message to the creator**: when Jarvis says « je vous écoute », you can dictate your message directly.
+- **More accurate reports**: shutting down the PC or a planned Jarvis restart are no longer counted as crashes.
+- **Everything that was in 2.08.**
 
 ## New in 2.08
 

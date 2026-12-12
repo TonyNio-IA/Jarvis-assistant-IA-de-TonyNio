@@ -99,6 +99,9 @@ APPLICATIONS = [
     (r"bloc[- ]?notes?", "notepad", "le bloc-notes"),
     (r"gestionnaire d(?:es|e|u) t[aâ]ches", "taskmgr", "le gestionnaire des tâches"),
     (r"panneau de configuration", "control", "le panneau de configuration"),
+    # 12/12/2026 (Drive : « regle l'heur ») : les réglages de la date et de l'heure de Windows
+    (r"(?:param[eè]tres|r[eé]glages) (?:de |de la |du )?(?:date|l'heure|heure|horloge)|date et heure|l'horloge",
+     "ms-settings:dateandtime", "les réglages de la date et de l'heure"),
     (r"param[eè]tres|r[eé]glages", "ms-settings:", "les paramètres"),
     (r"t[eé]l[eé]chargements?", os.path.join(DOSSIER_PERSO, "Downloads"), "tes téléchargements"),
     (r"documents?", os.path.join(DOSSIER_PERSO, "Documents"), "tes documents"),
@@ -106,6 +109,14 @@ APPLICATIONS = [
     (r"explorateur|mes fichiers|fichiers", "explorer", "l'explorateur de fichiers"),
     (r"bureau", None, "ton bureau"),                      # chemin lu dans Windows au moment de l'ouvrir
     (r"youtube", "https://www.youtube.com", "YouTube"),
+    # 09/12/2026 (Drive, PC d8365c : « ouvre le player de Windows », dit deux fois) : le lecteur de Windows
+    # (Lecteur multimédia sur Windows 11, Groove Musique sur Windows 10). « Windows Media Player » garde l'ancien.
+    (r"(?:player|lecteur)(?: multim[ée]dia)? (?:de |d'|du )?windows|lecteur multim[ée]dia|windows player|"
+     r"(?<!windows )media player|lecteur (?:vid[ée]o|de musique) de windows", "mswindowsmusic:", "le Lecteur multimédia"),
+    # 12/12/2026 (Drive, PC 7ae507 : « ouvre Liaison avec le téléphone » refusé) : l'application Lien avec Windows
+    (r"liaison avec (?:le |ton |mon |votre )?t[ée]l[ée]phone|lien (?:avec|vers) (?:le |mon )?(?:t[ée]l[ée]phone|windows)|"
+     r"mobile connect[ée]|phone link|your phone|votre t[ée]l[ée]phone", r"shell:AppsFolder\Microsoft.YourPhone_8wekyb3d8bbwe!App",
+     "Lien avec le téléphone"),
 ]
 
 
