@@ -57,10 +57,10 @@ verifier(err and rep.startswith("Claude a atteint sa limite") and "dis oui" in r
 verifier(len(rep) < 200, f"… message court ({len(rep)} caractères, 320 avant)")
 verifier(j.claude_indisponible(rep) and c.confirmation_en_attente(), "… compte comme « Claude indisponible », « oui » attendu")
 dits = [j.demander_avec_secours(Q, Q)[0] for _ in range(6)]
-verifier(set(dits) == {"Claude est encore à sa limite."}, "les 6 demandes suivantes : seulement « " + dits[0] + " »")
+verifier(set(dits) == {"Claude est encore à sa limite. Dis « branche Gemini » pour continuer avec une IA gratuite."}, "les 6 demandes suivantes : seulement « " + dits[0] + " »")
 verifier(all(j.claude_indisponible(d) for d in dits), "… toujours reconnues comme « Claude indisponible »")
 j._derniers_messages["compte_limite"] = time.time() - 5 * 3600
-verifier(j.demander_avec_secours(Q, Q)[0] == "Claude est encore à sa limite.", "5 heures après : toujours la version courte")
+verifier(j.demander_avec_secours(Q, Q)[0] == "Claude est encore à sa limite. Dis « branche Gemini » pour continuer avec une IA gratuite.", "5 heures après : toujours la version courte")
 j._derniers_messages["compte_limite"] = time.time() - 7 * 3600
 verifier("dis oui" in j.demander_avec_secours(Q, Q)[0], "7 heures après : le message complet peut être redit une fois")
 
@@ -72,14 +72,14 @@ verifier("pas encore relié à ton compte" in rep and "limite" not in rep and "D
 t, rep2, a = b.essayer("oui")
 verifier("Connecter mon compte" in str(rep2) and ouvertures == ["Assistants"], "« oui » -> réglages, bouton Connecter : " + str(rep2)[:90])
 rep, err = j.demander_avec_secours(Q, Q)
-verifier(rep == "Claude n'est toujours pas relié à ton compte.", "ensuite : " + rep)
+verifier(rep == "Claude n'est toujours pas relié à ton compte : dis « connecte Claude », ou « branche Gemini » pour une IA gratuite.", "ensuite : " + rep)
 
 # ---------- C. compte gratuit ----------
 zero()
 ETAT["v"] = "sans_abonnement"
 rep, err = j.demander_avec_secours(Q, Q)
 verifier("compte gratuit" in rep and "limite" not in rep and "dis oui" in rep, "compte gratuit : la vraie raison -> " + rep)
-verifier(j.demander_avec_secours(Q, Q)[0] == "Claude ne marche pas avec un compte gratuit.", "ensuite : version courte")
+verifier(j.demander_avec_secours(Q, Q)[0] == "Claude ne marche pas avec un compte gratuit : dis « branche Gemini » pour une IA gratuite.", "ensuite : version courte")
 
 # ---------- D. la raison change : la nouvelle est dite une fois ----------
 ETAT["v"] = "ok"
@@ -120,7 +120,7 @@ for nom, module, attr in (("enfant", jarvis_enfant, "actif"), ("invité", jarvis
     ancien = getattr(module, attr)
     setattr(module, attr, lambda: True)
     rep = j.demander_avec_secours(Q, Q)[0]
-    verifier(rep == "Claude est encore à sa limite." and not c.confirmation_en_attente() and not j._proposition["action"],
+    verifier(rep == "Claude est encore à sa limite. Dis « branche Gemini » pour continuer avec une IA gratuite." and not c.confirmation_en_attente() and not j._proposition["action"],
              f"mode {nom} : jamais de proposition -> " + rep)
     setattr(module, attr, ancien)
 
