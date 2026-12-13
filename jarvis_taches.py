@@ -109,7 +109,16 @@ def _ecrire(d):
     tmp = FICHIER + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, FICHIER)
+    # 13/12/2026 : sous Windows, le remplacement est refusé (« Accès refusé ») pendant l'instant où le fichier est lu
+    # (« où en est ma recherche ? », antivirus) : la tâche de fond s'arrêtait net (« Je n'ai pas pu lancer la tâche de
+    # fond »). On réessaie quelques instants ; une sauvegarde d'étape manquée n'arrête plus jamais la tâche.
+    for essai in range(40):
+        try:
+            os.replace(tmp, FICHIER)
+            return
+        except PermissionError:
+            time.sleep(0.05)
+    print("Tâche de fond : sauvegarde de l'étape impossible pour l'instant (fichier occupé), je continue.")
 
 
 def _noter(identifiant, tache=None):
