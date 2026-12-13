@@ -744,6 +744,19 @@ def _commande_ouvrir(t):
     reste = m.group(2)
     # Une demande plus complexe (« ouvre Chrome et cherche... », « ferme ça et ouvre Chrome »)
     # reste pour Claude : sinon Jarvis n'en ferait que la moitié
+    # 13/12/2026 (Drive, PC b2c9e0 : « ouvre le disque D », « ouvre le disque D sur l'explorateur de fichiers »)
+    disque = re.match(r"^\s*(?:moi )?(?:le |mon )?(?:disque(?: dur)?|lecteur|volume)\s+([a-z])(?:\s*:)?"
+                      r"(?:\s+(?:sur|dans|avec)\s+l'explorateur(?: de fichiers)?)?\W*$", reste)
+    if disque:
+        lettre = disque.group(1).upper()
+        if os.path.isdir(lettre + ":\\"):
+            os.startfile(lettre + ":\\")
+            return f"J'ouvre le disque {lettre}."
+        return f"Je ne trouve pas de disque {lettre} sur ce PC."
+    # « ouvre ton dossier » (PC 508119) : le dossier où Jarvis est installé
+    if re.match(r"^\s*(?:moi )?(?:ton|votre) (?:dossier|r[ée]pertoire)(?: d'installation)?\W*$", reste):
+        os.startfile(os.path.dirname(os.path.abspath(__file__)))
+        return "J'ouvre mon dossier."
     # 12/12/2026 (Drive) : sauf si tout le reste est le nom d'une application connue (« Liaison avec le téléphone »)
     nom_seul = re.sub(r"^\s*(?:le |la |les |l'|mon |ma |mes )", "", reste.strip(" .!?,"))
     entier = any(re.fullmatch(rf"(?:{motif})", nom_seul) for motif, _, _ in APPLICATIONS)
@@ -790,6 +803,16 @@ def _commande_ouvrir(t):
             choix = nouveaux.get(demande) or _apparier(demande, nouveaux)
         if choix is None and len(demande) >= 3:
             choix = _application_windows(demande)            # les applications du Microsoft Store, entre autres
+        if choix is None:
+            programme = _programme_sans_raccourci(demande)   # 13/12/2026 : OBS installé sans raccourci
+            if programme:
+                nom, exe = programme
+                try:
+                    subprocess.Popen([exe], cwd=os.path.dirname(exe), close_fds=True,
+                                     creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+                    return f"J'ouvre {nom}."
+                except OSError as erreur:
+                    print("Ouverture de", nom, ":", erreur)
         if choix:
             nom, chemin = choix
             os.startfile(chemin)
@@ -817,6 +840,28 @@ def _commande_ouvrir(t):
                 + (f" Si c'est un site internet, ouvre-le une fois, puis dis : retiens ce site comme {nom_}." if site else ""),
                 f"Je ne trouve pas « {nom_} » sur ce PC. Vérifiez le nom, ou installez-le d'abord."
                 + (f" Si c'est un site internet, ouvrez-le une fois, puis dites : retiens ce site comme {nom_}." if site else ""))
+    return None
+
+
+# Programmes connus qu'on sait lancer même sans raccourci dans le menu Démarrer : nom dit -> (nom affiché, chemins).
+# OBS doit démarrer DANS son dossier (sinon il ne trouve pas ses fichiers) : le lancement s'y place.
+_SANS_RACCOURCI = (
+    (r"obs(?: ?studio)?(?: ?(?:64|32))?", "OBS Studio",
+     (r"%ProgramFiles%\obs-studio\bin\64bit\obs64.exe", r"%ProgramFiles(x86)%\obs-studio\bin\64bit\obs64.exe",
+      r"%ProgramFiles(x86)%\Steam\steamapps\common\OBS Studio\bin\64bit\obs64.exe",
+      r"%ProgramFiles%\obs-studio\bin\32bit\obs32.exe")),
+)
+
+
+def _programme_sans_raccourci(demande):
+    """(nom, chemin du programme) pour un programme connu installé sans raccourci, ou None."""
+    d = " ".join(str(demande or "").split())
+    for motif, nom, chemins in _SANS_RACCOURCI:
+        if re.fullmatch(motif, d):
+            for chemin in chemins:
+                chemin = os.path.expandvars(chemin)
+                if os.path.isfile(chemin):
+                    return nom, chemin
     return None
 
 

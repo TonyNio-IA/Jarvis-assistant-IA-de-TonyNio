@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.09**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.10**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -52,6 +52,18 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.10
+
+- **Les programmes au nom court s'ouvrent enfin** : « ouvre OBS », « lance obs », « ouvre obs64 », « ouvre VLC ». Jarvis trouve OBS Studio même sans raccourci, et « obs » n'ouvre jamais un autre programme.
+- **Disques et dossiers** : « ouvre le disque D », « ouvre ton dossier » (le dossier de Jarvis), « ouvre le fichier téléchargement ».
+- **Encore plus de phrases mal écrites comprises sans IA** : « tu ne m entends pas », « mode enfent », « nètèo », « analayse mon pc », « fait de la plece ».
+- **« Nettoie mon ordinateur », « fais de la place »** : Jarvis dit la place libre et ouvre le stockage de Windows, sans rien supprimer lui-même.
+- **« Qui t'a créé ? »** : Jarvis répond lui-même, quelle que soit l'orthographe, au lieu de laisser l'IA inventer.
+- **« J'aimerais que tu apprennes à reconnaître ma voix »** lance l'apprentissage de la voix.
+- **Minuteur** : les mots de politesse (« merci, peux-tu… ») ne deviennent plus le nom du minuteur.
+- **Installations demandées à l'IA** : « oui, j'autorise l'installation de… » est accepté comme « oui, j'autorise », pour la même action et pas plus.
+- **Tout ce qui était dans la 2.09.**
 
 ## Nouveau en 2.09
 
@@ -1085,6 +1097,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.10 | OBS et programmes au nom court ; disque D et dossier de Jarvis ; phrases mal écrites comprises sans IA ; « fais de la place » ; accord d'installation dit en entier |
 | 2.09 | Phrases mal écrites comprises sans IA ; musique sur Deezer et Spotify ; Lien avec le téléphone et Lecteur multimédia ; Jarvis dit quoi faire sans Claude relié ; rapports plus justes |
 | 2.08 | Se reprendre en parlant ; mise à jour importante annoncée une minute avant (« attends ») ; téléchargement de Parakeet qui reprend et dit pourquoi il échoue ; plus de demandes sans IA ; plus de sécurité |
 | 2.07 | Jarvis entend beaucoup mieux (retranscription Parakeet sur le PC, plus juste et plus rapide) ; s'il n'est pas sûr, il demande ; les infos ; plus de demandes sans IA ; mise à jour bloquée par un antivirus expliquée |

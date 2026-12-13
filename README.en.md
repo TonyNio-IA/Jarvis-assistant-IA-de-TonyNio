@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.09**
+**Français : [README.md](README.md)** · **Current version: 2.10**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,18 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.10
+
+- **Programs with a short name finally open**: « ouvre OBS », « lance obs », « ouvre obs64 », « ouvre VLC ». Jarvis finds OBS Studio even without a shortcut, and « obs » never opens another program.
+- **Drives and folders**: « ouvre le disque D », « ouvre ton dossier » (Jarvis's own folder), « ouvre le fichier téléchargement ».
+- **Even more misspelled sentences understood without AI**: « tu ne m entends pas », « mode enfent », « nètèo », « analayse mon pc », « fait de la plece ».
+- **« Nettoie mon ordinateur », « fais de la place »**: Jarvis tells the free space and opens Windows storage settings, without deleting anything itself.
+- **« Qui t'a créé ? »**: Jarvis answers by itself, whatever the spelling, instead of letting the AI make something up.
+- **« J'aimerais que tu apprennes à reconnaître ma voix »** starts voice learning.
+- **Timer**: polite words (« merci, peux-tu… ») no longer become the timer's name.
+- **Installations requested through the AI**: « oui, j'autorise l'installation de… » is accepted like « oui, j'autorise », for the same action and nothing more.
+- **Everything that was in 2.09.**
 
 ## New in 2.09
 

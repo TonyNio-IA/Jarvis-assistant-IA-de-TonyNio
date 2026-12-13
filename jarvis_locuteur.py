@@ -530,6 +530,10 @@ def commande(t, demander_confirmation=None):
     t = t.replace("’", "'").lower()
     # « apprends ma voix » est souvent mal entendu : « apprends m'envoie », « apparemment voie »
     t = re.sub(r"\b(?:apprends?|apprendre|apparemment)\W+(?:ma |la |m'|à |a |ta )?(?:voix|voie|voit|vois|envoie)\b", "apprends ma voix", t)
+    # 13/12/2026 (Drive) : « j'aimerais que tu apprennes à reconnaître ma voix », « je veux que tu apprennes ma voix »
+    if not re.search(r"\bne\b.{0,25}\bpas\b|\bpas besoin\b", t):
+        t = re.sub(r"\b(?:que (?:toi )?tu|que vous|tu peux|peux-tu|pour) (?:apprenn?e[sz]?|apprendre|reconnaiss?e[sz]?|reconna[iî]tre)"
+                   r"(?: [àa] reconna[iî]tre)? ma voix\b", "apprends ma voix", t)
     # … ou « attends la voix », « apprend à voix » quand c'est toute la demande
     t = re.sub(r"^\W*(?:jarvis\W+)?(?:attends?|attend|entends?) (?:ma|la|à) (?:voix|voie)\W*$", "apprends ma voix", t)
     if not re.search(r"\b(ma|la|sa) voix\b", t):

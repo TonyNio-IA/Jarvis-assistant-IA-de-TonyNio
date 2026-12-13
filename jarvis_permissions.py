@@ -435,8 +435,14 @@ def commande(t, demander_confirmation=None):
     if not s or len(s.split()) > 25:
         return None
     # « oui, j'autorise » : juste après un refus de ma part
-    if re.match(r"^(?:oui\W+|ok\W+|d'accord\W+)?(?:je t'autorise|je vous autorise|j'autorise|autorise)(?: \w+){0,3}$", s) \
-            and not re.search(r"\b(?:les|des|la|le)\b", s):
+    # 13/12/2026 (Drive, PC 7ae507 : « Oui, j'autorise l'installation de Kokoro » redit dix fois) : l'accord donné avec
+    # le nom de ce qu'on installe est le même accord, pour la même action refusée (jamais plus large), et seulement
+    # quand c'est bien une installation qui vient d'être refusée.
+    accord_long = re.match(r"^(?:oui\W+|ok\W+|d'accord\W+)?(?:je t'autorise|je vous autorise|j'autorise)\W+(?:a |de )?"
+                           r"(?:l'installation|cette installation|le telechargement|ce telechargement|installer|telecharger|"
+                           r"l'installer|le telecharger)\b.{0,90}$", s)
+    if (re.match(r"^(?:oui\W+|ok\W+|d'accord\W+)?(?:je t'autorise|je vous autorise|j'autorise|autorise)(?: \w+){0,3}\W*$", s)
+            and not re.search(r"\b(?:les|des|la|le)\b", s)) or (accord_long and refus_recent() == "installation"):
         f = refus_recent()
         if not f:
             return None

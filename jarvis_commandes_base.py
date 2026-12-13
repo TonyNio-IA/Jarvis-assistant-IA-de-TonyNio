@@ -410,7 +410,11 @@ _CORRECTION = re.compile(r"^\W*(?:jarvis\W+)?(?:non|pardon|oups|euh|en fait|plut
 
 _MOTS_VIDES_MINUTEUR = {"de", "d", "pour", "les", "le", "la", "l", "des", "du", "un", "une", "mets", "mettre", "met",
                         "lance", "lancer", "démarre", "fais", "moi", "dans", "et", "à", "a", "au", "sur", "s'il",
-                        "te", "plaît", "stp", "jarvis", "nouveau", "autre", "deuxième", "second", "minuteur"}
+                        "te", "plaît", "stp", "jarvis", "nouveau", "autre", "deuxième", "second", "minuteur",
+                        # 13/12/2026 : les mots de politesse ne sont pas le nom du minuteur
+                        "merci", "peux", "peut", "pourrais", "pourrait", "peux-tu", "veux", "voudrais", "aimerais",
+                        "tu", "vous", "pouvez", "plait", "svp", "ok", "oui", "alors", "bonjour", "salut", "est-ce",
+                        "que", "qu", "il", "faut", "bien", "encore", "aussi", "maintenant", "vite"}
 
 
 def _nom_minuteur(t):
@@ -580,7 +584,21 @@ def _apparier(demande, liste):
       3. le premier mot, s'il n'appartient qu'à une seule application (« riot games » pour « Riot Client ») ;
       4. la ressemblance à l'oreille (« right game » pour « riot games »)."""
     compact = demande.replace(" ", "")
-    if len(compact) < 4 or not liste:
+    if not liste:
+        return None
+    # 13/12/2026 (Drive, PC 4b5f3a : « ouvre OBS », « lance obs », « ouvre obs64 » introuvables) : un nom très court
+    # (« obs », « vlc », « gog ») ou suivi de 64 / 32 est le PREMIER MOT entier d'une seule application
+    # (« OBS Studio (64bit) »). Mot entier seulement : « obs » n'est jamais « Obsidian ».
+    court = re.sub(r"(?<=[a-z])(?:64|32)(?:bits?)?$", "", compact)
+    if 2 <= len(court) <= 3 or court != compact:
+        memes = [c for c in liste if re.split(r"[^a-z0-9]+", c.strip())[0] == court]
+        if len(memes) == 1:
+            return liste[memes[0]]
+        if memes:                       # « OBS Studio » et « OBS Studio (64bit) » : le nom le plus court
+            memes.sort(key=len)
+            if all(m.startswith(memes[0]) for m in memes):
+                return liste[memes[0]]
+    if len(compact) < 4:
         return None
     noms = {cle: cle.replace(" ", "") for cle in liste}
     egaux = [c for c, n in noms.items() if n == compact]

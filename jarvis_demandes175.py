@@ -729,7 +729,10 @@ def silence_claude(s):
 
 
 _PLACE = re.compile(r"\b(?:libere|liberer|faire de la place|fais de la place|nettoie|nettoyer|vide|vider)\b.{0,30}\b(?:place|espace|disque|stockage)\b|"
-                    r"\b(?:disque|stockage)\b.{0,25}\b(?:plein|sature|presque plein)\b|\bplus de place\b.{0,20}\b(?:disque|pc|ordinateur)\b")
+                    r"\b(?:disque|stockage)\b.{0,25}\b(?:plein|sature|presque plein)\b|\bplus de place\b.{0,20}\b(?:disque|pc|ordinateur)\b|"
+                    # 13/12/2026 (Drive) : « fais de la place » tout seul, « nettoie mon ordinateur »
+                    r"^\W*(?:jarvis\W+)?(?:fai[st]|faire|fais[- ]moi) de la place\W*$|"
+                    r"\b(?:nettoie[rsz]?|nettoyer|nettoyage)\b.{0,12}\b(?:mon|le|ce|l') ?(?:pc|ordinateur|ordi)\b")
 
 
 def liberer_place(s):

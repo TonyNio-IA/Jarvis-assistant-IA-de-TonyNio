@@ -68,6 +68,19 @@ _REGLES = [
     (re.compile(r"^(\W*(?:jarvis\W+)?)(?:continue|reprends|relance|remets)\s+(?:la musique|la lecture|le morceau)\s+"
                 r"(?:de|sur|dans)\s+(?:spotify|deezer)\W*$|^(\W*(?:jarvis\W+)?)fais jouer (?:spotify|deezer)\W*$"),
      "reprends la musique"),
+    # 13/12/2026 (Drive, lecture de toutes les conversations) :
+    # OBS : « allume obs », « ouvres bess », « ouvre o b s » (PC 4b5f3a, cinq essais sans succès)
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:allume|allumes|d[ée]marre|mets en route)\s+(?:le logiciel |l'application )?o\.? ?b\.? ?s\b"), r"\1ouvre obs"),
+    (re.compile(r"^(\W*(?:jarvis\W+)?(?:ouvre|lance))s?\s+(?:bess|obesse|aubesse|o\.? b\.? s\.?|au b s)\W*$"), r"\1 obs"),
+    # écrit au clavier sans apostrophe : « tu ne m entends pas », « tu m entend pas », « micoro »
+    (re.compile(r"\b(tu|vous) (ne |n')?m ?'? ?(?:entends?|antends?|entend)\b"), r"\1 \2m'entends"),
+    (re.compile(r"\bmi[ck]o?ro\b|\bmicoro\b|\bmirco\b"), "micro"),
+    (re.compile(r"\bmode (?:enfent|enfan|anfant|enfants)\b"), "mode enfant"),
+    (re.compile(r"\banal[ay]{1,3}se\b"), "analyse"), (re.compile(r"\br[ée]sul(?:ats?|tas?)\b"), "résultats"),
+    (re.compile(r"\bfai[st] de la pl[ea]ce\b"), "fais de la place"),
+    (re.compile(r"^(\W*(?:jarvis\W+)?)[nm][èeé]t[èeé]o(\W*)$"), r"\1météo\2"),
+    # « ouvre le fichier telechargement » : le dossier Téléchargements
+    (re.compile(r"\b(?:le |les |mon |mes )?(?:fichiers?|dossiers?) (?:de |des )?t[eé]l[eé]chargements?\b"), "le dossier téléchargements"),
     # « ouvre tes paremetre », « ouvre t'es paramètre » : les réglages de Jarvis
     (re.compile(r"\b(?:t'es|tes|tais)\s+(?:par[ae]m[eè]t?res?|param[eè]tres?|parametre|reglages?|réglages?)\b"), "tes paramètres"),
     (re.compile(r"\bfermes?[- ]toi\b"), "ferme-toi"),

@@ -792,6 +792,9 @@ def commande(t):
     s = _simple(t)
     if not s or len(s.split()) > 30:
         return None
+    # 13/12/2026 (Drive) : « contrôler mon ordinateur avec mon téléphone » n'est pas un bilan de santé
+    if re.search(r"\bcontrole[rsz]?\b", s) and re.search(r"\b(?:telephone|smartphone|portable|tablette|distance|manette|voix)\b", s):
+        return None
     if est_virus(s):
         return virus()
     if est_batterie_sante(s):

@@ -397,7 +397,8 @@ def _capitale(s):
 # ---------------------------------------------------------------- Jarvis lui-même, et le PC
 
 def _identite(s):
-    if re.search(r"\bqui (?:t'a|ta) (?:cree|fait|programme|invente|developpe|concu|construit)\b|\bqui est ton createur\b", s):
+    if re.search(r"\bqui (?:t'as?|tas?|t as?|vous a) (?:cree[rs]?|creer|fait|fabrique|programme|invente|developpe|concu|construit)\b"
+                 r"|\bqui est (?:ton|votre) (?:createur|concepteur|inventeur|developpeur)\b|\bc'est qui (?:ton|votre) createur\b", s):
         return "J'ai été créé par TonyNio, avec l'aide de Claude, l'assistant d'Anthropic."
     if re.search(r"\bquel age (?:as|a) ?-?tu\b|\btu as quel age\b", s):
         try:
