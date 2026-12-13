@@ -72,7 +72,9 @@ verif("« écris-le » sans tâche : laissé aux autres commandes", tf.commande(
 os.environ["FAUX_ETAPES"], os.environ["FAUX_PAUSE"] = "5", "0.4"
 r = tf.commande(["Jarvis, en tâche de fond, compare les trois meilleurs aspirateurs robots"])
 verif("lancée", r and r.startswith("C'est parti"), r)
-time.sleep(1.3)
+_fin = time.time() + 20          # 13/12/2026 : on attend la 2e étape (PC lent ou chargé), au lieu d'une durée fixe
+while time.time() < _fin and not any(v.get("etapes", 0) >= 2 for v in tf._lire().values()):
+    time.sleep(0.1)
 sauve = list(tf._lire().values())
 verif("étapes sauvegardées sur le disque pendant le travail", sauve and sauve[0].get("etapes", 0) >= 2 and sauve[0].get("session"), sauve)
 etat = tf.commande(["où en est ma recherche ?"])
