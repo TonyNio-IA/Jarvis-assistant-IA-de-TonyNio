@@ -2896,9 +2896,12 @@ def _construire():
 
         def occupe(texte):
             claude_en_cours["v"] = True
-            for w in boutons.winfo_children():
-                w.destroy()
-            t_message.configure(text=texte)
+            try:
+                for w in boutons.winfo_children():
+                    w.destroy()
+                t_message.configure(text=texte)
+            except tk.TclError:        # 14/12/2026 (PC b66ec1) : la page a été refermée entre-temps
+                pass
 
         def fini(ok, message, redemarrer=False):
             claude_en_cours["v"] = False

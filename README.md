@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.10**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.11**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -52,6 +52,19 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.11
+
+- **Secours** : à « appelle les secours », Jarvis dit la vérité (il ne peut pas téléphoner) et donne les numéros : 112, 15, 18, 17, et le 114 par SMS. Aucune IA ne peut plus répondre « c'est fait ».
+- **Rapports encore plus discrets** : une adresse dictée, les prénoms des proches, une personne cherchée et ce qu'on demande à Jarvis de garder en mémoire ne partent plus dans un rapport.
+- **Musique** : « relance la musique », « réactive la musique », « remets en route la musique dans Spotify », « lecture Spotify » appuient sur lecture au lieu d'ouvrir une recherche ; « relance la musique » ne repart plus du début.
+- **Vidéo** : « tu peux remettre la vidéo », « mets en pause la vidéo », « mets la vidéo en plein écran » agissent sur la vidéo affichée, sans en lancer une autre.
+- **Jeux Epic Games** : « lance Fortnite » marche même sans raccourci ; « ouvre Epic Games et après Fortnite » fait les deux.
+- **Moins de « dis oui » pour rien** : les infos, « quoi de neuf » et la touche lecture ne demandent plus d'accord.
+- **Phrases mal entendues** : « blanc Gemini » = « branche Gemini », « olama » = Ollama, une phrase dite deux fois n'est comprise qu'une fois.
+- **Honnête** : Jarvis dit qu'il ne pilote pas Discord (avec les raccourcis utiles) et que Home Assistant ne s'installe pas comme un logiciel ordinaire.
+- **« Quelles sont tes améliorations ? »** donne les nouveautés ; une ville enregistrée par erreur (« Ok ») est ignorée.
+- **Tout ce qui était dans la 2.10.**
 
 ## Nouveau en 2.10
 
@@ -1097,6 +1110,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.11 | secours : la vérité et les numéros ; rapports plus discrets (adresse, proches) ; lecture et pause (Spotify, vidéo) ; jeux Epic Games ; moins d'accords inutiles |
 | 2.10 | OBS et programmes au nom court ; disque D et dossier de Jarvis ; phrases mal écrites comprises sans IA ; « fais de la place » ; accord d'installation dit en entier |
 | 2.09 | Phrases mal écrites comprises sans IA ; musique sur Deezer et Spotify ; Lien avec le téléphone et Lecteur multimédia ; Jarvis dit quoi faire sans Claude relié ; rapports plus justes |
 | 2.08 | Se reprendre en parlant ; mise à jour importante annoncée une minute avant (« attends ») ; téléchargement de Parakeet qui reprend et dit pourquoi il échoue ; plus de demandes sans IA ; plus de sécurité |

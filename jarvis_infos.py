@@ -240,7 +240,8 @@ def commande_carburant(t):
         return "Je n'arrive pas à obtenir les prix des carburants pour le moment."
     ville = _ville()[0]
     if not stations:
-        return f"Je ne trouve aucune station-service à moins de 30 kilomètres de {ville}."
+        return (f"Je ne trouve aucune station-service à moins de 30 kilomètres de {ville}. Si ce n'est pas ta ville, "
+                "dis-moi par exemple : ma ville est Toulouse.")
     if prefere or len(champs) == 1 or re.search(_ESSENCE, t):
         for champ in champs:                       # « essence » : E10, sinon sans-plomb 95
             phrase = _phrase_carburant(stations, champ)

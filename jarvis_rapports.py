@@ -315,6 +315,35 @@ _METEO_VILLE = re.compile(r"(?i:(\b(?:météo|meteo|temps|température|temperatu
                           r"(?!(?i:" + _JOURS + r"))(?-i:[A-ZÉÈÊÎÔÛÀÇ][\wéèêëîïôöûüàç'’-]+(?: (?:sur |en |de |du |des |la |le |et )?[A-ZÉÈÊÎÔÛÀÇ][\wéèêëîïôöûüàç'’-]+){0,3})")
 
 
+# 14/12/2026 (Drive, PC fca49c : une adresse complète et les prénoms de la famille lisibles dans un rapport).
+# « 69, chemin de X », « soixante-neuf chemin de X », « rue de X » : toute la fin de la phrase est cachée.
+_NB_DIT = (r"(?:\d{1,4}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|"
+           r"quarante|cinquante|soixante|cent)(?:[- ](?:et[- ])?(?:un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|"
+           r"douze|treize|quatorze|quinze|seize|vingt))*")
+_ADRESSE_RUE = re.compile(r"\b" + _NB_DIT + r"(?: ?(?:bis|ter))?,? (?:rue|chemin|avenue|boulevard|bd|impasse|allée|allee|"
+                          r"route|lotissement|résidence|residence|quai|square|hameau|lieu[- ]dit|faubourg)\b[^.!?\n]{0,70}",
+                          re.I)
+_ADRESSE_NOM = re.compile(r"\b(?i:rue|chemin|avenue|boulevard|impasse|allée|allee|lotissement|quai)\s+"
+                          r"(?i:de la |de l'|des |du |de |d')?[A-ZÉÈÀÎ][^.!?\n]{0,60}")
+# « on habite à X », « j'habite sur X », « vous résidez au X », « mon adresse est X », « adresse de la maison X »
+_LIEU_DIT2 = re.compile(r"\b((?:habite|habites|habitons|habitez|habitent|réside|resides?|résides|résidez|residez|résidons|"
+                        r"vis|vit|vivons|vivez) (?:à|a|au|aux|en|sur|dans le|dans la|dans l')|(?:mon|notre|ton|votre) adresse"
+                        r"(?: est| c'est|,| :)?|adresse de (?:la|ma|notre|votre) maison)\s+[^.!?\n]+", re.I)
+# les proches : « Camille ma femme », « ma fille Louise », « je suis Léo », « il s'appelle Paul »
+_PROCHE = (r"(?:femme|mari|fille|fils|copine|copain|frère|frere|sœur|soeur|père|pere|mère|mere|épouse|epouse|époux|epoux|"
+           r"compagne|compagnon|enfants?|bébé|bebe|amie?|voisine?|collègue|collegue|patron|patronne|cousine?|oncle|tante|"
+           r"grand[- ]mère|grand[- ]père|papa|maman|neveu|nièce|niece|chien|chat)")
+_NOM_PROPRE = r"[A-ZÉÈÀÎ][\w'’-]+"
+_NOM_AVANT = re.compile(_NOM_PROPRE + r"(?=,? (?i:ma|mon|notre|mes|nos|sa|son) " + _PROCHE + r"\b)")
+_NOM_APRES = re.compile(r"(\b(?i:ma|mon|notre|mes|nos|sa|son) " + _PROCHE + r"(?i:,| s'appelle| c'est| est)? )" + _NOM_PROPRE)
+_JE_SUIS = re.compile(r"(\b(?i:je m'appelle|moi c'est|mon nom est|mon prénom est|mon prenom est|il s'appelle|"
+                      r"elle s'appelle|je suis))\s*(?!Jarvis|Claude|Gemini)" + _NOM_PROPRE)
+# une personne cherchée : « toutes les données sur Prénom Nom », « qu'est-ce que tu peux dire sur Prénom N »
+_PERSONNE_CHERCHEE = re.compile(r"(\b(?i:donn[ée]es|informations?|infos|renseignements|avis|dire|pensent les gens)\b"
+                                r"[^.!?\n]{0,25}?\b(?i:sur|de|parlant de|concernant|à propos de)\s+)"
+                                r"(?:[A-ZÉÈÀÎ][\w'’.-]*\s*){2,4}")
+
+
 def _motif_lieu(lieu):
     """Le lieu retrouvé même écrit autrement : tiret, espace ou apostrophe en plus ou en moins."""
     mots = [re.escape(m) for m in re.split(_SEP, lieu) if m]
@@ -346,6 +375,13 @@ def anonymiser(texte, longueur=300):
     t = re.sub(r"\d{5,}", "[nombre]", t)                        # codes postaux, codes, numéros
     t = _MAIL_OBJET.sub(r"\1 : [objet]", t)
     t = _MAIL_EXPEDITEUR.sub(r"\1 [expéditeur]", t)
+    t = _ADRESSE_RUE.sub("[adresse]", t)                       # 14/12/2026 : adresse, proches, personne cherchée
+    t = _ADRESSE_NOM.sub("[adresse]", t)
+    t = _LIEU_DIT2.sub(r"\1 [lieu]", t)
+    t = _NOM_AVANT.sub("[prénom]", t)
+    t = _NOM_APRES.sub(r"\1[prénom]", t)
+    t = _JE_SUIS.sub(r"\1 [prénom]", t)
+    t = _PERSONNE_CHERCHEE.sub(r"\1[nom] ", t)
     t = _LIEU_DIT.sub(r"\1 [lieu]", t)
     t = _METEO_VILLE.sub(r"\1[lieu]", t)
     for lieu in _lieux_a_cacher():
@@ -532,12 +568,26 @@ _REPONSE_PRIVEE = re.compile(r"^\W*(?:Mail de |Demain dans l'agenda|Dans l'agend
 REPONSE_CACHEE = "[mail ou agenda : contenu non joint]"
 
 
+# 14/12/2026 : ce que la personne confie à la mémoire de Jarvis (adresse, famille, « garde ça en mémoire ») et ce que
+# Jarvis en redit (« qu'est-ce que tu sais sur moi ») ne part jamais dans un rapport, même « Complet ».
+_PERSONNEL = re.compile(
+    r"\b(?:garde[sz]?|gardes|retiens|retenir|m[ée]morise\w*|souviens[- ]toi|rappelle[- ]toi)\b[^.!?\n]{0,60}\b(?:en m[ée]moire|que)\b"
+    r"|\ben m[ée]moire\b|\bdans (?:ta|tes) m[ée]moires?\b"
+    r"|\b(?:j'|on |nous )habit\w+|\b(?:mon|notre) adresse\b|\badresse de (?:la|ma|notre) maison\b"
+    r"|\b(?:ma femme|mon mari|ma fille|mon fils|notre fille|notre fils|mes enfants|ma copine|mon copain|ma compagne|"
+    r"mon compagnon)\b[^.!?\n]{0,30}\b(?:s'appelle|c'est|est)\b"
+    r"|\bce que (?:tu |t')(?:sais|connais|as (?:retenu|sauvegard[ée]|gard[ée]|m[ée]moris[ée]|not[ée]))\b"
+    r"|\b(?:que sais[- ]tu|qu'est[- ]ce que tu (?:sais|connais|as retenu))\b[^.!?\n]{0,30}\b(?:sur|de) (?:moi|nous|"
+    r"la maison|ma famille|tout le monde)\b", re.I)
+REPONSE_PERSONNELLE = "[information personnelle : contenu non joint]"
+
+
 def sans_contenu_prive(demande):
     """La demande, sans le contenu d'un mail ou d'un rendez-vous (« envoie un mail à Paul pour lui dire que... »)."""
     t = str(demande or "")
     m = _SUJET_PRIVE.search(t)
     if not m:
-        return t
+        return REPONSE_PERSONNELLE if _PERSONNEL.search(t) else t
     return t[:m.end()] + " [contenu non joint]"
 
 
@@ -603,9 +653,13 @@ def conversation(texte_demande, texte_reponse, par="", autre=""):
                                  for p in phrases)
     if prive:
         texte_demande, autre = sans_contenu_prive(texte_demande), sans_contenu_prive(autre)
+    personnel = not prive and bool(_PERSONNEL.search(str(texte_demande or "")) or _PERSONNEL.search(str(autre or "")))
+    if personnel:
+        texte_demande, autre = REPONSE_PERSONNELLE, (REPONSE_PERSONNELLE if autre else autre)
     infos = {"demande": anonymiser(texte_demande, 400),
-             "reponse": REPONSE_CACHEE if prive else anonymiser(texte_reponse, 600)}
-    if prive and _REP_ECHEC.search(str(texte_reponse or "")):
+             "reponse": REPONSE_CACHEE if prive else REPONSE_PERSONNELLE if personnel
+             else anonymiser(texte_reponse, 600)}
+    if (prive or personnel) and _REP_ECHEC.search(str(texte_reponse or "")):
         infos["echec"] = True       # 1.77 : la réponse reste cachée, mais on sait que Jarvis n'a pas su faire
     if par == "local" or par in PAR_IA:
         infos["par"] = par
@@ -654,7 +708,8 @@ def journal_pour_rapport(n=50):
     de mails, de l'agenda ou d'un mot de passe n'est jamais jointe."""
     garder = []
     for ligne in _dernieres_lignes_log(n):
-        if _SECRET.search(ligne) or _SUJET_PRIVE.search(ligne) or _REPONSE_PRIVEE.search(ligne):
+        if (_SECRET.search(ligne) or _SUJET_PRIVE.search(ligne) or _REPONSE_PRIVEE.search(ligne)
+                or _PERSONNEL.search(ligne)):
             garder.append("[ligne non jointe : mail, agenda ou code]")
         else:
             garder.append(ligne)

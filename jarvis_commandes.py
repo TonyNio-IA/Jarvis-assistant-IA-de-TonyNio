@@ -115,12 +115,19 @@ from jarvis_commandes_base import (  # noqa: F401  Jarvis 2 : outils purs sortis
 FICHIER_VILLE = jarvis_config.chemin("ville.txt")
 
 
+# 08/12/2026 (bilan des conversations) : des villes enregistrées « La Maison », « Ok »... Ce ne sont pas des villes.
+_FAUSSE_VILLE = (r"(?:la |le |l'|à la |a la |chez )?(?:maison|moi|nous|ici|ok|okay|oui|non|rien|pas|bien|"
+                 r"là|la|quoi|ça|ca|bon|d'accord|dacord|merci|bonjour|salut|jarvis|nulle part)")
+
+
 def _charger_ville():
     ville, precision, lieux = ("Paris", 48.8566, 2.3522), "", ""
     try:
         with open(FICHIER_VILLE, encoding="utf-8-sig") as f:
             lignes = [ligne.strip() for ligne in f.read().splitlines()]
         nom, latitude, longitude = [morceau.strip() for morceau in lignes[0].split(";")]
+        if re.fullmatch(_FAUSSE_VILLE, _sans_accents(nom).lower().strip()):
+            raise ValueError("pas une ville")        # 14/12/2026 : « Ok » enregistré avant le 08/12 (PC fca49c)
         ville = (nom, float(latitude.replace(",", ".")), float(longitude.replace(",", ".")))
         precision = lignes[1] if len(lignes) > 1 else ""
         lieux = lignes[2] if len(lignes) > 2 else ""
@@ -181,9 +188,7 @@ def _commande_ville(brut):
     if (not nom and not code) or len(nom.split()) > 5 or len(indice.split()) > 6:
         return None
     # 08/12/2026 (bilan des conversations) : des villes enregistrées « La Maison », « Ok »... Ce ne sont pas des villes.
-    if not code and re.fullmatch(r"(?:la |le |l'|à la |a la |chez )?(?:maison|moi|nous|ici|ok|okay|oui|non|rien|pas|bien|"
-                                 r"là|la|quoi|ça|ca|bon|d'accord|dacord|merci|bonjour|salut|jarvis|nulle part)",
-                                 _sans_accents(nom).lower().strip()):
+    if not code and re.fullmatch(_FAUSSE_VILLE, _sans_accents(nom).lower().strip()):
         return f"« {nom} » n'est pas une ville. Dis-moi le nom de ta ville, par exemple : ma ville est Toulouse."
     choix = None
     for essai in range(2):                       # 1.85 : un service en ligne qui hoquette est réessayé une fois
@@ -813,6 +818,14 @@ def _commande_ouvrir(t):
                     return f"J'ouvre {nom}."
                 except OSError as erreur:
                     print("Ouverture de", nom, ":", erreur)
+        if choix is None:
+            jeu = _jeu_epic(demande)                         # 14/12/2026 : un jeu installé par Epic Games, sans raccourci
+            if jeu:
+                try:
+                    os.startfile(jeu[1])
+                    return f"J'ouvre {jeu[0]} avec Epic Games."
+                except OSError as erreur:
+                    print("Epic Games :", erreur)
         if choix:
             nom, chemin = choix
             os.startfile(chemin)
@@ -863,6 +876,41 @@ def _programme_sans_raccourci(demande):
                 if os.path.isfile(chemin):
                     return nom, chemin
     return None
+
+
+def _jeu_epic(demande):
+    """14/12/2026 (Drive, PC b66ec1 : « lance Fortnite » introuvable, six fois) : un jeu installé par Epic Games n'a pas
+    toujours de raccourci dans le menu Démarrer. Epic note chaque jeu installé dans une petite fiche ; on le lance par
+    l'adresse que ses propres raccourcis utilisent. Renvoie (nom, adresse) ou None."""
+    dossier = os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "Epic", "EpicGamesLauncher", "Data",
+                           "Manifests")
+    try:
+        fiches = [f for f in os.listdir(dossier) if f.lower().endswith(".item")]
+    except OSError:
+        return None
+    jeux = {}
+    for f in fiches[:400]:
+        try:
+            with open(os.path.join(dossier, f), encoding="utf-8") as fiche:
+                d = json.load(fiche)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(d, dict):
+            continue
+        nom, appli = str(d.get("DisplayName") or "").strip(), str(d.get("AppName") or "").strip()
+        espace, article = str(d.get("CatalogNamespace") or "").strip(), str(d.get("CatalogItemId") or "").strip()
+        if not (nom and appli and espace and article) or str(d.get("MainGameAppName") or appli) != appli:
+            continue                               # un contenu additionnel : seul le jeu se lance
+        if not all(re.fullmatch(r"[\w.-]+", x) for x in (appli, espace, article)):
+            continue
+        cle = " ".join(re.sub(r"[^a-z0-9]+", " ", _sans_accents(nom).lower()).split())
+        if cle:
+            jeux.setdefault(cle, (nom, f"com.epicgames.launcher://apps/{espace}%3A{article}%3A{appli}"
+                                       "?action=launch&silent=true"))
+    if not jeux:
+        return None
+    demande = " ".join(re.sub(r"[^a-z0-9]+", " ", _sans_accents(str(demande or "")).lower()).split())
+    return jeux.get(demande) or (_apparier(demande, jeux) if len(demande) >= 3 else None)
 
 
 _raccourcis = None
@@ -935,7 +983,7 @@ def _prechauffer_reponses():
     première demande « pour l'IA » charge (recherche, Wikipédia, assistants, liste des fenêtres) est préparé d'avance,
     en arrière-plan. Lecture seule : rien n'est ouvert, rien n'est envoyé."""
     for nom in ("jarvis_recherche", "jarvis_wikipedia", "jarvis_assistants", "jarvis_rapports_ui", "jarvis_demandes",
-                "jarvis_demandes175", "jarvis_caractere", "jarvis_parole", "jarvis_regles", "jarvis_modules"):
+                "jarvis_demandes175", "jarvis_demandes1412", "jarvis_caractere", "jarvis_parole", "jarvis_regles", "jarvis_modules"):
         try:
             __import__(nom)
         except Exception as erreur:
@@ -1770,6 +1818,8 @@ def _commande_instantanee(textes, annoncer=None):
                     ("dors", lambda: __import__("jarvis_comprendre").dors(t)),                 # « mets-toi en pause » (2.04)
                     ("proche", lambda: __import__("jarvis_proche").suite(t)),                  # réponse à « tu veux X ou Y ? » (1.78)
                     ("liste_dictee", lambda: __import__("jarvis_liste_dictee").commande(t)),   # liste de courses dictée (1.86)
+                    ("demandes1412", lambda: __import__("jarvis_demandes1412").commande(
+                        t, lambda ph: _commande_instantanee([ph], annoncer))),                 # Drive du 14/12 : secours, lecture...
                     ("titre", lambda: __import__("jarvis_personnalite").commande_titre(t)),   # « arrête de m'appeler monsieur » (Jarvis 2)
                     ("initiative", lambda: __import__("jarvis_initiative").commande(t)),      # « arrête tes propositions » (Jarvis 2)
                     ("ia_locale", lambda: __import__("jarvis_ia_locale").commande_tot(t)),     # guide, modèle local (1.86)

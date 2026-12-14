@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.10**
+**Français : [README.md](README.md)** · **Current version: 2.11**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,19 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.11
+
+- **Emergency services**: when asked « appelle les secours », Jarvis tells the truth (it cannot make phone calls) and gives the numbers: 112, 15, 18, 17, and 114 by text message. No AI can answer « it's done » any more.
+- **Even more discreet reports**: a dictated address, relatives' first names, a person being searched for and what Jarvis is asked to keep in memory no longer leave in a report.
+- **Music**: « relance la musique », « réactive la musique », « remets en route la musique dans Spotify », « lecture Spotify » press play instead of opening a search; « relance la musique » no longer restarts from the beginning.
+- **Video**: « tu peux remettre la vidéo », « mets en pause la vidéo », « mets la vidéo en plein écran » act on the video on screen, without starting another one.
+- **Epic Games titles**: « lance Fortnite » works even without a shortcut; « ouvre Epic Games et après Fortnite » does both.
+- **Fewer needless « say yes »**: the news, « quoi de neuf » and the play key no longer ask for approval.
+- **Misheard sentences**: « blanc Gemini » = « branche Gemini », « olama » = Ollama, a sentence said twice is understood once.
+- **Honest**: Jarvis says it does not control Discord (with the useful shortcuts) and that Home Assistant is not installed like ordinary software.
+- **« Quelles sont tes améliorations ? »** gives what's new; a city saved by mistake (« Ok ») is ignored.
+- **Everything that was in 2.10.**
 
 ## New in 2.10
 

@@ -973,6 +973,10 @@ def _propre_calcul(brut):
         t = __import__("jarvis_demandes175").normaliser(t)   # 1.75 : « combien fond », « qui s'appelle », « mourir »...
     except Exception as erreur:
         print("Normalisation (1.75) :", erreur)
+    try:
+        t = __import__("jarvis_demandes1412").normaliser(t)  # 14/12/2026 : « olama », « epi game », « mes pauses la vidéo »
+    except Exception as erreur:
+        print("Normalisation (14/12) :", erreur)
     return t
 
 

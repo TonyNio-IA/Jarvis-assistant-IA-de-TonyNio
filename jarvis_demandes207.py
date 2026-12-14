@@ -107,7 +107,9 @@ def _estimation_watts():
 
 
 def _demandes_0612(t, relancer):
-    if _ELECTRICITE.search(t) and not _ELECTRICITE_JARVIS.search(t):
+    # 14/12/2026 (PC fca49c) : « ouvre le site Shelly pour voir ma consommation électrique » parle de la maison, pas du PC
+    if _ELECTRICITE.search(t) and not _ELECTRICITE_JARVIS.search(t) and not re.search(
+            r"\b(?:sites?|shell?[yi]e?|linky|compteur|maison|edf|enedis|engie|factures?|application|appli)\b", t, re.I):
         try:
             bas, haut, portable = _estimation_watts()
         except Exception:

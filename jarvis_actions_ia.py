@@ -42,6 +42,8 @@ FAITS_JARVIS = (
     "oui ; on le désinstalle par ses réglages, onglet « À propos », bouton « Désinstaller Jarvis » (jamais en supprimant "
     "le dossier) ; une clé API se règle en disant « configure ma clé API » (jamais dans un fichier) ; sa mise à jour : "
     "« quoi de neuf » pour les nouveautés, « mets-toi à jour » pour la lancer. "
+    "Jarvis ne peut pas téléphoner : il ne peut appeler ni les secours ni personne. Ne dis jamais que les secours sont "
+    "prévenus ou en route : dis de composer le 112 sur un téléphone. "
     "Ne promets jamais de noter, retenir pour plus tard, transmettre au créateur ou corriger dans une prochaine version : "
     "tu ne peux rien transmettre toi-même. Pour faire remonter une idée ou un problème, la personne dit « propose une "
     "amélioration », « signale un problème » ou « envoie un message à ton créateur ». ")
@@ -214,6 +216,15 @@ def classer(commande):
     déjà sa propre question), « sensible » ou « inconnue » (accord vocal obligatoire). La sorte ne contient jamais le
     texte de la demande : c'est elle qui part dans le journal de sécurité."""
     t = _simple(commande)
+    # 14/12/2026 : « dis-moi les infos », « quoi de neuf », « appuie sur lecture » demandaient un accord pour rien
+    if re.fullmatch(r"appuie sur (?:lecture|play|pause)|quoi de neuf|(?:dis moi |donne moi |lis moi |mets )?"
+                    r"(?:les |des )?(?:infos|informations|actualites|actus|nouvelles)(?: du jour)?", t):
+        return "sure", "sans risque"
+    try:
+        if __import__("jarvis_demandes1412").est_secours(commande):
+            return "sure", "secours"
+    except Exception:
+        pass
     if _DISTANCE.search(t):
         return "sensible", "prise en main à distance"
     if _ALIMENTATION.search(t):
@@ -304,6 +315,13 @@ def executer(reponse, executer_commande, bloque=False, confirmer=None, lecture_e
     lecture_exterieure : l'IA vient de lire elle-même un contenu extérieur (S2) ; demande : la phrase de l'utilisateur."""
     commandes = lignes(reponse)
     texte = retirer(reponse)
+    try:           # 14/12/2026 (PC 4c2f22) : une IA a répondu « c'est fait, les secours ont été prévenus ». Jamais.
+        import jarvis_demandes1412
+        if (jarvis_demandes1412.est_secours(demande) or any(jarvis_demandes1412.est_secours(c) for c in commandes)
+                or jarvis_demandes1412.fausse_alerte(texte)):
+            return jarvis_demandes1412.reponse_secours(), ""
+    except Exception as erreur:
+        print("Secours :", type(erreur).__name__, erreur)
     if not commandes:
         return texte, ""
     classees = [(c,) + classer(c) for c in commandes]

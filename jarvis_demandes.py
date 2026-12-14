@@ -64,7 +64,8 @@ def _ouvrir_reglages(page=None):
 _MEDIA = r"(?:playlist|play list|plaie liste|liste de lecture|liste|musique|chanson|morceau|titre|piste|son|video|clip)"
 _DEBUT = re.compile(r"\b(?:remets?|remet|reneme|recommence|reprends?|relance|redemarre|rejoue|repars?|repasse|retourne|"
                     r"reviens|revenir)\b.{0,25}\b(?:au (?:tout )?debut|a debut|depuis le debut|du debut|a zero|au commencement)\b"
-                    r"|\b(?:recommence|rejoue|relance)\b.{0,6}\b(?:la|le|ma|mon|cette|ce) " + _MEDIA + r"\b"
+                    # 14/12/2026 : « relance la musique » reprend la lecture (elle repartait du début)
+                    r"|\b(?:recommence|rejoue)\b.{0,6}\b(?:la|le|ma|mon|cette|ce) " + _MEDIA + r"\b"
                     r"|\b(?:remets?|remet|reneme) (?:ma|la|mon|le|un|une) " + _MEDIA + r" (?:au |a |du )?debut\b")
 _CHANGER = re.compile(r"^\W*(?:change|changer|passe a une autre|mets une autre|mets[- ]moi une autre|une autre) "
                       r"(?:de |d'|la |le )?(?:musique|chanson|morceau|titre|son)\W*$")
@@ -272,6 +273,8 @@ def assistants(s):
                    "Je ne peux pas lire votre utilisation de Claude. Vous la voyez sur claude.ai : Paramètres, puis Usage "
                    "(Utilisation). Il y a deux jauges : la limite de cinq heures et la limite de la semaine.")
     if not _CONNECTER_IA.search(s) or re.search(r"\b(?:deconnecte|change de compte)\b", s):
+        return None
+    if re.search(r"\b(?:home|google) ?assistants?\b", s):   # 14/12/2026 : Home Assistant n'est pas une IA à brancher
         return None
     if re.search(r"\bclaude\b", s) and not re.search(r"\b(?:chat ?gpt|gemini|mistral|groq|deepseek|ia|assistants?)\b", s):
         return None                              # « connecte Claude » : déjà traité par les réglages (bouton Claude)
