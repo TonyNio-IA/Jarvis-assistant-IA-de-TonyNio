@@ -165,4 +165,6 @@ txt = tf._claude_brut("les pompes à chaleur", "consigne", 30)
 verif("approfondie : texte de Claude rendu", "les pompes à chaleur" in txt, txt)
 print("\n%d OK, %d ECHEC" % (len(BONS), len(RATES)))
 sys.stdout.flush()
+if any("garde_controle" in str(a) for a in getattr(sys, "orig_argv", [])):
+    sys.exit(0 if not RATES else 1)      # sous le contrôle « comme un utilisateur » : la garde écrit son bilan, puis sort
 os._exit(0 if not RATES else 1)

@@ -145,6 +145,14 @@ for p in ("Quelle amélioration dans la version 2.09, s'il te plaît.", "Quelles
           "qu'est-ce que la mise à jour apporte vraiment", "Donc tu as une nouvelle mise à jour, mais qu'est-ce que ça apporte vraiment bien?"):
     dire(p)
     verifier(relances == ["quoi de neuf"], f"« {p} » -> quoi de neuf")
+for p in ("donne-moi les nouveautés de la dernière mise à jour de Rocket League", "nouveautés de la mise à jour de stardew valley",
+          "quelles sont les nouveautés de la dernière mise à jour de counter strike 2"):
+    dire(p)
+    verifier(not relances, "la mise à jour d'un jeu n'est pas celle de Jarvis : « " + p + " »")
+dire("quelles sont les nouveautés de la dernière version")
+verifier(relances == ["quoi de neuf"], "« les nouveautés de la dernière version » -> quoi de neuf")
+dire("jarvis jarvis jarvis jarvis")
+verifier(not relances, "« jarvis jarvis jarvis jarvis » laissé tel quel")
 dire("quelles sont les nouveautés de fortnite")
 verifier(not relances, "les nouveautés d'un jeu ne sont pas celles de Jarvis")
 dire("ouvre le navigateur et va me chercher le site Shelly.")
