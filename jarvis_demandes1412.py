@@ -284,6 +284,9 @@ _NOUVEAUTES = re.compile(
     r"|\b(?:mise a jour|version)\b.{0,50}\bqu'est[- ]ce que (?:ca|cela|elle) apporte\b"
     r"|\b(?:ameliorations?|nouveautes?) (?:dans|de) (?:la|ta|cette) (?:derniere |nouvelle )?(?:version|mise a jour)\b")
 _PAS_JARVIS = re.compile(r"\b(?:windows|jeux?|iphone|android|fortnite|gta|chrome|telephone|console|ps5|xbox|minecraft)\b")
+# « les nouveautés de la dernière mise à jour de Rocket League » : la mise à jour d'autre chose que Jarvis
+_AUTRE_CHOSE = re.compile(r"\b(?:mise a jour|version|nouveautes?|ameliorations?) (?:de |du |des |d')"
+                          r"(?!jarvis\b|toi\b|la (?:derniere |nouvelle )?(?:version|mise a jour)\b|ta |cette |ce )")
 _GEMINI_MAL_DIT = re.compile(r"^\W*(?:jarvis\W+)?(?:blanc|blanche|blancs|branche[rsz]?|brancher|bronche|planche|franche|"
                              r"brachetsu|branchez|brancher brancher|branche branche)\s+(?:et |sur |a |au |le |la )?"
                              r"(?:gemini|geminis|jimini|j'ai mini|gemeni|jiminy)\W*$")
@@ -308,7 +311,7 @@ def reecrire(s):
         return None
     if _GEMINI_MAL_DIT.match(s):
         return "branche gemini"
-    if _NOUVEAUTES.search(s) and not _PAS_JARVIS.search(s):
+    if _NOUVEAUTES.search(s) and not _PAS_JARVIS.search(s) and not _AUTRE_CHOSE.search(s):
         return "quoi de neuf"
     m = _NAVIGATEUR_PUIS.match(s) or _SITE_POUR.match(s)
     if m:
@@ -361,7 +364,7 @@ def commande(t, relancer=None):
         return reponse
     brut = re.sub(r"\s+", " ", str(t or "").lower()).strip(" .!?,;:")
     m = _REPETEE.match(brut)                       # « lance un dé lance un dé » : dite deux fois
-    phrase = m.group(1) if m and len(m.group(1).split()) >= 2 else reecrire(s)
+    phrase = m.group(1) if m and len(m.group(1).split()) >= 2 and len(set(m.group(1).split())) >= 2 else reecrire(s)
     if phrase and relancer and phrase not in (s, brut):
         print("(Demande reformulée sans IA :", phrase, ")")
         return relancer(phrase)
