@@ -1444,6 +1444,11 @@ def nouveautes_de(version, notes=None, maximum=3):
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
 # Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
+    # 2.12 (15/12/2026 : « pourquoi cette réponse ? », mises à jour qui reviennent seules en arrière, télés plus fiables) ;
+    # la forme « vous » est dans phrase_de_version
+    "2.12": ("Tu peux maintenant me demander : pourquoi cette réponse ? Je t'explique comment j'ai compris. "
+             "Et si une mise à jour se passe mal, je reviens tout seul à la version d'avant. Pour le reste, "
+             "demande-moi : quoi de neuf ?"),
     # 2.08 (08/12/2026 : se reprendre en parlant, mise à jour importante annoncée une minute avant) ;
     # la forme « vous » est dans phrase_de_version
     "2.08": ("Tu peux maintenant te reprendre en parlant, par exemple : un minuteur de quinze minutes, non, douze. "
@@ -1522,6 +1527,10 @@ def phrase_de_version(depuis, actuelle):
     version = max(franchies, key=_nombres)
     if version in ("2.02", "2.06", "2.07", "2.08") and "2.0" in franchies:
         version = "2.0"               # qui arrive d'avant Jarvis 2 entend d'abord la grande nouvelle (Jarvis 2)
+    if version == "2.12":
+        return ("Vous pouvez maintenant me demander : pourquoi cette réponse ? Je vous explique comment j'ai compris. "
+                "Et si une mise à jour se passe mal, je reviens tout seul à la version d'avant. Pour le reste, "
+                "demandez-moi : quoi de neuf ?") if _vous() else PHRASES_DE_VERSION["2.12"]
     if version == "2.08":
         return ("Vous pouvez maintenant vous reprendre en parlant, par exemple : un minuteur de quinze minutes, non, douze. "
                 "Et avant une mise à jour importante, je vous préviens une minute avant. Pour le reste, demandez-moi : "
