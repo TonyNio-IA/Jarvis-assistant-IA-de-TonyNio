@@ -32,6 +32,8 @@ class _Copie(importlib.abc.MetaPathFinder):
 
 sys.meta_path.insert(0, _Copie())
 essai = os.path.join(ICI, sys.argv[1])
+if not os.path.exists(essai):                    # 15/12/2026 : rangé seulement dans le dossier « essais »
+    essai = os.path.join(os.path.dirname(ICI), "essais", sys.argv[1])
 sys.argv = [essai] + sys.argv[2:]
 try:
     sys.stdout.reconfigure(encoding="utf-8")

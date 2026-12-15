@@ -151,6 +151,10 @@ def reponse(t, brut, commande_ville):
             _marquer("tutoiement", vous=False)
             return "Parfait, on se tutoie."
     elif nom == "ville":
+        # 14/12/2026 (PC 47e594) : « moi c'est Nova » répondu à la question de la ville : un prénom, pas une ville
+        if re.match(r"^\W*(?:(?:salut|bonjour|coucou|bonsoir)\W+)?(?:jarvis\W+)?(?:moi c'est|mon (?:nom|pr[ée]nom) "
+                    r"(?:c'est|est)|je m'appelle|je me nomme|appelle[- ]moi)\b", brut.strip().replace("’", "'"), re.I):
+            return None
         lieu = re.sub(r"^\W*(?:j'habite|je vis|je suis|c'est|à|a|au|en|dans)\s+(?:à |a |au |en |dans )?", "", brut.strip(),
                       flags=re.I).strip(" .!?")
         if lieu and len(lieu.split()) <= 4:

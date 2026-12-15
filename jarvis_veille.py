@@ -349,8 +349,9 @@ def _ajouter_voix(n, profil):
     try:
         import jarvis_permissions
         jarvis_permissions.enregistrer_annulation(f"je ne surveille plus « {nom} »", lambda: retirer(profil, cle))
-    except Exception:
-        pass
+    except Exception as erreur_incident:
+        __import__("jarvis_incidents").noter('annulation non retenue', 'annuler la dernière action', erreur_incident,
+                                            "« Annule ça » ne pourra pas défaire cette action : elle n'a pas pu être retenue.")
     threading.Thread(target=_premier_regard, args=(profil, cle), daemon=True).start()
     return (f"C'est noté, je surveille « {nom} » dans les actualités d'Internet. Je te dirai le nouveau à ta prochaine demande, "
             f"jamais en pleine conversation.")
@@ -382,8 +383,9 @@ def _retirer_voix(n, profil):
         import jarvis_permissions
         jarvis_permissions.enregistrer_annulation(f"je surveille de nouveau « {nom} »",
                                                   lambda: _modifier(profil, lambda p: p.setdefault("sujets", {}).__setitem__(cle, avant)))
-    except Exception:
-        pass
+    except Exception as erreur_incident:
+        __import__("jarvis_incidents").noter('annulation non retenue', 'annuler la dernière action', erreur_incident,
+                                            "« Annule ça » ne pourra pas défaire cette action : elle n'a pas pu être retenue.")
     return f"J'ai arrêté de surveiller « {nom} »."
 
 

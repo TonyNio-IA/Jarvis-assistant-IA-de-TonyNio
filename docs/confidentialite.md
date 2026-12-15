@@ -24,7 +24,7 @@ Si vous donnez vous-même un nom à votre PC (« Jarvis, nomme ce PC… »), ce 
 - les fonctions utilisées (par grandes familles : météo, minuteurs, télé…) et les temps de réponse ;
 - les faux réveils (Jarvis se réveille alors qu'on ne l'appelait pas) ;
 - les demandes refaites juste après, ou annulées (« stop », « non, pas ça ») ;
-- les demandes que Jarvis a confiées à Claude, faute de savoir les faire seul, ou qui ont fini en erreur : depuis la version 1.75, la phrase et la réponse (le reste de vos conversations n'est pas dans ce rapport) ;
+- les demandes que Jarvis a confiées à une IA (Claude, Gemini ou un autre assistant de secours, l'IA installée sur votre PC), faute de savoir les faire seul, ou qui ont fini en erreur : depuis la version 1.75, la phrase et la réponse, nettoyées. **Ce sont les seules conversations du rapport technique** : toutes les autres restent sur votre PC, et jamais en profil enfant ni en mode invité, jamais le contenu d'un mail ou de l'agenda ;
 - le niveau du micro (bruit de fond) et le nom du micro ;
 - quelques nombres sur l'écoute pendant que Jarvis parle (combien de morceaux de son examinés, combien de temps il faut pour les traiter, combien d'interruptions réussies), jamais un mot ni un son ;
 - le matériel du PC (processeur et nombre de cœurs, mémoire, carte graphique, taille et place libre du disque, portable ou fixe, présence de Git for Windows (oui ou non), version de Windows, taille de l'écran, échelle d'affichage de Windows et nombre d'écrans) ;

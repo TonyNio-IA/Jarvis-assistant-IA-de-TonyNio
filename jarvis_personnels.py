@@ -41,7 +41,10 @@ PASSAGERS = ("annonces_historique.json", "annonces_vues.json", "astuce_ia.txt", 
              # 2.04 : la box du foyer, retrouvée toute seule par le réseau
              "box.json",
              # 07/12/2026 : le résultat de la mise à jour sans installateur (jarvis_appliquer_maj.py)
-             "mise_a_jour_directe.json")
+             "mise_a_jour_directe.json",
+             # 15/12/2026 : le carnet des incidents (jarvis_incidents), la liste des modules Python d'avant une mise à
+             # jour (dans version_precedente et mise_a_jour_sauvegarde), l'état de préparation des télés (dossier tele)
+             "incidents.json", "modules_avant.txt", "preparation.json")
 # Secrets : jamais recopiés sur le Bureau ni dans une sauvegarde (effacés à la désinstallation, à redonner ensuite)
 SECRETS = ("cle_api.txt",
            "telegram.json")       # 2.05 : le compte Telegram relié (la clé du robot, elle, est dans le coffre)

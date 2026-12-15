@@ -23,6 +23,7 @@ import time
 from xml.sax.saxutils import escape
 
 import jarvis_config
+import jarvis_fichier_partage
 
 PREFIXE = "\\Jarvis\\Rappel-"
 FICHIER_RAPPELS = jarvis_config.chemin("rappels.json")
@@ -105,7 +106,7 @@ def synchroniser(rappels=None):
     global _erreur_dite
     with _verrou:
         try:
-            rappels = _lire() if rappels is None else rappels
+            rappels = _lire(strict=True) if rappels is None else rappels
             maintenant = time.time()
             voulus = {}
             for r in sorted(rappels, key=lambda x: x.get("quand", 0)):
@@ -163,20 +164,20 @@ def battement():
 
 # ---------- Côté Windows : Jarvis est-il là ? Sinon, on affiche le rappel ----------
 
-def _lire():
+def _lire(strict=False):
+    """Les rappels ; None si le fichier ne peut pas être lu pour l'instant (strict : l'erreur remonte). 15/12/2026 : une
+    erreur de lecture n'est plus prise pour « aucun rappel » (ça faisait retirer toutes les tâches, ou ne pas afficher
+    le rappel)."""
     try:
-        with open(FICHIER_RAPPELS, encoding="utf-8") as f:
-            donnees = json.load(f)
-        return donnees if isinstance(donnees, list) else []
-    except (OSError, ValueError):
-        return []
+        return jarvis_fichier_partage.lire_liste(FICHIER_RAPPELS)
+    except OSError:
+        if strict:
+            raise
+        return None
 
 
 def _ecrire(rappels):
-    provisoire = FICHIER_RAPPELS + ".tmp"
-    with open(provisoire, "w", encoding="utf-8") as f:
-        json.dump(rappels, f, ensure_ascii=False, indent=1)
-    os.replace(provisoire, FICHIER_RAPPELS)
+    jarvis_fichier_partage.ecrire_liste(FICHIER_RAPPELS, rappels)
 
 
 def jarvis_en_vie():
@@ -207,22 +208,34 @@ def secours(ident, attente=40, attente_jarvis=90, afficher=None):
     Renvoie le texte affiché, ou None."""
     debut = time.time()
     limite = debut + attente
+    r = None
     while True:
-        r = next((x for x in _lire() if empreinte(x) == ident), None)
-        if r is None:
-            return None                                        # Jarvis l'a dit (ou le rappel a été annulé)
+        liste = _lire()
+        if liste is not None:                                  # illisible pour l'instant : on attend, sans conclure
+            r = next((x for x in liste if empreinte(x) == ident), None)
+            if r is None:
+                return None                                    # Jarvis l'a dit (ou le rappel a été annulé)
         if jarvis_en_vie():
             limite = max(limite, debut + attente_jarvis)       # Jarvis tourne : on lui laisse le temps
         if time.time() >= limite:
             break
         time.sleep(min(3, max(0.2, limite - time.time())))
-    restants = [x for x in _lire() if empreinte(x) != ident]
+    if r is None:
+        return None                                            # jamais lu : rien de sûr à afficher
     suivant = None
-    if r.get("repete"):                                        # rappel répété : la fois suivante est reprogrammée
-        q = time.localtime(r["quand"])
-        suivant = dict(r, quand=_prochaine_fois(r["repete"], q.tm_hour, q.tm_min, time.time()))
-        restants.append(suivant)
-    _ecrire(restants)
+    try:                                                       # sous le verrou partagé avec Jarvis
+        with jarvis_fichier_partage.verrou(FICHIER_RAPPELS):
+            actuels = _lire(strict=True)
+            if not any(empreinte(x) == ident for x in actuels):
+                return None                                    # Jarvis vient de le dire
+            restants = [x for x in actuels if empreinte(x) != ident]
+            if r.get("repete"):                                # rappel répété : la fois suivante est reprogrammée
+                q = time.localtime(r["quand"])
+                suivant = dict(r, quand=_prochaine_fois(r["repete"], q.tm_hour, q.tm_min, time.time()))
+                restants.append(suivant)
+            _ecrire(restants)
+    except OSError:
+        suivant = None                                         # fichier non mis à jour : le rappel est affiché quand même
     if suivant:
         try:
             creer(suivant)

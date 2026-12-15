@@ -245,7 +245,8 @@ def rapport(t):
     threading.Thread(target=jarvis_rapports.envoyer_rapport, kwargs={"force": True}, daemon=True, name="rapport").start()
     complet = jarvis_rapports.niveau() == "complet"
     return ("J'envoie mon rapport maintenant" + (", avec les échanges (sans les mails ni l'agenda)." if complet else
-                                                  ", technique seulement : c'est le niveau choisi dans les réglages."))
+                                                  ", niveau Technique (choisi dans les réglages) : des chiffres et des erreurs, et seulement la phrase et la "
+                                                  "réponse des demandes confiées à une IA ou qui ont fini en erreur, nettoyées."))
 
 
 _REESSAYER = re.compile(r"^\W*(?:jarvis\W+)?(?:réessaie|reessaie|réessaye|reessaye|relance|réveille|reveille|débloque|debloque)"

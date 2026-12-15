@@ -40,6 +40,139 @@ ARRETS_AVANT_RETOUR = 3
 VALIDEE_APRES = 600          # 10 minutes sans arrêt : la nouvelle version est bonne, la copie d'avant est effacée
 
 
+# --- 15/12/2026 : les modules Python de la version d'avant ------------------------------------------------------------
+# Une mise à jour peut installer de nouveaux modules Python. Si elle échoue, ou si la nouvelle version ne démarre pas,
+# les programmes d'avant sont remis... mais les modules restaient ceux de la nouvelle version. Avant chaque mise à jour,
+# la liste exacte des modules (nom==version) est notée dans « modules_avant.txt » ; au retour en arrière, seuls ceux qui
+# ont changé sont remis à leur version d'avant (sans toucher aux autres : --no-deps, la liste notée est complète),
+# et ceux que la mise à jour avait ajoutés sont retirés (liste « avant publication » du 15/12/2026).
+MODULES_AVANT = "modules_avant.txt"
+_MODULES_GARDES = ("pip", "setuptools", "wheel")        # jamais remis : pip ne se remplace pas pendant qu'il tourne
+
+
+def _modules_installes(python):
+    """{nom : « nom==version »} des modules du Python de Jarvis, ou None si pip ne répond pas."""
+    try:
+        r = subprocess.run([python, "-m", "pip", "freeze", "--disable-pip-version-check", "--exclude-editable"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    modules = {}
+    for ligne in (r.stdout or "").splitlines():
+        ligne = ligne.strip()
+        if "==" in ligne and " @ " not in ligne and not ligne.startswith(("#", "-")):
+            nom = ligne.split("==")[0].strip().lower().replace("_", "-")
+            if nom not in _MODULES_GARDES:
+                modules[nom] = ligne
+    return modules
+
+
+def noter_modules(python, dossier):
+    """Écrit la liste des modules dans dossier/modules_avant.txt. Renvoie True si elle a pu être notée."""
+    modules = _modules_installes(python)
+    if not modules:
+        return False
+    try:
+        with open(os.path.join(dossier, MODULES_AVANT), "w", encoding="utf-8") as f:
+            f.write("\n".join(sorted(modules.values())) + "\n")
+        return True
+    except OSError:
+        return False
+
+
+_MODULES_MIN = 5          # en dessous, une liste « complète » de Jarvis n'est pas crédible
+
+
+def _liste_sure(brut, avant, actuels):
+    """(True, "") si la liste notée peut servir à retirer des modules, sinon (False, raison)."""
+    if not brut.strip():
+        return False, "liste vide"
+    if not brut.endswith("\n"):
+        return False, "liste coupée (écriture interrompue)"
+    lignes = [l.strip() for l in brut.splitlines() if l.strip()]
+    if any(l.count("==") != 1 or not l.split("==")[0].strip() or not l.split("==")[1].strip() for l in lignes):
+        return False, "ligne illisible dans la liste"
+    if len(avant) < _MODULES_MIN:
+        return False, f"liste trop courte ({len(avant)} modules)"
+    if len(avant) * 2 < len(actuels):
+        return False, f"liste incomplète ({len(avant)} notés pour {len(actuels)} en place)"
+    return True, ""
+
+
+def _modules_requis(fichier):
+    """Noms des modules que demande requirements.txt du dossier de Jarvis : jamais retirés."""
+    noms = set()
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(fichier)), "requirements.txt"), encoding="utf-8") as f:
+            for l in f:
+                l = l.split("#")[0].strip()
+                if l and not l.startswith("-"):
+                    nom = l
+                    for sep in ("==", ">=", "<=", "~=", "!=", ">", "<", "[", ";", " "):
+                        nom = nom.split(sep)[0]
+                    noms.add(nom.strip().lower().replace("_", "-"))
+    except OSError:
+        pass
+    return noms
+
+
+def remettre_modules(python, fichier, delai=900):
+    """Remet les modules notés dans `fichier` qui ont changé depuis. Renvoie (réussi, explication)."""
+    try:
+        with open(fichier, encoding="utf-8") as f:
+            brut = f.read()
+    except OSError as e:
+        return False, f"liste des modules d'avant illisible ({e})"
+    avant = {l.split("==")[0].strip().lower().replace("_", "-"): l.strip() for l in brut.splitlines()
+             if l.count("==") == 1 and all(p.strip() for p in l.split("=="))}      # une ligne abîmée n'est jamais passée à pip
+    actuels = _modules_installes(python)
+    if actuels is None:
+        return False, "pip ne répond pas : modules d'avant non remis"
+    a_remettre = sorted(v for k, v in avant.items() if actuels.get(k) != v)
+    # 15/12/2026 : avant de retirer quoi que ce soit, la liste notée doit être sûre. Une liste vide, coupée (écriture
+    # interrompue : pas de fin de ligne finale, ligne illisible) ou bien plus courte que les modules en place ferait
+    # passer des modules légitimes pour « ajoutés » : dans ce cas on ne désinstalle RIEN (on remet seulement les versions).
+    sure, pourquoi = _liste_sure(brut, avant, actuels)
+    en_trop = sorted(k for k in actuels if k not in avant and k not in _modules_requis(fichier)) if sure else []
+    if not a_remettre and not en_trop:
+        return True, "les modules étaient déjà ceux d'avant" + (f" (aucun retiré : {pourquoi})" if not sure else "")
+    retires = ""
+    if en_trop:
+        try:
+            r = subprocess.run([python, "-m", "pip", "uninstall", "-y", "--disable-pip-version-check", *en_trop],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=delai,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.SubprocessError) as e:
+            return False, f"{len(en_trop)} module(s) ajouté(s) non retiré(s) ({type(e).__name__})"
+        if r.returncode != 0:
+            return False, f"{len(en_trop)} module(s) ajouté(s) non retiré(s) (pip, code {r.returncode})"
+        retires = f"{len(en_trop)} module(s) ajouté(s) retiré(s) : " + ", ".join(en_trop[:6])
+        if not a_remettre:
+            return True, retires
+    liste = fichier + ".a_remettre.txt"
+    try:
+        with open(liste, "w", encoding="utf-8") as f:
+            f.write("\n".join(a_remettre) + "\n")
+        r = subprocess.run([python, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
+                            "--no-deps", "-r", liste], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=delai, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, f"{len(a_remettre)} module(s) d'avant non remis ({type(e).__name__})"
+    finally:
+        try:
+            os.remove(liste)
+        except OSError:
+            pass
+    if r.returncode != 0:
+        return False, f"{len(a_remettre)} module(s) d'avant non remis (pip, code {r.returncode})"
+    return True, (retires + " ; " if retires else "") + \
+        f"{len(a_remettre)} module(s) remis à leur version d'avant : " + ", ".join(a_remettre[:6]) + \
+        (f" (aucun retiré : {pourquoi})" if not sure else "")
+
+
 def noter(message):
     try:
         with open(chemin("jarvis.log"), "a", encoding="utf-8") as f:
@@ -140,6 +273,9 @@ def revenir_en_arriere():
         os.remove(chemin("mise_a_jour.json"))              # le bilan « la mise à jour n'a pas abouti » serait en trop
     except OSError:
         pass
+    if os.path.isfile(os.path.join(source, MODULES_AVANT)):       # 15/12/2026 : les modules Python d'avant aussi
+        ok, detail = remettre_modules(chemin("python-env", "Scripts", "python.exe"), os.path.join(source, MODULES_AVANT))
+        noter(("retour à la version d'avant : " if ok else "retour à la version d'avant, ATTENTION : ") + detail)
     shutil.rmtree(source, ignore_errors=True)
     return nouvelle, ancienne
 

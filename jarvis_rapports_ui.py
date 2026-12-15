@@ -32,13 +32,13 @@ PAGE_INFO = "https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/blob/m
 EXPLICATION = ("Jarvis est fait par une seule personne, sur son temps libre. Pour savoir ce qui marche mal chez vous et "
                "l'améliorer pour tout le monde, Jarvis peut lui envoyer un rapport toutes les heures, quand il y a du nouveau.")
 DETAIL = ("Rapport technique : les phrases mal comprises, les erreurs, les fonctions utilisées, les temps de réponse, "
-          "les faux réveils, les demandes refaites ou annulées, les demandes confiées à Claude, la qualité du micro (son capté ou non, nombre de fois où « Jarvis » a été reconnu : des compteurs, jamais vos paroles), "
+          "les faux réveils, les demandes refaites ou annulées, les demandes confiées à une IA, la qualité du micro (son capté ou non, nombre de fois où « Jarvis » a été reconnu : des compteurs, jamais vos paroles), "
           "le matériel du PC, les réglages jamais faits, les assistants de secours branchés (le nom du service seulement), les appareils associés (sans leur nom), le type des appareils "
           "que Jarvis ne sait pas encore piloter et les ateliers des enfants arrêtés (nom de l'atelier et étape "
           "seulement). Depuis la 1.85 : le réacteur affiché, les appareils de son choisis, si Obsidian est installé et relié "
           "(jamais vos notes), les noms des réglages changés (jamais leur valeur) et l'état des mises à jour (versions, échecs, "
           "place sur le disque).\n\n"
-          "Dans le rapport technique, pour les demandes confiées à Claude ou qui finissent en erreur, la phrase et la réponse sont jointes (nettoyées ; jamais en profil enfant ni en mode invité).\n\n"
+          "Quelles conversations partent dans le rapport technique : UNIQUEMENT la phrase et la réponse des demandes confiées à une IA (Claude, Gemini ou un autre assistant de secours, l'IA installée sur ce PC) ou qui ont fini en erreur, nettoyées. Toutes les autres conversations restent sur ce PC. Jamais en profil enfant ni en mode invité, jamais le contenu d'un mail ou de l'agenda.\n\n"
           "Rapport complet : la même chose, plus toutes vos conversations avec Jarvis (depuis la 1.76, c'est le niveau de départ, sauf pour ceux qui ont choisi « Rien »), avec, depuis la 1.85, la partie de Jarvis qui a répondu, le temps de réponse, "
           "le mode en cours, si la demande a été redite ou contestée juste après, et les 50 dernières lignes du journal, nettoyées. "
           "Le contenu de vos mails et de votre "
@@ -233,7 +233,7 @@ def _accord():
     cadre = tk.Frame(r, bg=FOND)
     cadre.pack(fill="x", padx=20, pady=(12, 4))
     for valeur, libelle, sous in (("technique", "Rapport technique (conseillé)",
-                                   "Erreurs, phrases mal comprises, statistiques, et pour les demandes confiées à Claude ou en erreur : la phrase et la réponse. Pas le reste de vos conversations."),
+                                   "Erreurs, phrases mal comprises, statistiques, et pour les demandes confiées à une IA ou en erreur : la phrase et la réponse. Pas le reste de vos conversations."),
                                   ("complet", "Rapport complet", "La même chose, plus vos conversations avec Jarvis.")):
         ligne = tk.Frame(cadre, bg=PANNEAU2, highlightthickness=1, highlightbackground="#1b2838")
         ligne.pack(fill="x", pady=3)
@@ -304,8 +304,16 @@ def _message(genre):
     zone.focus_set()
     joindre = tk.BooleanVar(r, value=probleme)
     if probleme:
-        tk.Checkbutton(r, text="Joindre le journal technique de Jarvis (nettoyé, sans vos conversations"
-                               + (")" if jarvis_rapports.niveau() != "complet" else " sauf en rapport complet)"),
+        # 15/12/2026 : le texte dit exactement ce que le journal joint contient, selon le niveau des rapports
+        _niv = jarvis_rapports.niveau()
+        if _niv == "complet":
+            _quoi = "nettoyé, avec vos conversations : vous êtes en rapport complet)"
+        elif _niv == "technique" and jarvis_rapports.valeur("accord_reponses"):
+            _quoi = ("nettoyé ; de vos conversations, seules les demandes confiées à une IA ou qui ont fini "
+                     "en erreur y figurent)")
+        else:
+            _quoi = "nettoyé, sans vos conversations)"
+        tk.Checkbutton(r, text="Joindre le journal technique de Jarvis (" + _quoi,
                        variable=joindre, bg=FOND, fg=DISCRET, selectcolor=PANNEAU, activebackground=FOND,
                        activeforeground=TEXTE, font=("Segoe UI", 9), highlightthickness=0, bd=0,
                        wraplength=int(500 * sc), justify="left").pack(anchor="w", padx=20)

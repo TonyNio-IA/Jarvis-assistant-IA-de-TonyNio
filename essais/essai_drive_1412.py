@@ -164,6 +164,57 @@ verifier(relances == ["lance un dé"], "phrase dite deux fois -> une fois")
 dire("non non")
 verifier(not relances, "« non non » n'est pas une phrase dite deux fois")
 
+# --- le prénom dit simplement
+import jarvis_profils as PR
+profils = [{}]
+PR._lire = lambda: profils[0]
+for p, nom in (("Salut Jarvis. Moi c'est Nova", "Nova"), ("moi c'est Nova", "Nova"), ("mon nom c'est Nova", "Nova"),
+               ("mon prenom c'est Léa", "Léa"), ("je me nomme Paul", "Paul")):
+    del relances[:]
+    D.commande(CB._propre(p), relancer, p)
+    verifier(relances == ["appelle-moi " + nom], f"« {p} » -> appelle-moi {nom} ({relances})")
+for p in ("moi c'est pareil", "moi c'est bon", "Moi c'est fini", "moi c'est nova", "mon nom c'est pas ça"):
+    del relances[:]
+    D.commande(CB._propre(p), relancer, p)
+    verifier(not relances, f"« {p} » n'est pas un prénom")
+profils[0] = {"marie": {"prenom": "Marie"}}
+del relances[:]
+D.commande("moi c'est marie", relancer, "Moi c'est Marie")
+verifier(not relances, "« moi c'est Marie » laissé aux profils quand il y en a")
+import jarvis_accueil as AC, time as _t
+AC._pose.update(question="ville", moment=_t.time())
+villes = []
+verifier(AC.reponse("moi c'est nova", "moi c'est Nova", lambda x: villes.append(x) or "noté") is None and not villes,
+         "accueil : « moi c'est Nova » n'est pas pris pour une ville")
+AC._pose.update(question="ville", moment=_t.time())
+AC._marquer = lambda *a, **k: None
+verifier(AC.reponse("toulouse", "Toulouse", lambda x: villes.append(x) or "noté") == "noté" and villes == ["ma ville est Toulouse"],
+         "accueil : « Toulouse » reste une ville")
+AC._pose.update(question=None)
+
+# --- un site connu passe avant une application au nom seulement voisin
+import jarvis_fenetres as JF
+ouverts = []
+vrais = (C._menu_demarrer, C.applications_connues, JF.meilleur, os.startfile, C.jarvis_web.ouvrir_devant, C._apprendre)
+C._menu_demarrer = lambda *a: {"imou": ("Imou", "imou.lnk"), "netflix app": ("Netflix App", "n.lnk")}
+C.applications_connues = lambda: {}
+JF.meilleur = lambda demande, liste: ("Imou", "imou.lnk") if demande == "impots" else ("Netflix App", "n.lnk") if demande == "netflix" else None
+os.startfile = lambda c: ouverts.append(c)
+C.jarvis_web.ouvrir_devant = lambda u: ouverts.append(u)
+C._apprendre = lambda *a: None
+r = C._commande_ouvrir("ouvre les impôts") if hasattr(C, "_commande_ouvrir") else None
+if r is not None:
+    verifier(ouverts == ["https://www.impots.gouv.fr"], "« ouvre les impôts » -> le site, pas Imou : " + str(ouverts))
+    del ouverts[:]
+    C._commande_ouvrir("ouvre netflix")
+    verifier(ouverts == ["n.lnk"], "« ouvre netflix » -> l'application qui porte ce nom : " + str(ouverts))
+    del ouverts[:]
+    C._commande_ouvrir("ouvre imou")
+    verifier(ouverts == ["imou.lnk"], "« ouvre imou » -> Imou")
+else:
+    verifier(False, "fonction d'ouverture introuvable")
+C._menu_demarrer, C.applications_connues, JF.meilleur, os.startfile, C.jarvis_web.ouvrir_devant, C._apprendre = vrais
+
 # --- deux lancements
 r = dire("ouvre epic game et après fortnite")
 verifier(relances == ["ouvre epic games", "ouvre fortnite"] and r == "J'ouvre epic games. J'ouvre fortnite.", "Epic Games puis Fortnite : " + r)

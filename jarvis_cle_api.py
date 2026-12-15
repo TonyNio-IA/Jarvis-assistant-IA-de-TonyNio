@@ -121,8 +121,9 @@ def lire():
             try:
                 _vider_fichier(FICHIER)
                 print("Clé API : rangée dans le coffre de Windows et effacée de cle_api.txt.")
-            except Exception:
-                pass
+            except Exception as erreur_incident:
+                __import__("jarvis_incidents").noter('effacement raté', 'cle_api.txt', erreur_incident,
+                                                    "La clé API est rangée dans le coffre de Windows, mais elle n'a pas pu être effacée du fichier cle_api.txt : elle y est encore en clair.")
         return cle
     return _lire_coffre()
 
@@ -134,8 +135,9 @@ def _reserver_au_compte(chemin):
         if nom:
             subprocess.run(["icacls", chemin, "/inheritance:r", "/grant:r", f"{nom}:F"], capture_output=True,
                            timeout=15, creationflags=_SANS_FENETRE)
-    except Exception:
-        pass
+    except Exception as erreur_incident:
+        __import__("jarvis_incidents").noter('protection ratée', 'cle_api.txt', erreur_incident,
+                                            "Le fichier de la clé API n'a pas pu être réservé à ton compte Windows.")
 
 
 AVERTISSEMENT_FICHIER = ("Attention : le coffre de Windows n'a pas accepté la clé sur ce PC. Elle est donc gardée dans "
@@ -181,14 +183,16 @@ def retirer(dossier_fichier=None):
                 avait = any(cle_valide(ligne.strip()) for ligne in f)
             with open(chemin, "w", encoding="utf-8", newline="\r\n") as f:
                 f.write(ENTETE)
-    except Exception:
-        pass
+    except Exception as erreur_incident:
+        __import__("jarvis_incidents").noter('effacement raté', 'cle_api.txt', erreur_incident,
+                                            "La clé API n'a pas pu être retirée du fichier cle_api.txt.")
     if not dossier_fichier and _coffre_actif():          # 2.04 : la clé du coffre s'en va aussi
         try:
             if _lire_coffre():
                 avait = bool(_coffre().retirer(CIBLE_COFFRE)) or avait
-        except Exception:
-            pass
+        except Exception as erreur_incident:
+            __import__("jarvis_incidents").noter('effacement raté', 'coffre de Windows', erreur_incident,
+                                                "La clé API n'a pas pu être retirée du coffre de Windows.")
     return avait
 
 

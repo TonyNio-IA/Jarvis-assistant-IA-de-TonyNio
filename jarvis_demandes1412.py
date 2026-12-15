@@ -46,6 +46,16 @@ _REGLES = (
                 r"(?=(?:musique|vidéo|video|chanson|lecture|morceau)\b)"), r"\1mets en pause \2 "),
     (re.compile(r"^(\W*(?:jarvis\W+)?)(?:mes|mais|met|mets) en (?:pose|poses|pauses) (?=(?:la|le|ma|mon)\b)"),
      r"\1mets en pause "),
+    # 15/12/2026 (Drive) : « on lance la musique » répondait « je ne trouve pas musique sur ce PC »
+    (re.compile(r"^(\W*(?:jarvis\W+)?)on (?=(?:lance|met|mets|remet|remets|relance|coupe|arr[eê]te|ouvre|ferme|baisse|"
+                r"monte|joue|passe)\b)"), r"\1"),
+    # « apple toi moseur », « appeltois, Mouser » : « appelle-toi » mal entendu
+    (re.compile(r"\b(?:apple|appel+e?s?|apel+e?)[- ]?tois?\b,?"), "appelle-toi"),
+    (re.compile(r"\b(?:appel|apple|appl)\s?(?:tv|t[ée]v[ée]|t[ée]l[ée])\b"), "apple tv"),
+    (re.compile(r"^(\W*(?:jarvis\W+)?)associ(?:[ée]s?|er|ez)\s+(?:à|a|avec)\s+(?:l'|la |le )?(?=apple tv\b)"),
+     r"\1associe-toi à l'"),
+    (re.compile(r"\bconnett(?=e|er|ez)"), "connect"),
+    (re.compile(r"\b(?:contente?[- ]?(?:manager|ma nature|maneture|manageur)|compteur maneture)\b"), "content manager"),
 )
 
 
@@ -288,7 +298,7 @@ _PAS_JARVIS = re.compile(r"\b(?:windows|jeux?|iphone|android|fortnite|gta|chrome
 _AUTRE_CHOSE = re.compile(r"\b(?:mise a jour|version|nouveautes?|ameliorations?) (?:de |du |des |d')"
                           r"(?!jarvis\b|toi\b|la (?:derniere |nouvelle )?(?:version|mise a jour)\b|ta |cette |ce )")
 _GEMINI_MAL_DIT = re.compile(r"^\W*(?:jarvis\W+)?(?:blanc|blanche|blancs|branche[rsz]?|brancher|bronche|planche|franche|"
-                             r"brachetsu|branchez|brancher brancher|branche branche)\s+(?:et |sur |a |au |le |la )?"
+                             r"brachetsu|branchez|brancher brancher|branche branche|brnche|branch|brache|branhe)\s+(?:et |sur |a |au |le |la )?"
                              r"(?:gemini|geminis|jimini|j'ai mini|gemeni|jiminy)\W*$")
 _REPETEE = re.compile(r"^(.{5,60}?)\W+\1$")
 _NAVIGATEUR_PUIS = re.compile(r"^\W*(?:jarvis\W+)?(?:ouvre|lance)\s+(?:le |mon |un )?navigateur\s+(?:et|puis|et puis|ensuite)\s+"
@@ -347,14 +357,102 @@ def deux_lancements(s, relancer):
     return str(premiere).rstrip() + " " + str(seconde)
 
 
-_ORDRE = (secours, discord, home_assistant, plein_ecran)
+# « moi c'est Nova », « mon nom c'est Nova » : le prénom, comme « appelle-moi Nova » (partait à l'IA, ou était pris
+# pour une ville). « moi c'est X » sert aussi à changer de profil : laissé aux profils dès qu'il en existe un.
+_PRENOM_DIT = re.compile(r"^\W*(?:(?:salut|bonjour|coucou|bonsoir|hello|hey)\W+)?(?:jarvis\W+)?"
+                         r"(?:(?P<sur>mon (?:nom|prenom|petit nom) (?:c'est|est)|je me nomme)|moi c'est)\s+"
+                         r"(?P<nom>[a-z][a-z-]{1,19})$")
+_PAS_UN_PRENOM = set("""pareil pas bon bien mieux tout rien ca cela fini ok okay oui non vrai faux quoi ici la le un une
+pire cool chaud froid moi toi lui elle nous vous jarvis claude gemini pret prete bonne mort nul nulle top
+different differente important normal simple complique sur certain sympa""".split())
 
 
-def commande(t, relancer=None):
+def prenom_dit(s, brut):
+    """Le prénom donné dans la phrase, écrit comme la personne l'a dit, ou None."""
+    m = _PRENOM_DIT.match(s)
+    if not m or m.group("nom") in _PAS_UN_PRENOM:
+        return None
+    mots = re.findall(r"[\w-]+", str(brut or ""))
+    nom = mots[-1] if mots and _simple(mots[-1]) == m.group("nom") else m.group("nom").capitalize()
+    if not m.group("sur"):                       # « moi c'est X » : seulement un vrai prénom, et sans autre profil
+        if not nom[:1].isupper():
+            return None
+        try:
+            import jarvis_profils
+            if jarvis_profils._lire():
+                return None
+        except Exception:
+            return None
+    return nom
+
+
+# 15/12/2026 (Drive, PC dcb4e4) : « ouvre https://chatgpt.com », écrit par l'IA après un oui, échouait (« je n'ai pas
+# réussi à faire ») : une adresse de site s'ouvre dans le navigateur. Seulement http, https ou un nom de domaine.
+_DOMAINES = r"(?:com|fr|org|net|io|ai|eu|be|ch|ca|lu|re|tv|app|dev|info|co|me|gg|gouv\.fr|co\.uk)"
+_URL = re.compile(r"^\W*(?:jarvis\W+)?(?:ouvre|ouvrir|lance|va sur|vas sur|affiche|montre)(?:[- ]moi)?\s+"
+                  r"(?:le site |la page |l'adresse |le lien |le site web )?"
+                  r"(?P<url>https?://[^\s<>\"']+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\." + _DOMAINES + r"(?:/[^\s<>\"']*)?)"
+                  r"\s*[.!?]*$", re.I)
+
+
+def adresse(brut):
+    m = _URL.match(str(brut or "").strip())
+    if not m:
+        return None
+    url = m.group("url").rstrip(".,;:!?)")
+    if not re.match(r"https?://", url, re.I):
+        url = "https://" + url
+    domaine = re.sub(r"^https?://(?:www\.)?", "", url, flags=re.I).split("/")[0].lower()
+    try:
+        import jarvis_web
+        jarvis_web.ouvrir_devant(url)
+    except Exception as erreur:
+        print("Adresse :", type(erreur).__name__, erreur)
+        return None
+    return f"J'ouvre {domaine}."
+
+
+# « retiens Truckbook » : un seul mot ne fait pas un souvenir (l'IA répondait « c'est noté » sans rien enregistrer)
+_RETIENS_UN_MOT = re.compile(r"^\W*(?:jarvis\W+)?(?:retiens|retient|memorise|garde en memoire|note)\s+(?P<mot>[\w'-]{2,30})$")
+_PAS_UN_NOM = {"ca", "bien", "le", "la", "les", "tout", "moi", "cela", "ceci", "quoi", "ca", "ce", "lui", "elle", "ça"}
+
+
+def retiens_un_mot(s):
+    m = _RETIENS_UN_MOT.match(s)
+    if not m or m.group("mot") in _PAS_UN_NOM:
+        return None
+    mot = m.group("mot")
+    return _tv(f"Un seul mot ne me suffit pas pour un souvenir. Pour ouvrir un programme, dis « lance {mot} » ; pour un "
+               f"site, ouvre-le une fois puis dis « retiens ce site comme {mot} » ; pour un souvenir, dis « retiens que… ».",
+               f"Un seul mot ne me suffit pas pour un souvenir. Pour ouvrir un programme, dites « lance {mot} » ; pour un "
+               f"site, ouvrez-le une fois puis dites « retiens ce site comme {mot} » ; pour un souvenir, dites « retiens que… ».")
+
+
+# « appelle-toi mot heureux » : l'autre nom de Jarvis tient en un seul mot
+_NOM_EN_PLUSIEURS = re.compile(r"^\W*(?:jarvis\W+)?appelle[- ]toi\s+(?P<nom>[\w'-]+(?:\s+[\w'-]+){1,3})$")
+
+
+def nom_en_plusieurs(s):
+    m = _NOM_EN_PLUSIEURS.match(s)
+    if not m:
+        return None
+    return _tv("Mon autre nom doit tenir en un seul mot, facile à reconnaître : dis par exemple « appelle-toi Eva ». "
+               "« Jarvis » marchera toujours.",
+               "Mon autre nom doit tenir en un seul mot, facile à reconnaître : dites par exemple « appelle-toi Eva ». "
+               "« Jarvis » marchera toujours.")
+
+
+_ORDRE = (secours, discord, home_assistant, plein_ecran, retiens_un_mot, nom_en_plusieurs)
+
+
+def commande(t, relancer=None, brut=None):
     """La réponse de Jarvis, ou None si la phrase n'est pas de celles-là. relancer(phrase) redonne une phrase à Jarvis."""
     s = _simple(normaliser(str(t or "").lower()))
     if not s:
         return None
+    reponse = adresse(brut if brut is not None else t) or (adresse(t) if brut is not None else None)
+    if reponse:
+        return reponse
     for fonction in _ORDRE:
         reponse = fonction(s)
         if reponse:
@@ -362,10 +460,13 @@ def commande(t, relancer=None):
     reponse = lecture(s, relancer)
     if reponse:
         return reponse
-    brut = re.sub(r"\s+", " ", str(t or "").lower()).strip(" .!?,;:")
-    m = _REPETEE.match(brut)                       # « lance un dé lance un dé » : dite deux fois
+    nom = prenom_dit(s, brut if brut is not None else t)
+    if nom and relancer:
+        return relancer("appelle-moi " + nom)
+    dit = re.sub(r"\s+", " ", str(t or "").lower()).strip(" .!?,;:")
+    m = _REPETEE.match(dit)                       # « lance un dé lance un dé » : dite deux fois
     phrase = m.group(1) if m and len(m.group(1).split()) >= 2 and len(set(m.group(1).split())) >= 2 else reecrire(s)
-    if phrase and relancer and phrase not in (s, brut):
+    if phrase and relancer and phrase not in (s, dit):
         print("(Demande reformulée sans IA :", phrase, ")")
         return relancer(phrase)
     return deux_lancements(s, relancer)

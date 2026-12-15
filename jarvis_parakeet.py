@@ -62,8 +62,9 @@ def _noter_suivi(**champs):
         with open(FICHIER_SUIVI + ".tmp", "w", encoding="utf-8") as f:
             json.dump(d, f)
         os.replace(FICHIER_SUIVI + ".tmp", FICHIER_SUIVI)
-    except Exception:
-        pass
+    except Exception as erreur_incident:
+        __import__("jarvis_incidents").noter('sauvegarde ratée', 'parakeet_suivi.json', erreur_incident,
+                                            "Le suivi de l'écoute (Parakeet) n'a pas pu être enregistré.")
 
 
 def compter(qui):

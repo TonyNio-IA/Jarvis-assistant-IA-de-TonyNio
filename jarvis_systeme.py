@@ -154,8 +154,9 @@ def _boucle():
                 max_enregistre = reseau_max
                 with open(FICHIER_RESEAU_MAX, "w", encoding="utf-8") as f:
                     f.write(str(int(reseau_max)))
-        except Exception:
-            pass
+        except Exception as erreur_incident:
+            __import__("jarvis_incidents").noter('mesure ratée', 'processeur, mémoire, réseau', erreur_incident,
+                                                "Les jauges du réacteur (processeur, mémoire, réseau) n'ont pas pu être mesurées.")
         if gpu:
             try:
                 mesures["gpu"] = _lire_gpu(gpu)

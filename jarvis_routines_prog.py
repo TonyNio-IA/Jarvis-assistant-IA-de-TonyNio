@@ -324,8 +324,9 @@ def commande(t, enfant=False, invite=False):
             try:
                 import jarvis_permissions
                 jarvis_permissions.enregistrer_annulation(f"la routine {nom} n'est plus programmée", lambda: retirer(profil, a["cle"]))
-            except Exception:
-                pass
+            except Exception as erreur_incident:
+                __import__("jarvis_incidents").noter('annulation non retenue', 'annuler la dernière action', erreur_incident,
+                                                    "« Annule ça » ne pourra pas défaire cette action : elle n'a pas pu être retenue.")
             return f"C'est noté : je lancerai la routine {nom} {decrire(a)}, en te disant ce que je fais."
         if _NON.match(n):
             _etat["attente"] = None
@@ -352,8 +353,9 @@ def commande(t, enfant=False, invite=False):
             jarvis_permissions.enregistrer_annulation(
                 f"la routine {nom} est de nouveau programmée",
                 lambda: programmer(profil, cle, avant.get("heure"), avant.get("jours"), avant.get("demarrage"), avant.get("silence")))
-        except Exception:
-            pass
+        except Exception as erreur_incident:
+            __import__("jarvis_incidents").noter('annulation non retenue', 'annuler la dernière action', erreur_incident,
+                                                "« Annule ça » ne pourra pas défaire cette action : elle n'a pas pu être retenue.")
         return f"J'ai retiré la programmation de la routine {nom}. La routine existe toujours : tu peux la lancer à la voix."
     if _RETIRER.search(n) and "routine" in n and not _PROGRAMMER.search(n):
         return None

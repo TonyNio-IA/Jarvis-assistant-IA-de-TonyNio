@@ -144,7 +144,7 @@ def _qui_a_repondu():
     return "secours"
 
 
-VERSION = "2.11"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.12"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -1104,15 +1104,29 @@ def _ecrire_wav(chemin, octets):
 def _enregistrer_diagnostic(octets):
     try:
         _ecrire_wav(AUDIO_DIAGNOSTIC, octets)
-    except Exception:
-        pass
+    except Exception as erreur_incident:
+        __import__("jarvis_incidents").noter('sauvegarde ratée', 'derniere_demande.wav', erreur_incident,
+                                            "Le son de la dernière demande n'a pas pu être gardé.")
+
+
+def nom_enregistrement(dossier, quand=None):
+    """15/12/2026 : un nom libre pour le son d'une demande. Deux demandes dans la même seconde (Telegram et la voix,
+    ou deux phrases très courtes) donnaient le même nom : le second son écrasait le premier, et index.txt avait deux
+    lignes pour un seul son. La deuxième s'appelle maintenant « …m52_2 » (toujours rangée juste après la première)."""
+    base = time.strftime("%Y-%m-%d_%Hh%Mm%S", time.localtime(quand))
+    nom, n = base, 1
+    while os.path.exists(os.path.join(dossier, nom + ".wav")):
+        n += 1
+        nom = f"{base}_{n}"
+    return nom
 
 
 def garder_enregistrement(octets, texte_whisper, texte_vosk):
-    """Garde le son d'une demande et ce qui a été compris (les 300 derniers sons, les 5 000 dernières lignes)."""
+    """Garde le son d'une demande et ce qui a été compris (les NB_ENREGISTREMENTS derniers sons, les LIGNES_INDEX
+    dernières lignes de index.txt). Tout reste sur ce PC ; « Effacer mes enregistrements » (réglages) efface tout."""
     try:
         os.makedirs(DOSSIER_ENREGISTREMENTS, exist_ok=True)
-        nom = time.strftime("%Y-%m-%d_%Hh%Mm%S")
+        nom = nom_enregistrement(DOSSIER_ENREGISTREMENTS)
         _ecrire_wav(os.path.join(DOSSIER_ENREGISTREMENTS, nom + ".wav"), octets)
         index = os.path.join(DOSSIER_ENREGISTREMENTS, "index.txt")
         with open(index, "a", encoding="utf-8") as f:
@@ -1125,8 +1139,9 @@ def garder_enregistrement(octets, texte_whisper, texte_vosk):
         sons = sorted(x for x in os.listdir(DOSSIER_ENREGISTREMENTS) if x.endswith(".wav"))
         for ancien in sons[:-NB_ENREGISTREMENTS]:
             os.remove(os.path.join(DOSSIER_ENREGISTREMENTS, ancien))
-    except Exception:
-        pass
+    except Exception as erreur_incident:
+        __import__("jarvis_incidents").noter('sauvegarde ratée', 'enregistrements', erreur_incident,
+                                            "Le son d'une demande n'a pas pu être gardé (ou les plus anciens n'ont pas pu être effacés).")
 
 
 def _normaliser(texte):
@@ -2828,6 +2843,7 @@ def _traiter_corps(demande, recognizer):
         reponse_tache = None
     if reponse_tache:
         derniere_reponse = reponse_tache
+        _noter_intention(derniers_textes, demande, "taches", "taches")
         etat("reponse")
         interrompu = parler(avec_salutation(bonjour_profil + reponse_tache))
         preparer_ecoute(recognizer)
@@ -2844,6 +2860,7 @@ def _traiter_corps(demande, recognizer):
         threading.Thread(target=claude.demarrer, daemon=True).start()
     if reponse:
         derniere_reponse = reponse
+        _noter_intention(derniers_textes, demande, jarvis_commandes.DERNIER_MODULE.get("nom") or "commandes", "local")
         print("Commande instantanée :", reponse)
         print(f"(Durées : {mesure}commande {time.time() - debut_traitement:.2f} s" + (f", dont voix {duree_voix:.2f} s" if duree_voix >= 0.05 else "") + ")")
         total_local = time.time() - debut_traitement
@@ -2874,6 +2891,7 @@ def _traiter_corps(demande, recognizer):
         preparer_ecoute(recognizer)
         return False
 
+    _noter_intention(derniers_textes, demande, None, "ia")
     etat("traitement")
     # Claude travaille pendant que Jarvis parle : on ne perd pas de temps
     resultat = {}
@@ -3052,6 +3070,15 @@ def _traiter_corps(demande, recognizer):
         interrompu = _poser_question_accueil(reponse_seule, interrompu)
     preparer_ecoute(recognizer)
     return interrompu
+
+
+def _noter_intention(derniers_textes, demande, etape, par):
+    """15/12/2026 : qui a répondu à cette demande (pour « Jarvis, pourquoi cette réponse ? », jarvis_intentions)."""
+    try:
+        import jarvis_intentions
+        jarvis_intentions.noter(derniers_textes[0] if derniers_textes else demande, etape, par)
+    except Exception as erreur:
+        print("(Intentions :", type(erreur).__name__, erreur, ")")
 
 
 def traiter_ecrit(demande, recognizer):

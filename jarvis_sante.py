@@ -203,10 +203,20 @@ def _modules():
         return INCONNU, str(erreur)
 
 
+def _incidents():
+    """15/12/2026 : les incidents des dernières 24 heures (sauvegardes ratées, fichiers abîmés...) non résolus."""
+    import jarvis_incidents
+    recents = jarvis_incidents.liste(depuis_s=jarvis_incidents.RECENT_S, non_resolus=True)
+    if not recents:
+        return OK, "aucun dans les dernières 24 heures"
+    return ATTENTION, " ; ".join(jarvis_incidents.phrase(f) for f in recents[:3]) + (
+        f" (et {len(recents) - 3} autre{'s' if len(recents) > 4 else ''})" if len(recents) > 3 else "")
+
+
 VERIFICATIONS = (("Micro", _micro), ("Haut-parleur", _haut_parleur), ("Reconnaissance (Vosk)", _vosk),
                  ("Reconnaissance précise (Whisper)", _whisper), ("Claude", _claude), ("Connexion", _connexion),
                  ("Voix des profils", _voix), ("Disque", _disque), ("Fichiers de Jarvis", _fichiers),
-                 ("Tablette", _tablette), ("Modules", _modules))
+                 ("Tablette", _tablette), ("Modules", _modules), ("Incidents", _incidents))
 
 # Que faire quand un point est en défaut : une phrase, avec la commande à dire quand elle existe.
 CONSEILS = {
@@ -223,6 +233,8 @@ CONSEILS = {
                           "Jarvis repart propre, mais tu perds son contenu.",
     "Tablette": "Dis « désactive la tablette » puis « active la tablette » pour relancer son serveur.",
     "Modules": "Dis « quels modules j'ai ? ». Le fichier illisible se supprime dans le dossier modules de Jarvis.",
+    "Incidents": "Souvent passager (un fichier ouvert ailleurs, un antivirus). S'il revient, dis « redémarre-toi » ; "
+                 "s'il revient encore, signale-le dans les réglages (Rapports).",
 }
 
 

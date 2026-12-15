@@ -1776,7 +1776,7 @@ def envoyer_message(genre, texte, joindre_journal=False):
     else:
         d["texte"] = anonymiser(texte, 2000)
     if joindre_journal:
-        d["journal"], _ = construire_rapport()          # (les conversations n'y sont qu'en rapport complet)
+        d["journal"], _ = construire_rapport()          # (toutes les conversations en rapport complet ; en technique, seulement celles confiées à une IA ou en erreur)
         d["dernieres_lignes"] = _dernieres_lignes_log()
     ok = _envoyer(d)
     if ok and genre == "questionnaire":

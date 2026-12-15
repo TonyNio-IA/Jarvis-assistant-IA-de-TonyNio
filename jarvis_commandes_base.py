@@ -98,6 +98,9 @@ APPLICATIONS = [
     (r"calculatrice|calculette", "calc", "la calculatrice"),
     (r"bloc[- ]?notes?", "notepad", "le bloc-notes"),
     (r"gestionnaire d(?:es|e|u) t[aâ]ches", "taskmgr", "le gestionnaire des tâches"),
+    # 15/12/2026 (Drive, PC da06b9) : « ouvre le gestionnaire de périphériques » ouvrait le gestionnaire des tâches
+    (r"gestionnaire d(?:es|e|u) p[ée]riph[ée]riques?|p[ée]riph[ée]riques? (?:de|du) (?:windows|pc)",
+     "devmgmt.msc", "le gestionnaire de périphériques"),
     (r"panneau de configuration", "control", "le panneau de configuration"),
     # 12/12/2026 (Drive : « regle l'heur ») : les réglages de la date et de l'heure de Windows
     (r"(?:param[eè]tres|r[eé]glages) (?:de |de la |du )?(?:date|l'heure|heure|horloge)|date et heure|l'horloge",
@@ -347,7 +350,45 @@ def _duree_parlee(s):
     return " et ".join(parties)
 
 
-_verrou_rappels = threading.Lock()
+class _VerrouRappels:
+    """15/12/2026 : le verrou des rappels vaut aussi entre programmes (Jarvis et la tâche de secours de Windows écrivent
+    le même rappels.json) : un verrou de fil (réentrant) plus le verrou de fichier de jarvis_fichier_partage."""
+
+    def __init__(self):
+        self._fil = threading.RLock()
+        self._profondeur = 0
+        self._fichier = None
+
+    def __enter__(self):
+        self._fil.acquire()
+        self._profondeur += 1
+        if self._profondeur == 1:
+            try:
+                import sys
+                import jarvis_fichier_partage
+                c = sys.modules.get("jarvis_commandes")
+                chemin = getattr(c, "FICHIER_RAPPELS", None) or jarvis_config.chemin("rappels.json")
+                self._fichier = jarvis_fichier_partage.verrou(chemin)
+                self._fichier.__enter__()
+            except BaseException:
+                self._fichier = None
+                self._profondeur -= 1
+                self._fil.release()
+                raise
+        return self
+
+    def __exit__(self, *erreur):
+        try:
+            if self._profondeur == 1 and self._fichier is not None:
+                fichier, self._fichier = self._fichier, None
+                fichier.__exit__(*erreur)
+        finally:
+            self._profondeur -= 1
+            self._fil.release()
+        return False
+
+
+_verrou_rappels = _VerrouRappels()
 
 
 def _pour_qui():

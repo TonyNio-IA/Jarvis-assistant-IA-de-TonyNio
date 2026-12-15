@@ -123,6 +123,40 @@ def _pas_de_reseau(self, *a, **k):
 socket.socket.connect = _pas_de_reseau
 socket.socket.connect_ex = lambda self, *a, **k: 1
 socket.create_connection = lambda *a, **k: _pas_de_reseau(None)
+# 07/12/2026 : on note AUSSI l'adresse demandée (ex. une recherche YouTube que la musique aurait lancée),
+# pour voir ce que Jarvis aurait fait avec Internet
+import urllib.request as _ur
+_vrai_urlopen = _ur.urlopen
+
+
+def _urlopen_note(req, *a, **k):
+    adresse = getattr(req, "full_url", req)
+    noter("internet : " + str(adresse)[:120])
+    raise OSError("réseau bloqué (bac à sable)")
+
+
+_ur.urlopen = _urlopen_note
+
+# 07/12/2026 : un geste prévu « dans 0,3 seconde » (touche, texte tapé) est fait tout de suite, pour qu'il soit noté
+# avec SA phrase et pas avec la suivante ; les longs délais (minuteurs, rappels) ne sont jamais déclenchés.
+import threading as _th
+_VraiTimer = _th.Timer
+
+
+class _TimerImmediat(_VraiTimer):
+    def start(self):
+        if self.interval <= 3:
+            try:
+                self.function(*self.args, **self.kwargs)
+            except Exception as e:
+                noter(f"erreur différée : {type(e).__name__}")
+        else:
+            noter(f"différé : {int(self.interval)} s")
+
+
+_th.Timer = _TimerImmediat
+os.execv = lambda *a, **k: noter("redémarrage de Jarvis")
+os.execl = lambda *a, **k: noter("redémarrage de Jarvis")
 
 BLOQUEES = {"keybd_event", "SendInput", "mouse_event", "SetCursorPos", "PostMessageW", "PostMessageA", "SendMessageW",
             "SendMessageA", "SendMessageTimeoutW", "SetForegroundWindow", "ShowWindow", "ShowWindowAsync", "SetWindowPos",
@@ -225,14 +259,17 @@ SECOURS = ("Je n'ai pas Claude", "C'est ce que dit Wikipédia", "Je n'ai pas Cla
 
 def essayer(phrase):
     del bloque[:]
+    import random
+    random.seed(phrase)      # 07/12/2026 : mêmes formules à chaque passage (pour comparer avant / après une correction)
     try:
-        r = c.commande_instantanee([phrase], annoncer=lambda *a, **k: None)
+        # 07/12/2026 : « texte 1 ||| texte 2 » = deux retranscriptions de la même demande (comme Jarvis les reçoit)
+        r = c.commande_instantanee([x.strip() for x in phrase.split(" ||| ")], annoncer=lambda *a, **k: None)
     except Exception as e:
         r = f"ERREUR {type(e).__name__}: {e}"
     c._attente = None
     if not r:            # sans Claude, une application introuvable reçoit quand même une réponse de Jarvis
         try:
-            r = jarvis_assistants.reponse_action(phrase, False)
+            r = jarvis_assistants.reponse_action(phrase.split(" ||| ")[0], False)
         except Exception:
             r = None
     traitee = bool(r) and not str(r).startswith(SECOURS) and "Wikipédia" not in str(r)

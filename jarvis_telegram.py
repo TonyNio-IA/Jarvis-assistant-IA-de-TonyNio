@@ -315,6 +315,10 @@ def _occupe(maintenant):
     en_cours = _etat["en_cours"]
     if en_cours and maintenant - en_cours["t"] > EN_COURS_MAX_S:
         _etat["en_cours"], _etat["textes"] = None, []
+        # 15/12/2026 : avant, cette demande était oubliée sans rien dire
+        envoyer(f"Ta demande précédente{_entre_guillemets(en_cours.get('texte'))} n'a pas eu de réponse au bout de "
+                f"{EN_COURS_MAX_S // 60} minutes : je ne sais pas si elle a été faite. Vérifie avant de la renvoyer.")
+        _sauver_suivi()
         return False
     return bool(en_cours)
 
@@ -327,7 +331,8 @@ def _lancer(texte, maintenant, annoncer=False):
     if annoncer:
         envoyer("👍 Je m'en occupe.")
     with _verrou:
-        _etat["en_cours"], _etat["textes"] = {"t": maintenant, "capture": False}, []
+        _etat["en_cours"], _etat["textes"] = {"t": maintenant, "capture": False, "texte": texte}, []
+    _sauver_suivi()                           # noté AVANT de la confier à Jarvis : s'il s'arrête, on le saura
     deposer(Demande(texte))
     return "lance"
 
@@ -508,7 +513,7 @@ def debut_traitement(demande):
     if not getattr(demande, "telegram", False):
         return False
     with _verrou:
-        _etat["en_cours"] = {"t": time.time(), "capture": True}
+        _etat["en_cours"] = {"t": time.time(), "capture": True, "texte": str(demande)}
         _etat["textes"] = []
     return True
 
@@ -557,6 +562,7 @@ def fin_traitement():
     if question:
         texte += "\n\n(Réponds « oui » ou « non ».)"
     envoyer(texte)
+    _sauver_suivi()                           # la demande est terminée et la réponse envoyée
 
 
 # ---------- Le fil qui va chercher les messages ----------
@@ -584,12 +590,108 @@ def _boucle(arret):
                 arret.wait(pause)
                 pause = min(pause * 2, 300)
             continue
+        if not _etat.get("repris"):
+            _etat["repris"] = _reprendre_apres_arret()
         for maj in liste:
-            try:
-                _ecrire(offset=int(maj.get("update_id", 0)) + 1)   # avant de traiter : jamais rejoué deux fois
-                print("(Telegram :", recevoir(maj), ")")
-            except Exception as e:
-                print("(Telegram : message non traité :", type(e).__name__, e, ")")
+            recevoir_avec_suivi(maj)
+
+
+# ---------- Aucun message perdu sans le dire (15/12/2026) ----------
+# Avant : l'offset Telegram était enregistré AVANT de traiter le message (pour ne jamais le rejouer, ce qui reste vrai).
+# Mais si Jarvis s'arrêtait à ce moment-là, ou pendant la demande, le message était perdu sans que personne le sache.
+# Maintenant, l'état du dernier message est noté dans telegram.json (« suivi ») : reçu, en attente de confirmation,
+# en cours chez Jarvis ; effacé quand c'est fini. Au démarrage suivant, s'il en reste un, Jarvis le DIT sur Telegram,
+# sans jamais le refaire tout seul (règle : un message n'est jamais une autorisation).
+SUIVI_MAX_S = 7 * 24 * 3600      # un suivi plus vieux (Jarvis éteint une semaine) est oublié sans message
+
+
+def _entre_guillemets(texte):
+    texte = re.sub(r"\s+", " ", str(texte or "")).strip()
+    if not texte:
+        return ""
+    return " « " + ((texte[:60] + "…") if len(texte) > 60 else texte) + " »"
+
+
+def _du_proprietaire(maj):
+    if not proprietaire():
+        return False
+    if isinstance(maj.get("callback_query"), dict):
+        return (maj["callback_query"].get("from") or {}).get("id") == proprietaire()
+    message = maj.get("message") if isinstance(maj.get("message"), dict) else {}
+    return (message.get("from") or {}).get("id") == proprietaire() and (message.get("chat") or {}).get("type") == "private"
+
+
+def _texte_maj(maj):
+    message = maj.get("message") if isinstance(maj.get("message"), dict) else {}
+    if message.get("voice") or message.get("audio"):
+        return "(un vocal)"
+    if isinstance(maj.get("callback_query"), dict):
+        attente = _etat["attente"]
+        return attente["texte"] if attente else ""
+    return str(message.get("text") or "")
+
+
+def _sauver_suivi():
+    """Écrit dans telegram.json où en est la dernière demande (ou rien si tout est terminé)."""
+    with _verrou:
+        en_cours, attente = _etat["en_cours"], _etat["attente"]
+        if en_cours:
+            suivi = {"etat": "en_cours", "texte": en_cours.get("texte", ""), "t": en_cours.get("t", time.time())}
+        elif attente:
+            suivi = {"etat": "attente", "texte": attente.get("texte", ""), "t": attente.get("t", time.time())}
+        else:
+            suivi = None
+        _ecrire(suivi=suivi)
+
+
+def recevoir_avec_suivi(maj):
+    """Un message reçu : offset ET « reçu » écrits ensemble avant de le traiter (jamais rejoué deux fois), puis le
+    suivi mis à jour. Une erreur pendant le traitement est dite à la personne (avant : seulement dans le journal)."""
+    ident = int(maj.get("update_id", 0) or 0)
+    du_proprietaire = _du_proprietaire(maj)
+    suivi = {"etat": "recu", "texte": _texte_maj(maj)[:200], "t": time.time()} if du_proprietaire else None
+    if suivi is None and (_etat["en_cours"] or _etat["attente"]):
+        _ecrire(offset=ident + 1)              # un inconnu : on ne touche pas au suivi de la vraie demande
+    else:
+        _ecrire(offset=ident + 1, suivi=suivi)
+    try:
+        resultat = recevoir(maj)
+        print("(Telegram :", resultat, ")")
+    except Exception as e:
+        resultat = "erreur"
+        print("(Telegram : message non traité :", type(e).__name__, e, ")")
+        if du_proprietaire:
+            envoyer(f"Je n'ai pas pu traiter ton message{_entre_guillemets(suivi and suivi['texte'])} (une erreur de "
+                    "mon côté) : rien n'a été fait. Renvoie-le dans un instant.")
+    _sauver_suivi()
+    return resultat
+
+
+def _reprendre_apres_arret():
+    """Au démarrage : s'il reste une demande d'avant l'arrêt de Jarvis, le dire (sans la refaire). Vrai quand c'est
+    réglé (rien à dire, ou message bien parti) ; faux si le message n'a pas pu partir (on réessaiera)."""
+    suivi = reglages().get("suivi")
+    if not isinstance(suivi, dict):
+        return True
+    if time.time() - float(suivi.get("t") or 0) > SUIVI_MAX_S:
+        _ecrire(suivi=None)
+        return True
+    x = _entre_guillemets(suivi.get("texte"))
+    etat = suivi.get("etat")
+    if etat == "en_cours":
+        texte = (f"Je me suis arrêté pendant que je traitais ta demande{x} : elle a pu n'être faite qu'en partie. "
+                 "Vérifie avant de la renvoyer.")
+    elif etat == "attente":
+        texte = (f"Je me suis arrêté pendant que ta demande{x} attendait ta confirmation : elle est annulée, rien n'a "
+                 "été fait. Renvoie-la si besoin.")
+    else:
+        texte = (f"Je me suis arrêté au moment où ton message{x} arrivait : je ne l'ai pas traité. Renvoie-le s'il "
+                 "est toujours d'actualité.")
+    if envoyer(texte) is None:
+        return False
+    _ecrire(suivi=None)
+    print("(Telegram : demande d'avant l'arrêt signalée :", etat, ")")
+    return True
 
 
 def demarrer(deposer):

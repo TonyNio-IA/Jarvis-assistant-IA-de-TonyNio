@@ -245,8 +245,9 @@ def sauver(d):
                     if n_nouveau < n_ancien:
                         import shutil
                         shutil.copy2(FICHIER, FICHIER + ".bak")
-            except Exception:
-                pass
+            except Exception as erreur_incident:
+                __import__("jarvis_incidents").noter('sauvegarde ratée', 'assistants.json.bak', erreur_incident,
+                                                    "La copie de secours des comptes d'assistants n'a pas pu être faite avant d'en retirer un.")
             tmp = FICHIER + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False, indent=1)
@@ -835,15 +836,17 @@ def journaliser(c, question, reponse, erreur, duree, mode="normal"):
                         lignes = f.read().splitlines()[-MAX_LIGNES_JOURNAL:]
                     with io.open(FICHIER_JOURNAL, "w", encoding="utf-8") as f:
                         f.write("\n".join(lignes) + "\n")
-            except Exception:
-                pass
+            except Exception as erreur_incident:
+                __import__("jarvis_incidents").noter('nettoyage raté', 'assistants_journal.jsonl', erreur_incident,
+                                                    "Le journal des assistants n'a pas pu être raccourci : il grossit.")
         if erreur:
             print(f"Assistant {ligne['assistant']} ({ligne['modele']}) : ÉCHEC en {ligne['duree_s']} s : {erreur[:120]}")
         else:
             print(f"Assistant {ligne['assistant']} ({ligne['modele']}) en {ligne['duree_s']} s, "
                   f"{ligne['mots_reponse']} mots : {reponse[:400]}")
-    except Exception:
-        pass
+    except Exception as erreur_incident:
+        __import__("jarvis_incidents").noter('sauvegarde ratée', 'assistants_journal.jsonl', erreur_incident,
+                                            "Un essai d'assistant n'a pas pu être noté dans son journal.")
 
 
 # ------------------------------------------------------------------ essai oral (tour de rôle)

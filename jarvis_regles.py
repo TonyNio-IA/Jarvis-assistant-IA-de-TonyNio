@@ -92,8 +92,9 @@ def noter_refus(regle):
         d = jarvis_jeux._lire()
         d.update(regle=str(regle or ""), regle_quand=time.time())
         jarvis_jeux._ecrire(d)
-    except Exception:
-        pass
+    except Exception as erreur_incident:
+        __import__("jarvis_incidents").noter('sauvegarde ratée', "refus d'une règle", erreur_incident,
+                                            "Le refus d'une demande par une règle n'a pas pu être retenu : si on insiste, Jarvis ne s'en souviendra pas.")
 
 
 def refus_recent():
@@ -126,8 +127,9 @@ def _proposer_retrait(textes, demander_confirmation, vous):
             d = jarvis_jeux._lire()
             d.update(regle="", regle_quand=0)
             jarvis_jeux._ecrire(d)
-        except Exception:
-            pass
+        except Exception as erreur_incident:
+            __import__("jarvis_incidents").noter('sauvegarde ratée', 'autorisation de jeu', erreur_incident,
+                                                "Une autorisation de jeu n'a pas pu être retirée en même temps que la règle.")
         if not retirees:
             return "Cette règle n'existe plus."
         return ("C'est retiré : « " + " », « ".join(retirees) + " ». " + ("Redemandez" if vous else "Redemande")

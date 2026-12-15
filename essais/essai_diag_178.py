@@ -28,7 +28,8 @@ def verif(cond, nom):
 
 liste = s.diagnostic()
 noms = [n for n, _, _ in liste]
-verif("Tablette" in noms and "Modules" in noms and len(noms) == 11, f"onze vérifications : {noms}")
+verif("Tablette" in noms and "Modules" in noms and "Incidents" in noms and len(noms) == 12,
+      f"douze vérifications (15/12 : les incidents) : {noms}")
 verif(all(e in (s.OK, s.ATTENTION, s.ERREUR, s.INCONNU) for _, e, _ in liste), "états valides")
 
 # tablette

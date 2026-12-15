@@ -859,6 +859,30 @@ def version_refusee():
         return ""
 
 
+def _noter_modules_avant():
+    """15/12/2026 : la liste exacte des modules Python (nom==version) est gardée avec les programmes d'avant : si la
+    nouvelle version ne démarre pas, le gardien remet aussi les modules qui ont changé (jarvis_gardien.remettre_modules).
+    Rien de bloquant : sans liste, la mise à jour se fait comme avant."""
+    python = jarvis_config.chemin("python-env", "Scripts", "python.exe")
+    if not os.path.isfile(python):
+        return False
+    try:
+        r = subprocess.run([python, "-m", "pip", "freeze", "--disable-pip-version-check", "--exclude-editable"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        lignes = sorted(l.strip() for l in (r.stdout or "").splitlines()
+                        if "==" in l and " @ " not in l and not l.strip().startswith(("#", "-"))
+                        and l.split("==")[0].strip().lower() not in ("pip", "setuptools", "wheel"))
+        if r.returncode != 0 or not lignes:
+            raise OSError(f"pip freeze : code {r.returncode}")
+        with open(os.path.join(DOSSIER_PRECEDENT, "modules_avant.txt"), "w", encoding="utf-8") as f:
+            f.write("\n".join(lignes) + "\n")
+        return True
+    except (OSError, subprocess.SubprocessError) as erreur:
+        _noter("Liste des modules Python d'avant non notée :", erreur)
+        return False
+
+
 def sauvegarder_version(cible=None):
     """Avant une mise à jour : copie les programmes actuels (jarvis_*.py, moins de 2 Mo) dans version_precedente.
     Si la nouvelle version ne démarre pas, le gardien les remet en place. Renvoie le nombre de fichiers copiés."""
@@ -873,6 +897,7 @@ def sauvegarder_version(cible=None):
                 n += 1
         with open(os.path.join(DOSSIER_PRECEDENT, "version.json"), "w", encoding="utf-8") as f:
             json.dump({"version": version_actuelle(), "vers": cible, "quand": int(time.time()), "fichiers": n}, f)
+        _noter_modules_avant()
         return n
     except OSError as erreur:
         _noter("Sauvegarde de la version actuelle impossible :", erreur)

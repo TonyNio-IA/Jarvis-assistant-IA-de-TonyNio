@@ -3,7 +3,7 @@
 
     python tests\\tous_les_essais.py            -> lance tout, puis ouvre une fenêtre (tableau + bouton Copier)
     python tests\\tous_les_essais.py --sans-fenetre
-    python tests\\tous_les_essais.py --un-par-un   -> comme avant 1.85 : un essai après l'autre (plus lent)
+    python tests\\tous_les_essais.py --rapide      -> (01/12/2026) ne relance que les essais dont le code a changé ; PAS pour publier\n    python tests\\tous_les_essais.py --un-par-un   -> comme avant 1.85 : un essai après l'autre (plus lent)
     python tests\\tous_les_essais.py --prudent     -> les anciens essais (bac à sable, copies) un par un, comme avant
 
 1.85 (plus rapide, rien de moins) : chaque essai a son propre dossier provisoire (bac à sable ou copie), donc tous tournent
@@ -19,24 +19,122 @@ Rien ne touche la vraie installation :
   - les essais qui tapent au clavier, parlent au vrai Claude ou ne sont pas isolés ne sont PAS lancés.
 Le programme Python utilisé est celui de Jarvis (python-env), comme chez les utilisateurs.
 """
-import glob, json, os, py_compile, re, subprocess, sys, time
+import glob, hashlib, json, os, py_compile, re, shutil, subprocess, sys, time
 import concurrent.futures, threading
 sys.stdout.reconfigure(encoding="utf-8")
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.dirname(ICI)
 ESSAIS = os.path.join(RACINE, "essais")          # 1.85 : les essais des nouveautés y sont rangés
+# 02/12/2026 (demande de TonyNio) : les fenêtres des essais s'affichaient sur son écran et il cliquait dessus sans le
+# vouloir. Sans fenêtre de résultat, toute la suite tourne sur un BUREAU WINDOWS CACHÉ (outils\bureau_cache.py) : les
+# fenêtres existent vraiment (les essais restent complets) mais il ne les voit pas. JARVIS_BUREAU_VISIBLE=1 : comme avant.
+_BC = os.path.join(RACINE, "outils", "bureau_cache.py")
+if ("--sans-fenetre" in sys.argv and not os.environ.get("JARVIS_SUR_BUREAU_CACHE")
+        and not os.environ.get("JARVIS_BUREAU_VISIBLE") and os.path.isfile(_BC) and os.name == "nt"):
+    import importlib.util
+    import tempfile as _tf
+    _s = importlib.util.spec_from_file_location("bureau_cache", _BC)
+    _bc = importlib.util.module_from_spec(_s)
+    _s.loader.exec_module(_bc)
+    os.environ["JARVIS_SUR_BUREAU_CACHE"] = "1"
+    _sortie = os.path.join(_tf.gettempdir(), "jarvis-essais-bureau-cache-%d.txt" % os.getpid())
+    _code = _bc.lancer([sys.executable, os.path.abspath(__file__)] + sys.argv[1:], dossier=RACINE, sortie=_sortie)
+    sys.stdout.write(open(_sortie, encoding="utf-8", errors="replace").read())
+    sys.stdout.flush()
+    sys.exit(_code)
 # beaucoup d'essais attendent (Chrome, réseau, fenêtres) plus qu'ils ne calculent : un essai par fil de calcul, 8 au plus
 EN_MEME_TEMPS = 1 if "--un-par-un" in sys.argv else max(2, min(8, (os.cpu_count() or 4)))
 PRUDENT = "--prudent" in sys.argv
+MODIF = "--modif" in sys.argv            # 04/12/2026 : niveau rapide, après chaque modification (voir plus bas)
+RAPIDE = "--rapide" in sys.argv          # 01/12/2026 : ne relance que les essais dont le code (ou celui de Jarvis qu'ils utilisent) a changé
+CACHE = os.path.join(ICI, "tous_les_essais_cache.json")
+CREATEUR = os.path.join(RACINE, "createur")      # 02/12/2026 : le Centre de contrôle est dans Jarvis 2 (l'ancien C:\Jarvis-Createur est retiré)
+DUREE_CACHE = 48 * 3600                  # un essai repris ne l'est que si son dernier passage vert a moins de 48 h
+# Un essai qui dépend de l'heure, du réseau, de Windows ou de fichiers vivants (Drive, GitHub, Gemini...) est TOUJOURS relancé :
+# son résultat peut changer sans que le moindre fichier change.
+TOUJOURS = re.compile(r"urllib|requests|https?://|socket|Drive|drive|github|GitHub|Google|google|gemini|Gemini|datetime|strftime|localtime|"
+                      r"APPDATA|schtasks|taskkill|winreg|ctypes|pytest|Popen|subprocess|chrome|tkinter|input\(|random")
+_index_fichiers, _hashes = None, {}
+
+
+def _index():
+    """Nom de fichier de code -> chemin, dans Jarvis, ses sous-dossiers utiles et le Centre de contrôle."""
+    global _index_fichiers
+    if _index_fichiers is None:
+        d = {}
+        for dossier in (RACINE, os.path.join(RACINE, "rapports"), ESSAIS, CREATEUR):
+            for f in glob.glob(os.path.join(dossier, "*")):
+                if os.path.isfile(f):
+                    d.setdefault(os.path.basename(f), f)
+        _index_fichiers = d
+    return _index_fichiers
+
+
+def _empreinte_fichier(f):
+    if f not in _hashes:
+        import hashlib
+        try:
+            _hashes[f] = hashlib.sha256(open(f, "rb").read()).hexdigest()
+        except OSError:
+            _hashes[f] = "?"
+    return _hashes[f]
+
+
+def empreinte_essai(chemin, strict=True):
+    """Empreinte de TOUT ce dont l'essai dépend (lui, les programmes de Jarvis qu'il cite, de proche en proche, les scripts, pages et
+    installateurs qu'il nomme, le lanceur). Aucune empreinte (None) = toujours relancé. Rien n'est supposé : un nom cité, même dans
+    un commentaire, compte comme une dépendance (plus de relances, jamais de moins)."""
+    try:
+        source = open(chemin, encoding="utf-8", errors="ignore").read()
+    except OSError:
+        return None
+    if strict and TOUJOURS.search(source) and not re.search(r"JARVIS_ESSAI_PUR", source):
+        return None
+    import hashlib
+    idx = _index()
+    vus, a_voir = {}, ([chemin, os.path.abspath(__file__)] if strict else [chemin])
+    while a_voir:
+        f = a_voir.pop()
+        if f in vus:
+            continue
+        vus[f] = _empreinte_fichier(f)
+        try:
+            texte = open(f, encoding="utf-8", errors="ignore").read()
+        except OSError:
+            continue
+        noms = re.findall(r"[\w\-]+\.(?:py|pyw|ps1|gs|html|bat)", texte)
+        noms += [m + ".py" for m in re.findall(r"\b(jarvis_\w+|signature_jarvis)\b", texte)]
+        for nom in noms:
+            c = idx.get(nom)
+            if c and c not in vus:
+                a_voir.append(c)
+    if "Jarvis-Createur" in source or re.search(r"Jarvis 2.{1,2}createur", source):                       # le Centre de contrôle : tous ses fichiers comptent
+        for f in glob.glob(os.path.join(CREATEUR, "*.py*")) + glob.glob(os.path.join(CREATEUR, "*.html")):
+            vus[f] = _empreinte_fichier(f)
+    vus[os.path.join(RACINE, "VERSION")] = _empreinte_fichier(os.path.join(RACINE, "VERSION"))
+    return hashlib.sha256("|".join(f"{k}:{v}" for k, v in sorted(vus.items())).encode()).hexdigest()
+
+
+def _lire_cache():
+    try:
+        return json.load(open(CACHE, encoding="utf-8"))
+    except Exception:
+        return {}
 # Les essais à fenêtres ou à Chrome sont sensibles à la charge (délais d'affichage) : 3 au plus en même temps, les autres
 # places servent aux essais légers. Mesuré le 01/12/2026 : sans cette limite, 8 essais à fenêtres ratent sous la charge
 # et sont relancés seuls (3 minutes perdues).
 LOURD = re.compile(r"import tkinter|from tkinter|tkinter as|jarvis_reglages_ui|jarvis_affichage|chrome\.exe|--headless|pygame")
 LOURDS_EN_MEME_TEMPS = 3
+# 04/12/2026 : essais qui MESURENT UN TEMPS (vitesse de la parole, fin rapide d'une réponse) : ils ratent dès que le PC
+# est chargé. Ils sont lancés seuls, un par un, quand tous les autres ont fini.
+SEULS = {"essai_conversation_integration.py", "essai_parole_174.py"}
 _sources_lourdes = set()
 # Essais qui se partagent une même ressource fixe : jamais deux en même temps (01/12/2026 : les essais du Tchat écrivent
 # tous C:\Jarvis-Createur\tchat_web_adresse.txt ; lancés ensemble, l'un lisait l'adresse du serveur de l'autre).
-RESSOURCES = {"tchat du créateur": re.compile(r"tchat_web_adresse|Jarvis-Createur|Jarvis 2.{1,2}createur")}
+# 01/12/2026 (soir) : chaque essai reçoit maintenant son propre fichier d'adresse (JARVIS_TCHAT_ADRESSE) ; seuls restent
+# un par un les essais qui modifient le même fichier du Tchat.
+RESSOURCES = {"pistes du Tchat": re.compile(r"pistes_traitees\.json"),
+              "questionnaires du Tchat": re.compile(r"questionnaires_traites\.json")}
 _verrous = {nom: threading.Lock() for nom in RESSOURCES}
 _ressource_de = {}
 PYTHON = os.path.join(RACINE, "python-env", "Scripts", "python.exe")
@@ -45,14 +143,32 @@ if not os.path.exists(PYTHON):
 import tempfile
 # Les essais n'écrivent JAMAIS dans le vrai journal des rapports (sinon de fausses demandes partent dans le vrai rapport du PC)
 JOURNAL_ESSAI = os.path.join(tempfile.mkdtemp(prefix="jarvis-essais-"), "rapports_journal.jsonl")
+DOSSIER_ADRESSES = tempfile.mkdtemp(prefix="jarvis-tchat-adresses-")      # un fichier d'adresse du Tchat par essai
 # Seul essai qui parle exprès au VRAI dépôt Google : il y envoie un rapport, un message et un questionnaire sous un numéro
 # de PC tiré au hasard, puis efface tout (« Effacer mes données »). Il garde son propre journal, dans un dossier provisoire.
 VRAI_DEPOT = {"essai_rapports.py"}
 ISOLE = re.compile(r"bac_a_sable|mkdtemp|TemporaryDirectory")
+# 04/12/2026 : essais non isolés lancés avec des DONNÉES PROVISOIRES (JARVIS_DONNEES_ESSAI : jarvis_config.chemin
+# renvoie une copie de chaque fichier de données). Liste vérifiée par outils\classer_essais.py.
+try:
+    DONNEES = set(json.load(open(os.path.join(ICI, "donnees_provisoires.json"), encoding="utf-8"))["bons"])
+except Exception:
+    DONNEES = set()
+DOSSIER_DONNEES = tempfile.mkdtemp(prefix="jarvis-essais-donnees-")
 COPIE = ("essai_maj_bloquee.py", "essai_maj_forcee.py", "essai_maj_testeurs.py", "essai_maj_manquees.py",
-         "essai_maj_bouton.py", "essai_bilan_maj.py")                       # lancés dans une copie provisoire
+         "essai_maj_bouton.py", "essai_bilan_maj.py",                       # lancés dans une copie provisoire
+         # 02/12/2026 : dossier provisoire, mais écrivaient quand même la vraie mémoire / initiative (vu par la garde)
+         "essai_conversation_integration.py", "essai_1_23.py")
 JAMAIS = {"essai_frappe_harnais.py": "tape au clavier",                     # jamais lancés d'ici
-          "essai_tablette_reel.py": "parle au vrai Claude (quota)"}
+          "essai_tablette_reel.py": "parle au vrai Claude (quota)",
+          # 07/12/2026 : essais EN DIRECT (voix fabriquée sur Internet, jouée au haut-parleur pour la tablette, puis
+          # lecture du journal de Jarvis lancé) : impossibles dans le bac à sable, à lancer à la main
+          "essai_tablette_hautparleur.py": "en direct : haut-parleur, Internet et Jarvis lancé",
+          "essai_tablette_tele.py": "en direct : haut-parleur, Internet et Jarvis lancé"}
+try:      # 04/12/2026 : le tri des essais jamais lancés (outils\\trier_essais.py) : chacun a sa raison
+    JAMAIS.update(json.load(open(os.path.join(ICI, "jamais_lances.json"), encoding="utf-8")))
+except Exception:
+    pass
 CONNUS = {"essai_local.py": "attend la date du 24/11 écrite en dur, et 3 réponses qui demandent Claude",
           "essai_discussion.py": "vérifie l'ancienne taille du panneau du bas (changée exprès)"}
 try:      # anciens essais (non isolés) qui réussissent dans le bac à sable : liste faite par base_anciens_essais.py
@@ -61,7 +177,7 @@ except Exception:
     ANCIENS = set()
 # 1.85 : essais sans dossier provisoire mais qui ne touchent à aucun fichier (tout est remplacé par des faux)
 SANS_FICHIER = {"essai_boutons_185.py", "essai_commandes_verif_185.py", "essai_fenetres_verif_185.py",
-                "essai_recherche_web_185.py"}
+                "essai_recherche_web_185.py", "essai_aiguilleur.py", "essai_parole_174.py"}
 ECHEC = re.compile(r"^\s*(?:NON|ÉCHEC|ECHEC|FAIL|KO)\b")
 MAUVAIS_BILAN = re.compile(r"IL Y A UN PROBLEME|RESULTAT : ECHEC|[1-9]\d* ÉCHEC|erreurs? ?: ?[1-9]|ECHECS : [1-9]|échecs : [1-9]")
 
@@ -82,7 +198,10 @@ def _lancer(commande, delai=420):
                            env=(dict(os.environ, PYTHONIOENCODING="utf-8", JARVIS_STYLE_ESSAI="naturel")
                                 if os.path.basename(commande[-1]) in VRAI_DEPOT
                                 else dict(os.environ, PYTHONIOENCODING="utf-8", JARVIS_JOURNAL_ESSAI=JOURNAL_ESSAI,
-                                          JARVIS_STYLE_ESSAI="naturel")))      # les anciens essais testent l'ancien ton
+                                          JARVIS_STYLE_ESSAI="naturel",       # les anciens essais testent l'ancien ton
+                                          JARVIS_TCHAT_ADRESSE=os.path.join(DOSSIER_ADRESSES, os.path.basename(commande[-1]) + ".txt"),
+                                          **({"JARVIS_DONNEES_ESSAI": tempfile.mkdtemp(prefix="d-", dir=DOSSIER_DONNEES)}
+                                             if os.path.basename(commande[-1]) in DONNEES else {}))))
         sortie, code = (p.stdout + "\n" + p.stderr), p.returncode
     except subprocess.TimeoutExpired:
         sortie, code = "", "délai dépassé"
@@ -94,9 +213,100 @@ def _lancer(commande, delai=420):
     return {"bon": bon, "code": code, "bilan": bilan[:110], "echecs": echecs[:6] + trace[:2], "s": round(time.time() - debut)}
 
 
+# 02/12/2026 : GARDE DES VRAIS FICHIERS. Un essai mal isolé peut écrire dans les vraies données de Jarvis (mémoire,
+# tablette, initiative…). Avant le passage, une copie de toutes les données ; après, tout fichier changé est REMIS tel
+# qu'il était (un fichier apparu est mis de côté, jamais effacé), et la suite le signale en rouge.
+EXT_DONNEES = (".json", ".jsonl", ".db", ".txt", ".ini", ".csv")
+
+
+def _donnees():
+    res = {}
+    # 02/12/2026 : aussi les Documents\Rapports de Jarvis de l'utilisateur (des essais y avaient écrit des rapports)
+    for dossier in (RACINE, os.path.join(RACINE, "tablette"),
+                    os.path.join(os.path.expanduser("~"), "Documents", "Rapports de Jarvis")):
+        for f in glob.glob(os.path.join(dossier, "*")):
+            if os.path.isfile(f) and os.path.splitext(f)[1].lower() in EXT_DONNEES:
+                try:
+                    res[f] = hashlib.md5(open(f, "rb").read()).hexdigest()
+                except OSError:
+                    pass
+    return res
+
+
+def garder_donnees():
+    copie = tempfile.mkdtemp(prefix="jarvis-garde-donnees-")
+    avant = _donnees()
+    for i, f in enumerate(avant):
+        shutil.copy2(f, os.path.join(copie, str(i)))
+    return copie, avant
+
+
+def verifier_donnees(copie, avant):
+    apres = _donnees()
+    touches = []
+    for i, (f, h) in enumerate(avant.items()):
+        if apres.get(f) != h:
+            shutil.copy2(os.path.join(copie, str(i)), f)
+            touches.append(os.path.relpath(f, RACINE) + (" (remis)" if f in apres else " (effacé : remis)"))
+    cote = os.path.join(RACINE, "tests", "ecrits_par_les_essais")
+    for f in apres:
+        if f not in avant:
+            os.makedirs(cote, exist_ok=True)
+            shutil.move(f, os.path.join(cote, os.path.basename(f)))
+            touches.append(os.path.relpath(f, RACINE) + " (apparu : mis dans tests\\ecrits_par_les_essais)")
+    shutil.rmtree(copie, ignore_errors=True)
+    return {"bon": not touches, "code": 0, "echecs": touches[:6],
+            "bilan": ("aucun vrai fichier touché par les essais" if not touches
+                      else f"{len(touches)} vrai(s) fichier(s) écrit(s) par un essai mal isolé (remis)"), "s": 0}
+
+
+# 15/12/2026 : UN SEUL SYSTÈME D'ESSAIS. Les essais publiés (dossier « essais », lancés par GitHub après copie dans
+# « tests ») et ceux de ce PC (dossier « tests ») doivent être les mêmes. Avant, une même série pouvait différer d'un
+# dossier à l'autre (ce PC et GitHub n'essayaient pas la même chose), deux essais de « tests » étaient vides (et passaient
+# pour bons), et quatre essais n'étaient jamais lancés sans que personne le voie. Tout cela bloque maintenant la publication.
+AIDES = ("tous_les_essais.py", "lancer_dans_bac.py", "lancer_isole.py", "bac_a_sable.py", "anciens_dans_le_bac.json",
+         "donnees_provisoires.json", "jamais_lances.json")
+
+
+def _contenu(f):
+    try:
+        return open(f, "rb").read().replace(b"\r\n", b"\n").lstrip(b"\xef\xbb\xbf")
+    except OSError:
+        return None
+
+
+def coherence(resultats):
+    """Le contrôle « cohérence des essais » (voir AIDES plus haut)."""
+    problemes = []
+    deux = os.path.isdir(ESSAIS) and os.path.normcase(os.path.abspath(ESSAIS)) != os.path.normcase(os.path.abspath(ICI))
+    tn = {os.path.basename(f): f for f in glob.glob(os.path.join(ICI, "essai_*.py"))}
+    en = {os.path.basename(f): f for f in glob.glob(os.path.join(ESSAIS, "essai_*.py"))} if deux else {}
+    if deux:
+        for nom in AIDES:
+            a, b = _contenu(os.path.join(ICI, nom)), _contenu(os.path.join(ESSAIS, nom))
+            if a is None or b is None:
+                problemes.append(f"{nom} : absent du dossier {'tests' if a is None else 'essais'}")
+            elif a != b:
+                problemes.append(f"{nom} : différent entre tests et essais")
+        for nom in sorted(set(tn) & set(en)):
+            if _contenu(tn[nom]) != _contenu(en[nom]):
+                problemes.append(f"{nom} : différent entre tests et essais (ce PC et GitHub n'essaient pas la même chose)")
+    for nom, f in sorted(list(tn.items()) + list(en.items())):
+        if len((_contenu(f) or b"").strip()) < 50:
+            problemes.append(f"{nom} : fichier vide")
+    for r in resultats:
+        if r.get("bilan") == "pas isolé (ancien essai)":
+            problemes.append(f"{r['nom']} : jamais lancé (ni isolé, ni données provisoires, ni dans la liste des essais manuels)")
+    problemes = list(dict.fromkeys(problemes))
+    return {"bon": not problemes, "code": 0, "echecs": problemes[:40], "s": 0,
+            "bilan": ("tests et essais identiques, aucun essai vide, aucun essai oublié" if not problemes
+                      else f"{len(problemes)} problème(s) : essais différents, vides ou jamais lancés")}
+
+
 def tout():
     resultats = []
     verrou = threading.Lock()
+    copie_donnees, empreintes_donnees = garder_donnees()
 
     def noter(nom, r, sorte):
         with verrou:
@@ -141,15 +351,18 @@ def tout():
         for ressource, motif in RESSOURCES.items():
             if motif.search(source):
                 _ressource_de[nom] = ressource
-        dans_tests = os.path.dirname(f) == ICI
-        if dans_tests and nom in ANCIENS and not ISOLE.search(source) and nom not in COPIE:
+        # 15/12/2026 : où qu'il soit rangé (tests ou essais), un ancien essai garde sa façon d'être lancé
+        if nom in ANCIENS and not ISOLE.search(source) and nom not in COPIE:
             un_par_un.append((nom, [PYTHON, os.path.join(ICI, "lancer_dans_bac.py"), nom], "ancien, dans le bac à sable"))
-        elif dans_tests and nom in COPIE:
+        elif nom in COPIE:
             un_par_un.append((nom, [PYTHON, os.path.join(ICI, "lancer_isole.py"), nom], "copie provisoire"))
         elif ISOLE.search(source) or nom in SANS_FICHIER:
             ensemble.append((nom, [PYTHON, f], "isolé"))
+        elif nom in DONNEES:
+            ensemble.append((nom, [PYTHON, f], "données provisoires"))
         else:
             resultats.append({"nom": nom, "sorte": "pas lancé", "bon": None, "bilan": "pas isolé (ancien essai)", "echecs": [], "s": 0})
+    noter("cohérence des essais", coherence(resultats), "contrôle")
 
     # durées du passage précédent : les plus longs d'abord (un essai inconnu, peut-être nouveau, part tôt lui aussi)
     try:
@@ -161,6 +374,30 @@ def tout():
     ensemble.sort(key=lambda t: -durees.get(t[0], 60))
     un_par_un.sort(key=lambda t: -durees.get(t[0], 60))
 
+    # 1.85 (soir) : empreintes de tous les essais ; en mode --rapide, ceux dont rien n'a changé depuis leur dernier passage VERT sont repris
+    emps, emps2 = {}, {}
+    for liste in (ensemble, un_par_un):
+        for t in liste:
+            chemin = os.path.join(ICI, t[0]) if os.path.exists(os.path.join(ICI, t[0])) else os.path.join(ESSAIS, t[0])
+            emps[t[0]] = empreinte_essai(chemin)
+            emps2[t[0]] = empreinte_essai(chemin, strict=False)
+    if RAPIDE or MODIF:
+        ancien = _lire_cache()
+        for liste in (ensemble, un_par_un):
+            for t in list(liste):
+                c = ancien.get(t[0])
+                # --modif : repris si RIEN de ce dont il dépend n'a changé depuis son dernier passage vert (sans limite
+                # d'âge, même pour un essai à fenêtres ou à réseau) ; --rapide : la règle prudente d'avant
+                if c and ((MODIF and emps2.get(t[0]) and c.get("emp2") == emps2[t[0]]) or
+                          (not MODIF and emps.get(t[0]) and c.get("emp") == emps[t[0]]
+                           and time.time() - c.get("quand", 0) < DUREE_CACHE)):
+                    liste.remove(t)
+                    r = dict(c["res"])
+                    r.update(nom=t[0], sorte=t[2] + ", repris (rien n'a changé)", s=0, vert_le=c.get("quand", 0))
+                    resultats.append(r)
+        print(f"Mode rapide : {sum('repris' in r['sorte'] for r in resultats)} essais repris (code inchangé depuis leur dernier passage vert), "
+              f"{len(ensemble) + len(un_par_un)} à relancer.", flush=True)
+
     def file_un_par_un():
         for nom, commande, sorte in un_par_un:
             noter(nom, lancer(commande), sorte)
@@ -169,8 +406,8 @@ def tout():
     with concurrent.futures.ThreadPoolExecutor(max_workers=places_legeres) as pool:
         seul = pool.submit(file_un_par_un)            # (--prudent) une place sert aux anciens essais, un à la fois
         # deux files : les essais à fenêtres (3 places) et les légers (les autres places), chacune les plus longs d'abord
-        lourds = [t for t in ensemble if t[0] in _sources_lourdes] if EN_MEME_TEMPS > 1 else []
-        legers = [t for t in ensemble if t not in lourds]
+        lourds = [t for t in ensemble if t[0] in _sources_lourdes and t[0] not in SEULS] if EN_MEME_TEMPS > 1 else []
+        legers = [t for t in ensemble if t not in lourds and t[0] not in SEULS]
         places_lourdes = min(LOURDS_EN_MEME_TEMPS, max(1, EN_MEME_TEMPS - 2))
         with concurrent.futures.ThreadPoolExecutor(max_workers=places_lourdes) as pool_lourd:
             travaux = [pool_lourd.submit(lambda n=nom, c=commande, s=sorte: noter(n, lancer(c), s)) for nom, commande, sorte in lourds]
@@ -179,12 +416,33 @@ def tout():
                 tache.result()
     # 3. un essai raté pendant que plusieurs tournaient est relancé SEUL : sous la charge, certains délais fixes deviennent
     #    trop courts (fenêtres, sons). Raté aussi seul = vrai raté ; réussi seul = noté comme tel, rien n'est caché.
+    #    01/12/2026 (soir) : deux relances à la fois (jamais deux essais à fenêtres ensemble : la charge reste faible), et
+    #    un échec CONNU n'est plus relancé (il rate pareil seul : 1 à 2 minutes perdues à chaque fois).
+    for nom, commande, sorte in [t for t in ensemble if t[0] in SEULS]:
+        r_seul = lancer(commande)
+        if r_seul.get("bon") is False:      # 04/12/2026 : la machine finit parfois les essais précédents : un second essai, au calme
+            print("seul ", nom, "(raté : second essai dans 10 secondes)", flush=True)
+            time.sleep(10)
+            r_seul = lancer(commande)
+            sorte += ", au second essai"
+        noter(nom, r_seul, sorte + ", seul (mesure de temps)")
     if EN_MEME_TEMPS > 1:
-        commandes = {nom: (commande, sorte) for nom, commande, sorte in ensemble}
-        for r in [r for r in resultats if r.get("bon") is False and r["nom"] in commandes]:
-            commande, sorte = commandes[r["nom"]]
-            print("seul ", r["nom"], "(raté pendant que plusieurs essais tournaient : relancé seul)", flush=True)
-            r2 = lancer(commande)
+        commandes = {nom: (commande, sorte) for nom, commande, sorte in ensemble if nom not in SEULS}
+        a_relancer = [r for r in resultats if r.get("bon") is False and r["nom"] in commandes and not r.get("connu")]
+        verrou_fenetres = threading.Lock()
+
+        def relance(r):
+            commande, _ = commandes[r["nom"]]
+            if r["nom"] in _sources_lourdes:
+                with verrou_fenetres:
+                    return lancer(commande)
+            return lancer(commande)
+        for r in a_relancer:
+            print("seul ", r["nom"], "(raté pendant que plusieurs essais tournaient : relancé)", flush=True)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as relances:      # 04/12/2026 : vraiment seul
+            secondes = list(relances.map(relance, a_relancer))
+        for r, r2 in zip(a_relancer, secondes):
+            sorte = commandes[r["nom"]][1]
             if r2["bon"]:
                 r.update(r2, nom=r["nom"], sorte=sorte + ", réussi relancé seul")
                 r.pop("connu", None)
@@ -194,6 +452,17 @@ def tout():
                 print("NON  ", r["nom"], "| raté aussi seul :", r["bilan"], flush=True)
                 for ligne in (r.get("echecs") or [])[:5]:
                     print("        >", ligne, flush=True)
+    noter("garde des vrais fichiers", verifier_donnees(copie_donnees, empreintes_donnees), "contrôle")
+    try:                                               # passages verts gardés pour le mode --rapide (un essai raté en est retiré)
+        cache = _lire_cache()
+        for r in resultats:
+            if r.get("bon") is True and "repris" not in r.get("sorte", "") and emps2.get(r["nom"]):
+                cache[r["nom"]] = {"emp": emps.get(r["nom"]), "emp2": emps2[r["nom"]], "quand": time.time(), "res": {k: r[k] for k in ("bon", "code", "bilan", "echecs", "s")}}
+            elif r.get("bon") is False:
+                cache.pop(r["nom"], None)
+        json.dump(cache, open(CACHE, "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception as erreur_cache:
+        print("(cache du mode rapide non écrit :", erreur_cache, ")")
     resultats.sort(key=lambda r: (r["sorte"] == "contrôle" and 0 or 1, r["nom"]))
     json.dump(resultats, open(os.path.join(ICI, "tous_les_essais.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return resultats
@@ -213,6 +482,10 @@ def resume(resultats):
               f"{len(bons)} séries bonnes sur {len(lances)} lancées ; {len(mauvais)} à regarder ; {len(connus)} échec(s) connu(s) et expliqué(s) ; "
               f"{len(resultats) - len(lances)} non lancées (pas isolées).",
               "VERDICT : " + ("RIEN DE CASSÉ, on peut publier." if not mauvais else "NE PAS PUBLIER avant d'avoir regardé les séries ci-dessous."), ""]
+    nb_repris = sum("repris" in r.get("sorte", "") for r in resultats)
+    if nb_repris:
+        lignes.insert(3, f"MODE RAPIDE : {nb_repris} essais repris tels quels (code inchangé depuis leur dernier passage vert). "
+                         "Un essai repris a déjà réussi sur exactement ce code.")
     if mauvais:
         lignes.append("À REGARDER")
         for r in mauvais:
@@ -225,6 +498,104 @@ def resume(resultats):
     lignes.append("SÉRIES BONNES")
     lignes += [f"- {r['nom']} : {r['bilan']}" for r in bons]
     return "\n".join(lignes), mauvais, connus
+
+
+PUBLICATION = r"C:\Jarvis-2-publication"
+
+
+def empreinte_code(racine):
+    """Empreinte de tous les programmes de Jarvis d'un dossier (fins de ligne ignorées) : dit exactement quel code a été essayé."""
+    h = hashlib.sha256()
+    for f in sorted(glob.glob(os.path.join(racine, "jarvis_*.py"))):
+        h.update(os.path.basename(f).encode())
+        h.update(open(f, "rb").read().replace(b"\r\n", b"\n"))
+    return h.hexdigest()
+
+
+def infos_personnelles():
+    """Niveau rapide : les mots privés (liste du Centre de contrôle) dans les fichiers qui partiraient et qui ont changé
+    depuis la dernière publication. Repéré tout de suite, pas au moment de publier."""
+    r = {"nom": "infos personnelles", "sorte": "contrôle", "bon": True, "code": 0, "echecs": [], "s": 0,
+         "bilan": "aucune information personnelle dans le code modifié"}
+    try:
+        sys.path.insert(0, CREATEUR)
+        import publier as P
+        mots = re.compile("|".join(re.escape(m) for m in P.MOTS_PRIVES), re.I)
+        trouves = []
+        for f in (glob.glob(os.path.join(RACINE, "jarvis_*.py")) + glob.glob(os.path.join(ESSAIS, "*.py"))
+                  + glob.glob(os.path.join(RACINE, "README*.md")) + glob.glob(os.path.join(RACINE, "installateur", "*"))):
+            if not os.path.isfile(f) or f.lower().endswith(P.BINAIRES):
+                continue
+            texte = open(f, encoding="utf-8", errors="ignore").read()
+            if os.path.dirname(f) == ESSAIS and "createur" in texte:
+                continue                    # essai du Centre de contrôle : il reste sur ce PC, jamais publié
+            pub = os.path.join(PUBLICATION, os.path.relpath(f, RACINE))
+            ancien = open(pub, encoding="utf-8", errors="ignore").read() if os.path.isfile(pub) else ""
+            if texte.replace("\r\n", "\n") == ancien.replace("\r\n", "\n"):
+                continue
+            nouveaux = set(m.lower() for m in mots.findall(texte)) - set(m.lower() for m in mots.findall(ancien))
+            if nouveaux:
+                trouves.append(os.path.relpath(f, RACINE) + " : " + ", ".join(sorted(nouveaux)))
+        if trouves:
+            r.update(bon=False, echecs=trouves[:8], bilan=f"{len(trouves)} fichier(s) avec une information personnelle nouvelle")
+    except Exception as erreur:
+        r.update(bon=None, bilan=f"non vérifié ({erreur})")
+    return r
+
+
+def compte_rendu(resultats, texte, mauvais):
+    """Court : le verdict, seulement ce qui rate, et les essais les plus lents."""
+    lignes = texte.splitlines()[:3 if not any("repris" in r.get("sorte", "") for r in resultats) else 4]
+    for r in mauvais:
+        lignes.append(f"  À REGARDER  {r['nom']} : {r['bilan']}")
+        lignes += ["      " + e for e in (r.get("echecs") or [])[:4]]
+    lents = sorted((r for r in resultats if r.get("s")), key=lambda r: -r["s"])[:5]
+    if lents:
+        lignes.append("Les plus lents : " + " ; ".join(f"{r['nom']} {r['s']} s" for r in lents))
+    return "\n".join(lignes)
+
+
+def ecrire_resultat(resultats, texte, mauvais):
+    """La suite écrit elle-même son résultat (plus de copie à la main). Passage COMPLET : outils\\suite.txt et suite.json
+    (date, version, empreinte du code essayé), aussi dans le dossier de publication quand son code est le même.
+    Passage rapide : outils\\suite_rapide.txt seulement (il ne permet pas de publier)."""
+    complet = not RAPIDE and (not MODIF or all(time.time() - r.get("vert_le", time.time()) < DUREE_CACHE for r in resultats))
+    # 06/12/2026 : le résultat part sur GitHub avec le code ; le dossier Windows de l'utilisateur (son nom de compte) n'y
+    # figure jamais : il devient %USERPROFILE% (nom long et nom court « XXXXXX~1 »)
+    try:
+        profil = os.path.expanduser("~")
+        courts = {profil}
+        try:
+            import ctypes
+            tampon_ = ctypes.create_unicode_buffer(520)
+            if ctypes.windll.kernel32.GetShortPathNameW(profil, tampon_, 520):
+                courts.add(tampon_.value)
+        except Exception:
+            pass
+        for p in sorted(courts, key=len, reverse=True):
+            if p and len(p) > 3:
+                texte = re.sub(re.escape(p), "%USERPROFILE%", texte, flags=re.I)
+    except Exception:
+        pass
+    try:
+        os.makedirs(os.path.join(RACINE, "outils"), exist_ok=True)
+        if not complet:
+            open(os.path.join(RACINE, "outils", "suite_rapide.txt"), "w", encoding="utf-8").write(texte)
+            return
+        emp = empreinte_code(RACINE)
+        tampon = {"quand": time.time(), "date": time.strftime("%d/%m/%Y %H:%M"), "empreinte_code": emp, "bon": not mauvais,
+                  "series": sum(r["bon"] is not None for r in resultats), "a_regarder": [r["nom"] for r in mauvais]}
+        dossiers = [RACINE]
+        if os.path.isdir(os.path.join(PUBLICATION, "outils")):
+            if empreinte_code(PUBLICATION) == emp:
+                dossiers.append(PUBLICATION)
+            else:
+                print("(Le code du dossier de publication est différent de celui essayé : résultat non copié là-bas.)")
+        for d in dossiers:
+            open(os.path.join(d, "outils", "suite.txt"), "w", encoding="utf-8").write(texte)
+            json.dump(tampon, open(os.path.join(d, "outils", "suite.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    except OSError as erreur:
+        print("(Résultat non écrit :", erreur, ")")
 
 
 def fenetre(resultats):
@@ -272,9 +643,12 @@ if __name__ == "__main__":
         sys.exit(0)
     _debut = time.time()
     res = tout()
+    if MODIF or RAPIDE:
+        res.append(infos_personnelles())
     texte, mauvais, connus = resume(res)
-    print("\n" + "\n".join(texte.splitlines()[:3]))
-    print(f"Durée totale : {(time.time() - _debut) / 60:.1f} min ({EN_MEME_TEMPS} essais à la fois).")
+    _duree = f"Durée totale : {(time.time() - _debut) / 60:.1f} min ({EN_MEME_TEMPS} essais à la fois)."
+    print("\n" + compte_rendu(res, texte, mauvais) + "\n" + _duree)
+    ecrire_resultat(res, texte + "\n" + _duree + "\n", mauvais)
     if "--sans-fenetre" not in sys.argv:
         subprocess.Popen([PYTHON.replace("python.exe", "pythonw.exe"), os.path.abspath(__file__), "--montrer"], creationflags=0x08000000)
     sys.exit(1 if mauvais else 0)

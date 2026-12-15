@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """Chaîne réelle (bac à sable) : « mission ... » puis « oui » lance la mission (Claude simulé), sans quota."""
 import os, sys, tempfile
 TESTS = os.path.dirname(os.path.abspath(__file__))

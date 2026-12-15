@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.11**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.12**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -52,6 +52,27 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.12
+
+- **Ouvrir un site par son adresse** : « ouvre chatgpt.com », « va sur www.impots.gouv.fr ». Quand l'IA propose un site et que vous dites oui, il s'ouvre vraiment.
+- **Gestionnaire de périphériques** : « ouvre le gestionnaire de périphériques » l'ouvre (il ouvrait le gestionnaire des tâches).
+- **Votre prénom** : « moi c'est Nova », « mon nom c'est Nova » sont compris comme « appelle-moi Nova », et ne sont plus pris pour une ville.
+- **Sites connus d'abord** : « les impôts » ouvre le site des impôts, plus une application au nom voisin.
+- **Musique** : « on lance la musique », « on met la musique » marchent comme « lance la musique ».
+- **Honnête** : « retiens » suivi d'un seul mot explique quoi dire au lieu d'un faux « c'est noté » ; l'autre nom de Jarvis doit tenir en un seul mot, et Jarvis le dit.
+- **Phrases mal entendues** : « apple toi … » = « appelle-toi … », « associé à appel TV » = associer l'Apple TV, « brnche gemini » = « branche Gemini », « connette-toi » = « connecte-toi ».
+- **Plus d'actualités au hasard** : l'IA ne lance plus les infos quand on ne les a pas demandées.
+- **Rappels protégés** : deux rappels ou minuteurs ajoutés en même temps (par Jarvis et par la sonnerie de secours) ne s'effacent plus l'un l'autre ; si le fichier est occupé, Jarvis le dit au lieu de perdre le rappel.
+- **Mise à jour plus sûre** : si une mise à jour échoue ou ne démarre pas, Jarvis remet aussi les modules Python d'avant, pas seulement ses programmes.
+- **Telegram** : si Jarvis s'arrête pendant ton message, il te le dit au redémarrage (sans jamais le refaire tout seul) ; une demande restée sans réponse 10 minutes est signalée.
+- **Télés** : au démarrage, chaque télé est préparée à part (une télé éteinte ne fait plus attendre les autres), la cause est dite en clair, et une adresse qui a changé est corrigée toute seule.
+- **« Jarvis, pourquoi cette réponse ? »** : Jarvis dit quelle partie de lui a répondu (ou si c'était l'IA).
+- **Diagnostic** : une sauvegarde qui rate n'est plus passée sous silence : elle apparaît dans l'onglet Santé et dans « fais un diagnostic ».
+- **Enregistrements de voix** : deux demandes dans la même seconde ne s'écrasent plus ; « Effacer mes enregistrements » efface vraiment tout.
+- **Télé fiable** : si la connexion à la télé tombe pendant une commande, Jarvis reprend où il en était : « monte le son de 5 » ne monte plus de 10, et « allume la télé » ne la rééteint plus.
+- **Rapports plus clairs** : le niveau Technique dit exactement quelles conversations partent : seulement la phrase et la réponse des demandes confiées à une IA ou qui ont fini en erreur, nettoyées.
+- **Tout ce qui était dans la 2.11.**
 
 ## Nouveau en 2.11
 
@@ -1110,6 +1131,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.12 | ouvrir un site par son adresse ; gestionnaire de périphériques ; « moi c'est Nova » ; « les impôts » ; « on lance la musique » ; plus d'actualités au hasard ; rappels protégés ; mise à jour plus sûre ; Telegram sans message perdu ; « pourquoi cette réponse ? » |
 | 2.11 | secours : la vérité et les numéros ; rapports plus discrets (adresse, proches) ; lecture et pause (Spotify, vidéo) ; jeux Epic Games ; moins d'accords inutiles |
 | 2.10 | OBS et programmes au nom court ; disque D et dossier de Jarvis ; phrases mal écrites comprises sans IA ; « fais de la place » ; accord d'installation dit en entier |
 | 2.09 | Phrases mal écrites comprises sans IA ; musique sur Deezer et Spotify ; Lien avec le téléphone et Lecteur multimédia ; Jarvis dit quoi faire sans Claude relié ; rapports plus justes |

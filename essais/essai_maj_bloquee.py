@@ -49,6 +49,7 @@ def attendre(cond, maxi=30):
     time.sleep(0.3)
 
 
+m._installation_lancee_le = 0.0     # chaque scénario est une nouvelle demande
 m.installer(); attendre(lambda: any("cmd.exe" in str(c[0]).lower() for c in lances))
 verif("exe bloqué : le .bat est lancé par cmd.exe", any("cmd.exe" in str(c[0]).lower() and str(c[-1]).endswith(".bat") for c in lances))
 verif("exe bloqué mais .bat accepté : pas de message d'échec", m.echec_a_dire() is None)

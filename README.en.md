@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.11**
+**Français : [README.md](README.md)** · **Current version: 2.12**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,27 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.12
+
+- **Open a website by its address**: « ouvre chatgpt.com », « va sur www.impots.gouv.fr ». When the AI suggests a site and you say yes, it really opens.
+- **Device Manager**: « ouvre le gestionnaire de périphériques » opens it (it used to open Task Manager).
+- **Your first name**: « moi c'est Nova », « mon nom c'est Nova » are understood like « appelle-moi Nova », and are no longer taken for a city.
+- **Known websites first**: « les impôts » opens the tax website, no longer an app with a similar name.
+- **Music**: « on lance la musique », « on met la musique » work like « lance la musique ».
+- **Honest**: « retiens » followed by a single word explains what to say instead of a false « noted »; Jarvis's other name must be a single word, and Jarvis says so.
+- **Misheard sentences**: « apple toi … » = « appelle-toi … », « associé à appel TV » = pair the Apple TV, « brnche gemini » = « branche Gemini », « connette-toi » = « connecte-toi ».
+- **No more random news**: the AI no longer starts the news when nobody asked for it.
+- **Protected reminders**: two reminders or timers added at the same time no longer erase each other; if the file is busy, Jarvis says so instead of losing the reminder.
+- **Safer updates**: if an update fails or does not start, Jarvis also restores the previous Python modules, not only its programs.
+- **Telegram**: if Jarvis stops while handling your message, it tells you after restarting (it never redoes it on its own); a request left unanswered for 10 minutes is reported.
+- **TVs**: at startup each TV is prepared on its own (a TV that is off no longer delays the others), the cause is stated clearly, and a changed address is fixed automatically.
+- **« Jarvis, pourquoi cette réponse ? »**: Jarvis tells which part of it answered (or whether it was the AI).
+- **Diagnosis**: a failed save is no longer silent: it shows in the Health tab and in « fais un diagnostic ».
+- **Voice recordings**: two requests in the same second no longer overwrite each other; « Effacer mes enregistrements » really erases everything.
+- **Reliable TV**: if the connection to the TV drops during a command, Jarvis resumes where it was: « monte le son de 5 » no longer turns it up by 10, and « allume la télé » no longer turns it back off.
+- **Clearer reports**: the Technical level states exactly which conversations are sent: only the sentence and answer of requests handled by an AI or that ended in an error, cleaned.
+- **Everything that was in 2.11.**
 
 ## New in 2.11
 

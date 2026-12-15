@@ -115,7 +115,8 @@ verifier("installation ratée (code 1) : il n'attend pas 3 minutes",
                      pause=lambda s: None) is False and vu["n"] <= 10, vu)
 
 # 4. Réglages : « Désinstallation » visible même en mode Essentiel
-ui = open(os.path.join(RACINE, "jarvis_reglages_ui.py"), encoding="utf-8").read()
+ui = (open(os.path.join(RACINE, "jarvis_reglages_ui.py"), encoding="utf-8").read()   # 15/12 : et les pages sorties
+      + open(os.path.join(RACINE, "jarvis_reglages_pages.py"), encoding="utf-8").read())
 m = re.search(r"AVANCEES = \{([^}]*)\}", ui)
 verifier("mode Essentiel : la désinstallation n'est pas cachée", m and "Désinstallation" not in m.group(1)
          and 'section("Désinstallation")' in ui, m.group(1) if m else None)

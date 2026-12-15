@@ -94,7 +94,7 @@ rappel("rappelle-moi le week-end à 10 heures d'arroser les plantes", r"le week-
        "Rappel : arroser les plantes.")
 rappel("rappelle-moi les mardis et jeudis à 18 heures d'aller au sport", r"tous les mardis et jeudis", [1, 3],
        "Rappel : aller au sport.")
-rappel("rappelle-moi samedi à 9 heures d'appeler le garage", r"je te préviendrai", 5, "Rappel : appeler le garage.")
+rappel("rappelle-moi samedi à 9 heures d'appeler le garage", r"je (?:te|vous) préviendrai", 5, "Rappel : appeler le garage.")
 rappel("rappelle-moi demain à 14 heures d'appeler maman", r"demain à 14 heures", None, "Rappel : appeler maman.")
 liste = c.commande_instantanee(["quels sont mes rappels ?"])
 ok = bool(liste and "du lundi au vendredi" in liste and "tous les jours" in liste)
@@ -116,7 +116,7 @@ p.FICHIER = os.path.join(tempfile.gettempdir(), "jarvis_personnalite_essai.json"
 if os.path.exists(p.FICHIER):
     os.remove(p.FICHIER)
 for phrase, attendu, consigne in [
-        ("comment tu me parles ?", r"style habituel", r"^$"),
+        ("comment tu me parles ?", r"style habituel|majordome", r"^$"),
         ("réponds-moi plus brièvement", r"plus bref", r"très courtes"),
         ("sois plus drôle", r"fantaisie", r"Façon de parler"),
         ("vouvoie-moi", r"vouvoierai", r"Vouvoie-la"),

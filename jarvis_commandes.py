@@ -45,6 +45,7 @@ import time
 
 import jarvis_config
 import jarvis_corrections
+import jarvis_fichier_partage      # 15/12/2026 : rappels.json partagé avec la tâche de secours de Windows
 import jarvis_sante
 import jarvis_ecran
 import jarvis_enfant
@@ -419,19 +420,24 @@ def _commande_lecture(t):
 # ----- Rappels : gardés dans un fichier, donc conservés si le PC ou Jarvis redémarre -----
 
 
-def _lire_rappels():
+class RappelNonEnregistre(Exception):
+    pass
+
+
+def _lire_rappels(strict=False):
+    """Les rappels. strict (pour lire puis réécrire, sous _verrou_rappels) : une erreur de lecture remonte au lieu
+    d'être prise pour « aucun rappel » (15/12/2026 : c'est ce qui pouvait effacer tous les rappels)."""
     try:
-        with open(FICHIER_RAPPELS, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
+        return jarvis_fichier_partage.lire_liste(FICHIER_RAPPELS)
+    except OSError as erreur:
+        if strict:
+            raise
+        print("Rappels : lecture impossible pour l'instant :", type(erreur).__name__)
         return []
 
 
 def _ecrire_rappels(rappels):
-    provisoire = FICHIER_RAPPELS + ".tmp"
-    with open(provisoire, "w", encoding="utf-8") as f:
-        json.dump(rappels, f, ensure_ascii=False, indent=1)
-    os.replace(provisoire, FICHIER_RAPPELS)
+    jarvis_fichier_partage.ecrire_liste(FICHIER_RAPPELS, rappels)
     try:                                   # les rappels sont aussi confiés à Windows (si Jarvis est fermé)
         jarvis_rappels_windows.a_change()
     except Exception:
@@ -439,8 +445,18 @@ def _ecrire_rappels(rappels):
 
 
 def _ajouter_rappel(quand, message, nom=None, repete=None):
+    for essai in range(2):
+        try:
+            return _ajouter_rappel_une_fois(quand, message, nom, repete)
+        except OSError as erreur:          # fichier occupé ou illisible : on réessaie une fois, puis on le dit
+            if essai:
+                raise RappelNonEnregistre(str(erreur)) from erreur
+            time.sleep(1)
+
+
+def _ajouter_rappel_une_fois(quand, message, nom, repete):
     with _verrou_rappels:
-        rappels = _lire_rappels()
+        rappels = _lire_rappels(strict=True)
         rappel = {"quand": quand, "message": message, "debut": time.time()}
         if _pour_qui():
             rappel["pour"] = _pour_qui()
@@ -474,7 +490,7 @@ def demarrer_rappels(annoncer):
             jarvis_rappels_windows.battement()     # Jarvis tourne : Windows n'a pas à afficher les rappels
             try:
                 with _verrou_rappels:
-                    rappels = _lire_rappels()
+                    rappels = _lire_rappels(strict=True)
                     dus = [r for r in rappels if r["quand"] <= maintenant]
                     if dus:
                         garde = [r for r in rappels if r["quand"] > maintenant]
@@ -517,7 +533,10 @@ def _commande_minuteur(t, annoncer):
     else:
         message = f"Le minuteur de {_duree_parlee(duree)} est terminé."
     quand = time.time() + duree
-    _ajouter_rappel(quand, message, nom)
+    try:
+        _ajouter_rappel(quand, message, nom)
+    except RappelNonEnregistre:
+        return "Je n'ai pas pu enregistrer ce minuteur : le fichier des rappels est occupé. Redis-le-moi dans un instant."
     _dernier_minuteur.update(quand=quand, message=message, nom=nom, duree=duree, pose=time.time())
     if nom:
         return f"C'est parti, minuteur {nom} pour {_duree_parlee(duree)}."
@@ -535,7 +554,7 @@ def _commande_correction_minuteur(t):
     if duree is None or duree > 24 * 3600 or duree == _dernier_minuteur.get("duree"):
         return None
     with _verrou_rappels:
-        rappels = _lire_rappels()
+        rappels = _lire_rappels(strict=True)
         garde = [r for r in rappels if not (abs(r.get("quand", 0) - _dernier_minuteur["quand"]) < 0.01
                                            and r.get("message") == _dernier_minuteur["message"])]
         if len(garde) == len(rappels):
@@ -546,7 +565,10 @@ def _commande_correction_minuteur(t):
     if message.startswith("Le minuteur de "):
         message = f"Le minuteur de {_duree_parlee(duree)} est terminé."
     quand = time.time() + duree
-    _ajouter_rappel(quand, message, nom)
+    try:
+        _ajouter_rappel(quand, message, nom)
+    except RappelNonEnregistre:
+        return "Je n'ai pas pu enregistrer ce minuteur : le fichier des rappels est occupé. Redis-le-moi dans un instant."
     _dernier_minuteur.update(quand=quand, message=message, duree=duree, pose=time.time())
     return f"D'accord, je corrige : je te préviens dans {_duree_parlee(duree)}, au lieu de {_duree_parlee(ancienne)}."
 
@@ -602,7 +624,7 @@ def _commande_minuteurs_nommes(t):
             else:
                 return None                     # « annule les minuteurs » : tous les minuteurs, plus loin
         with _verrou_rappels:
-            _ecrire_rappels([x for x in _lire_rappels() if not (x.get("nom") == r["nom"] and x["quand"] == r["quand"])])
+            _ecrire_rappels([x for x in _lire_rappels(strict=True) if not (x.get("nom") == r["nom"] and x["quand"] == r["quand"])])
         return f"J'annule le minuteur {r['nom']}."
     if r is not None:
         reste = int(r["quand"] - time.time())
@@ -621,7 +643,7 @@ def _commande_rappel(t):
         # « annule les minuteurs » ne touche qu'aux minuteurs, jamais aux rappels
         minuteurs = bool(re.search(r"\bminuteurs?\b", t)) and not re.search(r"\b(rappels?|alarmes?|réveil)\b", t)
         with _verrou_rappels:
-            rappels = _lire_rappels()
+            rappels = _lire_rappels(strict=True)
             garde = [r for r in rappels if not str(r.get("message", "")).startswith("Le minuteur")] if minuteurs else []
             nombre = len(rappels) - len(garde)
             _ecrire_rappels(garde)
@@ -691,7 +713,10 @@ def _commande_rappel(t):
         message = f"Il est {_heure_parlee(h, m)}, c'est l'heure de te réveiller."
     else:
         message = f"Il est {_heure_parlee(h, m)}, c'est l'heure de ton rappel."
-    _ajouter_rappel(cible.timestamp(), message, repete=jours if repete else None)
+    try:
+        _ajouter_rappel(cible.timestamp(), message, repete=jours if repete else None)
+    except RappelNonEnregistre:
+        return "Je n'ai pas pu enregistrer ce rappel : le fichier des rappels est occupé. Redis-le-moi dans un instant."
     if repete:
         return f"C'est noté, je te préviendrai {_repetition_dite(jours)} à {_heure_parlee(h, m)}."
     if jours and decalage > 2:
@@ -793,6 +818,7 @@ def _commande_ouvrir(t):
     if len(demande) >= 2:
         raccourcis = _menu_demarrer()
         choix = raccourcis.get(demande)
+        exact = choix is not None
         if choix is None:
             # une application déjà ouverte par le passé, même si son nom est mal entendu
             choix = jarvis_fenetres.meilleur(demande, [((nom, infos["chemin"]), [nom])
@@ -826,6 +852,12 @@ def _commande_ouvrir(t):
                     return f"J'ouvre {jeu[0]} avec Epic Games."
                 except OSError as erreur:
                     print("Epic Games :", erreur)
+        if choix and not exact:
+            # 14/12/2026 : « les impôts » ouvrait une application au nom voisin (Imou) au lieu du site connu
+            site_ = _site_connu(demande)
+            voisin = " ".join(re.sub(r"[^a-z0-9]+", " ", _sans_accents(str(choix[0])).lower()).split())
+            if site_ and demande not in voisin and voisin not in demande:
+                choix = None
         if choix:
             nom, chemin = choix
             os.startfile(chemin)
@@ -1694,6 +1726,15 @@ def commande_instantanee(textes, annoncer=None):
     météo devient la demande complète (voir jarvis_comprendre.suivi)."""
     if dictee_createur_en_attente():             # « Oui, je t'écoute. » : cette phrase est le message
         return _suite_dictee_createur(textes)
+    if getattr(_PROFONDEUR, "n", 0) == 0 and not confirmation_en_attente():
+        try:                                     # 15/12/2026 : « pourquoi cette réponse ? » (jarvis_intentions)
+            import jarvis_intentions
+            explication = jarvis_intentions.commande(next((b for b in textes if b), ""))
+            if explication:
+                DERNIER_MODULE["nom"] = "pourquoi"
+                return explication
+        except Exception as erreur:
+            print("Pourquoi cette réponse :", erreur)
     textes = jarvis_comprendre.suivi(textes, _propre) or textes
     if getattr(_PROFONDEUR, "n", 0) == 0:          # P3 : se reprendre en parlant (voir jarvis_reprise)
         try:
@@ -1819,7 +1860,7 @@ def _commande_instantanee(textes, annoncer=None):
                     ("proche", lambda: __import__("jarvis_proche").suite(t)),                  # réponse à « tu veux X ou Y ? » (1.78)
                     ("liste_dictee", lambda: __import__("jarvis_liste_dictee").commande(t)),   # liste de courses dictée (1.86)
                     ("demandes1412", lambda: __import__("jarvis_demandes1412").commande(
-                        t, lambda ph: _commande_instantanee([ph], annoncer))),                 # Drive du 14/12 : secours, lecture...
+                        t, lambda ph: _commande_instantanee([ph], annoncer), brut)),                 # Drive du 14/12 : secours, lecture...
                     ("titre", lambda: __import__("jarvis_personnalite").commande_titre(t)),   # « arrête de m'appeler monsieur » (Jarvis 2)
                     ("initiative", lambda: __import__("jarvis_initiative").commande(t)),      # « arrête tes propositions » (Jarvis 2)
                     ("ia_locale", lambda: __import__("jarvis_ia_locale").commande_tot(t)),     # guide, modèle local (1.86)
@@ -2091,6 +2132,8 @@ def _commande_instantanee(textes, annoncer=None):
     try:
         reponse = jarvis_comprendre.repondre(textes, _propre, demander_confirmation)
         if reponse:
+            if not DERNIER_MODULE.get("nom"):
+                DERNIER_MODULE["nom"] = "comprendre"
             return reponse
     except Exception as erreur:
         print("Compréhension élargie impossible :", erreur)
@@ -2100,6 +2143,8 @@ def _commande_instantanee(textes, annoncer=None):
             import jarvis_proche
             reponse = jarvis_proche.proposer(textes, demander_confirmation, commande_instantanee)
             if reponse:
+                if not DERNIER_MODULE.get("nom"):
+                    DERNIER_MODULE["nom"] = "proche"
                 return reponse
         except Exception as erreur:
             print("Commande la plus proche impossible :", erreur)

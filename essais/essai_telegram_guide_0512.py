@@ -193,7 +193,7 @@ verifie("profil enfant : réservé aux adultes", "adultes" in (U.commande("conne
 jarvis_enfant.actif = _avant
 
 # ---------------------------------------------------------------- 5. Réglages et cascade
-SR, SCo = source("jarvis_reglages_ui.py"), source("jarvis_commandes.py")
+SR, SCo = source("jarvis_reglages_ui.py") + source("jarvis_reglages_pages.py"), source("jarvis_commandes.py")   # 15/12 : pages sorties de _construire
 verifie("Réglages : carte Telegram dans Personnes > Comptes (guide, ou Déconnecter avec confirmation)",
         'section("Téléphone (Telegram)")' in SR and "jarvis_telegram_ui.ouvrir" in SR and "jarvis_telegram.oublier()" in SR
         and SR.index('section("Téléphone (Telegram)")') < SR.index('section("Navigateur")')

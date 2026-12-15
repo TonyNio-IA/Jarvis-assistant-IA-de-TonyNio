@@ -196,7 +196,8 @@ _CONNUS = re.compile(
     r"fichiers?|dossiers?|documents|telechargements|images|bureau|calculatrice|bloc notes|notepad|paint|photos?|camera|"
     r"horloge|calendrier|agenda|courrier|gmail|netflix|youtube|twitch|facebook|instagram|tiktok|twitter|amazon|"
     r"wikipedia|google|prime video|disney|canal|molotov|apple music|itunes|obsidian|audacity|obs|gimp|libreoffice|"
-    r"ollama|lm studio|microsoft store|store|capture|outil capture|gestionnaire des taches|minecraft|roblox|fortnite|"
+    r"ollama|lm studio|microsoft store|store|capture|outil capture|gestionnaire des taches|"
+    r"gestionnaire (?:de|des) peripheriques|minecraft|roblox|fortnite|"
     r"site|page|onglet|fenetre|application|appli)\b")
 _VERBES_SURS = {"ouvre", "lance", "demarre", "joue", "affiche", "montre", "mets", "met", "allume", "eteins", "ferme",
                 "arrete", "stop", "ajoute", "annule", "cherche", "recherche", "teste", "tests"}
@@ -217,8 +218,10 @@ def classer(commande):
     texte de la demande : c'est elle qui part dans le journal de sécurité."""
     t = _simple(commande)
     # 14/12/2026 : « dis-moi les infos », « quoi de neuf », « appuie sur lecture » demandaient un accord pour rien
-    if re.fullmatch(r"appuie sur (?:lecture|play|pause)|quoi de neuf|(?:dis moi |donne moi |lis moi |mets )?"
-                    r"(?:les |des )?(?:infos|informations|actualites|actus|nouvelles)(?: du jour)?", t):
+    if re.fullmatch(r"(?:dis moi |donne moi |lis moi |mets )?(?:les |des )?(?:infos|informations|actualites|actus|"
+                    r"nouvelles)(?: du jour)?", t):
+        return "sure", "infos"
+    if re.fullmatch(r"appuie sur (?:lecture|play|pause)|quoi de neuf", t):
         return "sure", "sans risque"
     try:
         if __import__("jarvis_demandes1412").est_secours(commande):
@@ -325,6 +328,15 @@ def executer(reponse, executer_commande, bloque=False, confirmer=None, lecture_e
     if not commandes:
         return texte, ""
     classees = [(c,) + classer(c) for c in commandes]
+    # 15/12/2026 (Drive, PC dcb4e4) : l'IA lançait les actualités après « tu koi ici » : seulement si on les a demandées
+    if demande and not re.search(r"\b(?:infos?|informations?|actu\w*|nouvelles|news|journal|titres|quoi de neuf|"
+                                 r"se passe|evenements?)\b", _simple(demande)):
+        retirees = [x for x in classees if x[2] == "infos"]
+        if retirees:
+            print("(Actualités proposées par l'IA sans demande : ignorées.)")
+            classees = [x for x in classees if x[2] != "infos"]
+            if not classees:
+                return texte, ""
     if lecture_exterieure and not bloque:
         avant = classees
         classees = [(c, n, s) if (n != "sure" or demandee_par(c, demande)) else (c, "sensible", "action après une lecture "

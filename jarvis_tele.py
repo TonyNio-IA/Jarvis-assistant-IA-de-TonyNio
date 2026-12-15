@@ -76,6 +76,29 @@ def tele_nommee(t):
     return None, t
 
 
+def _est_cet_appareil(h, appareil):
+    if appareil and appareil.lower() != "player":
+        return (h.get("primary_name") or "").strip().lower() == appareil.strip().lower()
+    return h.get("host_type") == "freebox_pop" or "player" in (h.get("primary_name") or "").lower()
+
+
+def joignable(appareil=None):
+    """15/12/2026 : ce que la Freebox dit de la télé, sans s'y connecter : True (elle la joint), False (connue mais
+    injoignable : éteinte, en veille profonde ou débranchée), None (inconnue de la Freebox, ou Freebox muette).
+    Champ « reachable » de l'API Freebox (LanHostL3Connectivity) ; absent sur une vieille Freebox : on suppose joignable."""
+    import jarvis_freebox
+    hotes = jarvis_freebox._lire("lan/browser/pub/")
+    if not hotes:
+        return None
+    for h in hotes:
+        if _est_cet_appareil(h, appareil):
+            ips = [c for c in (h.get("l3connectivities") or []) if c.get("af") == "ipv4" and c.get("active")]
+            if not ips:
+                return False
+            return any(c.get("reachable", True) for c in ips)
+    return None
+
+
 def adresse(forcer=False, appareil=None):
     """IP de la télé d'après la Freebox (gardée 10 minutes), ou None. Sans « appareil » : le Freebox Player POP."""
     if appareil and appareil.lower() != "player":
@@ -84,7 +107,7 @@ def adresse(forcer=False, appareil=None):
             return ip
         import jarvis_freebox
         for h in jarvis_freebox._lire("lan/browser/pub/") or []:
-            if (h.get("primary_name") or "").strip().lower() == appareil.strip().lower():
+            if _est_cet_appareil(h, appareil):
                 ips = [c["addr"] for c in (h.get("l3connectivities") or []) if c.get("af") == "ipv4" and c.get("active")]
                 if ips:
                     _memos[appareil] = (ips[0], time.time())
@@ -94,7 +117,7 @@ def adresse(forcer=False, appareil=None):
         return _memo["ip"]
     import jarvis_freebox
     for h in jarvis_freebox._lire("lan/browser/pub/") or []:
-        if h.get("host_type") == "freebox_pop" or "player" in (h.get("primary_name") or "").lower():
+        if _est_cet_appareil(h, None):
             ips = [c["addr"] for c in (h.get("l3connectivities") or []) if c.get("af") == "ipv4" and c.get("active")]
             if ips:
                 _memo.update(ip=ips[0], quand=time.time())
@@ -143,48 +166,176 @@ async def _connexion(ip):
     return tele
 
 
+# ---------- Préparation au démarrage (15/12/2026) ----------
+# Avant : les télés étaient préparées l'une après l'autre (une télé éteinte faisait attendre les autres), chaque échec
+# écrivait « Télé (préparation) : Télé TimeoutError » dans le journal à CHAQUE démarrage (235 fois en trois semaines sur
+# le PC de TonyNio), sans dire pourquoi. Maintenant :
+#   - chaque télé est préparée à part, en même temps que les autres ;
+#   - une télé que la Freebox dit injoignable (éteinte) n'est pas essayée : pas d'attente de 8 secondes pour rien ;
+#   - la cause est dite en clair, une seule fois tant qu'elle ne change pas ;
+#   - après 3 démarrages de suite sans réussir, la préparation de cette télé attend 24 heures (elle reste pilotable :
+#     la première demande s'y connecte) ; la moindre réussite remet tout à zéro.
+FICHIER_PREPARATION = os.path.join(DOSSIER_CERT, "preparation.json")
+ECHECS_AVANT_PAUSE = 3
+PAUSE_PREPARATION = 24 * 3600
+
+
+def cause_lisible(erreur):
+    """Une erreur de connexion à une télé, dite en français (pour le journal et pour la personne)."""
+    nom = type(erreur).__name__
+    texte = str(erreur)
+    if "InvalidAuth" in nom:
+        return "elle ne reconnaît plus Jarvis : l'association est à refaire (« associe la télé »)"
+    if isinstance(erreur, (asyncio.TimeoutError, TimeoutError)) or "Timeout" in nom:
+        return "elle ne répond pas (éteinte, en veille profonde, ou son adresse a changé)"
+    if isinstance(erreur, ConnectionRefusedError) or "refus" in texte.lower() or "10061" in texte:
+        return "elle refuse la connexion (allumée, mais sa télécommande réseau est fermée : redémarre-la)"
+    if "403" in texte:
+        return "la Freebox refuse de donner la liste des appareils (autorisation de Jarvis sur la Freebox à vérifier)"
+    if isinstance(erreur, PermissionError) or "10013" in texte:
+        return "Windows bloque la connexion (pare-feu ou antivirus)"
+    if isinstance(erreur, OSError):
+        return f"le réseau ne la joint pas ({nom})"
+    return f"erreur inattendue ({nom} {texte})".strip()
+
+
+def _etat_preparation():
+    try:
+        import json
+        with open(FICHIER_PREPARATION, encoding="utf-8") as f:
+            etat = json.load(f)
+        return etat if isinstance(etat, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _noter_preparation(cle, reussi, cause=""):
+    """Retient le résultat (sous verrou : plusieurs télés finissent en même temps). Renvoie la fiche de la télé."""
+    import json
+    with _verrou_preparation:
+        etat = _etat_preparation()
+        fiche = etat.get(cle) or {}
+        if reussi:
+            fiche = {}
+        else:
+            fiche = {"echecs": int(fiche.get("echecs", 0)) + 1, "cause": cause, "dit": fiche.get("dit", ""),
+                     "quand": time.time()}
+        if fiche:
+            etat[cle] = fiche
+        else:
+            etat.pop(cle, None)
+        try:
+            os.makedirs(DOSSIER_CERT, exist_ok=True)
+            provisoire = FICHIER_PREPARATION + ".tmp"
+            with open(provisoire, "w", encoding="utf-8") as f:
+                json.dump(etat, f, ensure_ascii=False)
+            os.replace(provisoire, FICHIER_PREPARATION)
+        except OSError:
+            pass
+        return fiche
+
+
+def _marquer_dit(cle, cause):
+    import json
+    with _verrou_preparation:
+        etat = _etat_preparation()
+        if cle in etat:
+            etat[cle]["dit"] = cause
+            try:
+                with open(FICHIER_PREPARATION, "w", encoding="utf-8") as f:
+                    json.dump(etat, f, ensure_ascii=False)
+            except OSError:
+                pass
+
+
+_verrou_preparation = threading.Lock()
+
+
+def preparer_une(appareil=None, delai=15):
+    """Prépare UNE télé (None : le Player). Renvoie (réussi, cause en clair, essayée). N'écrit dans le journal que
+    quand la cause change, ou quand la préparation se met en pause."""
+    cle = appareil or "player"
+    nom = appareil or "Player"
+    fiche = _etat_preparation().get(cle) or {}
+    if int(fiche.get("echecs", 0)) >= ECHECS_AVANT_PAUSE and time.time() - float(fiche.get("quand", 0)) < PAUSE_PREPARATION:
+        return False, fiche.get("cause", ""), False             # en pause : silence, la première demande s'y connectera
+    try:
+        etat_freebox = joignable(appareil)
+        if etat_freebox is False:
+            raise TimeoutError("injoignable d'après la Freebox")
+        ip = adresse(appareil=appareil)
+        if not ip:
+            cause = "la Freebox ne la voit pas sur le réseau (débranchée, ou nom changé dans tele/teles.json)"
+            raise LookupError(cause)
+        asyncio.run_coroutine_threadsafe(_connexion(ip), _boucle_fond()).result(timeout=delai)
+    except Exception as erreur:
+        cause = str(erreur) if isinstance(erreur, LookupError) else (
+            "éteinte ou en veille profonde (la Freebox ne la joint pas)" if str(erreur) == "injoignable d'après la Freebox"
+            else cause_lisible(erreur))
+        fiche = _noter_preparation(cle, False, cause)
+        if fiche.get("dit") != cause:
+            print(f"Télé (préparation) : {nom} : {cause}.")
+            _marquer_dit(cle, cause)
+        if fiche["echecs"] == ECHECS_AVANT_PAUSE:
+            print(f"Télé (préparation) : {nom} : {ECHECS_AVANT_PAUSE} démarrages de suite sans réussir, je ne la prépare "
+                  "plus pendant 24 heures (elle reste pilotable : la première demande s'y connectera).")
+        return False, cause, True
+    if fiche.get("echecs"):
+        print(f"Télé (préparation) : {nom} : de nouveau joignable.")
+    _noter_preparation(cle, True)
+    return True, "", True
+
+
 def prechauffer():
     """Au démarrage de Jarvis : se connecter tout de suite, pour que le premier ordre soit rapide
-    (le Player, et les autres télés déjà associées)."""
+    (le Player, et les autres télés déjà associées) ; chaque télé à part, en même temps (15/12/2026)."""
     if not associe():
-        return
-    def connecter():
-        for appareil in [None] + [x["appareil"] for x in teles() if not x.get("defaut") and x.get("associee")]:
-            try:
-                ip = adresse(appareil=appareil)
-                if ip:
-                    asyncio.run_coroutine_threadsafe(_connexion(ip), _boucle_fond()).result(timeout=15)
-            except Exception as erreur:
-                print("Télé (préparation) :", appareil or "Player", type(erreur).__name__, erreur)
-    threading.Thread(target=connecter, daemon=True).start()
+        return []
+    fils = []
+    for appareil in [None] + [x["appareil"] for x in teles() if not x.get("defaut") and x.get("associee")]:
+        fil = threading.Thread(target=preparer_une, args=(appareil,), daemon=True,
+                               name=f"Télé (préparation) {appareil or 'Player'}")
+        fil.start()
+        fils.append(fil)
+    return fils
 
 
-async def _envoyer_avec_reprise(ip, actions):
+async def _envoyer_avec_reprise(ip, actions, faites=None):
+    """faites : {"n": nombre d'actions déjà envoyées}. Après une reconnexion, on reprend APRÈS celles-ci (15/12/2026 :
+    avant, tout était renvoyé : « monte le son de 5 » pouvait monter de 10, « allume » pouvait rééteindre)."""
+    faites = {"n": 0} if faites is None else faites
     try:
-        return await _envoyer(await _connexion(ip), actions)
+        return await _envoyer(await _connexion(ip), actions, faites)
     except Exception as erreur:
         if "InvalidAuth" in type(erreur).__name__:
             raise
         _oublier_connexion(ip)
-        return await _envoyer(await _connexion(ip), actions)
+        return await _envoyer(await _connexion(ip), actions, faites)
 
 
-async def _envoyer(tele, actions):
-    """actions : liste de ("touche", code) / ("appli", nom) / ("allumer", bool). Renvoie l'état allumé."""
+async def _envoyer(tele, actions, faites=None):
+    """actions : liste de ("touche", code) / ("appli", nom) / ("allumer", bool). Renvoie l'état allumé.
+    faites : compteur partagé des actions déjà envoyées (celles-ci ne sont pas renvoyées)."""
+    faites = {"n": 0} if faites is None else faites
     if True:
-        for genre, valeur in actions:
+        for genre, valeur in actions[faites["n"]:]:
             if genre == "allumer":
                 if bool(tele.is_on) != valeur:
                     tele.send_key_command("KEYCODE_POWER")
+                    faites["n"] += 1           # appuyé : jamais rappuyé (sinon la télé se rééteindrait)
                     for _ in range(20):                 # la télé annonce son nouvel état : on l'attend (3 s au plus)
                         await asyncio.sleep(0.15)
                         if bool(tele.is_on) == valeur:
                             break
+                    continue
+                faites["n"] += 1                 # déjà dans le bon état : rien à envoyer
             elif genre == "touche":
                 tele.send_key_command(valeur)
+                faites["n"] += 1                 # envoyée : jamais renvoyée, même après une reconnexion
                 await asyncio.sleep(0.12)
             elif genre == "appli":
                 tele.send_launch_app_command(valeur)
+                faites["n"] += 1
         await asyncio.sleep(0.1)
         return tele.is_on
 
@@ -204,12 +355,30 @@ def executer(actions, tele=None):
         if tele:
             return False, f"Je ne trouve pas {nom} sur le réseau. Elle est peut-être éteinte ou débranchée."
         return False, "Je ne trouve pas le Freebox Player sur le réseau. Il est peut-être débranché."
+    faites = {"n": 0}                          # partagé par tous les essais de cette demande
     try:
-        etat = asyncio.run_coroutine_threadsafe(_envoyer_avec_reprise(ip, actions), _boucle_fond()).result(timeout=20)
+        try:
+            etat = asyncio.run_coroutine_threadsafe(_envoyer_avec_reprise(ip, actions, faites),
+                                                    _boucle_fond()).result(timeout=20)
+        except Exception as premiere:
+            # 15/12/2026 : l'adresse gardée (10 minutes) a pu changer (la Freebox en a donné une autre à la télé) :
+            # on redemande la bonne adresse et, si elle est différente, on réessaie une fois à la nouvelle
+            if "InvalidAuth" in type(premiere).__name__:
+                raise
+            nouvelle = adresse(forcer=True, appareil=appareil)
+            if not nouvelle or nouvelle == ip:
+                raise
+            print(f"Télé : {tele['nom'] if tele else 'Player'} a changé d'adresse sur le réseau : nouvel essai.")
+            _boucle_fond().call_soon_threadsafe(_oublier_connexion, ip)
+            ip = nouvelle
+            etat = asyncio.run_coroutine_threadsafe(_envoyer_avec_reprise(ip, actions, faites),
+                                                    _boucle_fond()).result(timeout=20)
         _dernier_etat["allumee"] = None if etat is None else bool(etat)
+        if (_etat_preparation().get(appareil or "player") or {}).get("echecs"):
+            _noter_preparation(appareil or "player", True)        # elle répond : la préparation reprend au démarrage
         return True, ""
     except Exception as erreur:
-        print("Télé :", type(erreur).__name__, erreur)
+        print("Télé :", type(erreur).__name__, erreur, "-", cause_lisible(erreur))
         if tele:
             _memos.pop(appareil, None)
         else:
