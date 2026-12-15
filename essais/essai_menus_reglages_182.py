@@ -90,6 +90,7 @@ def essai():
         r.update()
         res["barre"] = (avant, page.yview()[0])
         page.yview_moveto(0)
+        page.focus_set()                        # (15/12) pas dans la case de recherche : les touches de page y sont ignorées exprès
         r.update()
         page.event_generate("<Next>")
         r.update()

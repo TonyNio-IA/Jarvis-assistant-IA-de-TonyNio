@@ -21,7 +21,7 @@ def v(nom, cond, d=""):
     else: ko += 1; print("ÉCHEC", nom, d)
 def dire(p): return c.commande_instantanee([p], annoncer=lambda *a, **k: None)
 r = dire("jarvis mission range mon dossier téléchargements")
-v("plan lu", r and "Je lance ? Dis oui" in str(r), r)
+v("plan lu", r and ("Je lance ? Dis oui" in str(r) or "Je lance ? Dites oui" in str(r)), r)   # (15/12 : tutoiement ou vouvoiement selon les réglages)
 v("attente d'un oui", c.confirmation_en_attente())
 r = dire("oui")
 v("oui lance", r and "C'est parti" in str(r), r)
