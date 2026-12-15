@@ -46,13 +46,29 @@ function doPost(e) {
     if (genre === 'chat_vu') return reponse(chatVu(id));            // 05/12/2026 : l'utilisateur a vu le message
     if (genre === 'chat_effacer') return reponse(chatEffacer(id));
     if (!SOUS_DOSSIERS[genre]) return reponse({ok: false, raison: 'genre'});
-    if (doublon(id, genre, d, brut)) { signal(id, d); return reponse({ok: true, doublon: true}); }
-    var dossier = sousDossier(SOUS_DOSSIERS[genre]);
-    var date = Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd_HH-mm-ss');
-    if (genre === 'rapport') ajouterRapport(dossier, id, d);   // 1.75 : un seul fichier par PC, complété à chaque rapport
-    else dossier.createFile(date + '_' + id + '.json', JSON.stringify(d, null, 1), 'application/json');
+    // 15/12/2026 (v20) : l'envoi n'est marqué « reçu » (empreinte anti-doublon) qu'APRÈS son enregistrement réussi.
+    // Avant, l'empreinte était posée d'abord : si l'enregistrement échouait, le nouvel essai du PC dans la minute était
+    // pris pour un doublon et le rapport était perdu. Le tout se fait sous un seul verrou (deux envois identiques
+    // simultanés ne donnent qu'un fichier).
+    var estDoublon = false;
+    var verrou = LockService.getScriptLock();
+    verrou.waitLock(20000);
+    try {
+      var cle = cleDoublon(id, genre, d, brut);
+      if (dejaRecu(cle)) {
+        estDoublon = true;
+      } else {
+        var dossier = sousDossier(SOUS_DOSSIERS[genre]);
+        var date = Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd_HH-mm-ss');
+        if (genre === 'rapport') ajouterRapport(dossier, id, d);   // 1.75 : un seul fichier par PC, complété à chaque rapport
+        else dossier.createFile(date + '_' + id + '.json', JSON.stringify(d, null, 1), 'application/json');
+        noterRecu(cle);                                           // seulement ici : l'enregistrement a réussi
+      }
+    } finally {
+      verrou.releaseLock();
+    }
     signal(id, d);
-    return reponse({ok: true});
+    return reponse(estDoublon ? {ok: true, doublon: true} : {ok: true});
   } catch (err) {
     return reponse({ok: false, raison: String(err).slice(0, 120)});
   }
@@ -67,9 +83,8 @@ function doPost(e) {
  */
 var TAILLE_MAX_FICHIER = 1.5 * 1024 * 1024;
 function ajouterRapport(dossier, id, d) {
-  var verrou = LockService.getScriptLock();
-  verrou.waitLock(20000);
-  try {
+  // (appelé sous le verrou de doPost depuis la v20)
+  {
     var maintenant = new Date();
     var entree = JSON.parse(JSON.stringify(d));
     entree.recu = Utilities.formatDate(maintenant, 'Europe/Paris', "yyyy-MM-dd'T'HH:mm:ss");
@@ -91,8 +106,6 @@ function ajouterRapport(dossier, id, d) {
       f.setName(Utilities.formatDate(maintenant, 'Europe/Paris', 'yyyy-MM-dd_HH-mm-ss') + '_' + id + '.json');
     }
     dossier.createFile(nom, JSON.stringify({id: id, genre: 'rapports_pc', rapports: [entree]}), 'application/json');
-  } finally {
-    verrou.releaseLock();
   }
 }
 
@@ -102,25 +115,25 @@ function ajouterRapport(dossier, id, d) {
  * Renvoie true si c'est un doublon (l'envoi est alors accepté mais ignoré).
  */
 var DELAI_DOUBLON_S = 60;
-function doublon(id, genre, d, brut) {
-  var verrou = LockService.getScriptLock();
-  verrou.waitLock(20000);
-  try {
-    var contenu = (genre === 'probleme' || genre === 'idee') ? String(d.texte || '').trim() : brut;
-    var cle = 'dbl_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, genre + '|' + id + '|' + contenu));
-    var props = PropertiesService.getScriptProperties();   // (le cache de Google se propage trop lentement : on garde ici)
-    var maintenant = Date.now();
-    var avant = Number(props.getProperty(cle) || 0);
-    if (avant && maintenant - avant < DELAI_DOUBLON_S * 1000) return true;
-    var toutes = props.getProperties();                    // on en profite pour oublier les anciennes empreintes
-    Object.keys(toutes).forEach(function (k) {
-      if (k.indexOf('dbl_') === 0 && maintenant - Number(toutes[k]) > 10 * 60 * 1000) props.deleteProperty(k);
-    });
-    props.setProperty(cle, String(maintenant));
-    return false;
-  } finally {
-    verrou.releaseLock();
-  }
+// (v20) Trois morceaux, appelés par doPost sous son verrou : l'empreinte, « déjà reçu ? », puis « reçu » APRÈS l'enregistrement.
+function cleDoublon(id, genre, d, brut) {
+  var contenu = (genre === 'probleme' || genre === 'idee') ? String(d.texte || '').trim() : brut;
+  return 'dbl_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, genre + '|' + id + '|' + contenu));
+}
+
+function dejaRecu(cle) {
+  var avant = Number(PropertiesService.getScriptProperties().getProperty(cle) || 0);
+  return !!avant && Date.now() - avant < DELAI_DOUBLON_S * 1000;
+}
+
+function noterRecu(cle) {
+  var props = PropertiesService.getScriptProperties();   // (le cache de Google se propage trop lentement : on garde ici)
+  var maintenant = Date.now();
+  var toutes = props.getProperties();                    // on en profite pour oublier les anciennes empreintes
+  Object.keys(toutes).forEach(function (k) {
+    if (k.indexOf('dbl_') === 0 && maintenant - Number(toutes[k]) > 10 * 60 * 1000) props.deleteProperty(k);
+  });
+  props.setProperty(cle, String(maintenant));
 }
 
 
@@ -564,16 +577,62 @@ function effacer(id) {
   return {ok: true, effaces: n};
 }
 
-/** Lancé chaque jour par un déclencheur : efface les rapports de plus de 12 mois. */
+/**
+ * Lancé chaque jour par un déclencheur : efface tout ce qui a été reçu il y a plus de 12 mois.
+ * 15/12/2026 (v20) : avant, un fichier était effacé selon sa DERNIÈRE modification. Le fichier d'un PC (complété à
+ * chaque rapport) et une archive « date_numéro.json » (mise de côté quand le fichier était plein) pouvaient donc garder
+ * des rapports de plus de 12 mois. Maintenant chaque rapport est jugé sur sa propre date de réception (« recu_ms ») :
+ * les trop vieux sont retirés du fichier, et le fichier part à la corbeille quand il n'en reste aucun.
+ * Les autres envois (un fichier par envoi) sont jugés sur leur date de création, qui est leur date de réception.
+ * Les copies des idées et problèmes de l'onglet « Idées et problèmes » suivent la même règle.
+ */
 function nettoyer() {
-  var limite = new Date(Date.now() - CONSERVATION_JOURS * 86400000);
+  var limiteMs = Date.now() - CONSERVATION_JOURS * 86400000;
   var dossiers = racine().getFolders();
   while (dossiers.hasNext()) {
     var fichiers = dossiers.next().getFiles();
     while (fichiers.hasNext()) {
-      var x = fichiers.next();
-      if (x.getLastUpdated() < limite) x.setTrashed(true);   // (1.75 : un fichier de PC complété récemment n'est pas effacé)
+      try { nettoyerFichier(fichiers.next(), limiteMs); } catch (e) {}
     }
+  }
+  try { nettoyerOnglet(limiteMs); } catch (e) {}
+}
+
+function nettoyerFichier(x, limiteMs) {
+  if (x.isTrashed()) return;
+  var cree = x.getDateCreated().getTime();
+  var contenu = null;
+  if (/\.json$/i.test(x.getName())) {
+    try { contenu = JSON.parse(x.getBlob().getDataAsString()); } catch (e) { contenu = null; }
+  }
+  if (!(contenu && contenu.rapports instanceof Array)) {
+    if (cree < limiteMs) x.setTrashed(true);              // un envoi = un fichier : créé à sa réception
+    return;
+  }
+  // fichier d'un PC ou archive : relu sous le verrou (un rapport a pu arriver entre-temps)
+  var verrou = LockService.getScriptLock();
+  verrou.waitLock(20000);
+  try {
+    contenu = JSON.parse(x.getBlob().getDataAsString());
+    var gardes = contenu.rapports.filter(function (r) { return Number((r && r.recu_ms) || cree) >= limiteMs; });
+    if (!gardes.length) x.setTrashed(true);
+    else if (gardes.length < contenu.rapports.length) {
+      contenu.rapports = gardes;
+      x.setContent(JSON.stringify(contenu));
+    }
+  } finally {
+    verrou.releaseLock();
+  }
+}
+
+/** Les lignes de plus de 12 mois de l'onglet « Idées et problèmes » (copies des envois) sont retirées. */
+function nettoyerOnglet(limiteMs) {
+  var f = tableau().getSheetByName('Idées et problèmes');
+  if (!f || f.getLastRow() < 2) return;
+  var dates = f.getRange(2, 1, f.getLastRow() - 1, 1).getValues();
+  for (var i = dates.length - 1; i >= 0; i--) {
+    var v = dates[i][0];
+    if (v instanceof Date && v.getTime() < limiteMs) f.deleteRow(i + 2);
   }
 }
 
@@ -581,8 +640,18 @@ function nettoyer() {
 function installer() {
   tableau();
   ['Rapports', 'Problèmes', 'Idées', 'Questionnaires'].forEach(sousDossier);
-  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  retirerTaches(['nettoyer']);                     // (v20) seulement l'ancien nettoyage : les autres tâches restent
   ScriptApp.newTrigger('nettoyer').timeBased().everyDays(1).atHour(4).create();
+}
+
+/**
+ * 15/12/2026 (v20) : retire seulement les déclencheurs des fonctions nommées. Avant, TOUS les déclencheurs du projet
+ * étaient effacés à chaque réinstallation, y compris ceux ajoutés à la main pour d'autres automatisations.
+ */
+function retirerTaches(noms) {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (noms.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
+  });
 }
 
 
@@ -774,7 +843,7 @@ function resumeHebdo() {
 
 /** À lancer une fois à la main : met en place les tâches automatiques (et garde le nettoyage). */
 function installerTaches() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  retirerTaches(['nettoyer', 'rangerMessages', 'alerteVersions', 'resumeHebdo']);   // (v20) les autres restent
   ScriptApp.newTrigger('nettoyer').timeBased().everyDays(1).atHour(4).create();
   ScriptApp.newTrigger('rangerMessages').timeBased().everyHours(6).create();
   ScriptApp.newTrigger('alerteVersions').timeBased().everyDays(1).atHour(9).create();
