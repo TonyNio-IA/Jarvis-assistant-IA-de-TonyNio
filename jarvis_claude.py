@@ -144,7 +144,7 @@ def _qui_a_repondu():
     return "secours"
 
 
-VERSION = "2.12"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.13"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -556,8 +556,9 @@ CONSIGNES_POINT_DU_JOUR = (
 try:                # 2.04 : les pages lues pour le point du jour sont des données, jamais des ordres
     import jarvis_contenu_externe as _securite_contenu
     CONSIGNES_POINT_DU_JOUR += _securite_contenu.consigne_courte()
-except Exception:
-    pass
+except Exception as _erreur:     # 16/12/2026 : jamais sans consigne de sécurité
+    print("Sécurité des contenus externes illisible (consigne de secours) :", _erreur)
+    CONSIGNES_POINT_DU_JOUR += jarvis_config.SECURITE_SECOURS
 # ====================
 
 JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
@@ -565,6 +566,10 @@ MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août
         "septembre", "octobre", "novembre", "décembre"]
 
 audio_queue = queue.Queue()
+# 16/12/2026 (audit 2.13) : au plus 2 minutes de son en attente (avant : sans limite, environ 115 Mo par heure si
+# personne ne lisait le micro). Au-delà, le bloc le plus ancien saute ; le plus récent est toujours gardé.
+FILE_MICRO_MAX = 1200
+sons_jetes = 0          # blocs sautés parce que la file était pleine (depuis le démarrage)
 _en_attente = collections.deque()   # sons sortis de la file, pas encore examinés par interruption() (1.76)
 
 
@@ -771,7 +776,7 @@ def _micros_de_secours():
 
 def audio_callback(indata, frames, time_info, status):
     global niveau_micro, spectre_micro, _crete_spectre
-    global sons_perdus
+    global sons_perdus, sons_jetes
     if status:
         print("Audio :", status, file=sys.stderr)
         if status.input_overflow:
@@ -779,6 +784,12 @@ def audio_callback(indata, frames, time_info, status):
     # Le moins de travail possible ici : si ce rappel tarde (PC occupé au démarrage), le micro perd du son
     # (« input overflow », vu sur un petit portable). Le niveau et le spectre du réacteur sont calculés à côté.
     octets = bytes(indata)
+    if audio_queue.qsize() >= FILE_MICRO_MAX:
+        try:
+            audio_queue.get_nowait()
+            sons_jetes += 1
+        except queue.Empty:
+            pass
     audio_queue.put(octets)
     _pour_spectre[0] = octets
 
@@ -1573,7 +1584,7 @@ class ClaudeContinu:
             securite = jarvis_contenu_externe.consigne()
         except Exception as erreur:
             print("Sécurité des contenus externes illisible :", erreur)
-            securite = ""
+            securite = jarvis_config.SECURITE_SECOURS     # 16/12/2026 : jamais vide
         return (CONSIGNES + securite + accueil + jarvis_profils.consigne() + jarvis_personnalite.consigne() + caractere
                 + ("\n\n" + memoire if memoire else ""))
 
@@ -3308,10 +3319,10 @@ def redemarrer():
     etat("arret")                      # le réacteur se referme
     time.sleep(0.8)
     if os.environ.get("JARVIS_GARDIEN"):
-        os._exit(3)
+        __import__("jarvis_incidents").sortir(3)
     subprocess.Popen('cmd /c "timeout /t 2 >nul & start "" "' + os.path.join(DOSSIER_JARVIS, "Jarvis.lnk") + '""',
                      shell=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    os._exit(0)
+    __import__("jarvis_incidents").sortir(0)
 
 
 def nombre_de_mots(texte):

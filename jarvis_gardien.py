@@ -12,6 +12,7 @@ Après 5 relances en 10 minutes, il attend une minute entre deux essais, pour ne
 Il n'utilise aucun autre programme de Jarvis : il doit marcher même si l'un d'eux est abîmé.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -75,12 +76,44 @@ def noter_modules(python, dossier):
     modules = _modules_installes(python)
     if not modules:
         return False
+    # 16/12/2026 (audit 2.13) : la liste porte son nombre de modules et son empreinte SHA-256, et elle est écrite d'un
+    # coup (fichier provisoire puis remplacement) : une écriture interrompue ne remplace jamais une bonne liste.
+    corps = "\n".join(sorted(modules.values())) + "\n"
+    entete = f"{_ENTETE_MODULES} n={len(modules)} sha256={hashlib.sha256(corps.encode('utf-8')).hexdigest()}\n"
+    cible = os.path.join(dossier, MODULES_AVANT)
+    provisoire = cible + ".provisoire"
     try:
-        with open(os.path.join(dossier, MODULES_AVANT), "w", encoding="utf-8") as f:
-            f.write("\n".join(sorted(modules.values())) + "\n")
+        with open(provisoire, "w", encoding="utf-8", newline="\n") as f:
+            f.write(entete + corps)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(provisoire, cible)
         return True
-    except OSError:
+    except (OSError, ValueError):
+        try:
+            os.remove(provisoire)
+        except OSError:
+            pass
         return False
+
+
+_ENTETE_MODULES = "# jarvis-modules"
+
+
+def _verifier_entete(brut, avant):
+    """(corps sans en-tête, raison) ; raison non vide si l'en-tête ne correspond pas. Sans en-tête (liste notée par une
+    version d'avant le 16/12/2026) : (brut, "") et les autres vérifications s'appliquent comme avant."""
+    premiere, _, corps = brut.partition("\n")
+    if not premiere.startswith(_ENTETE_MODULES):
+        return brut, ""
+    champs = dict(p.split("=", 1) for p in premiere[len(_ENTETE_MODULES):].split() if "=" in p)
+    if not champs.get("n", "").isdigit() or len(champs.get("sha256", "")) != 64:
+        return corps, "en-tête de la liste illisible"
+    if hashlib.sha256(corps.encode("utf-8")).hexdigest() != champs["sha256"].lower():
+        return corps, "empreinte de la liste différente (liste abîmée ou coupée)"
+    if len(avant) != int(champs["n"]):
+        return corps, f"nombre de modules différent ({len(avant)} lus, {champs['n']} notés)"
+    return corps, ""
 
 
 _MODULES_MIN = 5          # en dessous, une liste « complète » de Jarvis n'est pas crédible
@@ -88,6 +121,9 @@ _MODULES_MIN = 5          # en dessous, une liste « complète » de Jarvis n'es
 
 def _liste_sure(brut, avant, actuels):
     """(True, "") si la liste notée peut servir à retirer des modules, sinon (False, raison)."""
+    brut, raison = _verifier_entete(brut, avant)
+    if raison:
+        return False, raison
     if not brut.strip():
         return False, "liste vide"
     if not brut.endswith("\n"):

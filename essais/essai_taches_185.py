@@ -132,7 +132,7 @@ tf._ecrire({"a1": {"tache": T1, "debut": time.time()}, "a2": {"tache": T2, "debu
 q = tf.reprise_au_demarrage()
 verif("question posee", q and "2 tâches de fond" in q and "relance" in q, q)
 verif("question dite", dits and dits[0][0] == q)
-verif("rien relance seul", not tf._taches and fichier() == {})
+verif("rien relance seul (et rien d'efface avant la reponse, 16/12)", not tf._taches and len(fichier()) == 2)
 r = tf.commande(["oui"])
 verif("oui : relance", r and "relance 2" in r and len(tf._taches) == 2, r)
 verif("relancees : sur disque", len(fichier()) == 2)
@@ -153,7 +153,10 @@ tf._ecrire({"c1": {"tache": T1, "debut": time.time()}})
 tf.reprise_au_demarrage()
 tf._reprise["quand"] = time.time() - tf.DELAI_REPRISE_S - 5
 verif("question perimee : oui ne relance rien", tf.commande(["oui"]) is None and not tf._taches)
-verif("sans reste : pas de question", tf.reprise_au_demarrage() is None)
+# 16/12/2026 : sans reponse, la tache reste gardee et sera reposee ; « non » l'abandonne
+verif("question perimee : reposee au demarrage suivant", tf.reprise_au_demarrage() is not None)
+tf.commande(["non"])
+verif("apres non : pas de question", tf.reprise_au_demarrage() is None)
 
 portes.clear()
 tf._ecrire({"d1": {"tache": T1, "debut": time.time()}})

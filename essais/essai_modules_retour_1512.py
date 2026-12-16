@@ -91,7 +91,8 @@ etat(dict(AVANT))
 n1 = os.path.join(D, "n1")
 os.makedirs(n1)
 verifier(A.noter_modules(FAUX_PYTHON, n1), "liste des modules notée")
-lignes = open(os.path.join(n1, "modules_avant.txt"), encoding="utf-8").read().split()
+lignes = [l for l in open(os.path.join(n1, "modules_avant.txt"), encoding="utf-8").read().splitlines()
+          if not l.startswith("#")]          # 16/12/2026 : en-tête (nombre + empreinte) ajouté en 1re ligne
 verifier(lignes == ["numpy==2.1.0", "pillow==11.0.0", "psutil==6.1.0", "pyaudio==0.2.14", "requests==2.31.0",
                     "vosk==0.3.45"], "liste propre : " + str(lignes))
 

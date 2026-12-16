@@ -20,8 +20,28 @@ import tempfile
 import threading
 import time
 
-import edge_tts
 import numpy as np
+
+# 16/12/2026 (audit 2.13, démarrage) : edge_tts (et aiohttp derrière lui) coûtait ~0,45 s au chargement de Jarvis.
+# Il est maintenant chargé en arrière-plan, et au plus tard à la première phrase (_edge_tts()).
+_EDGE_TTS = []
+
+
+def _edge_tts():
+    if not _EDGE_TTS:
+        import edge_tts as module
+        _EDGE_TTS.append(module)
+    return _EDGE_TTS[0]
+
+
+def _prechauffer_edge_tts():
+    try:
+        _edge_tts()
+    except Exception as erreur:
+        print("Voix en ligne (préchargement) :", erreur)
+
+
+threading.Thread(target=_prechauffer_edge_tts, daemon=True, name="voix-prechargement").start()
 
 from jarvis_tts import speak as voix_windows
 
@@ -181,6 +201,7 @@ async def _generer(texte, fichier, varier=False, voix=None):
         vitesse = f"{int(VITESSE.rstrip('%')) + random.choice((-3, 0, 0, 3)):+d}%"
         hauteur = random.choice(("-2Hz", "+0Hz", "+0Hz", "+2Hz"))
     # 02/12/2026 (PC d'essai (Celeron)) : certaines voix (Denise...) ne renvoient parfois aucun son, au hasard : nouvel essai
+    edge_tts = _edge_tts()
     for essai in range(3):
         try:
             await edge_tts.Communicate(texte, voix or voix_du_moment(), rate=vitesse, pitch=hauteur).save(fichier)

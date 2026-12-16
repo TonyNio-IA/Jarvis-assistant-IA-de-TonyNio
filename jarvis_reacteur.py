@@ -267,7 +267,7 @@ class Reacteur:
 
     def quitter(self):
         self.root.destroy()
-        os._exit(0)
+        __import__("jarvis_incidents").sortir(0)
 
     def dessiner(self):
         battre()
@@ -733,7 +733,7 @@ def boucle_jarvis():
     changer_etat("erreur")
     if os.environ.get("JARVIS_GARDIEN"):       # le gardien relance Jarvis (plantage, micro débranché...)
         time.sleep(2)
-        os._exit(1)
+        __import__("jarvis_incidents").sortir(1)
 
 
 if __name__ == "__main__":

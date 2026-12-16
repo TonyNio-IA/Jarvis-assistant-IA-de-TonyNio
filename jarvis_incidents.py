@@ -31,10 +31,12 @@ GARDER_S = 7 * 24 * 3600         # un incident sans nouvelle depuis 7 jours est 
 MAX_INCIDENTS = 200
 ECRIRE_TOUTES_S = 30             # un incident qui revient sans cesse : fichier réécrit au plus toutes les 30 s
 RECENT_S = 24 * 3600             # « récent » pour le diagnostic
+ATTENTE_NOUVEL_ESSAI_S = 10      # 16/12/2026 : écriture ratée (fichier occupé) : nouvel essai 10 s plus tard...
+ESSAIS_MAX = 6                   # ... au plus 6 fois de suite (puis à la prochaine occasion, et à la fermeture)
 
 _verrou = threading.RLock()
 _incidents = None                # clé « module|sorte|quoi » -> fiche
-_a_ecrire = {"sale": False, "derniere": 0.0, "minuteur": None}
+_a_ecrire = {"sale": False, "derniere": 0.0, "minuteur": None, "essais": 0}
 
 
 def _chemin():
@@ -70,8 +72,10 @@ def _module_appelant():
 
 
 def _ecrire_maintenant():
+    """Écrit le carnet. Renvoie True si c'est fait. 16/12/2026 (audit 2.13) : le carnet n'est marqué « à jour » qu'APRÈS
+    une écriture réussie ; si elle rate (fichier occupé), un nouvel essai est prévu (avant : l'incident restait en mémoire
+    et n'était jamais écrit)."""
     with _verrou:
-        _a_ecrire["sale"] = False
         _a_ecrire["derniere"] = time.time()
         maintenant = time.time()
         d = _charger()
@@ -85,8 +89,18 @@ def _ecrire_maintenant():
             with open(provisoire, "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False, indent=1)
             os.replace(provisoire, _chemin())
-        except OSError:
-            pass                 # le seul endroit où l'on ne peut rien noter de plus : le carnet lui-même
+        except OSError:          # le seul endroit où l'on ne peut rien noter de plus : le carnet lui-même
+            _a_ecrire["sale"] = True
+            _a_ecrire["essais"] += 1
+            if _a_ecrire["essais"] <= ESSAIS_MAX:
+                m = threading.Timer(ATTENTE_NOUVEL_ESSAI_S, _vider)
+                m.daemon = True
+                _a_ecrire["minuteur"] = m
+                m.start()
+            return False
+        _a_ecrire["sale"] = False
+        _a_ecrire["essais"] = 0
+        return True
 
 
 def _ecrire_bientot():
@@ -109,6 +123,23 @@ def _vider():
 
 
 atexit.register(_vider)
+
+
+def avant_sortie():
+    """16/12/2026 : dernière écriture du carnet avant une fermeture qui saute atexit (os._exit). 3 essais rapprochés."""
+    try:
+        for _ in range(3):
+            if not _a_ecrire["sale"] or _ecrire_maintenant():
+                return
+            time.sleep(0.2)
+    except Exception:
+        pass
+
+
+def sortir(code=0):
+    """À la place de os._exit(code) : écrit d'abord le carnet des incidents, puis ferme le programme."""
+    avant_sortie()
+    os._exit(code)
 
 
 def noter(sorte, quoi="", erreur=None, explication="", module=None):

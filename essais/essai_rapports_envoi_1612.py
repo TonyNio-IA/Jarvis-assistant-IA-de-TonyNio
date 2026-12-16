@@ -1,0 +1,108 @@
+# -*- coding: utf-8 -*-
+"""16/12/2026 (audit 2.13, point 2) : envoi des rapports.
+- deux envois en même temps (manuel + automatique), avec des événements ajoutés PENDANT la transmission :
+  aucun événement perdu, aucun envoyé deux fois ;
+- panne réseau prolongée : le journal ne dépasse pas sa taille, mais il n'est plus effacé en entier (les plus récents
+  sont gardés).
+Rien ne part sur Internet : l'envoi est remplacé par une fausse fonction. Dossier provisoire."""
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+
+RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.environ["JARVIS_DONNEES_ESSAI"] = tempfile.mkdtemp(prefix="essai_rapports_envoi_")
+sys.path.insert(0, RACINE)
+sys.stdout.reconfigure(encoding="utf-8")
+import jarvis_rapports as R
+
+rep = tempfile.mkdtemp(prefix="essai_rapports_envoi_j_")
+R.JOURNAL = os.path.join(rep, "rapports_journal.jsonl")
+R.FICHIER = os.path.join(rep, "rapports.json")
+R.regler("niveau", "complet")
+R.regler("compteur", False)
+ok = total = 0
+
+
+def verifier(cond, texte, detail=""):
+    global ok, total
+    total += 1
+    ok += bool(cond)
+    print(("OK   " if cond else "RATÉ ") + texte + ("" if cond else f"  [{detail}]"))
+
+
+def lignes():
+    try:
+        return [json.loads(l) for l in open(R.JOURNAL, encoding="utf-8") if l.strip()]
+    except OSError:
+        return []
+
+
+envois = []
+
+
+def construire():                     # le rapport = la liste des numéros d'événements présents dans le journal
+    ks = [e["k"] for e in lignes() if "k" in e]
+    return {"genre": "rapport", "ks": ks}, len(ks)
+
+
+def lent(d):                          # un envoi qui prend du temps (réseau lent)
+    time.sleep(0.6)
+    envois.append(list(d.get("ks") or []))
+    return True
+
+
+R.construire_rapport = construire
+R._envoyer = lent
+k = [0]
+
+
+def ajouter(n):
+    for _ in range(n):
+        R.noter("essai", k=k[0])
+        k[0] += 1
+
+
+# ---- 1. deux envois en même temps, et des événements ajoutés pendant la transmission
+ajouter(20)
+t1 = threading.Thread(target=R.envoyer_rapport, kwargs={"force": True})
+t2 = threading.Thread(target=R.envoyer_rapport, kwargs={"force": True})
+t1.start()
+time.sleep(0.1)
+t2.start()
+pendant = threading.Thread(target=lambda: [ajouter(1) or time.sleep(0.05) for _ in range(10)])
+pendant.start()
+for t in (t1, t2, pendant):
+    t.join()
+R._envoyer = lambda d: envois.append(list(d.get("ks") or [])) or True
+R.envoyer_rapport(force=True)                    # un dernier envoi : tout ce qui restait
+envoyes = [x for e in envois for x in e]
+restants = [e["k"] for e in lignes() if "k" in e]
+verifier(sorted(set(envoyes) | set(restants)) == list(range(k[0])), "aucun événement perdu",
+         sorted(set(range(k[0])) - set(envoyes) - set(restants)))
+verifier(len(envoyes) == len(set(envoyes)), "aucun événement envoyé deux fois",
+         sorted(x for x in set(envoyes) if envoyes.count(x) > 1))
+verifier(not restants, "à la fin, le journal est vide (tout est parti)", restants)
+
+# ---- 2. panne réseau prolongée : le journal est limité, mais garde les plus récents
+envois.clear()
+R._envoyer = lambda d: False
+R._dernier_envoi["refus"] = False
+gros = "x" * 400
+with open(R.JOURNAL, "w", encoding="utf-8") as f:
+    for i in range(6000):                         # ~2,5 Mo
+        f.write(json.dumps({"genre": "essai", "k": 100000 + i, "t": 0, "texte": gros}) + "\n")
+avant = os.path.getsize(R.JOURNAL)
+R.envoyer_rapport(force=True)
+apres = os.path.getsize(R.JOURNAL) if os.path.exists(R.JOURNAL) else 0
+ks = [e["k"] for e in lignes()]
+verifier(avant > 2_000_000 and 0 < apres <= 2_000_000, "panne prolongée : journal réduit sans être effacé",
+         (avant, apres))
+verifier(ks and ks[-1] == 105999 and ks == sorted(ks), "les événements les plus récents sont gardés, dans l'ordre",
+         ks[-1:] if ks else ks)
+verifier(all(isinstance(e, dict) for e in lignes()), "le journal réduit se relit ligne à ligne (aucune ligne coupée)")
+
+print(f"\n{ok} / {total} essais réussis.")
+sys.exit(0 if ok == total else 1)

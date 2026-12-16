@@ -13,6 +13,7 @@ Module androidtvremote2 (licence Apache 2.0).
 """
 
 import asyncio
+import concurrent.futures
 import os
 import re
 import threading
@@ -341,6 +342,32 @@ async def _envoyer(tele, actions, faites=None):
 
 
 _dernier_etat = {"allumee": None}      # ce que la télé a dit de son état après le dernier ordre
+# 16/12/2026 (audit 2.13) : délai d'une commande, et une seule commande à la fois par télé. Avant, quand le délai de
+# 20 s était dépassé, Jarvis disait « elle ne répond pas » mais l'envoi continuait en arrière-plan : les touches
+# pouvaient arriver plus tard, ou se mélanger avec celles d'une nouvelle demande.
+DELAI_TELE_S = 20
+_verrous_teles = {}
+_verrou_verrous = threading.Lock()
+
+
+def _verrou_de(appareil):
+    with _verrou_verrous:
+        return _verrous_teles.setdefault(appareil or "player", threading.Lock())
+
+
+def _attendre(coro, delai):
+    """Lance l'envoi sur la boucle de fond et attend « delai » secondes. Au-delà, l'envoi est ANNULÉ (aucune touche
+    ne partira plus) et on attend qu'il soit vraiment arrêté avant de rendre la main."""
+    futur = asyncio.run_coroutine_threadsafe(coro, _boucle_fond())
+    try:
+        return futur.result(timeout=delai)
+    except concurrent.futures.TimeoutError:
+        futur.cancel()
+        try:
+            concurrent.futures.wait([futur], timeout=3)
+        except Exception:
+            pass
+        raise TimeoutError(f"pas de réponse en {delai:g} s (envoi arrêté)")
 
 
 def executer(actions, tele=None):
@@ -356,10 +383,19 @@ def executer(actions, tele=None):
             return False, f"Je ne trouve pas {nom} sur le réseau. Elle est peut-être éteinte ou débranchée."
         return False, "Je ne trouve pas le Freebox Player sur le réseau. Il est peut-être débranché."
     faites = {"n": 0}                          # partagé par tous les essais de cette demande
+    verrou = _verrou_de(appareil)
+    if not verrou.acquire(timeout=DELAI_TELE_S + 5):      # une commande précédente à cette télé n'a pas fini
+        return False, f"{nom[0].upper() + nom[1:]} est encore occupée par la commande précédente. Redemande-moi dans un instant."
+    try:
+        return _executer_sur(ip, actions, faites, tele, nom, appareil)
+    finally:
+        verrou.release()
+
+
+def _executer_sur(ip, actions, faites, tele, nom, appareil):
     try:
         try:
-            etat = asyncio.run_coroutine_threadsafe(_envoyer_avec_reprise(ip, actions, faites),
-                                                    _boucle_fond()).result(timeout=20)
+            etat = _attendre(_envoyer_avec_reprise(ip, actions, faites), DELAI_TELE_S)
         except Exception as premiere:
             # 15/12/2026 : l'adresse gardée (10 minutes) a pu changer (la Freebox en a donné une autre à la télé) :
             # on redemande la bonne adresse et, si elle est différente, on réessaie une fois à la nouvelle
@@ -371,8 +407,7 @@ def executer(actions, tele=None):
             print(f"Télé : {tele['nom'] if tele else 'Player'} a changé d'adresse sur le réseau : nouvel essai.")
             _boucle_fond().call_soon_threadsafe(_oublier_connexion, ip)
             ip = nouvelle
-            etat = asyncio.run_coroutine_threadsafe(_envoyer_avec_reprise(ip, actions, faites),
-                                                    _boucle_fond()).result(timeout=20)
+            etat = _attendre(_envoyer_avec_reprise(ip, actions, faites), DELAI_TELE_S)
         _dernier_etat["allumee"] = None if etat is None else bool(etat)
         if (_etat_preparation().get(appareil or "player") or {}).get("echecs"):
             _noter_preparation(appareil or "player", True)        # elle répond : la préparation reprend au démarrage

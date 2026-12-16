@@ -177,7 +177,9 @@ except Exception:
     ANCIENS = set()
 # 1.85 : essais sans dossier provisoire mais qui ne touchent à aucun fichier (tout est remplacé par des faux)
 SANS_FICHIER = {"essai_boutons_185.py", "essai_commandes_verif_185.py", "essai_fenetres_verif_185.py",
-                "essai_recherche_web_185.py", "essai_aiguilleur.py", "essai_parole_174.py"}
+                "essai_recherche_web_185.py", "essai_aiguilleur.py", "essai_parole_174.py",
+                "essai_voix_flux_arret_1612.py",        # 16/12/2026 : faux service de voix, aucun fichier
+                "essai_instables_1612.py"}              # 16/12/2026 : faux résultats, aucun essai lancé
 ECHEC = re.compile(r"^\s*(?:NON|ÉCHEC|ECHEC|FAIL|KO)\b")
 MAUVAIS_BILAN = re.compile(r"IL Y A UN PROBLEME|RESULTAT : ECHEC|[1-9]\d* ÉCHEC|erreurs? ?: ?[1-9]|ECHECS : [1-9]|échecs : [1-9]")
 
@@ -422,8 +424,10 @@ def tout():
         r_seul = lancer(commande)
         if r_seul.get("bon") is False:      # 04/12/2026 : la machine finit parfois les essais précédents : un second essai, au calme
             print("seul ", nom, "(raté : second essai dans 10 secondes)", flush=True)
+            premier = r_seul
             time.sleep(10)
             r_seul = lancer(commande)
+            r_seul["premier_essai"] = _premier(premier)     # 16/12/2026 : le premier essai raté n'est plus perdu
             sorte += ", au second essai"
         noter(nom, r_seul, sorte + ", seul (mesure de temps)")
     if EN_MEME_TEMPS > 1:
@@ -443,6 +447,7 @@ def tout():
             secondes = list(relances.map(relance, a_relancer))
         for r, r2 in zip(a_relancer, secondes):
             sorte = commandes[r["nom"]][1]
+            r2["premier_essai"] = _premier(r)                # 16/12/2026 : le premier essai raté n'est plus perdu
             if r2["bon"]:
                 r.update(r2, nom=r["nom"], sorte=sorte + ", réussi relancé seul")
                 r.pop("connu", None)
@@ -466,6 +471,17 @@ def tout():
     resultats.sort(key=lambda r: (r["sorte"] == "contrôle" and 0 or 1, r["nom"]))
     json.dump(resultats, open(os.path.join(ICI, "tous_les_essais.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return resultats
+
+
+def _premier(r):
+    """16/12/2026 (audit 2.13) : ce que disait le PREMIER essai raté (avant, un essai réussi à la relance effaçait la trace
+    de son échec : un essai instable passait pour sûr)."""
+    return {"bilan": r.get("bilan"), "echecs": list(r.get("echecs") or [])[:5]}
+
+
+def instables(resultats):
+    """Les séries bonnes qui n'ont réussi qu'au second essai."""
+    return [r for r in resultats if r.get("bon") is True and r.get("premier_essai")]
 
 
 def resume(resultats):
@@ -495,6 +511,13 @@ def resume(resultats):
     if connus:
         lignes.append("ÉCHECS CONNUS (pas des défauts de Jarvis)")
         lignes += [f"- {r['nom']} : {r['connu']}" for r in connus] + [""]
+    a_surveiller = instables(resultats)
+    if a_surveiller:
+        lignes.append(f"RÉUSSIES SEULEMENT AU SECOND ESSAI ({len(a_surveiller)}, instables : à surveiller)")
+        for r in a_surveiller:
+            lignes.append(f"- {r['nom']} : au premier essai : {r['premier_essai'].get('bilan')}")
+            lignes += ["    " + e for e in r["premier_essai"].get("echecs") or []]
+        lignes.append("")
     lignes.append("SÉRIES BONNES")
     lignes += [f"- {r['nom']} : {r['bilan']}" for r in bons]
     return "\n".join(lignes), mauvais, connus
@@ -509,6 +532,22 @@ def empreinte_code(racine):
     for f in sorted(glob.glob(os.path.join(racine, "jarvis_*.py"))):
         h.update(os.path.basename(f).encode())
         h.update(open(f, "rb").read().replace(b"\r\n", b"\n"))
+    # 16/12/2026 (audit 2.13) : aussi les modules demandés (requirements*.txt), les essais publiés et le lanceur des
+    # essais avec ses listes. Avant, un essai modifié ou affaibli ne remettait pas en cause le résultat de la suite.
+    # Les essais du Centre de contrôle (ils citent « createur ») restent sur ce PC : ils ne comptent pas.
+    aides = ("tous_les_essais.py", "lancer_dans_bac.py", "lancer_isole.py", "bac_a_sable.py", "anciens_dans_le_bac.json",
+             "donnees_provisoires.json", "jamais_lances.json")
+    essais = os.path.join(racine, "essais")
+    autres = sorted(glob.glob(os.path.join(racine, "requirements*.txt")))
+    for f in sorted(glob.glob(os.path.join(essais, "essai_*.py"))):
+        with open(f, "rb") as x:
+            if b"createur" not in x.read():
+                autres.append(f)
+    autres += [os.path.join(essais, a) for a in aides if os.path.isfile(os.path.join(essais, a))]
+    for f in autres:
+        h.update(os.path.relpath(f, racine).replace("\\", "/").encode())
+        with open(f, "rb") as x:
+            h.update(x.read().replace(b"\r\n", b"\n"))
     return h.hexdigest()
 
 
@@ -584,7 +623,8 @@ def ecrire_resultat(resultats, texte, mauvais):
             return
         emp = empreinte_code(RACINE)
         tampon = {"quand": time.time(), "date": time.strftime("%d/%m/%Y %H:%M"), "empreinte_code": emp, "bon": not mauvais,
-                  "series": sum(r["bon"] is not None for r in resultats), "a_regarder": [r["nom"] for r in mauvais]}
+                  "series": sum(r["bon"] is not None for r in resultats), "a_regarder": [r["nom"] for r in mauvais],
+                  "instables": [r["nom"] for r in instables(resultats)]}      # 16/12/2026 : gardés
         dossiers = [RACINE]
         if os.path.isdir(os.path.join(PUBLICATION, "outils")):
             if empreinte_code(PUBLICATION) == emp:

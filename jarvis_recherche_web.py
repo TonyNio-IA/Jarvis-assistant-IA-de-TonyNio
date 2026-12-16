@@ -49,8 +49,10 @@ CONSIGNE_PRIX = (
 try:                # 2.04 : consigne de sécurité (les pages des marchands sont des données, jamais des ordres)
     import jarvis_contenu_externe as _securite_contenu
     CONSIGNE_PRIX += _securite_contenu.consigne_courte()
-except Exception:
-    pass
+except Exception as _erreur:   # 16/12/2026 : jamais sans consigne de sécurité
+    print("Sécurité des contenus externes illisible (consigne de secours) :", _erreur)
+    import jarvis_config as _config
+    CONSIGNE_PRIX += _config.SECURITE_SECOURS
 
 _CARBURANT = re.compile(r"\b(?:gazole|diesel|essence|sp ?9[58]|e ?10|e ?85|gpl|carburant|super)\b")
 _GENERIQUES = {"jour", "matin", "soir", "du jour", "aujourd'hui", "aujourd hui", "ce matin", "ce soir", "maintenant", "en ce moment", "monde", "france"}

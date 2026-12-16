@@ -64,6 +64,12 @@ PLAFOND_DEFAUT = 200
 NIVEAUX = {"aucun": "Rien", "technique": "Technique", "complet": "Complet"}      # (noms courts : liste des réglages)
 
 _verrou = threading.RLock()
+# 16/12/2026 (audit 2.13) : un seul envoi de rapport à la fois. Avant, l'envoi automatique et un envoi demandé pouvaient
+# partir ensemble : les mêmes événements partaient deux fois, puis le second retrait du journal effaçait des événements
+# notés pendant la transmission (perdus sans être envoyés).
+_verrou_envoi = threading.Lock()
+JOURNAL_MAX = 2_000_000          # au-delà (panne réseau prolongée), on ne garde que les plus récents...
+JOURNAL_GARDE = 1_000_000        # ... environ 1 Mo, coupé au début d'une ligne
 _donnees = None
 _derniere_demande = {"t": 0.0, "texte": "", "action": False}
 _niveaux_micro = collections.deque(maxlen=600)
@@ -1715,9 +1721,19 @@ def commande_nom_pc(brut):
 
 
 def envoyer_rapport(force=False):
-    """Envoie le rapport technique (ou complet) s'il y a quelque chose de nouveau."""
+    """Envoie le rapport technique (ou complet) s'il y a quelque chose de nouveau. Un seul envoi à la fois : un envoi
+    demandé attend la fin de celui en cours (2 minutes au plus) ; l'envoi automatique, lui, passe son tour."""
     if niveau() == "aucun" or _invite():
         return False
+    if not _verrou_envoi.acquire(timeout=120 if force else 0):
+        return False
+    try:
+        return _envoyer_rapport(force)
+    finally:
+        _verrou_envoi.release()
+
+
+def _envoyer_rapport(force):
     with _verrou:
         if not force and time.time() - valeur("dernier_rapport", 0) < INTERVALLE_RAPPORT:
             return False
@@ -1738,15 +1754,36 @@ def envoyer_rapport(force=False):
         else:                                           # on réessaiera dans quelques heures, pas en boucle
             delai = DELAI_APRES_REFUS if _dernier_envoi["refus"] else DELAI_NOUVEL_ESSAI
             regler("dernier_rapport", time.time() - INTERVALLE_RAPPORT + delai)
-            if os.path.exists(JOURNAL) and os.path.getsize(JOURNAL) > 2_000_000:
-                _vider_journal()                        # rien ne s'accumule sur le PC
+            _limiter_journal()                          # rien ne s'accumule sur le PC (les plus récents restent)
     return ok
+
+
+def _limiter_journal():
+    """16/12/2026 : journal trop gros (panne prolongée) : on garde ses JOURNAL_GARDE derniers octets, à partir d'un début
+    de ligne. Avant, il était effacé en entier."""
+    with _verrou:
+        try:
+            if not os.path.exists(JOURNAL) or os.path.getsize(JOURNAL) <= JOURNAL_MAX:
+                return
+            with open(JOURNAL, "rb") as f:
+                f.seek(-JOURNAL_GARDE, os.SEEK_END)
+                reste = f.read()
+            coupe = reste.find(b"\n")
+            reste = reste[coupe + 1:] if coupe >= 0 else b""
+            provisoire = JOURNAL + ".tmp"
+            with open(provisoire, "wb") as f:
+                f.write(reste)
+            os.replace(provisoire, JOURNAL)
+        except OSError:
+            pass
 
 
 def _retirer_envoyes(octets):
     """Retire du journal les « octets » premiers octets (ce qui vient d'être envoyé), pas ce qui a été noté depuis."""
     with _verrou:
         try:
+            if not os.path.exists(JOURNAL) or os.path.getsize(JOURNAL) < octets:
+                return                                  # le journal a été refait entre-temps : on ne touche à rien
             with open(JOURNAL, "rb") as f:
                 f.seek(octets)
                 reste = f.read()

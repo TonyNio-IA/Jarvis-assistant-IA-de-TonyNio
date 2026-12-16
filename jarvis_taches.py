@@ -81,8 +81,9 @@ CONSIGNES = (
 try:                # 2.04 : consigne de sécurité (une page lue pendant la tâche est une donnée, jamais un ordre)
     import jarvis_contenu_externe as _securite_contenu
     CONSIGNES += _securite_contenu.consigne()
-except Exception:
-    pass
+except Exception as _erreur:      # 16/12/2026 : jamais sans consigne de sécurité
+    print("Sécurité des contenus externes illisible (consigne de secours) :", _erreur)
+    CONSIGNES += jarvis_config.SECURITE_SECOURS
 
 MAX_TACHES = 2
 DELAI_REPRISE_S = 600            # la question « je les relance ? » reste valable dix minutes
@@ -92,6 +93,8 @@ _taches = {}                     # identifiant -> {"tache", "debut", "proc", "an
 _verrou = threading.RLock()
 _reglages = {}
 _reprise = {"liste": [], "quand": 0.0}
+# 16/12/2026 : l'identifiant de la tâche suivie par CE fil (deux tâches au texte identique restent deux tâches distinctes)
+_courant = threading.local()
 
 
 # ---------- ce qui survit à un arrêt ----------
@@ -156,8 +159,12 @@ def reprise_au_demarrage():
         restes = _lire()
         if not restes or not _reglages.get("annoncer"):
             return None
-        liste = [v for v in restes.values() if isinstance(v, dict) and v.get("tache")]
-        _ecrire({})
+        # 16/12/2026 (audit 2.13) : les tâches interrompues restent sur le disque tant que la personne n'a pas répondu.
+        # Avant, le fichier était vidé ici : un nouvel arrêt avant la réponse, ou une question restée sans réponse,
+        # les perdait. Elles ne partent qu'avec « non », ou quand elles sont vraiment relancées (même identifiant).
+        liste = [dict(v, id=k) for k, v in restes.items() if isinstance(v, dict) and v.get("tache")]
+        if len(liste) != len(restes):
+            _ecrire({k: v for k, v in restes.items() if isinstance(v, dict) and v.get("tache")})   # restes illisibles
         if not liste:
             return None
         _reprise.update(liste=liste, quand=time.time())
@@ -183,6 +190,9 @@ _prefixe = []                     # essais : programme placé devant (ex. [pytho
 
 
 def _id_de(tache):
+    courant = getattr(_courant, "id", None)          # 16/12/2026 : la tâche de ce fil d'abord (textes identiques)
+    if courant:
+        return courant
     with _verrou:
         for identifiant, info in _taches.items():
             if info["tache"] == tache:
@@ -320,7 +330,7 @@ def _executer_approfondie(tache):
     delai = min(A.DELAI_MAX_S, _reglages.get("delai") or A.DELAI_MAX_S)
     res = A.faire(question, [("Claude", lambda q: _claude_brut(q, A.CONSIGNE_JSON, delai)), ("Gemini", A.executer_gemini)])
     if res.get("rapport"):
-        _rapports_prets[tache] = res["rapport"]
+        _rapports_prets[getattr(_courant, "id", None) or tache] = res["rapport"]
     return res["voix"], bool(res["erreur"])
 
 
@@ -352,6 +362,7 @@ def _enregistrer_processus(tache, proc):
 
 
 def _travailler(identifiant, tache, resume):
+    _courant.id = identifiant
     try:
         texte, erreur = _executer(tache)
     except Exception as e:
@@ -369,7 +380,8 @@ def _travailler(identifiant, tache, resume):
     if not erreur:
         try:
             import jarvis_dossier_rapports
-            if jarvis_dossier_rapports.enregistrer(tache, _rapports_prets.pop(tache, None) or texte):
+            if jarvis_dossier_rapports.enregistrer(tache, _rapports_prets.pop(identifiant, None)
+                                                   or _rapports_prets.pop(tache, None) or texte):
                 fin = " Je l'ai aussi gardé dans ton dossier Rapports de Jarvis."
         except Exception as e:
             print("Tâche de fond (rapport) :", e)
@@ -381,12 +393,14 @@ def _resume(tache):
     return "à propos de « " + " ".join(mots[:8]) + (" …" if len(mots) > 8 else "") + " »"
 
 
-def _demarrer(tache, session="", precisions=None, etapes=0):
-    """Lance une tâche (ou la reprend sur sa session gardée). Renvoie son identifiant, ou None s'il y en a déjà MAX_TACHES."""
+def _demarrer(tache, session="", precisions=None, etapes=0, identifiant=None):
+    """Lance une tâche (ou la reprend sur sa session gardée). Renvoie son identifiant, ou None s'il y en a déjà MAX_TACHES.
+    16/12/2026 : une tâche reprise garde son identifiant d'origine (pas de double sur le disque)."""
     with _verrou:
         if len(_taches) >= MAX_TACHES:
             return None
-        identifiant = f"t{int(time.time() * 1000)}{len(_taches)}"
+        if not identifiant or identifiant in _taches:
+            identifiant = f"t{time.time_ns()}{len(_taches)}"
         _taches[identifiant] = {"tache": tache, "debut": time.time(), "proc": None, "annulee": False, "resume": _resume(tache),
                                 "session": session or "", "reprendre": bool(session), "precisions": list(precisions or []),
                                 "ordres": [], "etapes": int(etapes or 0), "derniere": ""}
@@ -438,13 +452,22 @@ def commande(textes, enfant=False):
                 liste, _reprise["liste"] = _reprise["liste"], []
                 lancees = sum(1 for v in liste if (_demarrer(v) if isinstance(v, str) else
                                                    _demarrer(v["tache"], v.get("session", ""), v.get("precisions"),
-                                                             v.get("etapes", 0))))
+                                                             v.get("etapes", 0), v.get("id"))))
+                # 16/12/2026 : celles qui n'ont pas pu repartir (places prises) restent sur le disque : elles seront
+                # reproposées au prochain démarrage
                 if not lancees:
-                    return "Je travaille déjà sur deux tâches de fond, je ne peux pas en relancer d'autres maintenant."
-                return ("C'est reparti, je relance la tâche de fond." if lancees == 1
-                        else f"C'est reparti, je relance {lancees} tâches de fond.")
+                    return ("Je travaille déjà sur deux tâches de fond, je ne peux pas en relancer d'autres maintenant. "
+                            "Je te la reproposerai au prochain démarrage.")
+                reste = len(liste) - lancees
+                return (("C'est reparti, je relance la tâche de fond." if lancees == 1
+                         else f"C'est reparti, je relance {lancees} tâches de fond.")
+                        + (f" {reste} autre{'s' if reste > 1 else ''} attend{'ent' if reste > 1 else ''} une place : "
+                           "je la reproposerai au prochain démarrage." if reste else ""))
             elif _NON.match(bas):
-                _reprise["liste"] = []
+                liste, _reprise["liste"] = _reprise["liste"], []
+                for v in liste:                                   # abandon confirmé : seulement maintenant, effacées
+                    if isinstance(v, dict) and v.get("id"):
+                        _oublier(v["id"])
                 return "D'accord, je ne relance rien."
         if _ANNULER.search(bas) and not _LANCER[0].match(bas):
             with _verrou:

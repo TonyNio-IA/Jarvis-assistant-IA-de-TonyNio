@@ -919,7 +919,7 @@ class Affichage:
             self._ouvrir_saisie()
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
-                os._exit(0)
+                __import__("jarvis_incidents").sortir(0)
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and getattr(self, "_menu_ouvert", None):
                 self._clic_menu(ev.pos)                    # menu ouvert : on choisit, ou on le referme
             elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE and getattr(self, "_menu_ouvert", None):
@@ -2917,7 +2917,7 @@ class Affichage:
             maintenant = time.time()
             if (self._fermeture is not None and self._quitter
                     and maintenant - self._fermeture > DUREE_FERMETURE + 0.1):
-                os._exit(self._sortie)
+                __import__("jarvis_incidents").sortir(self._sortie)
             if maintenant - self._dernier_premier_plan > 1:
                 self._dernier_premier_plan = maintenant
                 self._premier_plan()

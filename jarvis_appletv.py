@@ -13,6 +13,7 @@ et « Jarvis-AppleTV-AirPlay »), jamais dans un fichier ni sur GitHub. Module p
 """
 
 import asyncio
+import concurrent.futures
 import difflib
 import re
 import threading
@@ -202,10 +203,21 @@ def executer(action, valeur=None):
     ip = adresse() or adresse(forcer=True)
     if not ip:
         return False, "Je ne trouve pas l'Apple TV sur le réseau."
+    # 16/12/2026 (audit 2.13) : une seule commande à la fois, et au-delà du délai l'envoi est ANNULÉ (avant, il
+    # continuait en arrière-plan alors que Jarvis avait déjà dit « l'Apple TV ne répond pas »)
+    if not _verrou_commande.acquire(timeout=30):
+        return False, "L'Apple TV est encore occupée par la commande précédente. Redemande-moi dans un instant."
+    futur = None
     try:
         futur = asyncio.run_coroutine_threadsafe(_agir_avec_reprise(ip, action, valeur), _boucle_fond())
-        return True, futur.result(timeout=25)
+        return True, futur.result(timeout=DELAI_APPLETV_S)
     except Exception as erreur:
+        if futur is not None and not futur.done():
+            futur.cancel()
+            try:
+                concurrent.futures.wait([futur], timeout=3)
+            except Exception:
+                pass
         print("Apple TV :", type(erreur).__name__, erreur)
         _memo.update(ip=None, quand=0.0)
         _boucle_fond().call_soon_threadsafe(_oublier_connexion)     # fermée dans son propre fil
@@ -214,6 +226,12 @@ def executer(action, valeur=None):
         if "NotSupported" in type(erreur).__name__:
             return False, "L'Apple TV ne permet pas de faire ça à distance."
         return False, "L'Apple TV ne répond pas."
+    finally:
+        _verrou_commande.release()
+
+
+DELAI_APPLETV_S = 25
+_verrou_commande = threading.Lock()
 
 
 def _nombre(t, defaut):
