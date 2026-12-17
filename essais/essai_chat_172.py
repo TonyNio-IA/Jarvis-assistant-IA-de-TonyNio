@@ -60,10 +60,14 @@ v("le créateur répond", admin(genre="admin_repondre", pc=FAUX_ID, texte="Bien 
 
 nouvelles = jarvis_chat.synchroniser()
 v("réponse reçue", len(nouvelles) == 1 and nouvelles[0]["sens"] == "c")
-v("réponse annoncée une fois", len(dits) == 1 and dits[0][1].startswith("Réponse du créateur de Jarvis : Bien reçu"), dits)
-v("numéro de l'annonce hors historique", dits and dits[0][0].startswith("chat-"))
+# 05/12/2026 (demande de TonyNio) : une réponse ordinaire n'est plus dite au hasard d'un moment calme ;
+# Jarvis la signale juste après avoir répondu à une demande (rappel_apres_reponse), au plus toutes les 30 minutes.
+# (18/12/2026 : l'essai attendait encore l'ancienne annonce immédiate ; la voix des fiches d'aide reste couverte ailleurs.)
+v("réponse ordinaire : pas dite au hasard", len(dits) == 0, dits)
+_rap = jarvis_chat.rappel_apres_reponse()
+v("signalée juste après une réponse de Jarvis", bool(_rap) and "message du créateur de Jarvis" in _rap, _rap)
 jarvis_chat.synchroniser()
-v("pas redite", len(dits) == 1)
+v("pas redite", len(dits) == 0 and jarvis_chat.rappel_apres_reponse() is None)
 v("1 non lue", jarvis_chat.non_lus() == 1)
 jarvis_chat.marquer_lu()
 v("lue", jarvis_chat.non_lus() == 0)
