@@ -12,10 +12,12 @@ JARVIS - mises à jour depuis GitHub.
 """
 
 import glob
+import hashlib
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import threading
@@ -883,26 +885,64 @@ def _noter_modules_avant():
         return False
 
 
+def _effacer_copie():
+    """Efface version_precedente ; vrai seulement si le dossier a vraiment disparu."""
+    def lecture_seule(fonction, chemin_, _info):
+        try:
+            os.chmod(chemin_, stat.S_IWRITE)
+            fonction(chemin_)
+        except OSError:
+            pass
+    shutil.rmtree(DOSSIER_PRECEDENT, onerror=lecture_seule)
+    return not os.path.isdir(DOSSIER_PRECEDENT)
+
+
 def sauvegarder_version(cible=None):
     """Avant une mise à jour : copie les programmes actuels (jarvis_*.py, moins de 2 Mo) dans version_precedente.
-    Si la nouvelle version ne démarre pas, le gardien les remet en place. Renvoie le nombre de fichiers copiés."""
+    Si la nouvelle version ne démarre pas, le gardien les remet en place. Renvoie le nombre de fichiers copiés
+    (0 = pas de copie, et aucune copie d'une AUTRE version ne reste : jamais de retour vers une mauvaise version)."""
     source = jarvis_config.chemin()
     try:
-        shutil.rmtree(DOSSIER_PRECEDENT, ignore_errors=True)
+        if not _effacer_copie():
+            # l'ancienne copie ne part pas : on la rend inutilisable plutôt que de la mélanger avec la nouvelle
+            try:
+                os.remove(os.path.join(DOSSIER_PRECEDENT, "version.json"))
+            except OSError:
+                pass
+            _noter("Sauvegarde de la version actuelle impossible : l'ancienne copie ne peut pas être effacée.")
+            return 0
         os.makedirs(DOSSIER_PRECEDENT, exist_ok=True)
         n = 0
+        empreintes = {}
         for nom in os.listdir(source):
             if nom.startswith("jarvis_") and nom.endswith(".py"):
                 shutil.copy2(os.path.join(source, nom), os.path.join(DOSSIER_PRECEDENT, nom))
+                with open(os.path.join(DOSSIER_PRECEDENT, nom), "rb") as copie:      # 17/12/2026 : empreinte de ce qui est VRAIMENT copié
+                    empreintes[nom] = hashlib.sha256(copie.read()).hexdigest()
                 n += 1
         with open(os.path.join(DOSSIER_PRECEDENT, "version.json"), "w", encoding="utf-8") as f:
-            json.dump({"version": version_actuelle(), "vers": cible, "quand": int(time.time()), "fichiers": n}, f)
+            json.dump({"version": version_actuelle(), "vers": cible, "quand": int(time.time()), "fichiers": n,
+                       "empreintes": empreintes}, f)
         _noter_modules_avant()
         return n
     except OSError as erreur:
         _noter("Sauvegarde de la version actuelle impossible :", erreur)
-        shutil.rmtree(DOSSIER_PRECEDENT, ignore_errors=True)      # jamais une sauvegarde à moitié faite
+        _effacer_copie()                                   # jamais une sauvegarde à moitié faite
         return 0
+
+
+def sauvegarder_avant_maj(cible=None):
+    """17/12/2026 : un essai de plus si la copie échoue, et une ligne claire dans le journal si la mise à jour part
+    quand même sans copie de sécurité (elle ne doit pas être bloquée pour autant : un PC qui ne peut jamais copier
+    resterait sinon sans mise à jour). L'installation a son propre retour en arrière pendant qu'elle s'exécute."""
+    n = sauvegarder_version(cible)
+    if not n:
+        time.sleep(0.3)
+        n = sauvegarder_version(cible)
+    if not n:
+        _noter("Mise à jour lancée SANS copie de sécurité de la version actuelle (retour automatique impossible si la "
+               "nouvelle version ne démarre pas).")
+    return n
 
 
 # ---------- Mise à jour sans installateur (07/12/2026) ----------
@@ -1027,7 +1067,7 @@ def _lancer_directe(cible, plan):
 
     def lancer():
         global lancee
-        sauvegarder_version(cible)             # si la nouvelle version ne démarre pas, le gardien revient à celle-ci
+        sauvegarder_avant_maj(cible)           # si la nouvelle version ne démarre pas, le gardien revient à celle-ci
         try:
             subprocess.Popen([jarvis_config.chemin("python-env", "Scripts", "pythonw.exe"),
                               jarvis_config.chemin("jarvis_appliquer_maj.py"), dossier],
@@ -1242,7 +1282,7 @@ def installer():
         global _echec, _bloquee_par_windows, _installation_lancee_le
         # console cachée : seule la fenêtre claire d'avancement se voit (le journal installation.log garde tout)
         drapeaux = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-        sauvegarder_version(cible)             # si la nouvelle version ne démarre pas, le gardien revient à celle-ci
+        sauvegarder_avant_maj(cible)           # si la nouvelle version ne démarre pas, le gardien revient à celle-ci
         if not seulement_lot:                  # (07/12/2026 : .exe impossible à enregistrer : directement le .bat)
             try:
                 subprocess.Popen([programme], cwd=dossier, env=environnement, creationflags=drapeaux)

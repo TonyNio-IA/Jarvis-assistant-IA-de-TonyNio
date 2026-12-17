@@ -65,7 +65,7 @@ verif("rien enregistre", not V.sujets("Tony"))
 verif("un tour eteint : rien", V.un_tour("Tony", lambda: True, lambda: False) == [] and not lu["appels"])
 
 V.regler_actif(True, "Tony")
-verif("allumee", V.actif("Tony") and V.ACTIF_AFFICHE and not V.actif("Elodie"))
+verif("allumee", V.actif("Tony") and V.ACTIF_AFFICHE and not V.actif("Elise"))
 
 # ---- ajouter a la voix
 r = V.commande("surveille les prix des PS5 pour moi")
@@ -156,24 +156,24 @@ verif("liste vide", "aucun sujet" in V.commande("quels sujets surveilles-tu ?"))
 
 # ---- profils separes
 V.ajouter("Tony", "Mon sujet")
-profil[0] = "Elodie"
-verif("Elodie : eteinte", not V.actif() and not V.sujets())
+profil[0] = "Elise"
+verif("Elise : eteinte", not V.actif() and not V.sujets())
 r = V.commande("surveille la meteo des plages")
-verif("Elodie : refus (eteinte)", r and "éteinte" in r, r)
+verif("Elise : refus (eteinte)", r and "éteinte" in r, r)
 V.regler_actif(True)
 V.commande("surveille la meteo des plages")
 time.sleep(0.5)
-verif("Elodie : son sujet", len(V.sujets()) == 1)
+verif("Elise : son sujet", len(V.sujets()) == 1)
 profil[0] = "Tony"
-verif("Tony : pas celui d'Elodie", all("plages" not in c for c in V.sujets()))
+verif("Tony : pas celui d'Elise", all("plages" not in c for c in V.sujets()))
 V.retirer("Tony", R._n("Mon sujet"))
-profil[0] = "Elodie"
+profil[0] = "Elise"
 lu["liste"] = [{"titre": "Plage ouverte", "source": "J", "date": NOW}]
-V.un_tour("Elodie", lambda: True, lambda: False)
+V.un_tour("Elise", lambda: True, lambda: False)
 profil[0] = "Tony"
-verif("le nouveau d'Elodie n'est pas dit a Tony", V.a_dire("Tony") is None)
-profil[0] = "Elodie"
-verif("...mais a Elodie", V.a_dire("Elodie") is not None)
+verif("le nouveau d'Elise n'est pas dit a Tony", V.a_dire("Tony") is None)
+profil[0] = "Elise"
+verif("...mais a Elise", V.a_dire("Elise") is not None)
 profil[0] = "Tony"
 
 # ---- reglages

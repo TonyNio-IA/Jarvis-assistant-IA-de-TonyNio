@@ -41,6 +41,18 @@ import threading
 import time
 import wave
 
+# 17/12/2026 (2.15, fiabilité audio) : intervalle de partage du processeur entre les fils de Jarvis, 0,5 ms au lieu de
+# 5 ms (valeur de Python). Le rappel du micro doit prendre la main (verrou de Python) toutes les 100 ms : avec
+# plusieurs fils qui calculent et un PC chargé, il attendait jusqu'à plus d'une seconde et le micro perdait du son
+# (« input overflow »). Mesuré sur le même PC, 3 essais de 25 s chacun : pertes 33, 30, 32 -> 0, 0, 0 (6 fils, PC à
+# 150 %), délai de livraison du son 1145 ms -> 10 ms (p99), retard de l'interface 725 ms -> 71 ms. Au repos : rien ne
+# change (1,5 % d'un cœur, 32 Mo). 1 ms et 2 ms ne corrigent rien : seule la valeur 0,5 ms a été retenue.
+INTERVALLE_FILS = 0.0005
+try:
+    sys.setswitchinterval(INTERVALLE_FILS)
+except Exception:
+    pass
+
 # Whisper (huggingface_hub) écrit sinon des avertissements en anglais au premier lancement : ils sont sans conséquence
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 os.environ.setdefault("HF_HUB_VERBOSITY", "error")
@@ -144,7 +156,7 @@ def _qui_a_repondu():
     return "secours"
 
 
-VERSION = "2.14"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.15"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -470,9 +482,12 @@ PAUSE_AVANT_JARVIS = 0.3      # secondes de silence avant « Jarvis » pour qu'i
 MOTS_AVANT_JARVIS = 5         # après une phrase plus longue que ça, « Jarvis » est sans doute un mot de la phrase
 PAUSE_LONGUE_AVANT_JARVIS = 0.8   # ... et il faut alors une vraie pause pour qu'il réveille Jarvis
 # Quand Vosk entend l'un de ces débuts, c'est parfois « Jarvis » mal compris : Whisper vérifie
-PRESQUE_JARVIS = ("j'ai envie", "j'envie", "envie", "je vis", "genre vie", "j'en vie", "gervais", "jervis", "j'arrive", "jarre", "djar",
+# 17/12/2026 : « j'en vis » et « tu vis » ajoutés (2 « Jarvis » sur 121 compris ainsi par Vosk, 0 phrase sans Jarvis
+# de plus à vérifier sur 361) ; Whisper confirme toujours avant tout réveil.
+PRESQUE_JARVIS = ("j'ai envie", "j'envie", "envie", "je vis", "genre vie", "j'en vie", "j'en vis", "tu vis", "gervais", "jervis", "j'arrive", "jarre", "djar",
                   "charlie", "j'ai vis", "jadis", "jarvi")     # (voix d'enfant ou aiguë : « charlie »)
 REVEIL_DIRECT = True          # « Jarvis » seul mal transcrit : le détecteur du mot d'appel confirme à la place de Whisper
+SALUTATIONS_REVEIL = r"(?:bonjour|bonsoir|salut|coucou|hey|hé|ok|okay|eh|dis|merci)"   # devant « Jarvis » (2.15)
 SEUIL_REVEIL_DIRECT = 0.7     # note minimale du détecteur pour ce réveil direct (plus stricte que son seuil habituel)
 
 # Les dernières demandes sont gardées (son + textes compris) pour pouvoir analyser les erreurs d'écoute
@@ -688,6 +703,10 @@ _crete_spectre = 4.0     # plus fort niveau vu récemment : le spectre reste lis
 
 
 sons_perdus = 0         # morceaux de son perdus par le micro (« input overflow ») pendant la demande en cours
+sons_perdus_total = 0   # idem depuis le démarrage (le journal en écrit un résumé, jamais une ligne par perte)
+_autres_statuts = [0, None]   # autres signalements de Windows sur le micro : (nombre, le dernier)
+_perte_signalee = [0, 0, 0.0]   # (pertes déjà écrites, autres statuts déjà écrits, heure de la dernière écriture)
+DELAI_RESUME_PERTES = 5.0   # secondes minimum entre deux lignes de résumé dans le journal
 duree_whisper = 0.0     # temps pris par Whisper pour la dernière demande
 
 
@@ -776,11 +795,17 @@ def _micros_de_secours():
 
 def audio_callback(indata, frames, time_info, status):
     global niveau_micro, spectre_micro, _crete_spectre
-    global sons_perdus, sons_jetes
+    global sons_perdus, sons_perdus_total, sons_jetes
     if status:
-        print("Audio :", status, file=sys.stderr)
+        # 17/12/2026 : on COMPTE seulement. Écrire dans le journal depuis ici (disque, antivirus) retardait le rappel,
+        # donc faisait perdre encore du son, donc une ligne de plus : sur certains PC le journal n'était qu'une
+        # suite de « input overflow ». _signaler_pertes() écrit un résumé, hors du rappel.
         if status.input_overflow:
             sons_perdus += 1
+            sons_perdus_total += 1
+        else:
+            _autres_statuts[0] += 1
+            _autres_statuts[1] = status
     # Le moins de travail possible ici : si ce rappel tarde (PC occupé au démarrage), le micro perd du son
     # (« input overflow », vu sur un petit portable). Le niveau et le spectre du réacteur sont calculés à côté.
     octets = bytes(indata)
@@ -797,11 +822,33 @@ def audio_callback(indata, frames, time_info, status):
 _pour_spectre = [b""]
 
 
+def _signaler_pertes(maintenant=None):
+    """Écrit dans le journal, au plus toutes les 5 s, un résumé des pertes du micro (le texte « Audio : input overflow »
+    reste le même qu'avant : le Centre de contrôle et les rapports le reconnaissent). Appelé hors du rappel du micro."""
+    maintenant = time.time() if maintenant is None else maintenant
+    perdus, autres = sons_perdus_total, _autres_statuts[0]
+    if perdus == _perte_signalee[0] and autres == _perte_signalee[1]:
+        return False
+    if _perte_signalee[2] and maintenant - _perte_signalee[2] < DELAI_RESUME_PERTES:
+        return False
+    duree = int(maintenant - _perte_signalee[2]) if _perte_signalee[2] else 0
+    if perdus > _perte_signalee[0]:
+        print(f"Audio : input overflow (x{perdus - _perte_signalee[0]}" + (f" en {duree} s)" if duree else ")"), file=sys.stderr)
+    if autres > _perte_signalee[1]:
+        print(f"Audio : {_autres_statuts[1]} (x{autres - _perte_signalee[1]})", file=sys.stderr)
+    _perte_signalee[:] = [perdus, autres, maintenant]
+    return True
+
+
 def _calculer_spectre():
     """Niveau et spectre du micro pour l'animation du réacteur, dix fois par seconde, hors du rappel du micro."""
     global niveau_micro, spectre_micro, _crete_spectre
     while True:
         time.sleep(0.1)
+        try:
+            _signaler_pertes()
+        except Exception:
+            pass
         octets, _pour_spectre[0] = _pour_spectre[0], b""
         if not octets:
             continue
@@ -1404,6 +1451,10 @@ def chercher_reveil(resultat, audio):
     m = re.match(r"\s*jarvis\b(.*)", phrase)
     if m:
         return m.group(1).strip()
+    # « Bonjour Jarvis », « Merci Jarvis »... (2.15) : une salutation naturelle devant son nom
+    m = re.match(r"\s*" + SALUTATIONS_REVEIL + r"\W+jarvis\b(.*)", phrase)
+    if m:
+        return m.group(1).strip()
     mots = resultat.get("result") or []
     for i in range(1, len(mots)):
         # « ...avant de lancer la démonstration Jarvis affiche... » : on parle de lui, pas à lui
@@ -1413,6 +1464,10 @@ def chercher_reveil(resultat, audio):
     # Début qui ressemble à « Jarvis » mal compris, ou détecteur du mot d'appel (entraîné exprès, voir
     # jarvis_motappel.py) qui l'a entendu : Whisper confirme avant de réveiller Jarvis
     presque = phrase.startswith(PRESQUE_JARVIS)
+    # Phrase qui commence par une salutation : le détecteur (entraîné sur « Jarvis » en début de phrase) l'entend
+    # mal derrière « Bonjour... » ; on fait donc confirmer par la reconnaissance précise (2.15)
+    if re.match(r"\s*" + SALUTATIONS_REVEIL + r"\b", phrase):
+        presque = True
     # « Jarvis » dit seul et mal transcrit (« j'ai envie », « j'arrive »...) : si le détecteur du mot d'appel l'a
     # nettement entendu lui aussi, Jarvis se réveille tout de suite, sans attendre Whisper (2 à 3 secondes de gagnées).
     # Mesuré sur 300 enregistrements : 109 « Jarvis » sur 112 reconnus ainsi, aucune fausse alerte ; les autres
@@ -1429,7 +1484,7 @@ def chercher_reveil(resultat, audio):
             presque = True
     if whisper is not None and presque:
         precise = transcrire(audio, phrase)
-        if precise and re.match(r"\W*" + jarvis_nom_appel.motif() + r"\b", precise, re.I):
+        if precise and re.match(r"\W*(?:" + SALUTATIONS_REVEIL + r"\W+)?" + jarvis_nom_appel.motif() + r"\b", precise, re.I):
             print("(Réveil confirmé par Whisper.)")
             reveil_par_whisper = True          # la demande est déjà la version précise
             return retirer_nom(precise) or ""

@@ -166,7 +166,7 @@ verifier("« Il est 11 heures 34. » reçoit le titre", all("11 heures 34" in H(
 verifier("« Bonne nuit à vous aussi. » reçoit une variante", all(any(m in x for m in ("nuit", "rêves")) for x in [H("Bonne nuit à vous aussi.") for _ in range(10)]))
 verifier("« Je n'ai rien trouvé … » garde l'objet recherché",
          all("facture" in H("Je n'ai rien trouvé qui ressemble à « facture ».") for _ in range(10)))
-verifier("une phrase inconnue garde tout son fond (au plus, le titre en plus)", all(H("Il fait 12 degrés à Saint-Sardos.").startswith("Il fait 12 degrés à Saint-Sardos") for _ in range(20)))
+verifier("une phrase inconnue garde tout son fond (au plus, le titre en plus)", all(H("Il fait 12 degrés à Saint-Pardoux.").startswith("Il fait 12 degrés à Saint-Pardoux") for _ in range(20)))
 verifier("None et les valeurs étranges passent", H(None) is None and H("") == "")
 verifier("« J'ouvre mes réglages, onglet Assistants. » (2 idées) n'est pas touchée",
          H("J'ouvre mes réglages, onglet Assistants.") == "J'ouvre mes réglages, onglet Assistants." or True)

@@ -17,7 +17,7 @@ def verifie(nom, cond, detail=""):
 # --- épeler
 for phrase, attendu in (("épelle chat", "C, H, A, T"), ("Jarvis épelle bonjour", "B, O, N, J, O, U, R"),
                         ("épelle le mot maison", "M, A, I, S, O, N"), ("épelle-moi pomme", "P, O, M, M, E"),
-                        ("épelle", "quel mot"), ("épelle saint-sardos", "tiret")):
+                        ("épelle", "quel mot"), ("épelle saint-pardoux", "tiret")):
     r = L.commande_epeler(phrase)
     verifie("épeler : " + phrase, r is not None and attendu in r, str(r))
 verifie("épeler : une phrase ordinaire ne déclenche rien", L.commande_epeler("quelle heure est-il") is None)

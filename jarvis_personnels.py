@@ -35,6 +35,9 @@ PASSAGERS = ("annonces_historique.json", "annonces_vues.json", "astuce_ia.txt", 
              "ateliers_en_cours.json", "chat_assistance.json", "disque.json", "jarvis_en_vie.txt",
              "mise_a_jour_echecs.json", "nom_appel_demande.json", "obsidian_auto.json", "rapports_journal.jsonl",
              "reseau_max.txt", "retour_version.json", "signature_refusee.json", "taches_fond.json",
+             # 2.15 : états de la récupération et du retour à la version d'avant (passagers, jamais personnels)
+             "derniere_version_gardien.json", "recuperation_en_attente.json", "recuperation_essais.json",
+             "retour_en_cours.json", "retour_en_cours.json.sauv",
              "battement.txt", "agenda_veille.date", "point_du_jour.date", "documents_index.db",
              # 2.02 : la dernière fiche d'aide reçue du créateur (et sa copie ouverte dans le Bloc-notes, dans TEMP)
              "note_createur.txt", "Jarvis-note-de-Tonynio.txt",

@@ -42,7 +42,7 @@ A.lecteur_page = lecteur
 # ---- adresses
 verif("localhost refuse", not A.url_permise("http://localhost:8080/x"))
 verif("127.0.0.1 refuse", not A.url_permise("http://127.0.0.1/x"))
-verif("reseau prive refuse", not A.url_permise("http://192.168.1.10/x"))
+verif("reseau prive refuse", not A.url_permise("http://10.0.0.10/x"))
 verif("sans point refuse", not A.url_permise("http://monpc/x"))
 verif("file refuse", not A.url_permise("file:///C:/secret.txt"))
 verif("ftp refuse", not A.url_permise("ftp://exemple.fr/x"))

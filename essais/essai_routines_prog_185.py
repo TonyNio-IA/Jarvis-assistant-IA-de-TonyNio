@@ -33,7 +33,7 @@ def ts(j, h, m=0, s=0):
     return datetime.datetime(2026, 12, j, h, m, s).timestamp()      # 7 = lundi, 12 = samedi
 
 
-for p in ("Tony", "Elodie"):
+for p in ("Tony", "Elise"):
     R._garder(p, "matin", ["quelle heure est-il"])
     R._garder(p, "soiree", ["quelle heure est-il", "quel temps fait-il"])
     R._garder(p, "travail", ["quelle heure est-il"])
@@ -84,7 +84,7 @@ verif("rien d'enregistre", not P.taches("Tony"))
 
 P.regler_actif(True, "Tony")
 verif("actif apres reglage", P.actif("Tony") and P.ACTIF_AFFICHE)
-verif("autre profil toujours eteint", not P.actif("Elodie"))
+verif("autre profil toujours eteint", not P.actif("Elise"))
 r = P.commande("programme la routine du matin à 7 h 30 tous les jours")
 verif("relecture", r and "matin" in r and "7 heures 30" in r and "tous les jours" in r and "oui" in r, r)
 verif("pas encore enregistre", not P.taches("Tony"))
@@ -94,7 +94,7 @@ P.commande("programme la routine du matin à 7 h 30 tous les jours")
 r = P.commande("oui")
 verif("oui enregistre", r and "C'est noté" in r and "matin" in P.taches("Tony"), r)
 verif("enregistre juste", P.taches("Tony")["matin"]["heure"] == "07:30" and P.taches("Tony")["matin"]["jours"] == list(range(7)))
-verif("pas chez Elodie", not P.taches("Elodie"))
+verif("pas chez Elise", not P.taches("Elise"))
 r = P.commande("quelles routines sont programmées ?")
 verif("liste", r and "matin" in r and "7 heures 30" in r, r)
 r = P.commande("lance la routine soirée en semaine à 19 h")

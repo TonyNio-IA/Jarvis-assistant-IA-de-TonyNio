@@ -14,12 +14,15 @@ Il n'utilise aucun autre programme de Jarvis : il doit marcher même si l'un d'e
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import sys
+import threading
 import time
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
@@ -39,6 +42,16 @@ RETOUR = "retour_version.json"       # dit à Jarvis quelle version ne démarrai
 ARRET_RAPIDE = 120           # un arrêt en moins de 2 minutes, juste après une mise à jour, compte comme « ne démarre pas »
 ARRETS_AVANT_RETOUR = 3
 VALIDEE_APRES = 600          # 10 minutes sans arrêt : la nouvelle version est bonne, la copie d'avant est effacée
+
+# --- 17/12/2026 : copie de sécurité absente ou inutilisable -> récupération sur la publication officielle signée ---
+RECUPEREE = "version_recuperee"                # copie refaite d'après la publication officielle (jarvis_recuperation.py)
+RECUP = "recuperation_en_attente.json"         # mise à jour récente SANS copie utilisable : {"avant", "apres", "quand"}
+RECUP_ESSAIS = "recuperation_essais.json"      # limite les téléchargements (jamais de boucle sur GitHub)
+VERSION_VUE = "derniere_version_gardien.json"  # la version installée vue par le gardien au dernier démarrage
+SUIVI_MAJ = "mise_a_jour.json"                 # écrit par jarvis_maj au lancement d'une mise à jour : {"depuis", "vers"...}
+RECUP_PAR_JOUR = 6
+RECUP_ENTRE_ESSAIS = 600                       # secondes entre deux téléchargements
+RECUP_ATTENTE_RETOUR = 150                     # secondes qu'on attend un téléchargement en cours avant le retour
 
 
 # --- 15/12/2026 : les modules Python de la version d'avant ------------------------------------------------------------
@@ -231,6 +244,21 @@ def version_installee(dossier=None):
         return ""
 
 
+def version_sure(dossier=None):
+    """Comme version_installee, mais lève OSError si jarvis_claude.py est INACCESSIBLE (verrouillé, illisible) : un
+    fichier inaccessible n'est ni « absent » ni « sans numéro de version » (17/12/2026)."""
+    derniere = None
+    for _ in range(3):
+        try:
+            with open(os.path.join(dossier or DOSSIER, "jarvis_claude.py"), encoding="utf-8", errors="replace") as f:
+                trouve = re.search(r'(?m)^VERSION\s*=\s*"([^"]+)"', f.read(200_000))
+            return trouve.group(1) if trouve else ""
+        except OSError as erreur:
+            derniere = erreur
+            time.sleep(0.2)
+    raise derniere
+
+
 # ---------- Jarvis figé ----------
 
 def age_du_battement(debut, maintenant=None):
@@ -257,6 +285,40 @@ def est_fige(debut, repit, blocages, maintenant=None):
 
 # ---------- Retour à la version d'avant ----------
 
+def _nombres(version):
+    """Les nombres d'un numéro de version, sans zéros inutiles à la fin : 2.15.0 et 2.15 sont la même version."""
+    n = [int(x) for x in re.findall(r"\d+", str(version or ""))]
+    while n and n[-1] == 0:
+        n.pop()
+    return tuple(n)
+
+
+def _lire_json(nom):
+    try:
+        with open(chemin(nom), encoding="utf-8") as f:
+            infos = json.load(f)
+        return infos if isinstance(infos, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _ecrire_json(nom, contenu):
+    try:
+        with open(chemin(nom), "w", encoding="utf-8") as f:
+            json.dump(contenu, f, ensure_ascii=False)
+        return True
+    except OSError:
+        return False
+
+
+def _supprimer(nom):
+    try:
+        os.remove(chemin(nom))
+        return True
+    except OSError:
+        return False
+
+
 def sauvegarde_en_attente():
     """Les informations de la copie faite avant la dernière mise à jour, ou None s'il n'y en a pas (ou plus)."""
     try:
@@ -267,52 +329,694 @@ def sauvegarde_en_attente():
         return None
 
 
+def _sha(fichier):
+    h = hashlib.sha256()
+    with open(fichier, "rb") as f:
+        for bloc in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloc)
+    return h.hexdigest()
+
+
+def _version_d_avant(nouvelle):
+    """La version d'où l'on vient pour la version installée, si le gardien le sait de façon sûre."""
+    suivi = _lire_json(SUIVI_MAJ)
+    if suivi and _nombres(suivi.get("vers")) == _nombres(nouvelle) and _nombres(suivi.get("depuis")):
+        return str(suivi["depuis"])
+    vue = _lire_json(VERSION_VUE) or {}
+    if _nombres(vue.get("version")) == _nombres(nouvelle) and _nombres(vue.get("precedente")):
+        return str(vue["precedente"])
+    return None
+
+
+def integrite_copie(source, infos):
+    """None si la copie est intègre, sinon la raison. Chaque programme doit exister, être lisible, non vide et se
+    compiler (un fichier tronqué ou remplacé par du texte quelconque ne passe pas) ; quand la copie porte des empreintes
+    SHA-256, la liste des fichiers et chaque empreinte doivent correspondre exactement. Les copies faites avant le
+    17/12/2026 n'ont pas d'empreintes : elles ne sont contrôlées que par le nombre de fichiers et la compilation."""
+    try:
+        fichiers = sorted(n for n in os.listdir(source) if n.startswith("jarvis_") and n.endswith(".py"))
+    except OSError as e:
+        return f"dossier illisible ({type(e).__name__})"
+    try:
+        attendus = int(infos.get("fichiers") or 1)
+    except (TypeError, ValueError):
+        return "nombre de fichiers illisible"
+    if len(fichiers) < attendus:
+        return "fichiers manquants"
+    if "jarvis_reacteur.py" not in fichiers or "jarvis_gardien.py" not in fichiers:
+        return "réacteur ou gardien absent"
+    empreintes = infos.get("empreintes")
+    if empreintes is not None:
+        if (not isinstance(empreintes, dict) or sorted(empreintes) != fichiers
+                or not all(isinstance(v, str) for v in empreintes.values())):
+            return "liste des fichiers différente de celle des empreintes"
+    for nom in fichiers:
+        chemin_ = os.path.join(source, nom)
+        try:
+            if empreintes is not None and _sha(chemin_).lower() != empreintes[nom].lower():
+                return f"{nom} différent de l'original (empreinte)"
+            with open(chemin_, "rb") as f:
+                contenu = f.read()
+            if not contenu.strip():
+                return f"{nom} vide"
+            compile(contenu, nom, "exec")
+        except (OSError, SyntaxError, ValueError, MemoryError) as e:
+            return f"{nom} illisible ou tronqué ({type(e).__name__})"
+    return None
+
+
+def _copie_de(nom):
+    """(infos, dossier) si la copie « nom » peut servir au retour, sinon None. Une copie ne sert que si elle est
+    intègre (empreintes SHA-256, compilation), d'une version PLUS ANCIENNE que celle installée, annonce le numéro que
+    ses fichiers portent vraiment, et a été faite POUR la version installée (« vers » : texte égal à la version
+    installée ; absent, dans une très vieille copie, il faut que le gardien sache d'où l'on vient et que ce soit cette
+    version). 17/12/2026 : une copie d'une autre mise à jour ne ramène jamais vers une mauvaise version."""
+    source = chemin(nom)
+    try:
+        with open(os.path.join(source, "version.json"), encoding="utf-8") as f:
+            infos = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(infos, dict) or not infos.get("version") or not isinstance(infos["version"], str):
+        return None
+    ancienne, nouvelle = version_installee(source), version_installee()
+    if not ancienne or not nouvelle or _nombres(ancienne) >= _nombres(nouvelle):
+        return None
+    if _nombres(infos["version"]) != _nombres(ancienne):
+        return None                                            # version.json ne dit pas ce que contiennent les fichiers
+    vers = infos.get("vers")
+    if vers in (None, ""):
+        origine = _version_d_avant(nouvelle)                   # très vieille copie sans « vers » : il faut une preuve
+        if not origine or _nombres(origine) != _nombres(ancienne):
+            return None
+    elif not isinstance(vers, str) or _nombres(vers) != _nombres(nouvelle):
+        return None                                            # faite pour une autre mise à jour, ou illisible
+    if integrite_copie(source, infos) is not None:
+        return None
+    return infos, source
+
+
+def copie_utilisable():
+    return _copie_de(PRECEDENT) or _copie_de(RECUPEREE)
+
+
+def recuperation_en_attente():
+    """Le marqueur « mise à jour récente sans copie utilisable », s'il concerne bien la version installée."""
+    infos = _lire_json(RECUP)
+    if not infos:
+        return None
+    nouvelle = version_installee()
+    if not nouvelle:
+        return infos                                           # numéro illisible : « inaccessible » n'est pas « périmé »
+    if (not _nombres(infos.get("avant")) or _nombres(infos.get("apres")) != _nombres(nouvelle)
+            or _nombres(infos["avant"]) >= _nombres(nouvelle)):
+        _supprimer(RECUP)                                      # marqueur d'une autre version : périmé
+        return None
+    return infos
+
+
+def mise_a_jour_en_attente():
+    """Une mise à jour récente attend sa validation (10 minutes) : avec copie locale, ou avec le marqueur seul."""
+    return sauvegarde_en_attente() or recuperation_en_attente()
+
+
+def preparer_recuperation():
+    """Au démarrage du gardien : si une mise à jour vient d'avoir lieu et qu'aucune copie ne peut servir au retour,
+    noter de quelle version on vient. Ne fait jamais d'Internet ici, et ne plante jamais le gardien."""
+    try:
+        nouvelle = version_installee()
+        if not nouvelle:
+            return
+        vue = _lire_json(VERSION_VUE) or {}
+        if _nombres(vue.get("version")) != _nombres(nouvelle):
+            _ecrire_json(VERSION_VUE, {"version": nouvelle, "quand": int(time.time()),
+                                       "precedente": vue.get("version") if _nombres(vue.get("version")) else None})
+        if copie_utilisable() or recuperation_en_attente():
+            return
+        avant = None
+        suivi = _lire_json(SUIVI_MAJ)
+        if suivi and _nombres(suivi.get("vers")) == _nombres(nouvelle) and _nombres(suivi.get("depuis")):
+            try:
+                recent = time.time() - float(suivi.get("lance_le") or 0) < 24 * 3600
+            except (TypeError, ValueError):
+                recent = False
+            if recent and _nombres(suivi["depuis"]) < _nombres(nouvelle):
+                avant = str(suivi["depuis"])
+        if not avant and _nombres(vue.get("version")) and _nombres(vue["version"]) < _nombres(nouvelle):
+            avant = str(vue["version"])
+        if avant:
+            _ecrire_json(RECUP, {"avant": avant, "apres": nouvelle, "quand": int(time.time())})
+            noter(f"mise à jour {avant} -> {nouvelle} sans copie de sécurité utilisable : la version {avant} pourra être "
+                  "reprise sur la publication officielle signée si la nouvelle ne démarre pas.")
+    except Exception as erreur:                                # jamais d'incident pour le gardien
+        noter(f"préparation de la récupération impossible : {type(erreur).__name__} {erreur}")
+
+
+_effacement_tente_le = 0.0
+_effacement_signale = False
+
+
+def _lecture_seule(fonction, chemin_, _info):
+    """rmtree : un fichier en lecture seule bloque l'effacement ; on le libère et on réessaie."""
+    try:
+        os.chmod(chemin_, stat.S_IWRITE)
+        fonction(chemin_)
+    except OSError:
+        pass
+
+
 def valider_version():
-    """La nouvelle version tourne bien : la copie de l'ancienne ne sert plus."""
-    if os.path.isdir(chemin(PRECEDENT)):
-        shutil.rmtree(chemin(PRECEDENT), ignore_errors=True)
-        noter("la version installée tourne bien : copie de la version d'avant effacée.")
+    """La nouvelle version tourne bien : la copie de l'ancienne ne sert plus. Renvoie True seulement si tout ce qui devait
+    disparaître a VRAIMENT disparu (17/12/2026 : avant, le journal annonçait l'effacement même quand il avait échoué, et
+    le gardien réessayait toutes les 5 secondes)."""
+    global _effacement_tente_le, _effacement_signale
+    if any(os.path.exists(chemin(n)) for n in (RETOUR_EN_COURS, RETOUR_SAUV, RETOUR_ANCIEN, RETOUR_NOUVEAU)):
+        return False                                       # les copies servent peut-être encore à réparer un retour
+    dossiers = [chemin(n) for n in (PRECEDENT, RECUPEREE) if os.path.isdir(chemin(n))]
+    marqueur = os.path.isfile(chemin(RECUP))
+    if not dossiers and not marqueur:
+        return False
+    if time.time() - _effacement_tente_le < 60:            # au plus un essai par minute
+        return False
+    _effacement_tente_le = time.time()
+    for dossier in dossiers:
+        shutil.rmtree(dossier, onerror=_lecture_seule)
+    if marqueur:
+        _supprimer(RECUP)
+    if any(os.path.isdir(d) for d in dossiers) or os.path.isfile(chemin(RECUP)):
+        if not _effacement_signale:                        # une seule ligne dans le journal, pas une toutes les minutes
+            _effacement_signale = True
+            noter("la version installée tourne bien, mais la copie de la version d'avant n'a pas pu être effacée "
+                  "(nouvel essai chaque minute).")
+        return False
+    _effacement_signale = False
+    noter("la version installée tourne bien : copie de la version d'avant effacée.")
+    return True
+
+
+# ---------- récupération sur la publication officielle ----------
+_recup = {"fil": None}
+
+
+def _essai_autorise():
+    """Au plus RECUP_PAR_JOUR téléchargements par jour, espacés d'au moins RECUP_ENTRE_ESSAIS secondes."""
+    e = _lire_json(RECUP_ESSAIS) or {}
+    jour = time.strftime("%Y%m%d")
+    n = e.get("n", 0) if e.get("jour") == jour else 0
+    try:
+        dernier = float(e.get("dernier") or 0)
+    except (TypeError, ValueError):
+        dernier = 0
+    if not isinstance(n, int) or n >= RECUP_PAR_JOUR or time.time() - dernier < RECUP_ENTRE_ESSAIS:
+        return False
+    _ecrire_json(RECUP_ESSAIS, {"jour": jour, "n": n + 1, "dernier": time.time()})
+    return True
+
+
+def lancer_recuperation():
+    """Au premier arrêt rapide d'une mise à jour sans copie utilisable : refait la copie en arrière-plan (le téléchargement
+    ne retarde jamais la relance de Jarvis)."""
+    marqueur = recuperation_en_attente()
+    fil = _recup.get("fil")
+    if not marqueur or not version_installee() or copie_utilisable() or (fil is not None and fil.is_alive()):
+        return
+    if not _essai_autorise():
+        return
+    avant, apres = str(marqueur["avant"]), str(marqueur["apres"])
+
+    def travail():
+        try:
+            import jarvis_recuperation as R
+        except Exception as erreur:                       # module absent ou cassé : on continue comme avant
+            noter(f"récupération de la version {avant} impossible : module illisible ({type(erreur).__name__}).")
+            return
+        try:
+            r = R.recuperer(avant, chemin(RECUPEREE), apres=apres)
+            noter(f"version {avant} reprise sur la publication officielle signée : {r['fichiers']} programmes "
+                  f"vérifiés (signature, empreintes, numéro de version).")
+        except R.Echec as erreur:
+            noter(f"version {avant} non récupérée ({erreur.genre}) : {erreur.detail}")
+        except Exception as erreur:
+            noter(f"version {avant} non récupérée : {type(erreur).__name__} {erreur}")
+
+    fil = threading.Thread(target=travail, daemon=True)
+    _recup["fil"] = fil
+    fil.start()
+
+
+def _copie_pour_retour():
+    """La copie à utiliser pour le retour : celle de jarvis_maj, sinon celle reprise sur la publication officielle (on
+    attend au plus RECUP_ATTENTE_RETOUR secondes un téléchargement déjà commencé)."""
+    trouvee = copie_utilisable()
+    if trouvee:
+        return trouvee
+    if not recuperation_en_attente():
+        return None
+    lancer_recuperation()
+    fil = _recup.get("fil")
+    if fil is not None:
+        fil.join(timeout=RECUP_ATTENTE_RETOUR)
+    return copie_utilisable()
+
+
+RETOUR_EN_COURS = "retour_en_cours.json"       # le retour a commencé à remplacer des fichiers (voir _remplacer_fichiers)
+RETOUR_SAUV = RETOUR_EN_COURS + ".sauv"        # double du marqueur, écrit AVANT lui (le marqueur peut être abîmé ou verrouillé)
+RETOUR_ANCIEN = "retour_ancien"                # les fichiers d'avant le retour, de quoi tout remettre tel quel
+RETOUR_NOUVEAU = "retour_nouveau"              # les fichiers à poser, déjà vérifiés
+RETOUR_ATTENTE_S = float(os.environ.get("JARVIS_GARDIEN_REPRISE_S", "30"))   # entre deux essais de remise en état
+PORT_GARDIEN = int(os.environ.get("JARVIS_GARDIEN_PORT", "47822"))           # (changé seulement par les essais)
+_retour_signale = {"ok": False}
+
+
+def _nettoyer_retour():
+    shutil.rmtree(chemin(RETOUR_ANCIEN), ignore_errors=True)
+    shutil.rmtree(chemin(RETOUR_NOUVEAU), ignore_errors=True)
+    for nom in (RETOUR_SAUV, RETOUR_SAUV + ".tmp", RETOUR_EN_COURS + ".tmp"):
+        _supprimer(nom)
+    _supprimer(RETOUR_EN_COURS)                            # le marqueur part EN DERNIER
+    if os.path.exists(chemin(RETOUR_EN_COURS)):
+        _retour_signale["traite"] = True                   # il reste (verrouillé) : ce processus a déjà tout remis en ordre
+
+
+INACCESSIBLE = "<inaccessible>"
+
+
+def _sha_ou_none(fichier):
+    """Empreinte du fichier ; None s'il n'existe pas ; INACCESSIBLE s'il existe mais ne peut pas être lu (verrouillé...)."""
+    try:
+        return _sha(fichier)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return INACCESSIBLE
+
+
+def _ecrire_json_atomique(nom, contenu):
+    """Écrit à côté puis remplace d'un seul geste : jamais de fichier à moitié écrit."""
+    provisoire = chemin(nom) + ".tmp"
+    try:
+        with open(provisoire, "w", encoding="utf-8") as f:
+            json.dump(contenu, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(provisoire, chemin(nom))
+        return True
+    except OSError:
+        try:
+            os.remove(provisoire)
+        except OSError:
+            pass
+        return False
+
+
+def _ecrire_marqueur(marque):
+    ok = _ecrire_json_atomique(RETOUR_SAUV, marque) and _ecrire_json_atomique(RETOUR_EN_COURS, marque)
+    if ok:
+        _retour_signale["traite"] = False
+    return ok
+
+
+def _marque_valide(m):
+    try:
+        return (isinstance(m, dict) and isinstance(m.get("cible"), dict) and bool(m["cible"])
+                and isinstance(m.get("ancien"), dict) and isinstance(m.get("remplaces"), list)
+                and isinstance(m.get("nouveaux"), list)
+                and all(isinstance(k, str) and isinstance(v, str) for k, v in list(m["cible"].items()) + list(m["ancien"].items()))
+                and all(isinstance(n, str) and os.path.basename(n) == n for n in m["remplaces"] + m["nouveaux"] + list(m["cible"])))
+    except Exception:
+        return False
+
+
+def _lire_un_marqueur(nom):
+    """('absent'|'ok'|'illisible'|'abime', contenu). « illisible » = le fichier existe mais on n'y accède pas (verrouillé) ;
+    « abime » = lu mais vide, tronqué ou incohérent. Jamais confondus avec « absent »."""
+    for _ in range(3):
+        try:
+            with open(chemin(nom), encoding="utf-8") as f:
+                brut = f.read()
+        except FileNotFoundError:
+            return "absent", None
+        except OSError:
+            time.sleep(0.2)
+            continue
+        try:
+            infos = json.loads(brut)
+        except ValueError:
+            return "abime", None
+        return ("ok", infos) if _marque_valide(infos) else ("abime", None)
+    return "illisible", None
+
+
+def _lire_marqueur():
+    statut, marque = _lire_un_marqueur(RETOUR_EN_COURS)
+    if statut == "ok":
+        return statut, marque
+    statut2, sauv = _lire_un_marqueur(RETOUR_SAUV)
+    if statut2 == "ok":
+        return "ok", sauv                                  # le double remplace un marqueur absent, abîmé ou verrouillé
+    if statut == "absent" and statut2 == "absent":
+        return "absent", None
+    if "illisible" in (statut, statut2):
+        return "illisible", None
+    return "abime", None
+
+
+def _marque_reconstruite():
+    """Marqueur abîmé : on le refait à partir des copies conservées (l'état d'avant dans retour_ancien, la version visée
+    dans la copie de sécurité), vérifiées par empreintes. None s'il n'y a rien pour le refaire."""
+    ancien_dossier = chemin(RETOUR_ANCIEN)
+
+    def noms(dossier):
+        try:
+            return sorted(n for n in os.listdir(dossier) if n.startswith("jarvis_") and n.endswith(".py"))
+        except (FileNotFoundError, NotADirectoryError):
+            return []                                      # dossier réellement absent : pas de données de réparation
+        except OSError:
+            raise                                          # dossier présent mais inaccessible : ce n'est PAS une absence
+
+    def empreinte(fichier):
+        try:
+            return _sha(fichier)
+        except FileNotFoundError:
+            return None                                    # fichier réellement disparu
+        # tout autre OSError (verrou, accès refusé...) remonte : donnée présente mais inaccessible pour l'instant
+
+    try:
+        ancien = {}
+        for n in noms(ancien_dossier):
+            h = empreinte(os.path.join(ancien_dossier, n))
+            if h is not None:
+                ancien[n] = h
+    except OSError:
+        return INACCESSIBLE
+    premier = None
+    for source in (PRECEDENT, RECUPEREE):                  # (retour_nouveau se vide au fil des remplacements : il ne peut pas servir)
+        try:
+            cibles = noms(chemin(source))
+        except OSError:
+            return INACCESSIBLE
+        if not cibles or not set(ancien) <= set(cibles):
+            continue                                       # une copie qui ne couvre pas tous les fichiers remplacés ne dit pas la cible
+        try:
+            cible = {n: h for n, h in ((n, empreinte(os.path.join(chemin(source), n))) for n in cibles) if h is not None}
+        except OSError:
+            return INACCESSIBLE                            # copie de la version visée présente mais verrouillée : on attend
+        ordre = [n for n in cibles if n != "jarvis_gardien.py"] + [n for n in cibles if n == "jarvis_gardien.py"]
+        marque = {"remplaces": [n for n in ordre if n in ancien], "nouveaux": [n for n in ordre if n not in ancien],
+                  "cible": cible, "ancien": dict(ancien), "ordre": ordre, "source": source, "reconstruite": True,
+                  "revenue": version_installee(chemin(source)) or None, "retour_precedent": None}
+        if _etat_retour(marque) in ("complet", "initial"):
+            return marque
+        premier = premier or marque
+    if premier is None and ancien:                         # plus de copie de la version visée : on peut encore tout remettre comme avant
+        premier = {"remplaces": sorted(ancien), "nouveaux": [], "cible": {}, "ancien": dict(ancien), "ordre": sorted(ancien),
+                   "source": PRECEDENT, "reconstruite": True, "revenue": None, "retour_precedent": None}
+    return premier
+
+
+def _etat_retour(marque):
+    """« complet » : tous les fichiers du retour sont ceux de la version visée ; « initial » : tous ceux d'avant le retour
+    (et rien de plus) ; « melange » sinon. Les empreintes du marqueur font foi, pas le nombre de fichiers."""
+    cible, ancien = marque.get("cible") or {}, marque.get("ancien") or {}
+    if cible and all(_sha_ou_none(chemin(n)) == cible[n] for n in cible):
+        return "complet"
+    if (ancien and all(_sha_ou_none(chemin(n)) == ancien[n] for n in ancien)
+            and all(_sha_ou_none(chemin(n)) is None for n in marque.get("nouveaux", []))):
+        return "initial"
+    return "melange"
+
+
+def _poser(source, nom):
+    """Copie source -> chemin(nom) en deux temps (copie à côté, puis remplacement d'un seul geste)."""
+    provisoire = chemin(nom) + ".retour"
+    shutil.copy2(source, provisoire)
+    try:
+        os.replace(provisoire, chemin(nom))
+    finally:
+        if os.path.exists(provisoire):
+            try:
+                os.remove(provisoire)
+            except OSError:
+                pass
+
+
+def _annuler(marque):
+    """Remet les fichiers dans l'état d'AVANT le retour (empreintes vérifiées). True si c'est fait."""
+    ancien_dossier, ancien = chemin(RETOUR_ANCIEN), marque.get("ancien") or {}
+    for nom in marque.get("remplaces", []):
+        if _sha_ou_none(chemin(nom)) == ancien.get(nom):
+            continue
+        source = os.path.join(ancien_dossier, nom)
+        try:
+            if ancien.get(nom) and _sha(source) != ancien[nom]:
+                return False                                   # la sauvegarde de l'état d'avant est abîmée : on n'y touche pas
+            _poser(source, nom)
+        except OSError:
+            return False
+    for nom in marque.get("nouveaux", []):
+        try:
+            os.remove(chemin(nom))
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return False
+    precedent = marque.get("retour_precedent")
+    try:
+        if precedent is None:
+            _supprimer(RETOUR)
+        else:
+            with open(chemin(RETOUR), "w", encoding="utf-8") as f:
+                f.write(precedent)
+    except OSError:
+        return False
+    return _etat_retour(marque) == "initial"
+
+
+def _completer(marque):
+    """Achève le retour (l'autre sens) quand la remise à l'état d'avant est impossible. True si tout est posé."""
+    cible = marque.get("cible") or {}
+    if not cible:
+        return False
+    for nom, empreinte in cible.items():
+        if _sha_ou_none(chemin(nom)) == empreinte:
+            continue
+        for dossier in (chemin(RETOUR_NOUVEAU), chemin(marque.get("source") or PRECEDENT)):
+            candidat = os.path.join(dossier, nom)
+            if _sha_ou_none(candidat) == empreinte:
+                try:
+                    _poser(candidat, nom)
+                except OSError:
+                    return False
+                break
+        else:
+            return False
+    return _etat_retour(marque) == "complet"
+
+
+def annuler_retour(marque=None):
+    marque = marque or _lire_json(RETOUR_EN_COURS)
+    if not marque:
+        return True
+    ok = _annuler(marque)
+    if ok:
+        _nettoyer_retour()
+    return ok
+
+
+def _finaliser_retour(marque):
+    """Ce qui suit un retour réussi (reprenable : le marqueur n'est effacé qu'à la fin)."""
+    source = chemin(marque.get("source") or PRECEDENT)
+    _supprimer("mise_a_jour.json")                         # le bilan « la mise à jour n'a pas abouti » serait en trop
+    if os.path.isfile(os.path.join(source, MODULES_AVANT)):       # 15/12/2026 : les modules Python d'avant aussi
+        ok, detail = remettre_modules(chemin("python-env", "Scripts", "python.exe"), os.path.join(source, MODULES_AVANT))
+        noter(("retour à la version d'avant : " if ok else "retour à la version d'avant, ATTENTION : ") + detail)
+    shutil.rmtree(chemin(PRECEDENT), ignore_errors=True)
+    shutil.rmtree(chemin(RECUPEREE), ignore_errors=True)
+    _supprimer(RECUP)
+    _nettoyer_retour()
+
+
+def reparer_retour():
+    """Remet de l'ordre après un retour interrompu (plantage, coupure, erreur). Renvoie True quand plus rien n'est à
+    moitié fait (tout est posé, ou tout est remis comme avant), False si c'est impossible pour l'instant.
+    17/12/2026 : un marqueur ou un fichier INACCESSIBLE (verrouillé, illisible) n'est jamais pris pour une absence : on
+    n'efface rien, on ne décide rien, et Jarvis n'est pas lancé tant que ce n'est pas éclairci. Un marqueur abîmé est
+    refait à partir des copies conservées."""
+    _retour_signale["raison"] = ""
+    statut, marque = _lire_marqueur()
+    if statut == "illisible" and _retour_signale.get("traite"):
+        return True                                        # reste d'un retour que CE processus a déjà réparé (marqueur verrouillé)
+    if statut == "illisible":
+        _retour_signale["raison"] = "Le marqueur du retour est inaccessible (verrouillé ?) : rien n'est effacé ni décidé."
+        return False
+    if statut == "absent":
+        shutil.rmtree(chemin(RETOUR_NOUVEAU), ignore_errors=True)          # préparation abandonnée : rien n'avait été touché
+        shutil.rmtree(chemin(RETOUR_ANCIEN), ignore_errors=True)
+        return True
+    if statut == "abime":
+        marque = _marque_reconstruite()
+        if marque == INACCESSIBLE:
+            _retour_signale["raison"] = ("Le marqueur du retour est abîmé et un fichier de réparation est inaccessible "
+                                         "(verrouillé ?) : rien n'est effacé ni décidé.")
+            return False
+        if marque is None:
+            noter("le marqueur d'un retour interrompu est abîmé et aucune copie ne permet de le refaire : il est ignoré.")
+            _nettoyer_retour()
+            return True
+        noter("le marqueur d'un retour interrompu est abîmé : refait à partir des copies conservées (rien n'a été effacé).")
+    try:
+        installee = version_sure()
+    except OSError as erreur:
+        _retour_signale["raison"] = f"jarvis_claude.py est inaccessible ({type(erreur).__name__}) : rien n'est effacé ni décidé."
+        return False
+    if (installee and not marque.get("reconstruite")
+            and _nombres(installee) not in (_nombres(marque.get("refusee")), _nombres(marque.get("revenue")))):
+        _nettoyer_retour()                                 # marqueur d'un vieux retour (la version a changé depuis) : on n'y touche pas
+        noter("ancien marqueur de retour ignoré (la version installée a changé depuis).")
+        return True
+    ancien_connu = marque.get("ancien") or {}
+    for nom, empreinte in (marque.get("cible") or {}).items():
+        actuel = _sha_ou_none(chemin(nom))
+        if actuel == INACCESSIBLE:
+            _retour_signale["raison"] = f"{nom} est inaccessible (verrouillé ?) : rien n'est effacé ni décidé."
+            return False
+        if actuel is not None and actuel not in (empreinte, ancien_connu.get(nom)):
+            _nettoyer_retour()                             # un fichier a un 3e contenu : changé depuis (mise à jour ultérieure)
+            noter("ancien marqueur de retour ignoré (des fichiers ont été changés depuis).")
+            return True
+    etat = _etat_retour(marque)
+    if etat == "complet":
+        _finaliser_retour(marque)
+        noter(f"retour à la version {marque.get('revenue')} terminé après une interruption : tous les programmes sont ceux de cette version.")
+        return True
+    if _annuler(marque):
+        _nettoyer_retour()
+        noter("un retour à la version d'avant avait été interrompu : tout a été remis comme avant.")
+        return True
+    if _completer(marque):
+        _finaliser_retour(marque)
+        noter(f"un retour à la version {marque.get('revenue')} avait été interrompu : il a été terminé.")
+        return True
+    return False
+
+
+def terminer_retour_interrompu(attendre=True):
+    """Au démarrage et avant chaque lancement : tant qu'un retour est à moitié fait et ne peut être ni annulé ni terminé,
+    JARVIS N'EST PAS LANCÉ (jamais deux versions mélangées) ; nouvel essai toutes les RETOUR_ATTENTE_S secondes (un
+    fichier verrouillé un instant par un antivirus se libère)."""
+    try:
+        if reparer_retour():
+            return True
+    except Exception as erreur:
+        noter(f"remise en état d'un retour interrompu : {type(erreur).__name__} {erreur}")
+    if not attendre:
+        return False
+    essais = 0
+    while True:
+        if essais % max(1, int(600 / max(RETOUR_ATTENTE_S, 1))) == 0:          # une ligne toutes les 10 minutes au plus
+            noter("remise en état incomplète après un retour interrompu : Jarvis n'est pas relancé tant que les "
+                  "fichiers ne sont pas cohérents (nouvel essai toutes les "
+                  f"{int(RETOUR_ATTENTE_S)} secondes). " + (_retour_signale.get("raison") or ""))
+        essais += 1
+        time.sleep(RETOUR_ATTENTE_S)
+        try:
+            if reparer_retour():
+                noter("remise en état terminée : les fichiers sont cohérents, Jarvis est relancé.")
+                return True
+        except Exception as erreur:
+            noter(f"remise en état d'un retour interrompu : {type(erreur).__name__} {erreur}")
+
+
+def _remplacer_fichiers(source, fichiers, nouvelle, ancienne):
+    """Pose les fichiers de « source » dans le dossier de Jarvis de façon transactionnelle : tout est copié et vérifié à
+    côté, l'état d'avant est mis de côté, puis chaque fichier est remplacé ; la moindre erreur remet tout comme avant.
+    jarvis_gardien.py est remplacé EN DERNIER : jusqu'au bout, le gardien du disque est celui qui sait réparer ; une
+    fois remplacé, tous les autres fichiers le sont déjà. Renvoie True si tout est posé et vérifié."""
+    nouveau, ancien_dossier = chemin(RETOUR_NOUVEAU), chemin(RETOUR_ANCIEN)
+    _nettoyer_retour()
+    ordre = [n for n in fichiers if n != "jarvis_gardien.py"] + [n for n in fichiers if n == "jarvis_gardien.py"]
+    existants = [n for n in ordre if os.path.isfile(chemin(n))]
+    cible, ancien = {}, {}
+    try:
+        os.makedirs(nouveau)
+        os.makedirs(ancien_dossier)
+        for nom in ordre:                                  # 1. à côté, et vérifiés contre l'original
+            shutil.copy2(os.path.join(source, nom), os.path.join(nouveau, nom))
+            cible[nom] = _sha(os.path.join(source, nom))
+            if _sha(os.path.join(nouveau, nom)) != cible[nom]:
+                raise OSError(f"{nom} mal copié")
+        for nom in existants:                              # 2. l'état d'avant, de quoi tout remettre
+            shutil.copy2(chemin(nom), os.path.join(ancien_dossier, nom))
+            ancien[nom] = _sha(chemin(nom))
+            if _sha(os.path.join(ancien_dossier, nom)) != ancien[nom]:
+                raise OSError(f"{nom} mal sauvegardé")
+    except OSError as erreur:
+        noter(f"retour à la version d'avant annulé avant tout changement : {erreur}")
+        _nettoyer_retour()
+        return False
+    try:
+        with open(chemin(RETOUR), encoding="utf-8") as f:
+            retour_precedent = f.read()
+    except OSError:
+        retour_precedent = None
+    marque = {"remplaces": existants, "nouveaux": [n for n in ordre if n not in existants], "cible": cible,
+              "ancien": ancien, "ordre": ordre, "source": os.path.basename(source), "refusee": nouvelle,
+              "revenue": ancienne, "retour_precedent": retour_precedent}
+    try:
+        if not _ecrire_marqueur(marque):
+            raise OSError("marqueur impossible à écrire")
+        with open(chemin(RETOUR), "w", encoding="utf-8") as f:            # écrit AVANT : une coupure ne l'oublie pas
+            json.dump({"refusee": nouvelle, "revenue": ancienne, "quand": int(time.time())}, f)
+    except OSError as erreur:
+        noter(f"retour à la version d'avant annulé avant tout changement : {erreur}")
+        _supprimer(RETOUR)
+        if retour_precedent is not None:
+            try:
+                with open(chemin(RETOUR), "w", encoding="utf-8") as f:
+                    f.write(retour_precedent)
+            except OSError:
+                pass
+        _nettoyer_retour()
+        return False
+    try:
+        for nom in ordre:                                  # 3. chaque fichier d'un coup (remplacement atomique)
+            os.replace(os.path.join(nouveau, nom), chemin(nom))
+        for nom in ordre:                                  # 4. contrôle final contre l'original
+            if _sha(chemin(nom)) != cible[nom]:
+                raise OSError(f"{nom} différent après remplacement")
+    except OSError as erreur:
+        ok = _annuler(marque)
+        if ok:
+            _nettoyer_retour()
+        noter(f"retour à la version d'avant impossible ({erreur}) : " +
+              ("tout a été remis comme avant, aucun mélange de versions." if ok else
+               "remise en état incomplète : Jarvis ne sera pas relancé avant que les fichiers soient cohérents."))
+        return False
+    _finaliser_retour(marque)
+    return True
 
 
 def revenir_en_arriere():
     """Remet les programmes de la version d'avant. Renvoie (version qui ne démarrait pas, version remise), ou None
-    si ce n'est pas possible (pas de copie, copie incomplète, ou même version)."""
-    infos = sauvegarde_en_attente()
-    if not infos:
-        return None
-    source = chemin(PRECEDENT)
+    si ce n'est pas possible (pas de copie, copie non intègre, d'une autre mise à jour ou de la même version, ou
+    erreur pendant le remplacement : dans ce cas rien n'a changé, ou la remise en état est reprise au démarrage)."""
     try:
-        fichiers = [n for n in os.listdir(source) if n.startswith("jarvis_") and n.endswith(".py")]
-    except OSError:
-        return None
-    ancienne, nouvelle = version_installee(source), version_installee()
-    # copie complète (le nombre de fichiers noté au départ), lisible, et bien d'une autre version
-    try:
-        attendus = int(infos.get("fichiers") or 1)
-    except (TypeError, ValueError):
-        attendus = 1
-    if (not ancienne or ancienne == nouvelle or len(fichiers) < attendus
-            or "jarvis_reacteur.py" not in fichiers or "jarvis_gardien.py" not in fichiers):
-        return None
-    try:
-        for nom in fichiers:
-            shutil.copy2(os.path.join(source, nom), chemin(nom))
+        lisible = version_sure()
     except OSError as erreur:
-        noter(f"retour à la version {ancienne} impossible : {erreur}")
+        noter(f"retour à la version d'avant reporté : jarvis_claude.py est inaccessible ({type(erreur).__name__}). "
+              "Rien n'a été changé ni effacé.")
         return None
-    try:
-        with open(chemin(RETOUR), "w", encoding="utf-8") as f:
-            json.dump({"refusee": nouvelle, "revenue": ancienne, "quand": int(time.time())}, f)
-    except OSError:
-        pass
-    try:
-        os.remove(chemin("mise_a_jour.json"))              # le bilan « la mise à jour n'a pas abouti » serait en trop
-    except OSError:
-        pass
-    if os.path.isfile(os.path.join(source, MODULES_AVANT)):       # 15/12/2026 : les modules Python d'avant aussi
-        ok, detail = remettre_modules(chemin("python-env", "Scripts", "python.exe"), os.path.join(source, MODULES_AVANT))
-        noter(("retour à la version d'avant : " if ok else "retour à la version d'avant, ATTENTION : ") + detail)
-    shutil.rmtree(source, ignore_errors=True)
+    if not lisible:
+        noter("retour à la version d'avant impossible : le numéro de la version installée est illisible. Rien n'a été changé.")
+        return None
+    trouvee = _copie_pour_retour()
+    if not trouvee:
+        return None
+    infos, source = trouvee
+    fichiers = sorted(n for n in os.listdir(source) if n.startswith("jarvis_") and n.endswith(".py"))
+    ancienne, nouvelle = version_installee(source), version_installee()
+    if not _remplacer_fichiers(source, fichiers, nouvelle, ancienne):
+        return None
     return nouvelle, ancienne
 
 
@@ -344,6 +1048,23 @@ def arret_exterieur(code):
         return False
 
 
+def copie_faite_avant(infos, debut, maintenant=None):
+    """17/12/2026 (mise à jour 2.14, 3 PC) : la copie faite juste avant une mise à jour ne compte que pour la version
+    lancée APRÈS elle. Le gardien d'avant la mise à jour, lancé depuis plus de 10 minutes, la croyait validée et
+    l'effaçait avant même que la nouvelle version démarre : plus de retour possible si elle ne démarrait pas.
+    Une date absente, illisible, avant 2020 ou dans le futur ne prouve rien : la copie est alors GARDÉE (elle sera
+    remplacée à la prochaine mise à jour), jamais effacée."""
+    try:
+        quand = float(infos.get("quand"))
+    except (TypeError, ValueError, AttributeError):
+        return False
+    if not math.isfinite(quand) or quand < 1_577_836_800:        # 01/01/2020
+        return False
+    if quand > (time.time() if maintenant is None else maintenant) + 300:     # dans le futur (horloge déréglée)
+        return False
+    return quand <= debut
+
+
 def surveiller(processus, debut, blocages):
     """Attend la fin de Jarvis. Renvoie son code de sortie, ou « blocage » s'il a fallu l'arrêter parce qu'il était figé."""
     repit = dernier_tour = time.time()
@@ -356,7 +1077,8 @@ def surveiller(processus, debut, blocages):
         if maintenant - dernier_tour > 60:                 # le PC sort de veille : on laisse à Jarvis le temps de repartir
             repit = maintenant
         dernier_tour = maintenant
-        if maintenant - debut >= VALIDEE_APRES and sauvegarde_en_attente():
+        infos = mise_a_jour_en_attente() if maintenant - debut >= VALIDEE_APRES else None
+        if infos and copie_faite_avant(infos, debut, maintenant):
             valider_version()
         if est_fige(debut, repit, blocages, maintenant):
             noter(f"Jarvis est figé (son affichage ne bat plus depuis {age_du_battement(debut, maintenant):.0f} s) : "
@@ -405,7 +1127,7 @@ def plantait_deja_avant(journal=None):
     2.05 et 2.06 refusée, donc PC bloqué pour toujours. Vrai si le journal montre au moins 3 plantages rapides en accès
     mémoire dans les 14 jours AVANT la mise à jour en attente (donc avec la version d'avant)."""
     import datetime
-    infos = sauvegarde_en_attente()
+    infos = mise_a_jour_en_attente()
     if not isinstance(infos, dict):
         return False
     try:
@@ -458,9 +1180,11 @@ def apres_arret(code, duree, arrets_rapides):
         _plantages_memoire = 0
     if duree >= ARRET_RAPIDE:
         return 0
-    if exterieur or not sauvegarde_en_attente():
+    if exterieur or not mise_a_jour_en_attente():
         return arrets_rapides
     arrets_rapides += 1                                    # juste après une mise à jour : elle ne démarre pas ?
+    if arrets_rapides == 1 and not copie_utilisable():
+        lancer_recuperation()                              # pas de copie utilisable : on la refait pendant que Jarvis se relance
     if arrets_rapides < ARRETS_AVANT_RETOUR:
         return arrets_rapides
     if code == CODE_ACCES_MEMOIRE and plantait_deja_avant():
@@ -478,12 +1202,15 @@ def apres_arret(code, duree, arrets_rapides):
 def main():
     verrou = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        verrou.bind(("127.0.0.1", 47822))          # un seul gardien à la fois
+        verrou.bind(("127.0.0.1", PORT_GARDIEN))   # un seul gardien à la fois
     except OSError:
         return
     environnement = dict(os.environ, JARVIS_GARDIEN="1")
     relances, blocages, arrets_rapides = [], [], 0
+    terminer_retour_interrompu()
+    preparer_recuperation()
     while True:
+        terminer_retour_interrompu()                       # jamais de lancement avec deux versions mélangées
         debut = time.time()
         processus = subprocess.Popen([sys.executable, chemin("jarvis_reacteur.py")], cwd=DOSSIER, env=environnement)
         code = surveiller(processus, debut, blocages)

@@ -134,7 +134,8 @@ LOURD = re.compile(r"import tkinter|from tkinter|tkinter as|jarvis_reglages_ui|j
 LOURDS_EN_MEME_TEMPS = 3
 # 04/12/2026 : essais qui MESURENT UN TEMPS (vitesse de la parole, fin rapide d'une réponse) : ils ratent dès que le PC
 # est chargé. Ils sont lancés seuls, un par un, quand tous les autres ont fini.
-SEULS = {"essai_conversation_integration.py", "essai_parole_174.py"}
+SEULS = {"essai_conversation_integration.py", "essai_parole_174.py",
+         "essai_audio_pertes_1712.py"}      # 17/12/2026 : mesure un retard de fils avec 3 fils qui calculent : seul, sans gêner les autres
 _sources_lourdes = set()
 # Essais qui se partagent une même ressource fixe : jamais deux en même temps (01/12/2026 : les essais du Tchat écrivent
 # tous C:\Jarvis-Createur\tchat_web_adresse.txt ; lancés ensemble, l'un lisait l'adresse du serveur de l'autre).
@@ -153,7 +154,7 @@ JOURNAL_ESSAI = os.path.join(tempfile.mkdtemp(prefix="jarvis-essais-"), "rapport
 DOSSIER_ADRESSES = tempfile.mkdtemp(prefix="jarvis-tchat-adresses-")      # un fichier d'adresse du Tchat par essai
 # Seul essai qui parle exprès au VRAI dépôt Google : il y envoie un rapport, un message et un questionnaire sous un numéro
 # de PC tiré au hasard, puis efface tout (« Effacer mes données »). Il garde son propre journal, dans un dossier provisoire.
-VRAI_DEPOT = {"essai_rapports.py"}
+VRAI_DEPOT = set()          # 17/12/2026 : plus aucun essai automatique ne parle au vrai dépôt Google (essai_rapports.py utilise un dépôt simulé)
 ISOLE = re.compile(r"bac_a_sable|mkdtemp|TemporaryDirectory")
 # 04/12/2026 : essais non isolés lancés avec des DONNÉES PROVISOIRES (JARVIS_DONNEES_ESSAI : jarvis_config.chemin
 # renvoie une copie de chaque fichier de données). Liste vérifiée par outils\classer_essais.py.
@@ -188,8 +189,11 @@ SANS_FICHIER = {"essai_boutons_185.py", "essai_commandes_verif_185.py", "essai_f
                 "essai_voix_flux_arret_1612.py",        # 16/12/2026 : faux service de voix, aucun fichier
                 "essai_instables_1612.py",              # 16/12/2026 : faux résultats, aucun essai lancé
                 "essai_preparer_geres_1612.py",         # 16/12/2026 : lit seulement le code de la préparation
-                "essai_empreintes_suite_1612.py"}       # 16/12/2026 : lit seulement des fichiers (empreintes)
-ECHEC = re.compile(r"^\s*(?:NON|ÉCHEC|ECHEC|FAIL|KO)\b")
+                "essai_empreintes_suite_1612.py",       # 16/12/2026 : lit seulement des fichiers (empreintes)
+                "essai_audio_pertes_1712.py",           # 17/12/2026 : faux rappel audio en mémoire, aucun fichier
+                "essai_presque_jarvis_1712.py",           # 17/12/2026 : lit seulement jarvis_claude.py et les enregistrements
+"essai_aucun_envoi_reel_1712.py", "essai_salutation_reveil_1712.py"}          # 17/12/2026 : ne contacte rien (sous-processus sans réseau)         # 17/12/2026 : lit seulement jarvis_claude.py et les enregistrements
+ECHEC = re.compile(r"^\s*(?:NON|ÉCHEC|ECHEC|FAIL|KO|RAT[ÉE])\b")   # 17/12/2026 : « RATÉ » aussi, pour voir quelle vérification a échoué
 MAUVAIS_BILAN = re.compile(r"IL Y A UN PROBLEME|RESULTAT : ECHEC|[1-9]\d* ÉCHEC|erreurs? ?: ?[1-9]|ECHECS : [1-9]|échecs : [1-9]")
 
 

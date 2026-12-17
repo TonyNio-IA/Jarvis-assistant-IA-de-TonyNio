@@ -139,13 +139,13 @@ rep = dire("oui")
 verif(rep and "supprimées" in rep and not r.routines(""), f"toutes supprimées : {rep}")
 
 # 9. profils séparés
-profil["nom"] = "Élodie"
-verif("mode travail" not in r.routines("Élodie"), "autre profil : pas de routine de l'autre")
+profil["nom"] = "Élise"
+verif("mode travail" not in r.routines("Élise"), "autre profil : pas de routine de l'autre")
 dire("crée la routine ménage avec mets la météo")
 dire("oui")
-verif("ménage" in [v["nom"] for v in r.routines("Élodie").values()] or "menage" in r.routines("Élodie"), "routine du profil Élodie")
+verif("ménage" in [v["nom"] for v in r.routines("Élise").values()] or "menage" in r.routines("Élise"), "routine du profil Élise")
 profil["nom"] = ""
-verif(not r.routines(""), "le profil principal ne voit pas celle d'Élodie")
+verif(not r.routines(""), "le profil principal ne voit pas celle d'Élise")
 
 # 10. enfant, invité
 rep = dire("crée une routine jeux", enfant=True)

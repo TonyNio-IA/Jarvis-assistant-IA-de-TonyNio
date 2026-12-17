@@ -44,6 +44,16 @@ for _ in range(80):
     if "racine" in res and ui._fenetre.get("ouverte"):
         break
 time.sleep(2.0)
+# 17/12/2026 : sous charge (8 essais à la fois) la fenêtre peut mettre plus de 10 s à tourner : on attend qu'elle
+# tourne vraiment (une planification dans sa boucle réussit) avant de s'en servir. Les vérifications ne changent pas.
+for _ in range(900):
+    try:
+        if "racine" in res and ui._fenetre.get("ouverte"):
+            res["racine"].after(0, lambda: None)
+            break
+    except RuntimeError:
+        pass
+    time.sleep(0.1)
 r = res.get("racine")
 fait = threading.Event()
 

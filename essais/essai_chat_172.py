@@ -116,7 +116,7 @@ v("rien envoyé après annulation", not admin(genre="admin_conversation", pc=FAU
 v("autres phrases inchangées : l'heure", "heure" not in str(dire("envoie un message à ton créateur")) and dire("annule") == "D'accord, je n'envoie rien.")
 heure = dire("quelle heure est-il")
 v("l'heure marche toujours", heure and "Oui, je t'écoute" not in heure and any(ch.isdigit() for ch in heure), heure)
-autre = dire("envoie un message à Élodie")
+autre = dire("envoie un message à Élise")
 v("un message à quelqu'un d'autre n'est pas pour le créateur", not ecoute(autre), autre)
 v("« qui est ton créateur » n'envoie rien", not ecoute(dire("qui est ton créateur")))
 
