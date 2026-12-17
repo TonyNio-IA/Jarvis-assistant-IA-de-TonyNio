@@ -88,6 +88,29 @@ a.demander("quelle est la capitale de Cuba")
 verifie("modèle introuvable : on en choisira un autre", a.compte("1")["modele"] == "")
 
 # --- secours de jarvis_claude : assistants bloqués -> recherche, sinon la raison
+# 2.14 (audit du 17/12) : plus aucune dépendance à Internet. La recherche (Wikipédia) est SIMULÉE et toute tentative
+# de connexion réseau est comptée puis refusée : l'essai doit en compter zéro.
+import socket
+tentatives_reseau = []
+
+
+def _connexion_refusee(*args, **kwargs):
+    tentatives_reseau.append(args)
+    raise OSError("essai : aucune connexion réseau autorisée")
+
+
+socket.create_connection = _connexion_refusee
+socket.socket.connect = _connexion_refusee
+import jarvis_recherche
+recherches_simulees = []
+
+
+def _recherche_simulee(demande):
+    recherches_simulees.append(demande)
+    return "La capitale de l'Australie est Canberra." if "australie" in demande.lower() else None
+
+
+jarvis_recherche.repondre = _recherche_simulee
 import jarvis_claude as jc
 jc.claude.demander = lambda m, morceau=None: ("Cette demande a besoin de Claude, que je n'ai pas sur ce PC.", True)
 jc.jarvis_personnalite.vouvoiement = lambda: False
@@ -100,5 +123,7 @@ r, e = jc.demander_avec_secours("raconte-moi ta journée en détail", "raconte-m
 print("Secours sans réponse :", r)
 verifie("secours : raison (1.78 : Gemini seul à sa limite gratuite, dit clairement)", "Gemini" in (r or "") and "limite" in (r or ""), r)
 verifie("plus jamais « besoin de Claude » muet", "besoin de Claude" not in (r or ""), r)
+verifie("recherche simulée utilisée (pas la vraie)", len(recherches_simulees) >= 1, recherches_simulees)
+verifie("aucune connexion réseau tentée", not tentatives_reseau, tentatives_reseau)
 print(f"{ok} réussis, {ko} échecs")
 sys.exit(1 if ko else 0)

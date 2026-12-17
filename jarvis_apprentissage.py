@@ -67,13 +67,42 @@ def normaliser(t):
     return re.sub(r" (?:s'il te plait|stp|jarvis|merci)$", "", t).strip()
 
 
+def _profil():
+    """Identifiant du profil en cours (None = profil principal)."""
+    try:
+        import jarvis_profils
+        return jarvis_profils.actif() or None
+    except Exception:
+        return None
+
+
+class _Vue(dict):
+    """Ce que le profil en cours a appris : « appris » et « candidats ». Le profil principal garde ses données à la
+    racine du fichier (comme avant la 2.14, rien n'est déplacé) ; chaque autre profil a les siennes, sous « profils »."""
+    brut = None
+    ident = None
+
+
 def _lire():
-    d = jarvis_donnees.lire_json(FICHIER, {}, signaler=False)
-    if not isinstance(d, dict):
-        d = {}
-    d.setdefault("appris", {})
-    d.setdefault("candidats", {})
-    return d
+    brut = jarvis_donnees.lire_json(FICHIER, {}, signaler=False)
+    if not isinstance(brut, dict):
+        brut = {}
+    brut.setdefault("appris", {})
+    brut.setdefault("candidats", {})
+    ident = _profil()
+    source = brut
+    if ident:
+        profils = brut.get("profils")
+        if not isinstance(profils, dict):
+            profils = brut["profils"] = {}
+        source = profils.get(ident)
+        if not isinstance(source, dict):
+            source = {}
+        source.setdefault("appris", {})
+        source.setdefault("candidats", {})
+    vue = _Vue(appris=source["appris"], candidats=source["candidats"])
+    vue.brut, vue.ident = brut, ident
+    return vue
 
 
 def _ecrire(d):
@@ -82,7 +111,15 @@ def _ecrire(d):
             del d["appris"][cle]
     if len(d["candidats"]) > 3 * MAX_APPRIS:
         d["candidats"] = dict(list(d["candidats"].items())[-MAX_APPRIS:])
-    jarvis_donnees.ecrire_json(FICHIER, d)
+    brut = getattr(d, "brut", None)
+    if brut is None:                                        # ancien appel : le fichier entier
+        jarvis_donnees.ecrire_json(FICHIER, d)
+        return
+    if d.ident:
+        brut.setdefault("profils", {})[d.ident] = {"appris": d["appris"], "candidats": d["candidats"]}
+    else:
+        brut["appris"], brut["candidats"] = d["appris"], d["candidats"]
+    jarvis_donnees.ecrire_json(FICHIER, brut)
 
 
 def _mots(t):
@@ -114,7 +151,7 @@ def reecrire(textes):
         voulu = _lire()["appris"].get(n)
     if not voulu:
         return textes
-    _applique.update(phrase=n, quand=time.time())
+    _applique.update(phrase=n, quand=time.time(), profil=_profil())
     print(f"(Appris : « {n} » -> « {voulu} »)")
     return [voulu] + [x for x in textes if x]
 
@@ -133,6 +170,11 @@ def noter(textes, reponse, demander_confirmation=None, confirmation_en_attente=F
     n = normaliser(next((x for x in textes if x), ""))
     maintenant = time.time()
     suite = ""
+    profil = _profil()
+    if _dernier.get("profil", profil) != profil:        # 2.14 : le profil a changé : rien de la phrase d'avant n'est relié à celle-ci
+        _dernier.update(phrase="", echec=False, echec_local=False, local=True, quand=0.0, propose="")
+    if _applique.get("profil", profil) != profil:
+        _applique.update(phrase="", quand=0.0)
     incompris = bool(reponse) and bool(_INCOMPRIS.search(normaliser(reponse)))
     comprise = bool(reponse) and not incompris
     # « non, pas ça » juste après une phrase apprise : on l'oublie
@@ -143,7 +185,7 @@ def noter(textes, reponse, demander_confirmation=None, confirmation_en_attente=F
     precedent = dict(_dernier)
     propose = _PROPOSITION.search(str(reponse or ""))
     # échec franc : Jarvis a dit qu'il ne comprenait pas ; une demande partie vers l'IA ne l'est que si l'IA échoue aussi
-    _dernier.update(phrase=n, echec=incompris, echec_local=incompris, local=comprise, quand=maintenant,
+    _dernier.update(profil=profil, phrase=n, echec=incompris, echec_local=incompris, local=comprise, quand=maintenant,
                     propose=normaliser(propose.group(1)) if propose else "")
     a = precedent["phrase"]
     if (precedent.get("propose") and comprise and _OUI.match(n) and maintenant - precedent["quand"] <= DELAI_S

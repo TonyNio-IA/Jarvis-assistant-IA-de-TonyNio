@@ -326,6 +326,14 @@ def _garder_volume(actuel, muet):
         print("Retour en arrière (volume) :", erreur)
 
 
+def _chiffres_volume(t):
+    try:
+        import jarvis_reprise
+        return jarvis_reprise._chiffres(t)
+    except Exception:
+        return t
+
+
 def _commande_volume(t):
     m = _PLUS_MOINS_FORT.match(t)              # « plus fort », « mets moins fort », « parle plus fort »
     if m:
@@ -364,6 +372,11 @@ def _commande_volume(t):
         nombre = 10
     if nombre is not None and re.search(r"\b(à|a|sur|au|tout)\b", t):
         cible = max(0, min(100, nombre))
+    elif (nombre is not None and 0 < nombre <= 100 and re.search(r"\bde\s+\d", _chiffres_volume(t))
+          and re.search(r"\b(monte|monter|augmente|augmenter|baisse|baisser|diminue|diminuer)\b", t)):
+        # 2.14 : « monte le son de cinq » : de cinq (avant : toujours du pas de 10)
+        plus = bool(re.search(r"\b(monte|monter|augmente|augmenter)\b", t))
+        cible = max(0, min(100, actuel + (nombre if plus else -nombre)))
     elif re.search(r"\b(monte|monter|augmente|augmenter|plus fort)\b", t):
         cible = min(100, actuel + PAS_VOLUME)
     elif re.search(r"\b(baisse|baisser|diminue|diminuer|moins fort)\b", t):
@@ -1143,6 +1156,8 @@ def _ouvrir_navigateur(cible, nom):
     if jarvis_web.navigateur_installe(cible):
         jarvis_web.lancer_navigateur(programme=cible)
         return f"J'ouvre {nom}."
+    if _multi_sans_remplacement():           # 2.14 point 2 : « ferme Chrome et ouvre Firefox » ne rouvre pas Chrome
+        return f"{nom} n'est pas installé sur ce PC."
     lance = jarvis_web.lancer_navigateur()
     if lance:
         return f"{nom} n'est pas installé sur ce PC : j'ouvre {lance}."
@@ -1708,6 +1723,15 @@ def _commande_message_createur(t, brut):
 _derniere_locale = {"texte": "", "quand": 0.0}      # P3 : la dernière commande faite par Jarvis seul
 
 
+def _profil_ctx():
+    try:
+        import jarvis_contexte
+        return jarvis_contexte.profil_actuel()
+    except Exception:
+        return ""
+
+
+
 def _refaire_corrige(corrige, annoncer=None):
     """P3 : « non, douze » juste après une commande. Minuteur : il est remplacé (jamais deux minuteurs), seulement
     pour une nouvelle durée. Volume, côté de l'écran... : la commande corrigée est refaite (sans risque de doublon)."""
@@ -1721,11 +1745,85 @@ def _refaire_corrige(corrige, annoncer=None):
     return commande_instantanee([corrige], annoncer)
 
 
+def _annuler_confirmation():
+    global _attente
+    _attente = None
+
+
+def _habiller(reponse):
+    """Le caractère de Jarvis (et le vouvoiement), comme pour les autres réponses."""
+    try:
+        import jarvis_caractere
+        return jarvis_caractere.habiller(reponse)
+    except Exception as erreur:
+        print("Caractère :", erreur)
+        return reponse
+
+
+def _dictee_en_cours():
+    """Un mail ou une liste attend le texte dicté : la phrase est un contenu, pas un ordre (2.14)."""
+    try:
+        import jarvis_mails
+        b = jarvis_mails._brouillon
+        if b.get("quand") and time.time() - b["quand"] < jarvis_mails.BROUILLON_DUREE:
+            return True
+    except Exception:
+        pass
+    try:
+        import jarvis_liste_dictee
+        if jarvis_liste_dictee.etat.get("dictee"):
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def commande_instantanee(textes, annoncer=None):
     """Comme _commande_instantanee, avec le suivi de la conversation : « et demain ? » juste après la date ou la
     météo devient la demande complète (voir jarvis_comprendre.suivi)."""
     if dictee_createur_en_attente():             # « Oui, je t'écoute. » : cette phrase est le message
         return _suite_dictee_createur(textes)
+    if getattr(_PROFONDEUR, "n", 0) == 0 and not _dictee_en_cours():
+        try:                                     # 2.14 : le soutien volontaire (jarvis_soutien) : demandes directes,
+            import jarvis_soutien                # refus ponctuel ou permanent, questions sur le créateur ou la gratuité
+            avant = _attente
+            soutien = jarvis_soutien.commande(next((b for b in textes if b), ""), demander_confirmation,
+                                              _attente if confirmation_en_attente() else None, _annuler_confirmation)
+            if soutien:
+                if _attente is avant:            # on a changé de sujet : un « oui » en attente ne vaut plus
+                    _annuler_confirmation()
+                DERNIER_MODULE["nom"] = "soutien"
+                return _habiller(soutien)
+        except Exception as erreur:
+            print("Soutien :", type(erreur).__name__, erreur)
+    if getattr(_PROFONDEUR, "n", 0) == 0 and not confirmation_en_attente() and not _dictee_en_cours():
+        try:                                     # 2.14 : « allume la télé » puis « monte le son de cinq » : la télé
+            import jarvis_multi
+            precise = jarvis_multi.contexte_tele(next((b for b in textes if b), ""), _derniere_locale.get("texte"),
+                                                 _derniere_locale.get("quand"), time.time())
+            if precise:
+                textes = [precise]
+        except Exception as erreur:
+            print("Contexte télé :", type(erreur).__name__, erreur)
+    if getattr(_PROFONDEUR, "n", 0) == 0 and not confirmation_en_attente() and not _dictee_en_cours():
+        try:                                     # 2.14 point 3 : « encore deux », « éteins-la », « et à Marseille ? »
+            import jarvis_contexte               # (réécrit la suite en demande complète, qui suit tout le circuit normal)
+            quand = _derniere_locale.get("quand") or 0.0
+            sujet = jarvis_comprendre._sujet
+            suite = jarvis_contexte.reecrire(
+                next((b for b in textes if b), ""), _derniere_locale.get("texte"),
+                (time.time() - quand) if quand else None, _derniere_locale.get("profil") or "",
+                jarvis_contexte.profil_actuel(),
+                sujet.get("nom") == "meteo" and time.time() - sujet.get("quand", 0.0) <= jarvis_comprendre.DUREE_SUIVI
+                and sujet.get("profil", "") == jarvis_comprendre._profil_en_cours())
+            if suite and suite[0] == "reponse":
+                DERNIER_MODULE["nom"] = "contexte"
+                return _habiller(suite[1])
+            if suite:
+                textes = [suite[1]]
+        except Exception as erreur:
+            print("Contexte de la conversation :", type(erreur).__name__, erreur)
+    _libre = False                               # 2.14 point 2 : phrase à contenu libre (message, rappel, recherche...)
     if getattr(_PROFONDEUR, "n", 0) == 0 and not confirmation_en_attente():
         try:                                     # 15/12/2026 : « pourquoi cette réponse ? » (jarvis_intentions)
             import jarvis_intentions
@@ -1735,6 +1833,45 @@ def commande_instantanee(textes, annoncer=None):
                 return explication
         except Exception as erreur:
             print("Pourquoi cette réponse :", erreur)
+        if not _dictee_en_cours():               # 2.14 point 2 : commandes multiples et corrections (jarvis_multi)
+            plan = None
+            try:
+                import jarvis_multi
+                phrase = next((b for b in textes if b), "")
+                try:                             # « minuteur pour les pâtes non pour le riz » : déjà réglé par P3
+                    import jarvis_reprise
+                    phrase = jarvis_reprise.dans_la_phrase(phrase) or phrase
+                except Exception as erreur:
+                    print("Reprise :", type(erreur).__name__, erreur)
+                plan = jarvis_multi.analyser(phrase, _propre)
+            except Exception as erreur:
+                print("Commandes multiples :", type(erreur).__name__, erreur)
+            if plan and plan.get("type") == "libre":
+                _libre = True
+            elif plan:
+                return _commande_multiple(plan, annoncer)
+        if not _dictee_en_cours() and not _libre:
+            try:                                 # 2.14 : négation, « sais-tu… ? », « pourquoi as-tu… ? » (jarvis_nature)
+                import jarvis_nature, jarvis_permissions
+                nature = jarvis_nature.commande(next((b for b in textes if b), ""), demander_confirmation,
+                                                lambda p: commande_instantanee([p], annoncer),
+                                                jarvis_permissions.dernieres,
+                                                lambda p: __import__("jarvis_regles").commande(p, demander_confirmation),
+                                                lambda: jarvis_permissions._historique_local)
+                if nature:
+                    DERNIER_MODULE["nom"] = "nature"
+                    return _habiller(nature)
+            except Exception as erreur:
+                print("Nature de la phrase :", type(erreur).__name__, erreur)
+    elif getattr(_PROFONDEUR, "n", 0) == 0 and not dictee_createur_en_attente():
+        try:                                     # 2.14 : « n'éteins pas l'ordinateur », « finalement non » pendant
+            import jarvis_nature                 # qu'un « oui » est attendu : on annule, rien n'est fait
+            if jarvis_nature.annule(next((b for b in textes if b), "")):
+                _annuler_confirmation()
+                DERNIER_MODULE["nom"] = "nature"
+                return _habiller("D'accord, j'annule : je ne le fais pas.")
+        except Exception as erreur:
+            print("Nature de la phrase :", type(erreur).__name__, erreur)
     textes = jarvis_comprendre.suivi(textes, _propre) or textes
     if getattr(_PROFONDEUR, "n", 0) == 0:          # P3 : se reprendre en parlant (voir jarvis_reprise)
         try:
@@ -1745,7 +1882,7 @@ def commande_instantanee(textes, annoncer=None):
             if corrige:
                 reponse = _refaire_corrige(corrige, annoncer)
                 if reponse:
-                    _derniere_locale.update(texte=corrige, quand=time.time())
+                    _derniere_locale.update(profil=_profil_ctx(), texte=corrige, quand=time.time())
                     try:                           # le caractère (et le vouvoiement), comme les autres réponses
                         import jarvis_caractere
                         reponse = jarvis_caractere.habiller(reponse)
@@ -1758,11 +1895,15 @@ def commande_instantanee(textes, annoncer=None):
     textes = jarvis_apprentissage.reecrire(textes)          # Jarvis 2 : les phrases apprises toutes seules
     DERNIER_MODULE["nom"] = ""
     _PROFONDEUR.n = getattr(_PROFONDEUR, "n", 0) + 1
+    if _libre:
+        _multi_libre(True)
     try:
         reponse = (jarvis_apprentissage.commande(next((b for b in textes if b), ""), demander_confirmation)
                    or _commande_instantanee(textes, annoncer))
     finally:
         _PROFONDEUR.n -= 1
+        if _libre:
+            _multi_libre(False)
     if _PROFONDEUR.n == 0:                                 # seulement ce que la personne a dit (pas les relances internes)
         try:                                                # Jarvis 2 : apprendre des reformulations
             en_attente = confirmation_en_attente()
@@ -1774,7 +1915,7 @@ def commande_instantanee(textes, annoncer=None):
     if reponse and not DERNIER_MODULE["nom"]:
         DERNIER_MODULE["nom"] = "commandes"
     if _PROFONDEUR.n == 0:                         # P3 : « non, douze » dans les 20 s corrige cette commande
-        _derniere_locale.update(texte=next((b for b in textes if b), "") if reponse else "", quand=time.time())
+        _derniere_locale.update(profil=_profil_ctx(), texte=next((b for b in textes if b), "") if reponse else "", quand=time.time())
     try:                                           # historique des actions (« qu'est-ce que tu as fait ? »)
         import jarvis_permissions
         brut = next((b for b in textes if b), "")
@@ -1800,6 +1941,84 @@ def commande_instantanee(textes, annoncer=None):
         except Exception as erreur:
             print("Initiative :", erreur)
     return reponse
+
+
+def _multi_libre(valeur):
+    try:
+        import jarvis_multi
+        jarvis_multi.regler_libre(valeur)
+    except Exception as erreur:
+        print("Commandes multiples :", erreur)
+
+
+def _multi_ignorer(commande):
+    try:
+        import jarvis_multi
+        return jarvis_multi.ignorer_module(commande)
+    except Exception:
+        return False
+
+
+def _multi_sans_remplacement():
+    try:
+        import jarvis_multi
+        return jarvis_multi.sans_remplacement()
+    except Exception:
+        return False
+
+
+def _assistant_disponible():
+    """Un assistant (Claude ou un autre) peut-il répondre maintenant ?"""
+    try:
+        import jarvis_claude_reglages
+        if jarvis_claude_reglages.installe():
+            return True
+    except Exception:
+        pass
+    try:
+        import jarvis_assistants
+        return bool(jarvis_assistants.utilisable_maintenant())
+    except Exception:
+        return False
+
+
+_PHRASE_CONDITION = ("Je ne sais pas encore faire une action seulement si une condition est remplie, et je ne veux pas "
+                     "me tromper : je n'ai rien fait. Dites-moi simplement l'action à faire.")
+
+
+def _commande_multiple(plan, annoncer=None):
+    """2.14 point 2 : la phrase entière a été analysée (jarvis_multi) ; chaque étape passe par les commandes
+    habituelles (confirmations et protections comprises). None : rien n'a été fait, chemin habituel / assistant."""
+    import jarvis_multi
+    if plan["type"] == "reponse":
+        DERNIER_MODULE["nom"] = "multi"
+        return _habiller(plan["texte"])
+    if plan["type"] == "ia":                    # une condition : jamais ignorée
+        if _assistant_disponible():
+            return None                         # l'assistant reçoit la phrase entière, rien n'a été fait ici
+        DERNIER_MODULE["nom"] = "multi"
+        return _habiller(_PHRASE_CONDITION)
+
+    def lancer(etape):
+        _PROFONDEUR.n = getattr(_PROFONDEUR, "n", 0) + 1
+        try:
+            return _commande_instantanee([etape], annoncer)
+        finally:
+            _PROFONDEUR.n -= 1
+    reponse, faites = jarvis_multi.executer(plan, lancer, confirmation_en_attente)
+    if reponse is None:
+        return None                             # aucune étape comprise : rien n'a été fait
+    DERNIER_MODULE["nom"] = "multi"
+    if faites:                                  # « non, 60 » juste après : corrige la dernière étape
+        _derniere_locale.update(profil=_profil_ctx(), texte=plan["etapes"][-1]["t"], quand=time.time())
+    try:
+        import jarvis_permissions
+        if faites:
+            jarvis_permissions.noter("local", "", " / ".join(e["t"] for e in plan["etapes"])[:120] + " -> "
+                                     + str(reponse)[:70])
+    except Exception as erreur:
+        print("Historique :", erreur)
+    return _habiller(reponse)
 
 
 def _plusieurs_etapes(textes, annoncer=None):
@@ -2120,6 +2339,8 @@ def _commande_instantanee(textes, annoncer=None):
                              lambda: _commande_etat_pc(t),
                              lambda: _commande_notes(t, brut),
                              lambda: _commande_appareil_inconnu(t)):
+                if _multi_ignorer(commande):        # 2.14 point 2 : texte libre, pas d'action dessus
+                    continue
                 reponse = commande()
                 if reponse:
                     if not DERNIER_MODULE.get("nom"):

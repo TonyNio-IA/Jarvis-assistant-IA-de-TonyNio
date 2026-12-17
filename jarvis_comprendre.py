@@ -418,7 +418,16 @@ def _ouvrir_assistants():
 # Le dernier sujet traité par Jarvis lui-même (date, météo), quelques minutes : « et demain ? » s'y rapporte.
 # Rien n'est écrit sur le disque.
 DUREE_SUIVI = 180
-_sujet = {"nom": None, "quand": 0.0}
+_sujet = {"nom": None, "quand": 0.0, "profil": ""}
+
+
+def _profil_en_cours():
+    """Profil en cours (« » = principal) : le sujet d'un profil n'est jamais repris par un autre (2.14)."""
+    try:
+        import jarvis_profils
+        return jarvis_profils.actif() or ""
+    except Exception:
+        return ""
 _SUIVI = re.compile(r"^\W*(?:jarvis\W+)?(?:et\s+)?(?:pour\s+)?(demain|apr[èe]s[- ]demain|aujourd'hui|hier)\s*\W*$", re.I)
 _SUJET_METEO = re.compile(r"\b(?:m[ée]t[ée]o|quel temps|temps qu'il fait|temps fait)\b", re.I)
 _SUJET_DATE = re.compile(r"\b(?:quel jour|quelle date|la date|on est le combien|nous sommes le combien)\b", re.I)
@@ -431,14 +440,14 @@ def noter_sujet(textes, reponse, propre):
     t = " ".join(propre(x) for x in textes if x)
     nom = "meteo" if _SUJET_METEO.search(t) else "date" if _SUJET_DATE.search(t) else None
     if nom:
-        _sujet.update(nom=nom, quand=time.time())
+        _sujet.update(nom=nom, quand=time.time(), profil=_profil_en_cours())
     elif not _SUIVI.match(t):
         _sujet.update(nom=None)              # on a parlé d'autre chose : « et demain ? » ne s'y rapporte plus
 
 
 def suivi(textes, propre):
     """« et demain ? » juste après la date ou la météo : la demande complète, ou None."""
-    if not _sujet["nom"] or time.time() - _sujet["quand"] > DUREE_SUIVI:
+    if not _sujet["nom"] or time.time() - _sujet["quand"] > DUREE_SUIVI or _sujet.get("profil", "") != _profil_en_cours():
         return None
     for x in textes:
         m = _SUIVI.match(propre(x)) if x else None

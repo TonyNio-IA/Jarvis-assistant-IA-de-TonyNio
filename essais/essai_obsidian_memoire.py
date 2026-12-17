@@ -15,6 +15,11 @@ assert base in O.FICHIER and base in M.FICHIER
 INSTALLE = {"v": False}
 O.obsidian_installe = lambda: INSTALLE["v"]
 OM.CALME = 0.0
+# 16/12/2026 : pas de veille en arrière-plan pendant l'essai. Elle relisait les notes toutes les 4 s et, si elle tenait le
+# verrou au moment où l'essai appelait synchroniser(), cet appel ne faisait rien (« un tour est déjà en cours ») et la
+# vérification suivante ratait (vu au contrôle de la 2.13 : « ligne déplacée … son thème change »). L'essai appelle
+# lui-même synchroniser() à chaque étape : ce qui est vérifié ne change pas.
+OM._veilleur["lance"] = True
 verif_officielle = OM.memoire_officielle()          # avec une mémoire d'essai : jamais reliée à Obsidian
 verif_principal = OM.processus_principal()          # un essai n'est pas le Jarvis principal
 OM.memoire_officielle = lambda: True                # (pour la suite, on fait comme si c'était la vraie,

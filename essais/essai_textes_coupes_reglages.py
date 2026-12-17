@@ -45,7 +45,7 @@ for _ in range(100):
 time.sleep(2.0)
 r = res["racine"]
 fait = threading.Event()
-CATS = ["Accueil", "Assistants IA", "Mémoire", "Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "À propos"]
+CATS = ["Accueil", "Assistants IA", "Mémoire", "Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "Soutenir Jarvis", "À propos"]
 
 
 def tous(w):

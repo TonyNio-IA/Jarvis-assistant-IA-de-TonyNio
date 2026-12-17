@@ -539,6 +539,23 @@ def demande(texte):
         noter("refaite", demande=anonymiser(sans_contenu_prive(texte), 160), apres_s=round(ecart, 1))
 
 
+def cause_demande(texte, erreur=False, etape=""):
+    """2.14 (point 7.2) : pourquoi une demande est partie vers l'assistant (sans jamais joindre le texte).
+      assistant_indisponible : l'assistant a échoué faute de service (limite, Internet, délai) ;
+      erreur_technique       : l'assistant a échoué pour une autre raison ;
+      transcription_douteuse : un seul mot utile, ou le même mot répété (la phrase a pu être mal entendue) ;
+      a_examiner             : phrase correcte que Jarvis ne sait pas faire seul (intention à comprendre ou fonction absente)."""
+    if erreur:
+        if re.search(r"limite|quota|indisponible|connexion|internet|r[ée]seau|hors ligne|d[ée]lai|timeout|trop lent",
+                     str(etape or ""), re.I):
+            return "assistant_indisponible"
+        return "erreur_technique"
+    mots = [m for m in re.findall(r"[\w']+", str(texte or "").lower()) if len(m) > 2]
+    if len(mots) <= 1 or (len(mots) >= 3 and len(set(mots)) == 1):
+        return "transcription_douteuse"
+    return "a_examiner"
+
+
 def reponse(texte_demande, par, duree, erreur=False, etape="", origine="pc", enfant=False):
     """Une réponse donnée : par « local » (commande instantanée), « atelier » ou « claude » ;
     origine : « pc » ou « tablette ». Pour un profil enfant, jamais le texte de la demande : seulement sa catégorie."""
@@ -554,6 +571,7 @@ def reponse(texte_demande, par, duree, erreur=False, etape="", origine="pc", enf
     noter("reponse", **infos)
     if par in PAR_IA and not enfant:
         noter("demande_claude", demande=anonymiser(sans_contenu_prive(texte_demande), 200), categorie=cat,
+              cause=cause_demande(texte_demande, erreur, etape),
               **({"origine": origine} if origine != "pc" else {}))
 
 
@@ -586,6 +604,13 @@ _PERSONNEL = re.compile(
     r"|\b(?:que sais[- ]tu|qu'est[- ]ce que tu (?:sais|connais|as retenu))\b[^.!?\n]{0,30}\b(?:sur|de) (?:moi|nous|"
     r"la maison|ma famille|tout le monde)\b", re.I)
 REPONSE_PERSONNELLE = "[information personnelle : contenu non joint]"
+# 2.14 : le soutien volontaire (dons) : ni montant, ni donateur, ni texte dans les rapports
+SOUTIEN_NON_JOINT = "[soutien à Jarvis : contenu non joint]"
+_SOUTIEN = re.compile(r"\bpaypal\b|\b(?:faire|fais|ferai|ferais|verse|envoie|donne) (?:un |une )?(?:don|donation)\b|"
+                      r"\bdons?\b[^.!?\n]{0,30}\b(?:jarvis|tonynio|cr[ée]ateur)\b|\bsoutenir (?:jarvis|tonynio)\b|"
+                      r"\bsoutien (?:financier|à jarvis)\b|"
+                      r"\b(?:donner|verser|envoyer|payer|paye|paie|virer)\b[^.!?\n]{0,30}\b(?:jarvis|tonynio|cr[ée]ateur)\b|"
+                      r"\d+\s*(?:€|euros?)\b[^.!?\n]{0,30}\b(?:jarvis|tonynio|soutien|dons?)\b", re.I)
 
 
 def sans_contenu_prive(demande):
@@ -648,6 +673,14 @@ def conversation(texte_demande, texte_reponse, par="", autre=""):
         if par not in PAR_IA and not _REP_ERREUR.search(str(texte_reponse or "")):
             return
         restreinte = True
+    try:                                   # 2.14 : le soutien volontaire n'est jamais raconté (ni montant, ni donateur)
+        _cm = sys.modules.get("jarvis_commandes")
+        if ((_cm and getattr(_cm, "DERNIER_MODULE", {}).get("nom") == "soutien" and par not in PAR_IA)
+                or _SOUTIEN.search(str(texte_demande or "")) or _SOUTIEN.search(str(autre or ""))):
+            texte_demande = texte_reponse = SOUTIEN_NON_JOINT
+            autre = None
+    except Exception:
+        pass
     prive = bool(_SECRET.search(str(texte_demande or "")) or _SECRET.search(str(texte_reponse or "")) or
                  _SUJET_PRIVE.search(str(texte_demande or "")) or _SUJET_PRIVE.search(str(autre or ""))
                  or _REPONSE_PRIVEE.search(str(texte_reponse or "")))
@@ -1588,7 +1621,9 @@ def construire_rapport():
                          "entendu": [e.get("entendu") for e in par_genre["faux_reveil"][-20:] if e.get("entendu")]},
         "refaites": [{k: e.get(k) for k in ("demande", "apres_s")} for e in par_genre["refaite"][-40:]],
         "annulations": [{k: e.get(k) for k in ("demande", "apres_s")} for e in par_genre["annulation"][-40:]],
-        "demandes_claude": [{k: e.get(k) for k in ("demande", "categorie")} for e in par_genre["demande_claude"][-80:]],
+        "demandes_claude": [{k: e.get(k) for k in ("demande", "categorie", "cause") if e.get(k) is not None}
+                            for e in par_genre["demande_claude"][-80:]],
+        "demandes_claude_par_cause": dict(collections.Counter(e.get("cause", "inconnue") for e in par_genre["demande_claude"])),
         "erreurs": _erreurs_a_plat(groupes_erreurs),
         "erreurs_groupees": groupes_erreurs,
         "ateliers": [{k: e.get(k) for k in ("nom", "fin", "questions", "etoiles")} for e in par_genre["atelier"][-60:]],

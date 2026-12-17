@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.13**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.14**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -52,6 +52,22 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.14
+
+- **Soutenir Jarvis, tout à fait volontaire.** Jarvis est gratuit et le restera : pas d'objectif, pas de compteur, pas d'abonnement, aucune fonction réservée aux donateurs. Si tu aimes Jarvis, une page « Soutenir Jarvis » dans les Réglages te permet de faire un don via PayPal : un bouton, un QR code (fait sur ton PC) et un lien à copier (https://paypal.me/TonyNio82). Rien n'est chargé depuis PayPal tant que tu n'as pas toi-même cliqué. Le bandeau au-dessus du réacteur le présente de temps en temps (un passage sur cinq de la chaîne YouTube), et à la voix Jarvis ne le propose qu'une seule fois par profil adulte, jamais après un refus (« ne me parle plus des dons » coupe les suggestions, réactivables dans les Réglages). **Jamais pour un profil enfant** : pas de QR code, pas de bouton, les dons sont réservés aux adultes. Aucune donnée bancaire, aucun identifiant PayPal, aucun montant ni nom de donateur n'est demandé ni gardé, et aucun paiement ne se fait à la voix.
+- **Plusieurs ordres dans une phrase** : « Allume la télé et monte le son de cinq », « Ouvre Chrome, Firefox et Spotify » sont compris et exécutés dans l'ordre ; en cas de doute, Jarvis demande au lieu de deviner.
+- **Corrections naturelles** : « non, 60 », « non, pas ça », « l'autre », « encore deux », « baisse encore de trois », « comme avant » et les suites de phrases (« et à Marseille ? ») sont comprises grâce au contexte de la conversation.
+- **Source HDMI de la télé** comprise directement par Jarvis (« Passe sur HDMI 2 », « Mets la télé sur HDMI 1 »), sans passer par l'assistant.
+- **Français plus naturel** : plaintes sur le son (« Ce n'est pas assez fort », « On n'entend pas assez »), « le téléviseur », « légèrement », « écouter de la musique »... Sur 38 phrases de test, 26 étaient comprises en 2.13 et 38 le sont en 2.14, sans action non voulue.
+- **Volume** : « monte le son de cinq » n'ouvre plus une application « cinq », et « de 5 » ajoute bien 5.
+- **Voix en ligne trop lente** : si le service de voix ne répond pas, Jarvis bascule au bout de quelques secondes sur la voix Windows et dit la réponse une seule fois.
+- **Apprentissage propre à chaque profil** : les phrases apprises ne sont plus partagées entre les personnes du foyer.
+- **Météo et date** : le sujet de la conversation est propre à chaque profil.
+- **Rapports** : ils indiquent maintenant pourquoi une demande est partie vers l'assistant, ce qui aide à apprendre à Jarvis à la traiter lui-même.
+- **Plus sûr** : une erreur après une action n'est plus renvoyée à l'assistant (pas de double exécution) ; si le contrôle des confirmations est en panne, les étapes sont suspendues au lieu d'être lancées.
+- **Mesuré avant publication** : la comparaison de consommation avec la 2.13 porte sur le moteur d'écoute (reconnaissance du mot « Jarvis ») au repos, micro ouvert dans le silence, et non sur toute l'application : consommation identique à la 2.13 (environ 1 % du PC), aucune perte audio. Mémoire stable lors d'un essai d'endurance de 25 minutes, données compatibles dans les deux sens entre la 2.13 et la 2.14.
+- **Tout ce qui était dans la 2.13.**
 
 ## Nouveau en 2.13
 
@@ -1144,6 +1160,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.14 | soutien volontaire PayPal (jamais pour les profils enfants) ; plusieurs ordres dans une phrase ; corrections et suites naturelles ; source HDMI de la télé ; français plus naturel ; volume « de cinq » ; voix en ligne trop lente → voix Windows ; apprentissage et météo propres à chaque profil ; rapports avec la cause ; pas de double exécution |
 | 2.13 | tâches de fond jamais perdues ; télés et Apple TV plus sûres ; « stop » arrête aussi la voix en préparation ; micro borné ; rapports et carnet des incidents fiables ; retour en arrière plus sûr ; consigne de sécurité toujours présente |
 | 2.12 | ouvrir un site par son adresse ; gestionnaire de périphériques ; « moi c'est Nova » ; « les impôts » ; « on lance la musique » ; plus d'actualités au hasard ; rappels protégés ; mise à jour plus sûre ; Telegram sans message perdu ; « pourquoi cette réponse ? » |
 | 2.11 | secours : la vérité et les numéros ; rapports plus discrets (adresse, proches) ; lecture et pause (Spotify, vidéo) ; jeux Epic Games ; moins d'accords inutiles |

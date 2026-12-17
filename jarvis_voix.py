@@ -328,7 +328,7 @@ def _son_pour(texte, varier=False, voix=None):
     nom = hashlib.md5(texte.encode("utf-8")).hexdigest()[:12]
     fichier = os.path.join(tempfile.gettempdir(), f"jarvis_{nom}_{threading.get_ident()}.mp3")
     try:
-        asyncio.run(_generer(texte, fichier, varier, voix))
+        asyncio.run(asyncio.wait_for(_generer(texte, fichier, varier, voix), DELAI_VOIX_S))   # 2.14 : service trop lent -> voix Windows
         return _decoder(fichier)
     finally:
         try:
@@ -338,6 +338,8 @@ def _son_pour(texte, varier=False, voix=None):
 
 
 _SON_POUR_ORIGINAL = _son_pour
+MARGE_VOIX_S = 5
+DELAI_VOIX_S = 25      # 2.14 (point 7.4) : au-delà, la voix en ligne est jugée trop lente et la voix Windows prend le relais
 VOIX_EN_DIRECT = True     # Jarvis 2 : le premier morceau est joué pendant qu'il arrive (environ 0,3 s plus tôt)
 
 
@@ -562,7 +564,10 @@ def speak(texte, interruption=None, toujours=False):
         deja_dit = 1
     try:
         while True:
-            son = sons.get()
+            try:
+                son = sons.get(timeout=DELAI_VOIX_S + MARGE_VOIX_S)      # 2.14 : jamais d'attente sans fin
+            except queue.Empty:
+                son = TimeoutError("voix en ligne trop lente")
             if son is None:
                 return False
             if isinstance(son, Exception):

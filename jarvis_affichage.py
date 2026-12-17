@@ -119,6 +119,13 @@ DUREE_IDEE = 6.0          # secondes par idée affichée
 # Une fois sur 6 phrases, le nom de la chaîne YouTube du créateur (tutoriels) : https://www.youtube.com/@tonynio82
 CHAINE_YOUTUBE = "Chaîne YouTube du Créateur : tonynio82 - Abonnez-vous"
 DUREE_CHAINE_YOUTUBE = 12.0   # elle reste affichée plus longtemps que les autres phrases (6 secondes)
+
+
+def _PHRASES_SOUTIEN():
+    """2.14 : les phrases du soutien (et leurs versions courtes), seulement si jarvis_soutien est déjà chargé."""
+    import sys
+    m = sys.modules.get("jarvis_soutien")
+    return (m.PHRASES_BANDEAU + tuple(m.PHRASES_COURTES.values())) if m else ()
 # Pour ceux qui n'ont pas choisi le rapport « Complet » : montré au démarrage, puis rarement (au plus une fois
 # toutes les 10 minutes), à un moment où la fenêtre de discussion est vide et déployée (donc vue)
 DELAI_ENTRE_RAPPELS_RAPPORT = 600    # secondes
@@ -924,6 +931,14 @@ class Affichage:
                 self._clic_menu(ev.pos)                    # menu ouvert : on choisit, ou on le referme
             elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE and getattr(self, "_menu_ouvert", None):
                 self._menu_ouvert = None
+            elif (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and getattr(self, "_zone_soutien", None) is not None
+                  and self._zone_soutien.collidepoint(ev.pos)):
+                self._appui_soutien = True                 # 2.14 : la pastille « Soutenir Jarvis » (pas la saisie)
+            elif (ev.type == pygame.MOUSEBUTTONUP and ev.button == 1 and getattr(self, "_appui_soutien", False)):
+                self._appui_soutien = False
+                zone = getattr(self, "_zone_soutien", None)
+                if zone is not None and zone.collidepoint(ev.pos):
+                    threading.Thread(target=__import__("jarvis_soutien").ouvrir_page, daemon=True).start()
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 zone = self._zone_discussion
                 if zone is not None and zone.collidepoint(ev.pos):
@@ -2567,6 +2582,15 @@ class Affichage:
         numero = int(maintenant / cycle)
         place = maintenant - numero * cycle
         if place >= 5 * DUREE_IDEE:
+            # 2.14 : une fois sur 5, ce passage présente le soutien volontaire (4 YouTube pour 1 soutien) ; jamais pour un
+            # enfant ni quand les suggestions sont coupées (vérifié au plus toutes les 5 s, rien au repos)
+            if numero % 5 == 4:
+                try:
+                    import jarvis_soutien
+                    if jarvis_soutien.bandeau_autorise():
+                        return jarvis_soutien.phrase_bandeau(numero)
+                except Exception as erreur:
+                    print("Bandeau de soutien :", erreur)
             return CHAINE_YOUTUBE
         case = int(place / DUREE_IDEE)
         if case % 3 == 0:
@@ -2626,6 +2650,7 @@ class Affichage:
         pygame.draw.lines(surf, teinte(1.0), False, [(x0, y1 - e), (x0, y1), (x0 + e, y1)], ep)
         self._reflet(surf, teinte, blanc, contour, time.time(), decalage=1.7)
         self._zone_discussion = pygame.Rect(int(x0), int(y0), int(x1 - x0), int(y1 - y0))
+        self._zone_soutien = None                  # 2.14 : la pastille « Soutenir Jarvis » (seulement quand elle est vue)
 
         largeur = x1 - x0 - 22 * s
         curseur = int(maintenant * 2.5) % 2 == 0
@@ -2660,6 +2685,9 @@ class Affichage:
         else:
             rappel = self._texte_rappel()
             texte_invite = rappel or self._invite()
+            if not rappel and texte_invite in _PHRASES_SOUTIEN():
+                self._bandeau_soutien(surf, teinte, blanc, x0, y0, x1, y1, cx, maintenant, texte_invite)
+                return
             lignes = self._mettre_en_lignes(texte_invite, largeur)[:nb]
             couleur = teinte(0.7, blanc) if rappel else teinte(0.68)
             scintille = (not rappel) and texte_invite == CHAINE_YOUTUBE
@@ -2689,6 +2717,84 @@ class Affichage:
             xb = max(x0 + 8 * s, cx - plus_large / 2 - 9 * s)
             pygame.draw.line(surf, teinte(0.95 * max(0.0, min(1.0, self._reste_texte / 2))), (xb, haut_texte + 2 * s),
                              (xb, y - pas / 2 - 2 * s), max(2, int(2.5 * s)))
+
+    def _bandeau_soutien(self, surf, teinte, blanc, x0, y0, x1, y1, cx, maintenant, phrase):
+        """2.14 : le message de soutien (à la place de la chaîne YouTube, une fois sur 5) : un vrai cœur rouge, la phrase
+        (2 lignes au plus, jamais coupée), et une petite pastille « Soutenir Jarvis » en bas à droite, seule zone qui
+        ouvre la page de soutien (un clic ailleurs ouvre la saisie, comme avant). Lumière douce, plus lente que YouTube."""
+        import jarvis_soutien
+        s = self.s
+        police = self.police_discussion
+        cle_p = ("pastille", round(s, 3), id(police))
+        if getattr(self, "_police_pastille", (None,))[0] != cle_p:
+            self._police_pastille = (cle_p, pygame.font.SysFont("segoeui", max(9, int(9.5 * s)), bold=True))
+        petite = self._police_pastille[1]
+        coeur = max(8, int(13 * s))
+        ecart = int(6 * s)
+        largeur = (x1 - x0) - 22 * s - coeur - ecart
+        lignes = self._mettre_en_lignes(phrase, largeur)
+        if len(lignes) > 2:                       # trop long pour la place : une version courte, puis une autre phrase
+            essais = [jarvis_soutien.PHRASES_COURTES.get(phrase)] + list(jarvis_soutien.PHRASES_COURTES.values()) + sorted(
+                jarvis_soutien.PHRASES_BANDEAU, key=len)
+            for autre in essais:
+                if autre and len(self._mettre_en_lignes(autre, largeur)) <= 2:
+                    lignes = self._mettre_en_lignes(autre, largeur)
+                    break
+        lignes = lignes[:LIGNES_DISCUSSION]
+        onde = 0.5 + 0.5 * math.sin(maintenant * 2.0)
+        niveau = round(onde * 6) / 6
+        # la pastille, en bas à droite
+        libelle = self._texte(petite, jarvis_soutien.LIBELLE_PASTILLE, (255, 255, 255))
+        ico = max(6, int(9 * s))
+        ph = libelle.get_height() + int(4 * s)
+        pw = libelle.get_width() + ico + int(18 * s)
+        px1, py1 = int(x1 - pw - 7 * s), int(y1 - ph - 5 * s)
+        fond_p = _melange_ent(self.fond, (255, 59, 92), 0.55 + 0.25 * niveau)
+        surf.blit(self._pastille_soutien(pw, ph, fond_p), (px1, py1))
+        surf.blit(self._coeur_soutien(ico, (255, 255, 255)), (px1 + int(7 * s), py1 + (ph - ico) // 2))
+        surf.blit(libelle, (px1 + int(7 * s) + ico + int(4 * s), py1 + (ph - libelle.get_height()) // 2))
+        self._zone_soutien = pygame.Rect(px1, py1, pw, ph)
+        # la phrase et son cœur, centrés au-dessus de la pastille
+        pas = police.get_linesize()
+        haut_zone = py1 - y0 - 2 * s
+        y = y0 + max(pas / 2, (haut_zone - pas * len(lignes)) / 2 + pas / 2)
+        couleur = teinte(0.72 + 0.23 * niveau, blanc)
+        images = [self._texte(police, ligne, couleur) for ligne in lignes]
+        plus_large = max((im.get_width() for im in images), default=0)
+        gauche = cx - (plus_large + coeur + ecart) / 2
+        image_coeur = self._coeur_soutien(coeur, (255, 59, 92))
+        surf.blit(image_coeur, (int(gauche), int(y - pas / 2 + (pas * len(lignes) - coeur) / 2)))
+        for im in images:
+            surf.blit(im, im.get_rect(center=(gauche + coeur + ecart + plus_large / 2, y)))
+            y += pas
+
+    def _coeur_soutien(self, taille, couleur):
+        """Un vrai cœur lissé (courbe du cœur), gardé en mémoire."""
+        cache = self.__dict__.setdefault("_coeurs", {})
+        cle = (taille, couleur)
+        if cle not in cache:
+            t = taille * 4
+            grand = pygame.Surface((t, t), pygame.SRCALPHA)
+            pts = []
+            for i in range(120):
+                a = 2 * math.pi * i / 120
+                x = 16 * math.sin(a) ** 3
+                y = 13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)
+                pts.append((t / 2 + x * t / 34, t / 2 - (y + 2.5) * t / 34))
+            pygame.draw.polygon(grand, tuple(couleur) + (255,), pts)
+            cache[cle] = pygame.transform.smoothscale(grand, (taille, taille))
+        return cache[cle]
+
+    def _pastille_soutien(self, w, h, couleur):
+        cache = self.__dict__.setdefault("_pastilles", {})
+        cle = (w, h, couleur)
+        if cle not in cache:
+            if len(cache) > 30:
+                cache.clear()
+            grand = pygame.Surface((w * 3, h * 3), pygame.SRCALPHA)
+            pygame.draw.rect(grand, tuple(couleur) + (255,), (0, 0, w * 3, h * 3), border_radius=h * 3 // 2)
+            cache[cle] = pygame.transform.smoothscale(grand, (w, h))
+        return cache[cle]
 
     def _couleurs_jauges(self, nombre):
         """En veille avec les couleurs Vice City : une teinte du dégradé par jauge (sinon None)."""

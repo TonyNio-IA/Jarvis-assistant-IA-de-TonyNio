@@ -895,6 +895,13 @@ _DEMANDE_POLIE = re.compile(r"^(\W*(?:jarvis\W+)?)(?:est[- ]ce que )?(?:tu peux|
                             r"j'aimerais|je voudrais|je veux) (?:m'|me |nous )?(" + "|".join(_INFINITIFS) + r")\b")
 
 
+# 2.14 point 4 : « j'aimerais bien écouter de la musique » = « mets de la musique » (seulement pour de la musique, de la
+# radio, un podcast... : « je voudrais écouter ma messagerie » reste une autre demande)
+_ECOUTER_MUSIQUE = re.compile(r"^(\W*(?:jarvis\W+)?)(?:j'aimerais|je voudrais|je veux|j'ai envie d'|je souhaite|on pourrait)"
+                              r"(?: bien)? (?:m'|me |nous )?(?:écouter|ecouter|entendre) ((?:de la |du |des |un |une |le |la |les )?"
+                              r"(?:musique|chanson|radio|podcast|morceau|titre|playlist).*)$", re.I)
+
+
 _SUR_LE_PC = re.compile(r"^(\W*(?:jarvis\W+)?(?:ouvre|ouvres|lance|démarre|ferme|fermes|quitte)\b.+?)\s+(?:sur|dans) "
                         r"(?:mon |le |l'|cet |ce )(?:pc|ordinateur|ordi)$")
 
@@ -960,6 +967,7 @@ def _sans_remplissage(t):
     court = _VERBE_MOI.sub(r"\1", court)                 # « lance-moi YouTube » -> « lance YouTube »
     court = _POLI_DEBUT.sub(r"\1", court)
     court = _DEMANDE_POLIE.sub(lambda m: m.group(1) + _INFINITIFS[m.group(2)], court)
+    court = _ECOUTER_MUSIQUE.sub(lambda m: m.group(1) + "mets " + m.group(2), court)
     court = _SUR_LE_PC.sub(r"\1", court)
     return court if court.strip(" ,.!?") else t
 

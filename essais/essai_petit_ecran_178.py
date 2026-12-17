@@ -46,7 +46,7 @@ def parcourir(w):
         parcourir(c)
 parcourir(r)
 menu = [w for w in tout if isinstance(w, tkinter.Label) and int(w.cget("width")) == 11]
-verifier("10 entrées de menu (1.84)", len(menu) == 10, len(menu))
+verifier("11 entrées de menu (1.84, 2.14 : Soutenir Jarvis)", len(menu) == 11, len(menu))
 bas = max((w.winfo_rooty() - r.winfo_rooty() + w.winfo_height()) for w in menu) if menu else 9999
 verifier("la dernière catégorie est entièrement visible", bas <= H, (bas, H))
 mode = [w for w in tout if isinstance(w, tkinter.Label) and "ssentiel" in str(w.cget("text"))]

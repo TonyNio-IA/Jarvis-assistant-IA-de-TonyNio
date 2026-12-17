@@ -48,7 +48,7 @@ for _ in range(80):
 time.sleep(2.0)
 r = res.get("racine")
 fait = threading.Event()
-CATEGORIES = ["Accueil", "Assistants IA", "Mémoire", "Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "À propos"]
+CATEGORIES = ["Accueil", "Assistants IA", "Mémoire", "Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "Soutenir Jarvis", "À propos"]
 NON_CLIQUES = ("Ouvrir sa mémoire", "Me guider", "Connecter Gemini", "Comment ça marche", "Changer", "Installer", "Relier",
                "Essayer", "Sauvegarder", "Restaurer", "Par défaut", "Remettre", "Supprimer", "Effacer", "Désinstaller",
                "Envoyer", "Vérifier", "Tester", "Retenir", "Oublier", "J'ai déjà", "Ajouter", "Actualiser", "Ouvrir le",
@@ -112,7 +112,7 @@ def essai():
         r.update()
         noms = [str(w.cget("text")).replace("\n", " ") for w in tous() if isinstance(w, tkinter.Label)
                 and isinstance(w.master, tkinter.Canvas) and str(w.master.cget("takefocus")) == "1" and int(w.cget("width")) == 11]
-        verifier("10 catégories dans l'ordre", noms == CATEGORIES, noms)
+        verifier("11 catégories dans l'ordre (2.14 : Soutenir Jarvis)", noms == CATEGORIES, noms)
         verifier("on arrive sur l'Accueil", a_texte("Bonjour"))
         verifier("plus aucun « bêta » dans le menu", not any("bêta" in t.lower() for t in textes()))
         # chaque catégorie : s'ouvre sans erreur ; tout ce qui montre une main réagit au clic

@@ -202,6 +202,9 @@ REGLAGES = [
     ("mode_jeu_auto", "Alertes", "Mode jeu automatique : me faire discret quand un jeu est lancé", "bool", "jarvis_mode_jeu", "AUTO", None),
     ("boutons_windows", "Système", "Lire et cliquer les boutons des fenêtres Windows (avec ton accord à chaque clic)", "bool",
      "jarvis_boutons", "ACTIF", None),
+    # 2.14 : le soutien volontaire (bandeau au-dessus du réacteur et propositions à la voix)
+    ("soutien_suggestions", "Soutenir Jarvis", "Afficher de temps en temps les suggestions de soutien (bandeau et voix)",
+     "bool", "jarvis_soutien", "SUGGESTIONS", None),
 ]
 # Réglages gardés PAR PROFIL dans leur propre fichier (jamais dans preferences.json) : clé -> module qui a regler_actif/actif
 PAR_PROFIL = {"routines_prog": "jarvis_routines_prog", "veille": "jarvis_veille"}
@@ -238,6 +241,9 @@ AIDES = {
                      "fait sobre. Il reprend une minute après la fermeture du jeu et te dit alors ce qu'il a gardé. Il ne touche ni "
                      "au jeu ni à Windows. À la voix, à tout moment : « active le mode jeu », « fin du mode jeu ». "
                      "Coupé tant que tu ne l'as pas activé.",
+    "soutien_suggestions": "Une fois de temps en temps, le message au-dessus du réacteur présente le soutien à la place de "
+                           "la chaîne YouTube, et Jarvis peut le proposer une seule fois par profil. Jamais pour un enfant. "
+                           "Une demande directe (« je veux soutenir Jarvis ») ouvre toujours cette page.",
     "alertes_materiel": "Jarvis te dit quel programme ralentit le PC (processeur à fond depuis 5 minutes, mémoire presque pleine). "
                         "Au plus deux fois par jour, jamais la nuit. Coupé tant que tu ne l'as pas activé.",
 }
@@ -1980,6 +1986,10 @@ def _construire():
     def page_comptes():
         return jarvis_reglages_pages.page_comptes(_ui)   # (point 9 : page sortie)
 
+    def page_soutien():
+        import jarvis_soutien_ui                      # 2.14 : chargé seulement quand on ouvre l'onglet (QR code compris)
+        return jarvis_soutien_ui.page_soutien(_ui)
+
     def carte_action(texte, sous, libelle, action, fort):
         """Une carte : un titre, une phrase grise et un bouton à droite."""
         cadre = ligne()
@@ -2243,11 +2253,13 @@ def _construire():
                   "Conversation vocale": page_conversation, "Profils": page_profils,
                   "Comptes": page_comptes, "Historique": page_historique, "Rapports": page_rapports,
                   "Apparence": page_apparence, "Alertes": page_alertes, "Système": page_systeme, "Santé": page_sante,
-                  "Aide": page_aide, "Assistance": page_assistance, "À propos": page_a_propos}
+                  "Aide": page_aide, "Assistance": page_assistance, "À propos": page_a_propos,
+                  "Soutenir Jarvis": page_soutien}
     GROUPES = [("Accueil", ("Accueil",)), ("Assistants", ("Assistants",)), ("Mémoire", ("Mémoire",)),
                ("Voix et son", ("Son", "Conversation vocale")), ("Apparence", ("Apparence",)),
                ("Personnes", ("Profils", "Comptes")), ("Vie privée", ("Rapports", "Historique")),
-               ("Mon PC", ("Système", "Alertes", "Santé")), ("Aide", ("Assistance", "Aide")), ("À propos", ("À propos",))]
+               ("Mon PC", ("Système", "Alertes", "Santé")), ("Aide", ("Assistance", "Aide")),
+               ("Soutenir Jarvis", ("Soutenir Jarvis",)), ("À propos", ("À propos",))]
     CAT_DE = {sous: cat for cat, subs in GROUPES for sous in subs}
     CAT_DE.update({"Claude": "Assistants", "Réacteur": "Apparence", "Conversation vocale bêta": "Voix et son",
                    "Obsidian": "Mémoire"})
@@ -2284,6 +2296,7 @@ def _construire():
     page_apparence, page_alertes, page_systeme = _envelopper("Apparence"), _envelopper("Alertes"), _envelopper("Système")
     page_sante, page_aide, page_assistance = _envelopper("Santé"), _envelopper("Aide"), _envelopper("Assistance")
     page_a_propos = _envelopper("À propos")
+    page_soutien = _envelopper("Soutenir Jarvis")
     pages = [(cat, categories[cat]) for cat, _ in GROUPES]
     FAMILLES = {"Assistants": "L'ESSENTIEL", "Voix et son": "PERSONNALISER", "Personnes": "LE FOYER",
                 "Mon PC": "SYSTÈME ET AIDE"}
@@ -2580,7 +2593,8 @@ def _construire():
               ("Écrire au créateur de Jarvis, assistance, notifications, annonces", "Assistance"),
               ("Toutes les commandes vocales", "Aide"),
               ("Micro, volume, voix de Jarvis, vitesse de parole", "Son"),
-              ("Conversation vocale : parler à Jarvis comme à une personne", "Conversation vocale"))
+              ("Conversation vocale : parler à Jarvis comme à une personne", "Conversation vocale"),
+              ("Soutenir Jarvis : faire un don, PayPal, QR code, aider le créateur", "Soutenir Jarvis"))
 
     def index_recherche():
         for e in REGLAGES:
@@ -2666,7 +2680,8 @@ def _construire():
 
     # petit écran : les lignes du menu sont plus basses, pour que « Mode : Essentiel / Avancé » reste visible sans défiler
     PETIT = int(racine.winfo_screenheight() * 0.82) < px(640)
-    HL = px(29) if PETIT else px(36)       # (1.84 : petit écran : lignes basses et pas de titres de familles)
+    # (2.14 : 11 rubriques avec « Soutenir Jarvis » : lignes un peu plus basses, le menu tient toujours sans défiler)
+    HL = px(28) if PETIT else px(33)       # (1.84 : petit écran : lignes basses et pas de titres de familles)
     YL = HL // 2
     for nom, fonction in pages:
         if nom in DEBUTS_FAMILLE and not PETIT:
@@ -2679,7 +2694,22 @@ def _construire():
             ic = tk.Canvas(ligne_menu, width=px(24), height=px(24), bg=FOND, highlightthickness=0, cursor="hand2")
         else:
             ic = tk.Label(ligne_menu, text=icones.get(nom, ""), bg=FOND, fg=DISCRET, font=("Segoe MDL2 Assets", 12), width=2)
-        if len(LIBELLES.get(nom, nom)) > 14:            # un nom long passe sur deux lignes, plus petit
+        if nom == "Soutenir Jarvis":
+            # 2.14 (TonyNio) : sur UNE ligne, à peine plus petit s'il le faut ; un vrai cœur rouge (image transparente,
+            # posée sur la plaque de la rubrique : aucun carré de fond autour)
+            import tkinter.font as tkfont_m
+            taille_m = 11
+            while taille_m > 8 and tkfont_m.Font(family="Segoe UI", size=taille_m).measure(nom) > px(106):
+                taille_m -= 1
+            lib = tk.Label(ligne_menu, text=nom, anchor="w", bg=FOND, fg=DISCRET, font=("Segoe UI", taille_m), width=11)
+            hauteur_nom = px(24)
+            try:
+                import jarvis_soutien_ui
+                ligne_menu._coeur = jarvis_soutien_ui.image_coeur(px(17), "#ff3b5c")
+                ligne_menu.create_image(px(30), YL, image=ligne_menu._coeur, tags="coeur")
+            except Exception as erreur:
+                print("Réglages (cœur du menu) :", erreur)
+        elif len(LIBELLES.get(nom, nom)) > 14:            # un nom long passe sur deux lignes, plus petit
             premier, _, reste = nom.partition(" ")
             lib = tk.Label(ligne_menu, text=premier + "\n" + reste, anchor="w", justify="left", bg=FOND, fg=DISCRET,
                            font=("Segoe UI", 9), width=11)
@@ -2687,7 +2717,8 @@ def _construire():
         else:
             lib = tk.Label(ligne_menu, text=LIBELLES.get(nom, nom), anchor="w", bg=FOND, fg=DISCRET, font=("Segoe UI", 11), width=11)
             hauteur_nom = px(24)
-        ligne_menu.create_window(px(30), YL, window=ic)
+        if nom != "Soutenir Jarvis":                  # (son cœur est une image posée sur la rubrique)
+            ligne_menu.create_window(px(30), YL, window=ic)
         ligne_menu.create_window(px(52), YL, window=lib, anchor="w", width=px(108), height=min(hauteur_nom, HL - px(2)))
         for w in (ligne_menu, ic, lib):
             w.bind("<Button-1>", lambda e, n=nom, f=fonction: montrer(n, f))

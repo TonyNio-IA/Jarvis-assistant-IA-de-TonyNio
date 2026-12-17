@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.13**
+**Français : [README.md](README.md)** · **Current version: 2.14**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,22 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.14
+
+- **Support Jarvis, entirely voluntary.** Jarvis is free and will stay free: no goal, no counter, no subscription, no feature reserved for donors. If you like Jarvis, a "Support Jarvis" page in the Settings lets you donate through PayPal: a button, a QR code (made on your PC) and a link to copy (https://paypal.me/TonyNio82). Nothing is loaded from PayPal until you click yourself. The banner above the reactor presents it from time to time (one pass out of five of the YouTube channel one), and by voice Jarvis offers it only once per adult profile, never after a refusal ("stop talking to me about donations" turns the suggestions off; you can turn them back on in the Settings). **Never for a child profile**: no QR code, no button, donations are for adults only. No bank data, no PayPal login, no amount and no donor name is asked for or kept, and nothing is ever paid by voice.
+- **Several orders in one sentence**: "Turn on the TV and raise the sound by five", "Open Chrome, Firefox and Spotify" are understood and carried out in order; when in doubt, Jarvis asks instead of guessing.
+- **Natural corrections**: "no, 60", "no, not that", "the other one", "two more", "lower it by three again", "like before" and follow-up sentences ("and in Marseille?") are understood thanks to the conversation context.
+- **TV HDMI source** understood directly by Jarvis ("Switch to HDMI 2", "Put the TV on HDMI 1"), without going through the assistant.
+- **More natural French**: complaints about the sound ("It is not loud enough", "We can't hear enough"), "the television", "slightly", "listen to music"... On 38 test sentences, 26 were understood in 2.13 and 38 are in 2.14, with no unwanted action.
+- **Volume**: "raise the sound by five" no longer opens an application called "five", and "by 5" really adds 5.
+- **Online voice too slow**: if the voice service does not answer, Jarvis switches after a few seconds to the Windows voice and says the answer only once.
+- **Learning is now specific to each profile**: learned sentences are no longer shared between the people of the household.
+- **Weather and date**: the topic of the conversation is specific to each profile.
+- **Reports** now say why a request was sent to the assistant, which helps teach Jarvis to handle it by itself.
+- **Safer**: an error after an action is no longer sent back to the assistant (no double execution); if the confirmation check is down, the steps are suspended instead of being launched.
+- **Measured before release**: the consumption comparison with 2.13 covers the listening engine (recognition of the word "Jarvis") at rest with the microphone open in silence, not the whole application: consumption identical to 2.13 (about 1% of the PC), no audio loss. Stable memory in a 25-minute endurance test, data compatible both ways between 2.13 and 2.14.
+- **Everything that was in 2.13.**
 
 ## New in 2.13
 

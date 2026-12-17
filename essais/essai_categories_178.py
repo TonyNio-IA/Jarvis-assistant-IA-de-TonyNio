@@ -35,7 +35,7 @@ for _ in range(80):
 time.sleep(2.0)
 r = res.get("racine")
 fait = threading.Event()
-CATEGORIES = ["Accueil", "Assistants IA", "Mémoire", "Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "À propos"]
+CATEGORIES = ["Accueil", "Assistants IA", "Mémoire", "Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "Soutenir Jarvis", "À propos"]
 
 
 def tous():
@@ -90,7 +90,7 @@ def essai():
     try:
         r.update()
         noms = [str(w.cget("text")).replace("\n", " ") for w in menu_labels()]
-        verifier("le menu a exactement les 10 catégories, dans l'ordre", noms == CATEGORIES, noms)
+        verifier("le menu a exactement les 11 catégories (2.14 : Soutenir Jarvis), dans l'ordre", noms == CATEGORIES, noms)
         # ancien nom « Rapports » : on arrive sur Vie privée, avec Historique ET Rapports
         verifier("ancien nom « Rapports » : la page Historique est là (même catégorie)", a_texte("Historique"))
         verifier("ancien nom « Rapports » : la page Rapports est là", a_texte("Rapports"))

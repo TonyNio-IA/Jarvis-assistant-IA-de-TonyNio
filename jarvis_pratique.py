@@ -787,6 +787,15 @@ def commande_volume_appli(t):
     appli = re.sub(r"^(?:le |la |les )", "", appli)
     if appli in ("pc", "l'ordinateur", "ordinateur", "ordi", "système", "systeme", "base", "fond"):
         return None
+    if re.match(r"^(?:t[ée]l[ée]\w*|tv|television|player|freebox)\b", appli):
+        return None                          # 2.14 : « le volume du téléviseur » : la télé, pas une application
+    try:                                     # 2.14 : « monte le son de cinq » : un nombre, pas une application
+        import jarvis_reprise
+        nombre = jarvis_reprise._chiffres(appli)
+    except Exception:
+        nombre = appli
+    if re.fullmatch(r"\d+(?:[.,]\d+)?\s*(?:%|pour ?cents?|points?|crans?|fois|niveaux?)?", nombre.strip()):
+        return None
     sessions = _sessions_son()
     cible = _ALIAS_APPLIS.get(appli, appli.replace(" ", ""))
     noms = sorted({n for n, _ in sessions})

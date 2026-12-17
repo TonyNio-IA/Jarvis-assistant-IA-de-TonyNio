@@ -61,6 +61,15 @@ ETAPES = {
     "mission": ("les missions en plusieurs étapes", "jarvis_mission"),
     "taches": ("les tâches de fond (« préviens-moi quand... »)", "jarvis_taches"),
     "pourquoi": ("cette question-ci (« pourquoi cette réponse ? »)", "jarvis_intentions"),
+    "nature": ("une demande à ne pas faire (« n'éteins pas la télé »), une question « sais-tu… ? » ou "
+               "« pourquoi as-tu… ? » : rien n'est exécuté (2.14)", "jarvis_nature"),
+    "soutien": ("le soutien volontaire à Jarvis : la page « Soutenir Jarvis » des Réglages, une question sur le "
+                "créateur ou la gratuité, ou un refus des suggestions ; jamais de paiement (2.14)", "jarvis_soutien"),
+    "multi": ("une demande en plusieurs actions ou corrigée en parlant (« allume la télé et monte le son », "
+              "« ouvre Chrome, enfin non, Firefox ») : toute la phrase est analysée avant d'agir (2.14)", "jarvis_multi"),
+    "contexte": ("la suite d'une conversation (« encore deux », « éteins-la », « ferme-le », « et à Marseille ? », "
+                 "« fais pareil ») : la demande complète est reconstruite à partir de ta dernière commande, jamais "
+                 "d'une action sensible (2.14)", "jarvis_contexte"),
     "commandes": ("les commandes de base (son, fenêtres, applications, minuteurs...)", "jarvis_commandes"),
 }
 # Les étapes de la grande liste de jarvis_commandes sont nommées d'après leur fonction (« meteo.commande »,

@@ -34,7 +34,7 @@ APPLIS = {"netflix": "com.netflix.ninja", "youtube": "com.google.android.youtube
 _NOMBRES = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8,
             "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "treize": 13, "quatorze": 14, "quinze": 15,
             "seize": 16, "vingt": 20, "trente": 30}
-_TELE = re.compile(r"\b(?:télé|tele|télévision|television|tv|téloche|player|freebox)\b")
+_TELE = re.compile(r"\b(?:télé|tele|télévision|television|téléviseur|televiseur|tv|téloche|player|freebox)\b")
 
 
 # ---------- Plusieurs télés (facultatif) ----------
@@ -462,6 +462,29 @@ _ASSOCIER = re.compile(r"\b(?:associe|associer|appaire|appairer|jumelle|jumeler|
 _CAMERAS = re.compile(r"\b(?:ajoute|ajouter|relie|associe|connecte|configure)\b.{0,15}\bcam[ée]ras?\b")
 
 
+# 17/12/2026 (2.14, point 2) : changement de source HDMI compris en local (touche « entrée HDMI n » de la télé)
+_HDMI_DEMANDE = re.compile(r"\b(?:passe|passer|mets|met|mais|bascule|basculer|change|changer|va|sélectionne|selectionne)\b"
+                           r".{0,25}\bhdmi\s*(?:numéro\s*|n°\s*)?(\d|un|une|deux|trois|quatre)\b")
+_HDMI_NUM = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4}
+
+
+def _source_hdmi(t):
+    """Numéro de l'entrée HDMI demandée (1 à 4), ou None. Une question (« c'est quoi HDMI ? ») n'en demande pas."""
+    m = _HDMI_DEMANDE.search(t)
+    if not m or "?" in t:
+        return None
+    n = int(m.group(1)) if m.group(1).isdigit() else _HDMI_NUM[m.group(1)]
+    return n if 1 <= n <= 4 else None
+
+
+# 17/12/2026 (2.14, point 4) : « on n'entend pas assez la télé », « la télé est trop forte » : une plainte vaut une demande
+_PLAINTE_HAUT = re.compile(r"\bn'entend(?:s)?\s+(?:pas|rien)\b|\bentend(?:s)?\s+mal\b|\bpas assez fort\b|"
+                           r"\btrop (?:bas|basse|faible|doux|douce)\b")
+_PLAINTE_BAS = re.compile(r"\btrop (?:fort|forte|haut|haute|bruyant|bruyante)\b|\btrop de bruit\b")
+_AILLEURS = re.compile(r"\bchez\b|\bvoisin|\b(?:à|a) la t[ée]l[ée]\b|\bdans la t[ée]l[ée]\b|\bau (?:film|journal|match)\b")
+_LEGER = re.compile(r"\b(?:légèrement|legerement|doucement|un cran)\b")
+
+
 def _lancer_outil(nom, *arguments):
     """Ouvre un petit outil (association de la télé, de l'Apple TV, des caméras) dans sa propre fenêtre :
     il faut y taper un code, que Jarvis ne voit jamais."""
@@ -522,13 +545,20 @@ def commande(t, enfant=False):
     elif tele and re.search(r"\b(?:éteins|eteins|éteindre|coupe la télé|arrête la télé|ferme la télé)\b", t) \
             and not re.search(r"\bson\b", t):
         actions, reponse = [("allumer", False)], "ETEINDRE"
+    elif _source_hdmi(t):
+        h = _source_hdmi(t)
+        actions, reponse = [("touche", f"KEYCODE_TV_INPUT_HDMI_{h}")], f"Je passe la télé sur HDMI {h}. Je l'ai lancé, mais je ne peux pas le confirmer."
+    elif tele and not _AILLEURS.search(t) and not re.search(r"\b(?:ne|n')\s*(?:monte|baisse|augmente|diminue)\b", t) and _PLAINTE_HAUT.search(t):
+        actions, reponse = [("touche", "KEYCODE_VOLUME_UP")] * 3, "Je monte le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
+    elif tele and not _AILLEURS.search(t) and not re.search(r"\b(?:ne|n')\s*(?:monte|baisse|augmente|diminue)\b", t) and _PLAINTE_BAS.search(t):
+        actions, reponse = [("touche", "KEYCODE_VOLUME_DOWN")] * 3, "Je baisse le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif tele and re.search(r"\b(?:coupe|couper|remets|rétablis)\b.*\bson\b|\bmuet\b", t):
         actions, reponse = [("touche", "KEYCODE_VOLUME_MUTE")], "Je coupe le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif tele and re.search(r"\b(?:monte|augmente|plus fort|hausse)\b", t):
-        n = min(_nombre(t, 3), 20)
+        n = min(_nombre(t, 2 if _LEGER.search(t) else 3), 20)
         actions, reponse = [("touche", "KEYCODE_VOLUME_UP")] * n, "Je monte le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif tele and re.search(r"\b(?:baisse|diminue|moins fort)\b", t):
-        n = min(_nombre(t, 3), 20)
+        n = min(_nombre(t, 2 if _LEGER.search(t) else 3), 20)
         actions, reponse = [("touche", "KEYCODE_VOLUME_DOWN")] * n, "Je baisse le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif re.search(r"\bcha[îi]ne\s+(?:suivante|d'après)\b", t):
         actions, reponse = [("touche", "KEYCODE_CHANNEL_UP")], "Chaîne suivante. Je l'ai lancé, mais je ne peux pas le confirmer."

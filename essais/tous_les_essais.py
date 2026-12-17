@@ -70,14 +70,29 @@ def _index():
     return _index_fichiers
 
 
-def _empreinte_fichier(f):
-    if f not in _hashes:
+_infos = {}                                   # 16/12/2026 : chaque fichier lu UNE fois par passage (empreinte + noms cités)
+
+
+def _info(f):
+    """(empreinte SHA-256, fichiers de code qu'il cite) d'un fichier, calculés une seule fois. Avant, chaque essai relisait
+    et réanalysait tous les programmes de Jarvis dont il dépend (des dizaines de milliers de lectures par passage)."""
+    if f not in _infos:
         import hashlib
         try:
-            _hashes[f] = hashlib.sha256(open(f, "rb").read()).hexdigest()
+            data = open(f, "rb").read()
         except OSError:
-            _hashes[f] = "?"
-    return _hashes[f]
+            _infos[f] = ("?", ())
+            return _infos[f]
+        texte = data.decode("utf-8", errors="ignore")
+        noms = re.findall(r"[\w\-]+\.(?:py|pyw|ps1|gs|html|bat)", texte)
+        noms += [m + ".py" for m in re.findall(r"\b(jarvis_\w+|signature_jarvis)\b", texte)]
+        idx = _index()
+        _infos[f] = (hashlib.sha256(data).hexdigest(), tuple(dict.fromkeys(idx[n] for n in noms if n in idx)))
+    return _infos[f]
+
+
+def _empreinte_fichier(f):
+    return _info(f)[0]
 
 
 def empreinte_essai(chemin, strict=True):
@@ -93,21 +108,13 @@ def empreinte_essai(chemin, strict=True):
     import hashlib
     idx = _index()
     vus, a_voir = {}, ([chemin, os.path.abspath(__file__)] if strict else [chemin])
-    while a_voir:
+    while a_voir:                                  # mêmes fichiers suivis qu'avant, mais lus une seule fois (voir _info)
         f = a_voir.pop()
         if f in vus:
             continue
-        vus[f] = _empreinte_fichier(f)
-        try:
-            texte = open(f, encoding="utf-8", errors="ignore").read()
-        except OSError:
-            continue
-        noms = re.findall(r"[\w\-]+\.(?:py|pyw|ps1|gs|html|bat)", texte)
-        noms += [m + ".py" for m in re.findall(r"\b(jarvis_\w+|signature_jarvis)\b", texte)]
-        for nom in noms:
-            c = idx.get(nom)
-            if c and c not in vus:
-                a_voir.append(c)
+        empreinte, cites = _info(f)
+        vus[f] = empreinte
+        a_voir.extend(c for c in cites if c not in vus)
     if "Jarvis-Createur" in source or re.search(r"Jarvis 2.{1,2}createur", source):                       # le Centre de contrôle : tous ses fichiers comptent
         for f in glob.glob(os.path.join(CREATEUR, "*.py*")) + glob.glob(os.path.join(CREATEUR, "*.html")):
             vus[f] = _empreinte_fichier(f)
@@ -179,17 +186,121 @@ except Exception:
 SANS_FICHIER = {"essai_boutons_185.py", "essai_commandes_verif_185.py", "essai_fenetres_verif_185.py",
                 "essai_recherche_web_185.py", "essai_aiguilleur.py", "essai_parole_174.py",
                 "essai_voix_flux_arret_1612.py",        # 16/12/2026 : faux service de voix, aucun fichier
-                "essai_instables_1612.py"}              # 16/12/2026 : faux résultats, aucun essai lancé
+                "essai_instables_1612.py",              # 16/12/2026 : faux résultats, aucun essai lancé
+                "essai_preparer_geres_1612.py",         # 16/12/2026 : lit seulement le code de la préparation
+                "essai_empreintes_suite_1612.py"}       # 16/12/2026 : lit seulement des fichiers (empreintes)
 ECHEC = re.compile(r"^\s*(?:NON|ÉCHEC|ECHEC|FAIL|KO)\b")
 MAUVAIS_BILAN = re.compile(r"IL Y A UN PROBLEME|RESULTAT : ECHEC|[1-9]\d* ÉCHEC|erreurs? ?: ?[1-9]|ECHECS : [1-9]|échecs : [1-9]")
 
 
+# ---------- 16/12/2026 : PROGRESSION en temps réel, sauvegarde après CHAQUE essai, REPRISE, un seul passage à la fois ----
+# outils\suite_progression.json est réécrit (en entier, sans risque de fichier à moitié écrit) au début et à la fin de
+# chaque essai : phase, essais en cours, faits / total, réussis, ratés, résultat de chaque essai, puis code de sortie et
+# bilan. Un passage coupé (ex. mise à jour de l'application Claude) peut être REPRIS : les essais déjà verts avec le même
+# code sont gardés, les autres relancés (--reprendre). outils\suite.verrou empêche deux passages en même temps.
+PROGRESSION = os.path.join(RACINE, "outils", "suite_progression.json")
+VERROU_SUITE = os.path.join(RACINE, "outils", "suite.verrou")
+REPRENDRE = "--reprendre" in sys.argv
+_ANCIEN_PASSAGE = None                       # le passage coupé à reprendre (lu au début, voir __main__)
+_prog = {}
+_prog_verrou = threading.Lock()
+_EMPS = {}                                   # empreinte de chaque essai (pour ne reprendre qu'un essai inchangé)
+
+
+def progression(**maj):
+    with _prog_verrou:
+        # seulement un VRAI passage complet (lancé par __main__) écrit la progression : un outil qui emprunte lancer()
+        # (ex. lancer_quelques.py) ne doit jamais écraser celle du dernier passage (vu le 16/12/2026 à 19h40)
+        if not (_prog.get("pid") or maj.get("pid")):
+            return
+        _prog.update(maj)
+        _prog["maj"], _prog["maj_texte"] = time.time(), time.strftime("%d/%m/%Y %H:%M:%S")
+        try:
+            tmp = PROGRESSION + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(_prog, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, PROGRESSION)
+        except OSError as erreur:
+            print("(progression non écrite :", erreur, ")", flush=True)
+
+
+def _debut_essai(nom):
+    with _prog_verrou:
+        _prog.setdefault("en_cours", {})[nom] = time.strftime("%H:%M:%S")
+    progression()
+
+
+def _fin_essai(r):
+    with _prog_verrou:
+        nom = r["nom"]
+        _prog.setdefault("en_cours", {}).pop(nom, None)
+        _prog.setdefault("resultats", {})[nom] = {
+            "bon": r.get("bon"), "bilan": str(r.get("bilan") or "")[:110], "sorte": r.get("sorte", ""), "s": r.get("s", 0),
+            "heure": time.strftime("%H:%M:%S"), "echecs": list(r.get("echecs") or [])[:3], "emp": _EMPS.get(nom)}
+        res = _prog["resultats"].values()
+        _prog["faits"] = sum(1 for x in res if x["bon"] is not None and x["sorte"] != "contrôle")
+        _prog["ok"] = sum(1 for x in res if x["bon"] is True and x["sorte"] != "contrôle")
+        _prog["non"] = sum(1 for x in res if x["bon"] is False and x["sorte"] != "contrôle")
+    progression()
+
+
+def _pid_vivant(pid, motif="tous_les_essais"):
+    try:
+        import psutil
+        p = psutil.Process(int(pid))
+        return p.is_running() and motif in " ".join(p.cmdline())
+    except Exception:
+        return False
+
+
+def prendre_verrou():
+    """Un seul passage à la fois : un autre passage vivant -> on s'arrête (code 2), sans rien toucher."""
+    try:
+        autre = json.load(open(VERROU_SUITE, encoding="utf-8"))
+        if autre.get("pid") != os.getpid() and _pid_vivant(autre.get("pid")):
+            print(f"Une suite des essais tourne déjà (lancée le {autre.get('debut')}, processus {autre.get('pid')}) : "
+                  "pas de second passage en même temps.", flush=True)
+            sys.exit(2)
+    except (OSError, ValueError):
+        pass
+    os.makedirs(os.path.dirname(VERROU_SUITE), exist_ok=True)   # 17/12/2026 : sur GitHub le dossier outils n'existe pas
+    json.dump({"pid": os.getpid(), "debut": time.strftime("%d/%m/%Y %H:%M:%S")}, open(VERROU_SUITE, "w", encoding="utf-8"))
+
+
+def rendre_verrou():
+    try:
+        if json.load(open(VERROU_SUITE, encoding="utf-8")).get("pid") == os.getpid():
+            os.remove(VERROU_SUITE)
+    except (OSError, ValueError):
+        pass
+
+
+def ancienne_progression():
+    """Le passage précédent s'il a été COUPÉ (pas fini) : pour --reprendre."""
+    try:
+        p = json.load(open(PROGRESSION, encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if p.get("etat") == "fini" or _pid_vivant(p.get("pid")):
+        return None
+    return p
+
+
 def lancer(commande, delai=420):
-    ressource = _ressource_de.get(os.path.basename(commande[-1]))
-    if ressource:
-        with _verrous[ressource]:
-            return _lancer(commande, delai)
-    return _lancer(commande, delai)
+    nom = os.path.basename(commande[-1])
+    _debut_essai(nom)
+    try:
+        ressource = _ressource_de.get(nom)
+        if ressource:
+            with _verrous[ressource]:
+                return _lancer(commande, delai)
+        return _lancer(commande, delai)
+    finally:                                   # plus « en cours » dès qu'il est fini (même si son résultat est noté après)
+        with _prog_verrou:
+            _prog.setdefault("en_cours", {}).pop(nom, None)
+            if str(_prog.get("phase", "")).startswith("relance"):
+                _prog["relances_faites"] = _prog.get("relances_faites", 0) + 1
+        progression()
 
 
 def _lancer(commande, delai=420):
@@ -319,6 +430,7 @@ def tout():
         if not r["bon"] and nom in CONNUS:
             r["connu"] = CONNUS[nom]
         resultats.append(r)
+        _fin_essai(r)                                  # 16/12/2026 : sauvegardé tout de suite (reprise possible)
         print(("OK   " if r["bon"] else "connu" if r.get("connu") else "NON  "), nom, "|", r["bilan"], flush=True)
         if not r["bon"]:
             for ligne in (r.get("echecs") or [])[:5]:      # le détail, pour comprendre sans relancer
@@ -383,6 +495,31 @@ def tout():
             chemin = os.path.join(ICI, t[0]) if os.path.exists(os.path.join(ICI, t[0])) else os.path.join(ESSAIS, t[0])
             emps[t[0]] = empreinte_essai(chemin)
             emps2[t[0]] = empreinte_essai(chemin, strict=False)
+    _EMPS.update(emps)
+    # 16/12/2026 : REPRISE d'un passage coupé. Seulement si le code essayé est exactement le même (empreinte de tout le
+    # code ET de chaque essai) : un essai déjà VERT est gardé ; un essai raté, en cours ou pas encore lancé est relancé.
+    if REPRENDRE:
+        ancien = _ANCIEN_PASSAGE                      # lu AVANT que ce passage n'écrive sa propre progression
+        if not ancien:
+            print("Reprise : aucun passage coupé à reprendre, passage complet.", flush=True)
+        elif ancien.get("empreinte_code") != _prog.get("empreinte_code"):
+            print("Reprise impossible : le code a changé depuis le passage coupé, passage complet.", flush=True)
+        else:
+            gardes = 0
+            for liste in (ensemble, un_par_un):
+                for t in list(liste):
+                    vieux = (ancien.get("resultats") or {}).get(t[0])
+                    if vieux and vieux.get("bon") is True and vieux.get("emp") and vieux.get("emp") == emps.get(t[0]):
+                        liste.remove(t)
+                        r = {"bon": True, "code": 0, "bilan": vieux.get("bilan", ""), "echecs": [], "s": vieux.get("s", 0),
+                             "repris_de": ancien.get("debut_texte")}
+                        noter(t[0], r, t[2] + ", repris du passage coupé")
+                        gardes += 1
+            progression(reprise_de=ancien.get("debut_texte"), repris=gardes)
+            print(f"Reprise du passage coupé du {ancien.get('debut_texte')} : {gardes} essais verts gardés (même code), "
+                  f"{len(ensemble) + len(un_par_un)} à lancer.", flush=True)
+    progression(phase="essais en parallèle", total=len(ensemble) + len(un_par_un) + sum(
+        1 for r in resultats if r.get("sorte", "") not in ("contrôle", "pas lancé")))
     if RAPIDE or MODIF:
         ancien = _lire_cache()
         for liste in (ensemble, un_par_un):
@@ -443,6 +580,8 @@ def tout():
             return lancer(commande)
         for r in a_relancer:
             print("seul ", r["nom"], "(raté pendant que plusieurs essais tournaient : relancé)", flush=True)
+        progression(phase="relance seule des essais ratés", relances_total=len(a_relancer),
+                    relances=[r["nom"] for r in a_relancer])
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as relances:      # 04/12/2026 : vraiment seul
             secondes = list(relances.map(relance, a_relancer))
         for r, r2 in zip(a_relancer, secondes):
@@ -457,6 +596,8 @@ def tout():
                 print("NON  ", r["nom"], "| raté aussi seul :", r["bilan"], flush=True)
                 for ligne in (r.get("echecs") or [])[:5]:
                     print("        >", ligne, flush=True)
+            _fin_essai(r)                                    # 16/12/2026 : le résultat de la relance, sauvegardé
+    progression(phase="contrôles de fin")
     noter("garde des vrais fichiers", verifier_donnees(copie_donnees, empreintes_donnees), "contrôle")
     try:                                               # passages verts gardés pour le mode --rapide (un essai raté en est retiré)
         cache = _lire_cache()
@@ -549,6 +690,35 @@ def empreinte_code(racine):
         with open(f, "rb") as x:
             h.update(x.read().replace(b"\r\n", b"\n"))
     return h.hexdigest()
+
+
+def fichiers_du_code(racine):
+    """2.14 : l'empreinte de chaque fichier compté dans empreinte_code (pour dire LESQUELS ont changé)."""
+    vus = {}
+    for f in sorted(glob.glob(os.path.join(racine, "jarvis_*.py")) + glob.glob(os.path.join(racine, "requirements*.txt"))
+                    + glob.glob(os.path.join(racine, "essais", "*.py")) + glob.glob(os.path.join(racine, "essais", "*.json"))):
+        try:
+            with open(f, "rb") as x:
+                vus[os.path.relpath(f, racine)] = hashlib.sha256(x.read().replace(b"\r\n", b"\n")).hexdigest()
+        except OSError:
+            vus[os.path.relpath(f, racine)] = "illisible"
+    return vus
+
+
+def code_inchange(debut, fichiers_debut):
+    """2.14 (TonyNio) : le code essayé doit être le même au début et à la fin de la suite. S'il a changé pendant les
+    essais (un fichier modifié pendant qu'ils tournaient), le résultat ne vaut pas pour le code actuel : la validation est
+    bloquée (contrôle raté -> « NE PAS PUBLIER »)."""
+    fin = empreinte_code(RACINE)
+    r = {"nom": "code inchangé pendant la suite", "sorte": "contrôle", "code": 0, "s": 0, "echecs": []}
+    if fin == debut:
+        r.update(bon=True, bilan="même empreinte du code au début et à la fin (" + fin[:12] + ")")
+    else:
+        apres = fichiers_du_code(RACINE)
+        changes = sorted(n for n in set(fichiers_debut) | set(apres) if fichiers_debut.get(n) != apres.get(n))
+        r.update(bon=False, code=1, bilan="le code a changé PENDANT les essais : validation bloquée, relancer la suite",
+                 echecs=["changé : " + n for n in changes[:20]] or ["empreinte " + debut[:12] + " -> " + fin[:12]])
+    return r
 
 
 def infos_personnelles():
@@ -682,13 +852,36 @@ if __name__ == "__main__":
         fenetre(json.load(open(os.path.join(ICI, "tous_les_essais.json"), encoding="utf-8")))
         sys.exit(0)
     _debut = time.time()
-    res = tout()
-    if MODIF or RAPIDE:
-        res.append(infos_personnelles())
-    texte, mauvais, connus = resume(res)
-    _duree = f"Durée totale : {(time.time() - _debut) / 60:.1f} min ({EN_MEME_TEMPS} essais à la fois)."
-    print("\n" + compte_rendu(res, texte, mauvais) + "\n" + _duree)
-    ecrire_resultat(res, texte + "\n" + _duree + "\n", mauvais)
+    prendre_verrou()                               # 16/12/2026 : jamais deux passages en même temps
+    _ANCIEN_PASSAGE = ancienne_progression() if REPRENDRE else None
+    progression(etat="en_cours", pid=os.getpid(), debut=_debut, debut_texte=time.strftime("%d/%m/%Y %H:%M:%S"),
+                phase="préparation", total=0, faits=0, ok=0, non=0, en_cours={}, resultats={},
+                options=[a for a in sys.argv[1:] if a.startswith("--")], en_meme_temps=EN_MEME_TEMPS,
+                empreinte_code=empreinte_code(RACINE), code_sortie=None)
+    _code_sortie = 3
+    _EMP_DEBUT, _FICHIERS_DEBUT = empreinte_code(RACINE), fichiers_du_code(RACINE)   # 2.14 : comparés à la fin
+    try:
+        res = tout()
+        res.append(code_inchange(_EMP_DEBUT, _FICHIERS_DEBUT))
+        if MODIF or RAPIDE:
+            res.append(infos_personnelles())
+        texte, mauvais, connus = resume(res)
+        _duree = f"Durée totale : {(time.time() - _debut) / 60:.1f} min ({EN_MEME_TEMPS} essais à la fois)."
+        print("\n" + compte_rendu(res, texte, mauvais) + "\n" + _duree)
+        ecrire_resultat(res, texte + "\n" + _duree + "\n", mauvais)
+        _code_sortie = 1 if mauvais else 0
+        progression(etat="fini", phase="fini", code_sortie=_code_sortie, fin=time.time(),
+                    fin_texte=time.strftime("%d/%m/%Y %H:%M:%S"), duree_min=round((time.time() - _debut) / 60, 1),
+                    bilan=compte_rendu(res, texte, mauvais) + "\n" + _duree, a_regarder=[r["nom"] for r in mauvais],
+                    instables=[r["nom"] for r in instables(res)])
+    except SystemExit:
+        raise
+    except BaseException as _erreur:               # une erreur du lanceur : notée, jamais silencieuse
+        progression(etat="erreur", phase="erreur", code_sortie=3, erreur=f"{type(_erreur).__name__}: {_erreur}"[:300],
+                    fin_texte=time.strftime("%d/%m/%Y %H:%M:%S"))
+        raise
+    finally:
+        rendre_verrou()
     if "--sans-fenetre" not in sys.argv:
         subprocess.Popen([PYTHON.replace("python.exe", "pythonw.exe"), os.path.abspath(__file__), "--montrer"], creationflags=0x08000000)
-    sys.exit(1 if mauvais else 0)
+    sys.exit(_code_sortie)

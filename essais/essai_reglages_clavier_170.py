@@ -16,7 +16,7 @@ def verifier(nom, cond, detail=""):
     print(("  ok   " if cond else "  NON  "), nom, ("| " + str(detail)) if detail and not cond else "")
 
 
-NOMS = ["Accueil", "Assistants IA", "Mémoire", "Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "À propos"]      # 1.84 : 10 catégories
+NOMS = ["Accueil", "Assistants IA", "Mémoire", "Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "Soutenir Jarvis", "À propos"]      # 1.84 : 10 catégories
 vrai_tk = ui.tk.Tk if hasattr(ui, "tk") else None
 import tkinter
 _init = tkinter.Tk.__init__
@@ -70,7 +70,7 @@ def essai():
 r.after(0, essai)
 fait.wait(15)
 verifier("aucune erreur", "erreur" not in res, res.get("erreur"))
-verifier("10 catégories atteignables au clavier (1.84)", res.get("n_lignes") == 10, res.get("n_lignes"))
+verifier("11 catégories atteignables au clavier (1.84, 2.14)", res.get("n_lignes") == 11, res.get("n_lignes"))
 verifier("4 titres de familles, ou aucun sur un petit écran (1.84)",
          len(res.get("familles", [])) == (0 if res.get("petit") else 4), (res.get("familles"), res.get("petit")))
 verifier("une rubrique prend le focus", res.get("focus0"))

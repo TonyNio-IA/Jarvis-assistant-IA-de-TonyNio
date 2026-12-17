@@ -18,6 +18,7 @@ JARVIS - la vie de famille : devoirs, coucher, résumé de la journée, musique 
 
 import json
 import re
+import sys
 import threading
 import time
 
@@ -241,6 +242,12 @@ def profil_change(ident):
         sortir_dodo()
     if _devoirs["profil"] is not None and (ident or "") != _devoirs["profil"]:
         _devoirs.update(profil=None, dernier=0.0)
+    soutien = sys.modules.get("jarvis_soutien")        # 2.14 : bandeau revu, proposition de soutien en attente annulée
+    if soutien is not None:
+        try:
+            soutien.profil_change(ident)
+        except Exception as erreur:
+            print("Soutien (profil) :", erreur)
 
 
 # ---------- Résumé de la journée ----------
