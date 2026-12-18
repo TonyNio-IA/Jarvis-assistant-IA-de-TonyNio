@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.15**
+**Français : [README.md](README.md)** · **Current version: 2.16**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,16 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.16
+
+- **Settings without image errors**: the "image pyimage does not exist" error, seen on several PCs when the settings were reopened, is fixed (its cause was reproduced); all 17 sections open twice in a row with all their images.
+- **Support Jarvis better understood**: "How do I make a donation?", "Can we donate to Jarvis?", "Open the donations page", "How can I support Jarvis financially?" directly open the "Support Jarvis" page, without an Internet search, even when "don" is misheard. The dentist, overseas territories, blood donation or a donation to another charity are not diverted. Jarvis no longer announces that the page is open if it could not be shown. Still optional, never for a child profile, no payment by voice.
+- **Memory better respected**: "What day do I have swimming?" gives the remembered day instead of today's date; "What is my son's name?" answers with what you taught Jarvis; "Félix is not a female cat but a male cat" only corrects the wrong word of the memory. Assistants are told to repeat memories exactly (first name, species, day, time) and to say they do not know rather than guess.
+- **Microphone refused by Windows**: Jarvis reads (never changes) the microphone permission in Windows and gives the real cause: privacy setting, or another application or driver.
+- **AI assistants** now know that Jarvis can be supported, optionally, from the "Support Jarvis" page.
+- **"Clean up my PC"** is understood by Jarvis itself (it opens Windows storage, deletes nothing without you).
+- **Everything that was in 2.15.**
 
 ## New in 2.15
 

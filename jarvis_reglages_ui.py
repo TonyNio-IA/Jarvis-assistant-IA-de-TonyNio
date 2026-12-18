@@ -82,7 +82,14 @@ def _image_aa(w, h, fond, dessin, cle=None, ss=3):
     import pygame
     import tkinter as tk
     if cle is not None and cle in _CACHE_IMG:
-        return _CACHE_IMG[cle]
+        deja = _CACHE_IMG[cle]
+        try:                                   # 2.16 : jamais une image d'une fenêtre Tk déjà fermée (pyimageN)
+            import jarvis_soutien_ui
+            if jarvis_soutien_ui.image_vivante(deja):
+                return deja
+        except Exception:
+            pass
+        del _CACHE_IMG[cle]
     w, h = max(1, int(w)), max(1, int(h))
     surface = pygame.Surface((w * ss, h * ss))
     surface.fill(_rgb(fond))
@@ -730,6 +737,25 @@ def ouvrir():
     fil.start()
 
 
+def attendre_page(categorie, depuis, delai=8.0):
+    """2.16 (sujet 2) : la rubrique demandée s'est-elle VRAIMENT affichée depuis l'instant « depuis » ?
+    True : affichée ; False : la fenêtre a échoué (ou s'est refermée) ; None : pas encore au bout du délai (PC lent).
+    Sert à n'annoncer « je t'ouvre la page » qu'après l'affichage réel, jamais après un échec."""
+    fin = time.time() + delai
+    while True:
+        m = _fenetre.get("montree")
+        if m and m[0] >= depuis and m[1] == categorie:
+            return True
+        e = _fenetre.get("echec")
+        if e and e[0] >= depuis:
+            return False
+        if not _fenetre.get("ouverte") and time.time() > depuis + 1.0:
+            return False
+        if time.time() >= fin:
+            return None
+        time.sleep(0.1)
+
+
 def fermer():
     """Ferme la fenêtre de réglages de Jarvis si elle est ouverte (« ferme tes réglages »). Vrai si elle l'était."""
     if not _fenetre.get("ouverte"):
@@ -783,12 +809,18 @@ def _fenetre_principale(jeton=None):
     try:
         _construire()
     except Exception as erreur:
+        _fenetre["echec"] = (time.time(), str(erreur)[:200])
         print("Fenêtre de réglages :", erreur)
     finally:
         # Tk n'aime pas qu'un autre fil libère ses objets (interpréteur « abandonné », images qui ne
         # se suppriment pas) : on vide tout ici, dans le fil de la fenêtre, avant qu'il se termine.
         try:
             _CACHE_IMG.clear()
+            try:
+                import jarvis_soutien_ui
+                jarvis_soutien_ui.vider_images()       # 2.16 : les images du soutien suivent la fenêtre (pyimageN)
+            except Exception:
+                pass
             import gc
             gc.collect()
         except Exception:
@@ -808,6 +840,11 @@ def _construire():
     if not _charge:
         charger()
     _CACHE_IMG.clear()
+    try:
+        import jarvis_soutien_ui
+        jarvis_soutien_ui.vider_images()               # 2.16 : jamais d'image d'une fenêtre fermée (pyimageN)
+    except Exception:
+        pass
     theme_pose = {"nom": _nom_theme()}
     _poser_theme(theme_pose["nom"])
     racine = tk.Tk()
@@ -2563,6 +2600,7 @@ def _construire():
             if marques.get(sous):
                 defiler_vers(marques[sous])
         montrer(cat, categories[cat])
+        _fenetre["montree"] = (time.time(), cat)       # 2.16 : la rubrique est vraiment affichée (voir attendre_page)
         racine.after(60, descendre)
 
     # --- Recherche : un mot (ou plusieurs) et on trouve où le réglage se cache ---
@@ -3043,6 +3081,7 @@ def _construire():
                 try:
                     aller(demande)
                 except Exception as erreur:
+                    _fenetre["echec"] = (time.time(), str(erreur)[:200])
                     print("Réglages (changement d'onglet) :", erreur)
         tic["n"] += 1
         if racine.state() == "iconic":

@@ -1778,6 +1778,42 @@ def _dictee_en_cours():
     return False
 
 
+# 2.16 (sujet 4) : « quel jour j'ai natation ? » recevait la date du jour. Une question « quel jour / quelle date » n'est
+# la date du jour que si elle ne parle de rien d'autre ; sinon c'est une question personnelle (mémoire, assistant).
+_MOTS_DATE_SEULE = set("""c'est c est on nous sommes sommes-nous est-on est-ce aujourd'hui jarvis dis dis-moi moi tu peux
+pourrais-tu pourrais me dire rappeler le la de que qu' qu quel quelle jour date combien s'il te plait plaît au fait alors
+du svp déjà deja exactement maintenant ce matin soir ici bien sais tu-sais est on-est en sommes-nous a ok bon euh mois
+semaine donne donne-moi précisément precisement exacte vous pouvez pourriez-vous rappelle-moi sommes-on""".split())
+
+
+def _question_date_seule(t):
+    mots = re.findall(r"[\w'-]+", t.lower().replace("’", "'"))
+    nom = set(str(getattr(jarvis_config, "NOM", "") or "").lower().split())
+    reste = [m for m in mots if m not in _MOTS_DATE_SEULE and m not in nom
+             and not re.fullmatch(r"(?:qu'|c'|d'|l')?(?:est|on|il)", m)]
+    return not reste
+
+
+def _jour_retenu(t):
+    """Une question sur le jour ou l'heure d'une chose retenue (« quel jour j'ai natation ? ») : la réponse de la mémoire,
+    seulement si un souvenir en parle (sinon None : la question continue son chemin, vers l'assistant)."""
+    try:
+        if jarvis_memoire._invite():
+            return None
+        sujet = re.sub(r"\b(?:quel jour|quelle date|quelle heure|à quelle heure|a quelle heure|quand|c'est|est-ce que|"
+                       r"est-ce qu'|j'ai|on a|il a|elle a|tu as|nous avons|la|le|les|de|du|des|est|a lieu|jarvis)\b",
+                       " ", t.lower().replace("’", "'"))
+        if not re.search(r"\w{4,}", sujet):
+            return None
+        trouves = jarvis_memoire.sur(sujet)
+        if not trouves:
+            return None
+        return "D'après ce que j'ai retenu : " + " ; ".join(trouves[-3:]) + "."
+    except Exception as erreur:
+        print("Mémoire (jour retenu) :", erreur)
+        return None
+
+
 def commande_instantanee(textes, annoncer=None):
     """Comme _commande_instantanee, avec le suivi de la conversation : « et demain ? » juste après la date ou la
     météo devient la demande complète (voir jarvis_comprendre.suivi)."""
@@ -2211,7 +2247,11 @@ def _commande_instantanee(textes, annoncer=None):
                 return reponse
             if re.search(r"\b(quel jour|quelle date|on est le combien|nous sommes le combien)\b", t) \
                     and not re.search(r"\b(sera|était|demain|hier)\b", t):
-                return _date()
+                if _question_date_seule(t) or re.search(r"\b(?:on est|nous sommes) le combien\b", t):
+                    return _date()
+                retenu = _jour_retenu(t)          # 2.16 : « quel jour j'ai natation ? » : la mémoire, pas la date
+                if retenu:
+                    return retenu
             for commande in (lambda: jarvis_mails.commande_suite_envoi(t, brut, demander_confirmation,   # mail en plusieurs fois
                                                                        enfant=jarvis_enfant.actif(),
                                                                        invite=jarvis_extras.invite()),

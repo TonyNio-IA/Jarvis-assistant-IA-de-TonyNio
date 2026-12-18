@@ -193,15 +193,35 @@ ouvrir_reglages = _ouvrir_reglages          # (les essais le remplacent : aucune
 
 def ouvrir_page():
     """Ouvre l'onglet « Soutenir Jarvis » des Réglages (et rien d'autre : PayPal ne s'ouvre que d'un clic là-bas).
-    Jamais pour un enfant (ni si le profil n'a pas pu être reconnu)."""
+    Jamais pour un enfant (ni si le profil n'a pas pu être reconnu).
+    2.16 (sujet 2) : renvoie True seulement quand la rubrique est VRAIMENT affichée, False si la fenêtre a échoué,
+    None si elle n'est pas encore là au bout du délai (PC lent). Avant, True était renvoyé avant la construction de la
+    fenêtre : Jarvis annonçait l'ouverture même quand elle échouait ensuite."""
     if enfant():
         return False
     try:
+        depuis = time.time()
         ouvrir_reglages()
-        return True
+        if ouvrir_reglages is not _ouvrir_reglages:       # (essais : aucune vraie fenêtre, la fausse a « réussi »)
+            return True
+        import jarvis_reglages_ui
+        return jarvis_reglages_ui.attendre_page(PAGE, depuis)
     except Exception as erreur:
         print("Soutien (ouverture de la page) :", erreur)
         return False
+
+
+def _annonce(ouverte, tu, vous):
+    """La phrase d'ouverture seulement si la page est vraiment affichée ; sinon une réponse honnête et utile."""
+    if ouverte is True:
+        return _dire(tu, vous)
+    if ouverte is None:
+        return _dire("La page « Soutenir Jarvis » est en train de s'ouvrir, elle met un peu de temps.",
+                     "La page « Soutenir Jarvis » est en train de s'ouvrir, elle met un peu de temps.")
+    return _dire("Je n'ai pas réussi à ouvrir la page « Soutenir Jarvis ». Tu peux l'ouvrir toi-même : dis « ouvre les "
+                 "réglages », puis choisis « Soutenir Jarvis » dans le menu.",
+                 "Je n'ai pas réussi à ouvrir la page « Soutenir Jarvis ». Vous pouvez l'ouvrir vous-même : dites « ouvre "
+                 "les réglages », puis choisissez « Soutenir Jarvis » dans le menu.")
 
 
 def ouvrir_paypal():
@@ -267,7 +287,24 @@ _DIRECT = _Paresseux(
     r"au cr[ée]ateur|ce projet|au projet)\b"
     r"|\bo[uù] (?:est|se trouve) la page (?:de |du )?(?:soutien|dons?)\b"
     r"|^\W*(?:jarvis\W+)?(?:(?:dis|dites)[- ]moi\W+|je (?:veux|voudrais|souhaite)\W+)?(?:soutenir|soutiens|soutenez)\W+"
-    r"(?:jarvis|le projet|ce projet)\W*$")
+    r"(?:jarvis|le projet|ce projet)\W*$"
+    # 2.16 (sujet 3) : formulations réelles mal comprises (« comment on fait pour faire un don ? », « est-ce qu'on peut
+    # faire des dons pour Jarvis ? », « ouvre la page pour les dons », « comment soutenir Jarvis financièrement ? »)
+    r"|\b(?:comment|est-ce qu'on peut|est-ce que (?:je|on|l'on|nous) (?:peux|peut|pouvons)|peut-on|on peut|puis-je|"
+    r"je peux|pourrais-je|je pourrais|je (?:voudrais|veux|souhaite|souhaiterais|aimerais)|j'aimerais)\b.{0,30}"
+    r"\b(?:faire|fait|fais) (?:un |une |des |le |mon |notre )?(?:petit )?(?:dons?|donations?)\b"
+    r"(?!\s+(?:de|d'|du|des)\s*(?:sang|organes?|plasma|moelle|cheveux|v[eê]tements|jouets|nourriture|soi)\b)"
+    r"|\bdonner (?:de l'argent|quelque chose|un peu)\b.{0,15}\b(?:jarvis|tonynio|toi|vous|ton cr[ée]ateur|projet)\b"
+    r"|\b(?:ouvre|ouvrez|affiche|affichez|montre|montrez)(?:[- ]moi)?\b.{0,12}\b(?:la |ta |votre )?page "
+    r"(?:de |du |des |pour (?:le |les )?)(?:soutien|dons?)\b"
+    r"|\bo[uù] (?:est|se trouve) la page (?:des |pour (?:le |les )?)(?:soutien|dons?)\b"
+    r"|\b(?:soutenir|aider|encourager) (?:jarvis|tonynio|le projet|ce projet|ton cr[ée]ateur) financi[eè]rement\b")
+# 2.16 : « faire un don » mal retranscrit (« faire un dom », « faire un dent ») ; seulement dans cette tournure exacte,
+# jamais « des dents » (un bébé qui fait ses dents), « dentiste » ni les DOM-TOM
+_TRANSCRIPTION = _Paresseux(r"\b(faire|fais|fait|faites|ferai\w*) (un|une) (?:dom|dent)\b")
+_TRANSCRIPTION_PAGE = _Paresseux(r"\bpage (des|de|du|pour les) (?:doms|dents)\b")
+# 2.16 : une QUESTION (« comment on fait pour faire un don ? ») n'est pas une demande de paiement
+_QUESTION = _Paresseux(r"^\W*(?:jarvis\W+)?(?:comment|est-ce|peut-on|on peut|puis-je|je peux|o[uù]|pourrais-je)\b")
 # Un don ailleurs (« faire un don au Téléthon ») : ce n'est pas pour Jarvis
 _AUTRE_CAUSE = _Paresseux(r"\b(?:dons?|donation|donner|donne|donnez|verse|versez|envoie|envoyez|euros?|€)\b.{0,20}"
                           r"\b(?:à|a|au|aux|pour)\b(?!.{0,5}\b(?:jarvis|tonynio|"
@@ -331,9 +368,8 @@ class _Proposition:
             meme = False
         if not meme or enfant() or not suggestions_actives():
             return "D'accord, je n'ouvre rien."
-        ouvrir_page()
-        return _dire("Je t'ouvre la page « Soutenir Jarvis ». Merci de penser à TonyNio !",
-                     "Je vous ouvre la page « Soutenir Jarvis ». Merci de penser à TonyNio !")
+        return _annonce(ouvrir_page(), "Je t'ouvre la page « Soutenir Jarvis ». Merci de penser à TonyNio !",
+                        "Je vous ouvre la page « Soutenir Jarvis ». Merci de penser à TonyNio !")
 
 
 def _proposer(demander_confirmation):
@@ -368,6 +404,8 @@ def commande(texte, demander_confirmation, attente=None, annuler=None):
     t = _propre(texte)
     if not t:
         return None
+    t = _TRANSCRIPTION.sub(r"\1 \2 don", t)
+    t = _TRANSCRIPTION_PAGE.sub(r"page \1 dons", t)
     en_attente = proposition_en_attente(attente)
     petit = enfant()
     # 1. Refus permanent : il coupe les suggestions (jamais depuis un profil enfant : le réglage est celui du foyer)
@@ -392,23 +430,24 @@ def commande(texte, demander_confirmation, attente=None, annuler=None):
     if en_attente:
         return None              # « oui » : la confirmation habituelle ouvre la page ; autre chose : changement de sujet
     # 3. Une demande de paiement : jamais par la voix
-    if _PAIEMENT.search(t) and _CONTEXTE_PAIEMENT.search(t) and not _AUTRE_CAUSE.search(t):
+    if _PAIEMENT.search(t) and _CONTEXTE_PAIEMENT.search(t) and not _AUTRE_CAUSE.search(t) and not _QUESTION.search(t):
         if petit:
             return "Je ne fais jamais de paiement. Pour un don, il faut demander à un adulte."
-        ouvrir_page()
-        return _dire("Je ne fais jamais de paiement à ta place : un don se fait uniquement par toi, sur PayPal, du montant "
-                     "que tu choisis. Je t'ouvre la page qui présente les différentes possibilités de contribution.",
-                     "Je ne fais jamais de paiement à votre place : un don se fait uniquement par vous, sur PayPal, du "
-                     "montant que vous choisissez. Je vous ouvre la page qui présente les différentes possibilités de "
-                     "contribution.")
+        ouverte = ouvrir_page()
+        avant = _dire("Je ne fais jamais de paiement à ta place : un don se fait uniquement par toi, sur PayPal, du "
+                      "montant que tu choisis. ",
+                      "Je ne fais jamais de paiement à votre place : un don se fait uniquement par vous, sur PayPal, du "
+                      "montant que vous choisissez. ")
+        return avant + _annonce(ouverte, "Je t'ouvre la page qui présente les différentes possibilités de contribution.",
+                                "Je vous ouvre la page qui présente les différentes possibilités de contribution.")
     # 4. Demande directe
     if _DIRECT.search(t) and not _AUTRE_CAUSE.search(t):
         if petit:
             return "C'est gentil ! Pour ça, il faut demander à un adulte."
-        ouvrir_page()
-        return _dire("Merci pour ton soutien. Je t'ouvre la page qui présente les différentes possibilités de contribution.",
-                     "Merci pour votre soutien. Je vous ouvre la page qui présente les différentes possibilités de "
-                     "contribution.")
+        return _annonce(ouvrir_page(),
+                        "Merci pour ton soutien. Je t'ouvre la page qui présente les différentes possibilités de contribution.",
+                        "Merci pour votre soutien. Je vous ouvre la page qui présente les différentes possibilités de "
+                        "contribution.")
     # 5. Questions sur le créateur, la gratuité, le financement, comment aider : la réponse d'abord
     if _AIDER.search(t):
         reponse = _dire("Tu peux parler de Jarvis autour de toi, et signaler un problème ou proposer une idée depuis les "

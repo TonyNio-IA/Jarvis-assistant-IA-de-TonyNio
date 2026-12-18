@@ -16,6 +16,28 @@ var TAILLE_MAX = 400 * 1024;          // 400 Ko par envoi, au-delà c'est refus�
 var CONSERVATION_JOURS = 365;         // les rapports sont effacés au bout de 12 mois
 var SOUS_DOSSIERS = {rapport: 'Rapports', probleme: 'Problèmes', idee: 'Idées', questionnaire: 'Questionnaires'};
 
+/** v21 (18/12/2026, chantier 2.16) : version minimale du SUIVI (statistiques et rapports techniques).
+ *  Un PC plus ancien n'ajoute plus de ligne au tableau « PC » et ses rapports techniques ne sont plus enregistrés :
+ *  la réponse reste { ok: true } (le PC ne réessaie pas), et le drapeau « chat » est toujours renvoyé.
+ *  NE CHANGE PAS : les mises à jour (elles viennent de GitHub, pas d'ici), la discussion avec le créateur,
+ *  les problèmes, idées et questionnaires (assistance), « effacer mes données ».
+ *  Dès que le PC passe à la version minimale ou au-delà, il réapparaît normalement (nouvelle ligne, rapports).
+ *  Version absente ou illisible : traitée comme avant (jamais écartée au hasard).
+ *  Réglable sans redéployer : propriété du script VERSION_MIN_SUIVI (« 0 » = désactivé). */
+var VERSION_MIN_SUIVI_DEFAUT = '2.15';
+function versionMinSuivi() {
+  var p = null;
+  try { p = PropertiesService.getScriptProperties().getProperty('VERSION_MIN_SUIVI'); } catch (e) { p = null; }
+  return String(p === null ? VERSION_MIN_SUIVI_DEFAUT : p).trim();
+}
+function sousVersionMin(v) {
+  var m = versionMinSuivi();
+  if (!m || m === '0' || !/^\d+(\.\d+)*$/.test(m)) return false;
+  var s = String(v || '').trim();
+  if (!/^\d+(\.\d+)*$/.test(s)) return false;
+  return comparerVersions(s, m) < 0;
+}
+
 /** 03/12/2026 : une version (« 2.01 ») est TOUJOURS écrite en texte. Sinon Google Sheets la prend pour une date
  *  (le 2 janvier, affiché « 02.01 ») : c'est arrivé aux nouvelles lignes ajoutées après la correction de la colonne. */
 function ecrireVersion(f, ligne, colonne, version) {
@@ -46,6 +68,8 @@ function doPost(e) {
     if (genre === 'chat_vu') return reponse(chatVu(id));            // 05/12/2026 : l'utilisateur a vu le message
     if (genre === 'chat_effacer') return reponse(chatEffacer(id));
     if (!SOUS_DOSSIERS[genre]) return reponse({ok: false, raison: 'genre'});
+    // v21 : rapport technique d'une version plus ancienne que le suivi : accepté (ok) mais pas enregistré
+    if (genre === 'rapport' && sousVersionMin(d.version)) return reponse(signal(id, d));
     // 15/12/2026 (v20) : l'envoi n'est marqué « reçu » (empreinte anti-doublon) qu'APRÈS son enregistrement réussi.
     // Avant, l'empreinte était posée d'abord : si l'enregistrement échouait, le nouvel essai du PC dans la minute était
     // pris pour un doublon et le rapport était perdu. Le tout se fait sous un seul verrou (deux envois identiques
@@ -476,13 +500,18 @@ function tableauCherche() {
     var b = ss.insertSheet('Résumé');
     b.getRange('A1:A5').setValues([['Installations (PC différents)'], ['Actifs dans la dernière heure'],
       ["Actifs aujourd'hui"], ['Actifs ces 30 derniers jours'], ['Mis à jour']]);
-    b.getRange('B1:B5').setFormulas([['=COUNTA(PC!A2:A)'], ['=SUMPRODUCT(N(PC!C2:C>NOW()-1/24))'],
-      ['=SUMPRODUCT(N(PC!C2:C>=TODAY()))'], ['=SUMPRODUCT(N(PC!C2:C>NOW()-30))'], ['=NOW()']]);
+    // v21 : colonnes entières (une ligne insérée en haut ne décale plus les plages : le 1er PC était oublié)
+    b.getRange('B1:B5').setFormulas([['=COUNTA(PC!A:A)-1'], ['=SUMPRODUCT(ISNUMBER(PC!C:C)*(PC!C:C>NOW()-1/24))'],
+      ['=SUMPRODUCT(ISNUMBER(PC!C:C)*(PC!C:C>=TODAY()))'], ['=SUMPRODUCT(ISNUMBER(PC!C:C)*(PC!C:C>NOW()-30))'], ['=NOW()']]);
   }
   return ss;
 }
 
 function signal(id, d) {
+  // v21 : une version plus ancienne que le suivi n'ajoute ni ne met à jour de ligne ; le drapeau « chat » reste renvoyé
+  if (sousVersionMin(d.version)) {
+    return {ok: true, suivi: false, chat: !!PropertiesService.getScriptProperties().getProperty('chatpour_' + id)};
+  }
   var verrou = LockService.getScriptLock();
   verrou.waitLock(20000);
   try {

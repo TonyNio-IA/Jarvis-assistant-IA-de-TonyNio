@@ -156,7 +156,7 @@ def _qui_a_repondu():
     return "secours"
 
 
-VERSION = "2.15"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.16"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -172,6 +172,40 @@ MICRO_MESSAGE_DUREE = 120       # le message « Aucun micro détecté » reste a
 MICRO_MESSAGE = "Aucun micro détecté. Branche-en un, ou écris-moi ici : je réponds quand même."
 MICRO_REFUSE_MESSAGE = ("Windows refuse d'ouvrir le micro. Ouvre Paramètres, Confidentialité et sécurité, Microphone, "
                        "et autorise les applications de bureau. Tu peux m'écrire ici en attendant.")
+# 2.16 (sujet 7) : quand la confidentialité de Windows AUTORISE le micro (lu, jamais modifié), la cause est ailleurs :
+# le message ne renvoie plus vers un réglage déjà bon (vu sur 2 PC 2.15 : MME error 1, DirectSound -9999, WASAPI -9996)
+MICRO_REFUSE_AUTRE = ("Windows refuse d'ouvrir le micro, alors qu'il l'autorise : une autre application le garde peut-être "
+                      "pour elle seule, ou son pilote ne répond plus. Ferme les applications d'appel ou d'enregistrement, "
+                      "ou débranche et rebranche le micro. Tu peux m'écrire ici en attendant.")
+
+
+# 2.16 (sujet 3) : une demande qui parle de soutien, de dons, de PayPal, de gratuité ou de financement
+_PARLE_SOUTIEN = re.compile(r"\b(?:dons?|donations?|soutien\w*|soutenir|paypal|financ\w*|gratuit\w*|payant|payer|"
+                            r"contribu\w*|aider (?:le projet|jarvis|tonynio|ton cr[ée]ateur))\b", re.I)
+
+
+def _confidentialite_micro():
+    """2.16 : l'autorisation du micro dans la confidentialité de Windows, LUE seulement (jamais modifiée).
+    « refuse » si Windows bloque le micro (pour tous, pour cet utilisateur ou pour les applications de bureau),
+    « autorise » si tout est permis, None si on ne peut pas le savoir."""
+    try:
+        import winreg
+    except ImportError:
+        return None
+    base = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+    vus = []
+    for racine, chemin in ((winreg.HKEY_LOCAL_MACHINE, base), (winreg.HKEY_CURRENT_USER, base),
+                           (winreg.HKEY_CURRENT_USER, base + r"\NonPackaged")):
+        try:
+            with winreg.OpenKey(racine, chemin) as cle:
+                vus.append(str(winreg.QueryValueEx(cle, "Value")[0]).lower())
+        except OSError:
+            continue
+    if any(v == "deny" for v in vus):
+        return "refuse"
+    if vus and all(v == "allow" for v in vus):
+        return "autorise"
+    return None
 MICRO_ABANDON = 600             # sans micro depuis 10 minutes (et rien d'écrit depuis 1 minute) : Jarvis se relance
 REPOS_APRES = 3.0             # secondes de silence avant le repos
 SEUIL_SON_MIN = 0.008         # un son plus fort que ce niveau (0 à 1) relance l'écoute...
@@ -1706,6 +1740,13 @@ class ClaudeContinu:
             demande_brute = texte
             if self.avec_memoire:
                 texte = jarvis_memoire.nouveautes(texte) + texte
+            try:                                   # 2.16 : la vraie possibilité de soutien, SEULEMENT quand on en parle
+                if _PARLE_SOUTIEN.search(demande_brute or ""):    # (pas dans les consignes : leur taille est surveillée)
+                    import jarvis_soutien
+                    if not jarvis_soutien.enfant():
+                        texte = "(Information :" + getattr(jarvis_config, "CONSIGNE_SOUTIEN", "") + ")\n" + texte
+            except Exception as erreur:
+                print("Soutien (information pour Claude) :", erreur)
             try:                                   # règles permanentes : redonnées avec CHAQUE demande (1.74)
                 import jarvis_regles
                 texte = jarvis_regles.pour_claude() + texte
@@ -3749,7 +3790,11 @@ class _MicroRobuste:
         except Exception:
             pass
         etat("erreur", "Micro refusé")
-        sous_titre(MICRO_REFUSE_MESSAGE)
+        cause = _confidentialite_micro()
+        print("(Micro refusé : confidentialité de Windows "
+              + {"refuse": "qui BLOQUE le micro", "autorise": "qui l'autorise : cause ailleurs (autre application, "
+                 "pilote)"}.get(cause, "illisible") + ".)")
+        sous_titre(MICRO_REFUSE_AUTRE if cause == "autorise" else MICRO_REFUSE_MESSAGE)
         debut = time.time()
         message = True
         while True:

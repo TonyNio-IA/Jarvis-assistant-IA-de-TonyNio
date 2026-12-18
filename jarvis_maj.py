@@ -1484,6 +1484,10 @@ def nouveautes_de(version, notes=None, maximum=3):
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
 # Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
+    # 2.16 (18/12/2026, PROPOSITION à faire valider par TonyNio) : mémoire respectée, réglages sans erreur, et le réveil
+    # « Bonjour Jarvis » de la 2.15, jamais annoncé (la 2.15 n'avait pas d'annonce) ; la forme « vous » est dans phrase_de_version
+    "2.16": ("Je retiens mieux ce que tu m'apprends et je le respecte dans mes réponses, mes réglages s'ouvrent sans erreur, "
+             "et tu peux maintenant me réveiller en disant : Bonjour Jarvis. Pour le reste, demande-moi : quoi de neuf ?"),
     # 2.14 (17/12/2026, version 3 choisie par TonyNio : plusieurs ordres dans une phrase, et le soutien volontaire mis en avant) ;
     # la forme « vous » est dans phrase_de_version
     "2.14": ("Tu peux maintenant me donner plusieurs ordres dans une même phrase. Et si tu veux aider Jarvis à continuer, "
@@ -1571,6 +1575,10 @@ def phrase_de_version(depuis, actuelle):
     version = max(franchies, key=_nombres)
     if version in ("2.02", "2.06", "2.07", "2.08") and "2.0" in franchies:
         version = "2.0"               # qui arrive d'avant Jarvis 2 entend d'abord la grande nouvelle (Jarvis 2)
+    if version == "2.16":
+        return ("Je retiens mieux ce que vous m'apprenez et je le respecte dans mes réponses, mes réglages s'ouvrent sans "
+                "erreur, et vous pouvez maintenant me réveiller en disant : Bonjour Jarvis. Pour le reste, demandez-moi : "
+                "quoi de neuf ?") if _vous() else PHRASES_DE_VERSION["2.16"]
     if version == "2.14":
         return ("Vous pouvez maintenant me donner plusieurs ordres dans une même phrase. Et si vous voulez aider Jarvis à "
                 "continuer, dites-moi : Soutenir Jarvis. C'est volontaire, et Jarvis reste gratuit. Pour le reste, "

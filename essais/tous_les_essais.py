@@ -132,10 +132,15 @@ def _lire_cache():
 # et sont relancés seuls (3 minutes perdues).
 LOURD = re.compile(r"import tkinter|from tkinter|tkinter as|jarvis_reglages_ui|jarvis_affichage|chrome\.exe|--headless|pygame")
 LOURDS_EN_MEME_TEMPS = 3
+try:                                   # 18/12/2026 : regulation de la charge (voir tests\regulation_charge.py)
+    import regulation_charge as _rc
+    REGULATEUR = _rc.Regulateur() if "--sans-regulation" not in sys.argv else None
+except Exception:
+    REGULATEUR = None
 # 04/12/2026 : essais qui MESURENT UN TEMPS (vitesse de la parole, fin rapide d'une réponse) : ils ratent dès que le PC
 # est chargé. Ils sont lancés seuls, un par un, quand tous les autres ont fini.
 SEULS = {"essai_conversation_integration.py", "essai_parole_174.py",
-         "essai_audio_pertes_1712.py"}      # 17/12/2026 : mesure un retard de fils avec 3 fils qui calculent : seul, sans gêner les autres
+         "essai_audio_pertes_1712.py", "essai_motappel_rapide.py"}      # 17/12/2026 : mesure un retard de fils avec 3 fils qui calculent : seul, sans gêner les autres
 _sources_lourdes = set()
 # Essais qui se partagent une même ressource fixe : jamais deux en même temps (01/12/2026 : les essais du Tchat écrivent
 # tous C:\Jarvis-Createur\tchat_web_adresse.txt ; lancés ensemble, l'un lisait l'adresse du serveur de l'autre).
@@ -292,6 +297,8 @@ def ancienne_progression():
 
 def lancer(commande, delai=420):
     nom = os.path.basename(commande[-1])
+    if REGULATEUR is not None:
+        REGULATEUR.feu_vert()                  # 18/12/2026 : pas de nouvel essai quand le processeur depasse 90 % (jamais d'attente infinie)
     _debut_essai(nom)
     try:
         ressource = _ressource_de.get(nom)
@@ -382,7 +389,7 @@ def verifier_donnees(copie, avant):
 # dossier à l'autre (ce PC et GitHub n'essayaient pas la même chose), deux essais de « tests » étaient vides (et passaient
 # pour bons), et quatre essais n'étaient jamais lancés sans que personne le voie. Tout cela bloque maintenant la publication.
 AIDES = ("tous_les_essais.py", "lancer_dans_bac.py", "lancer_isole.py", "bac_a_sable.py", "anciens_dans_le_bac.json",
-         "donnees_provisoires.json", "jamais_lances.json")
+         "donnees_provisoires.json", "jamais_lances.json", "regulation_charge.py")
 
 
 def _contenu(f):
@@ -545,12 +552,15 @@ def tout():
         for nom, commande, sorte in un_par_un:
             noter(nom, lancer(commande), sorte)
 
+    _nouveau = EN_MEME_TEMPS > 1 and not un_par_un and "--ancien-ordonnancement" not in sys.argv
+    if _nouveau:
+        _ordonnancer(ensemble, noter)
     places_legeres = max(1, EN_MEME_TEMPS - (min(LOURDS_EN_MEME_TEMPS, max(1, EN_MEME_TEMPS - 2)) if EN_MEME_TEMPS > 1 else 0))
     with concurrent.futures.ThreadPoolExecutor(max_workers=places_legeres) as pool:
         seul = pool.submit(file_un_par_un)            # (--prudent) une place sert aux anciens essais, un à la fois
         # deux files : les essais à fenêtres (3 places) et les légers (les autres places), chacune les plus longs d'abord
-        lourds = [t for t in ensemble if t[0] in _sources_lourdes and t[0] not in SEULS] if EN_MEME_TEMPS > 1 else []
-        legers = [t for t in ensemble if t not in lourds and t[0] not in SEULS]
+        lourds = [t for t in ensemble if t[0] in _sources_lourdes and t[0] not in SEULS] if EN_MEME_TEMPS > 1 and not _nouveau else []
+        legers = [t for t in ensemble if t not in lourds and t[0] not in SEULS] if not _nouveau else []
         places_lourdes = min(LOURDS_EN_MEME_TEMPS, max(1, EN_MEME_TEMPS - 2))
         with concurrent.futures.ThreadPoolExecutor(max_workers=places_lourdes) as pool_lourd:
             travaux = [pool_lourd.submit(lambda n=nom, c=commande, s=sorte: noter(n, lancer(c), s)) for nom, commande, sorte in lourds]
@@ -618,6 +628,45 @@ def tout():
     return resultats
 
 
+def _ordonnancer(taches, noter):
+    """18/12/2026 (mission 3) : UNE seule file pour tous les essais lances ensemble, les plus longs d'abord, au plus
+    EN_MEME_TEMPS a la fois dont au plus LOURDS_EN_MEME_TEMPS essais a fenetres/navigateur. Avant : 5 places pour les legers
+    et 3 pour les lourds ; les lourds finissaient apres ~7 min et leurs 3 places restaient vides ~7 min (mesure du 18/12 :
+    5 essais en moyenne sur 8 possibles). Aucun essai n'est retire ni change : seule la repartition des places change."""
+    places_lourdes = min(LOURDS_EN_MEME_TEMPS, max(1, EN_MEME_TEMPS - 2))
+    file = [t for t in taches if t[0] not in SEULS]
+    cond = threading.Condition()
+    etat = {"n": 0, "l": 0}
+
+    def travail(t):
+        nom, commande, sorte = t
+        try:
+            noter(nom, lancer(commande), sorte)
+        finally:
+            with cond:
+                etat["n"] -= 1
+                if nom in _sources_lourdes:
+                    etat["l"] -= 1
+                cond.notify_all()
+    futurs = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=EN_MEME_TEMPS) as pool:
+        with cond:
+            while file:
+                choix = None
+                if etat["n"] < EN_MEME_TEMPS:
+                    choix = next((t for t in file if t[0] not in _sources_lourdes or etat["l"] < places_lourdes), None)
+                if choix is None:
+                    cond.wait()
+                    continue
+                file.remove(choix)
+                etat["n"] += 1
+                if choix[0] in _sources_lourdes:
+                    etat["l"] += 1
+                futurs.append(pool.submit(travail, choix))
+        for f in futurs:
+            f.result()
+
+
 def _premier(r):
     """16/12/2026 (audit 2.13) : ce que disait le PREMIER essai raté (avant, un essai réussi à la relance effaçait la trace
     de son échec : un essai instable passait pour sûr)."""
@@ -681,7 +730,7 @@ def empreinte_code(racine):
     # essais avec ses listes. Avant, un essai modifié ou affaibli ne remettait pas en cause le résultat de la suite.
     # Les essais du Centre de contrôle (ils citent « createur ») restent sur ce PC : ils ne comptent pas.
     aides = ("tous_les_essais.py", "lancer_dans_bac.py", "lancer_isole.py", "bac_a_sable.py", "anciens_dans_le_bac.json",
-             "donnees_provisoires.json", "jamais_lances.json")
+             "donnees_provisoires.json", "jamais_lances.json", "regulation_charge.py")
     essais = os.path.join(racine, "essais")
     autres = sorted(glob.glob(os.path.join(racine, "requirements*.txt")))
     for f in sorted(glob.glob(os.path.join(essais, "essai_*.py"))):
@@ -874,7 +923,7 @@ if __name__ == "__main__":
         print("\n" + compte_rendu(res, texte, mauvais) + "\n" + _duree)
         ecrire_resultat(res, texte + "\n" + _duree + "\n", mauvais)
         _code_sortie = 1 if mauvais else 0
-        progression(etat="fini", phase="fini", code_sortie=_code_sortie, fin=time.time(),
+        progression(etat="fini", phase="fini", code_sortie=_code_sortie, fin=time.time(), regulation=(REGULATEUR.bilan() if REGULATEUR else None),
                     fin_texte=time.strftime("%d/%m/%Y %H:%M:%S"), duree_min=round((time.time() - _debut) / 60, 1),
                     bilan=compte_rendu(res, texte, mauvais) + "\n" + _duree, a_regarder=[r["nom"] for r in mauvais],
                     instables=[r["nom"] for r in instables(res)])

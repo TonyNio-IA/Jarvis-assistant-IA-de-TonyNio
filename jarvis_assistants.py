@@ -160,6 +160,12 @@ def consigne(longue=False):
                   "possible ») : déduis-en ensemble ce qui a été dit. ")
     except Exception as e:
         print("Caractère illisible :", e)
+    try:                                   # 2.16 (sujet 3) : les vraies possibilités de soutien (jamais pour un enfant)
+        import jarvis_soutien
+        if not jarvis_soutien.enfant():
+            texte += getattr(jarvis_config, "CONSIGNE_SOUTIEN", "")
+    except Exception:
+        pass
     return texte
 
 

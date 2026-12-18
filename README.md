@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.15**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.16**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -52,6 +52,16 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.16
+
+- **Réglages sans erreur d'image** : l'erreur « image pyimage does not exist », vue sur plusieurs PC à la réouverture des réglages, est corrigée (sa cause a été reproduite) ; les 17 rubriques s'ouvrent deux fois de suite avec toutes leurs images.
+- **Soutenir Jarvis mieux compris** : « Comment on fait pour faire un don ? », « Est-ce qu'on peut faire des dons pour Jarvis ? », « Ouvre la page pour les dons », « Comment soutenir Jarvis financièrement ? » ouvrent directement la page « Soutenir Jarvis », sans recherche sur Internet, même quand « don » est mal entendu (« dom »). Le dentiste, les DOM-TOM, le don de sang ou un don à une autre association ne sont pas détournés. Jarvis n'annonce plus l'ouverture de la page si elle n'a pas pu s'afficher. Toujours facultatif, jamais pour un profil enfant, aucun paiement à la voix.
+- **Mémoire mieux respectée** : « Quel jour j'ai natation ? » donne le jour retenu au lieu de la date du jour ; « Comment s'appelle mon fils ? » répond avec ce que tu as appris à Jarvis ; « Félix n'est pas une chatte, mais un chat » corrige seulement le mot faux du souvenir. Les assistants reçoivent la consigne de reprendre les souvenirs exactement (prénom, espèce, jour, heure) et de dire qu'ils ne savent pas plutôt que de deviner.
+- **Micro refusé par Windows** : Jarvis lit (sans jamais la modifier) l'autorisation du micro dans Windows et donne la vraie cause : réglage de confidentialité, ou autre application ou pilote.
+- **Assistants IA** : ils savent maintenant que l'on peut soutenir Jarvis, de façon facultative, depuis la page « Soutenir Jarvis ».
+- **« Fais-moi un nettoyage du PC »** est compris par Jarvis lui-même (il ouvre le stockage de Windows, ne supprime rien sans toi).
+- **Tout ce qui était dans la 2.15.**
 
 ## Nouveau en 2.15
 
@@ -1180,6 +1190,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.16 | Réglages sans erreur d'image, soutien et mémoire mieux compris, micro refusé expliqué |
 | 2.15 | retour à la version d'avant fiable après coupure ; moins de pertes de son du micro sous charge ; « Bonjour / Salut / Merci Jarvis » réveillent (96,7 % de réveils reconnus, 0 faux réveil) ; soutien volontaire PayPal (jamais pour les profils enfants) ; plusieurs ordres dans une phrase ; corrections et suites naturelles ; source HDMI de la télé ; français plus naturel ; volume « de cinq » ; voix en ligne trop lente → voix Windows ; apprentissage et météo propres à chaque profil ; rapports avec la cause ; pas de double exécution |
 | 2.14 | soutien volontaire PayPal (jamais pour les profils enfants) ; plusieurs ordres dans une phrase ; corrections et suites naturelles ; source HDMI de la télé ; français plus naturel ; volume « de cinq » ; voix en ligne trop lente → voix Windows ; apprentissage et météo propres à chaque profil ; rapports avec la cause ; pas de double exécution |
 | 2.13 | tâches de fond jamais perdues ; télés et Apple TV plus sûres ; « stop » arrête aussi la voix en préparation ; micro borné ; rapports et carnet des incidents fiables ; retour en arrière plus sûr ; consigne de sécurité toujours présente |

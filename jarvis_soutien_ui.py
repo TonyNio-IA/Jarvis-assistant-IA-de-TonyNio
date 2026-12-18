@@ -80,12 +80,32 @@ def _png(surface):
     return tk.PhotoImage(data=base64.b64encode(tampon.getvalue()))
 
 
+def image_vivante(img, interp=None):
+    """2.16 : vrai si cette image Tk existe encore dans l'interpréteur Tk actuel.
+    Une image fabriquée pour une fenêtre de réglages FERMÉE appartient à son ancien interpréteur : la réutiliser dans la
+    fenêtre suivante donnait « image "pyimage1" does not exist » (reproduit : 1re ouverture puis réouverture)."""
+    import tkinter as tk
+    try:
+        it = interp if interp is not None else (tk._default_root.tk if tk._default_root is not None else None)
+        return it is not None and img.tk is it and str(img) in it.call("image", "names")
+    except Exception:
+        return False
+
+
+def vider_images():
+    """Oublie toutes les images gardées (appelé à l'ouverture et à la fermeture des réglages)."""
+    _IMG.clear()
+
+
 def _garder(cle, fabrique):
-    if cle not in _IMG:
+    import tkinter as tk
+    it = tk._default_root.tk if tk._default_root is not None else None
+    img = _IMG.get(cle)
+    if img is None or not image_vivante(img, it):
         if len(_IMG) > 300:
             _IMG.clear()
-        _IMG[cle] = fabrique()
-    return _IMG[cle]
+        img = _IMG[cle] = fabrique()
+    return img
 
 
 def image_coeur(taille, couleur):

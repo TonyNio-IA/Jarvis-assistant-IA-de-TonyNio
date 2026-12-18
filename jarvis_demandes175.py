@@ -732,7 +732,8 @@ _PLACE = re.compile(r"\b(?:libere|liberer|faire de la place|fais de la place|net
                     r"\b(?:disque|stockage)\b.{0,25}\b(?:plein|sature|presque plein)\b|\bplus de place\b.{0,20}\b(?:disque|pc|ordinateur)\b|"
                     # 13/12/2026 (Drive) : « fais de la place » tout seul, « nettoie mon ordinateur »
                     r"^\W*(?:jarvis\W+)?(?:fai[st]|faire|fais[- ]moi) de la place\W*$|"
-                    r"\b(?:nettoie[rsz]?|nettoyer|nettoyage)\b.{0,12}\b(?:mon|le|ce|l') ?(?:pc|ordinateur|ordi)\b")
+                    r"\b(?:nettoie[rsz]?|nettoyer|nettoyage)\b.{0,12}\b(?:mon|le|ce|l'|du|de mon|de l') ?(?:pc|ordinateur|ordi)\b")
+                    # (2.16, rapport 2.15 : « fais-moi un nettoyage du pc » partait vers l'assistant)
 
 
 def liberer_place(s):
