@@ -172,3 +172,14 @@ parakeet_suivi.json
 incidents.json
 modules_avant.txt
 preparation.json
+
+# 18/12/2026 : fichiers propres a chaque PC, ajoutes par la preparation de la 2.15 (jamais publies)
+derniere_version_gardien.json
+recuperation_en_attente.json
+recuperation_essais.json
+retour_en_cours.json
+retour_en_cours.json.sauv
+retour_en_cours.json.tmp
+retour_ancien/
+retour_nouveau/
+version_recuperee/

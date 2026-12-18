@@ -1,2 +1,4 @@
 # Les .bat gardent leurs fins de ligne Windows (CRLF) dans le depot, comme dans la version publiee
 *.bat text eol=crlf
+# 18/12/2026 : copies du manifeste signe 2.14 et du gardien, lues en octets par des essais : aucune conversion de fins de ligne
+essais/fixtures_recuperation/* -text
