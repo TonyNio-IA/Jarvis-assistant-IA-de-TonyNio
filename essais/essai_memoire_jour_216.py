@@ -68,6 +68,8 @@ verifier(sorted(f["texte"] for f in M._charger()["faits"]) == avant, "« n'est p
 r = dire("fais-moi un nettoyage du pc")
 verifier("stockage" in r and "Je ne supprime rien" in r.replace("ne supprime rien", "ne supprime rien"),
          f"« fais-moi un nettoyage du pc » (rapport 2.15) : en local, rien supprimé ({r[:60]!r})")
+r = dire("nettoie les virus de mon ordinateur")
+verifier("virus" in r.lower() and "stockage" not in r, f"« nettoie les virus de mon ordinateur » reste l'antivirus ({r[:60]!r})")
 M.oublier("natation d'Axel")
 M.oublier("Bulle est notre chat")
 M.oublier("mon fils s'appelle Axel")

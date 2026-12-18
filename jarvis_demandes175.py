@@ -737,7 +737,8 @@ _PLACE = re.compile(r"\b(?:libere|liberer|faire de la place|fais de la place|net
 
 
 def liberer_place(s):
-    if not _PLACE.search(s) or len(s) > 100 or re.search(r"\b(?:previen\w*|prevenir|averti\w*|alerte\w*|notifi\w*|rappel\w*|parle|dis)\b.*\bplus\b|\b(?:ne|arrete)\b.*\b(?:previen\w*|prevenir|averti\w*)\b|\b(?:remets|recommence)\b", s):
+    if not _PLACE.search(s) or len(s) > 100 or re.search(r"\b(?:virus|malwares?|logiciels? malveillants?|antivirus)\b", s) \
+            or re.search(r"\b(?:previen\w*|prevenir|averti\w*|alerte\w*|notifi\w*|rappel\w*|parle|dis)\b.*\bplus\b|\b(?:ne|arrete)\b.*\b(?:previen\w*|prevenir|averti\w*)\b|\b(?:remets|recommence)\b", s):
         return None
     import os
     import shutil
