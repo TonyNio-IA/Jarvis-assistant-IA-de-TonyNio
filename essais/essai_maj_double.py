@@ -8,6 +8,8 @@ bac = tempfile.mkdtemp(prefix="essai_maj_")
 tempfile.gettempdir = lambda: bac            # rien n'est ecrit dans le vrai dossier temporaire
 import jarvis_maj as m
 import jarvis_rapports as r
+AIDES = []
+m._ouvrir_aide = lambda texte=None: AIDES.append(texte)   # 19/12/2026 : jamais de vrai Bloc-notes ouvert pendant l'essai
 ok = True
 def verif(nom, cond):
     global ok
