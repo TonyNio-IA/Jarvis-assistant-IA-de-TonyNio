@@ -8,6 +8,9 @@ de suite, et vérifie à chaque fois : aucun message « does not exist », toute
 import io, os, sys, tempfile, threading, time
 sys.stdout.reconfigure(encoding="utf-8")
 os.environ["JARVIS_JOURNAL_ESSAI"] = os.path.join(tempfile.mkdtemp(prefix="images_reglages_"), "journal.jsonl")
+# 19/12/2026 : les fichiers de données (réglages, rapports, conversation…) vont dans une copie provisoire. Sans cela, sur un
+# PC neuf (essais de GitHub), ouvrir les rubriques créait rapports.json et chat_assistance.json dans le vrai dossier.
+os.environ["JARVIS_DONNEES_ESSAI"] = tempfile.mkdtemp(prefix="images_reglages_donnees_")
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import tkinter

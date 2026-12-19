@@ -122,8 +122,16 @@ verifier(all(JC._PARLE_SOUTIEN.search(p) for p in ("est-ce qu'il existe un syst�
                                                    "comment soutenir le projet", "on peut payer par PayPal ?"))
          and not any(JC._PARLE_SOUTIEN.search(p) for p in ("quelle heure est-il", "raconte une blague", "mets la musique")),
          "… seulement quand la demande parle de soutien, de dons, de gratuité ou de paiement")
-verifier("CONSIGNE_SOUTIEN" not in JC.CONSIGNES and len(JC.CONSIGNES) < 7500,
-         f"les consignes permanentes de Claude ne grossissent pas ({len(JC.CONSIGNES)} caractères)")
+# 19/12/2026 : la taille dépend du prénom de la personne (cité 4 fois). Mesurée toujours avec le nom par défaut
+# (« l'utilisateur », celui d'un PC neuf et des essais de GitHub) et comparée à la 2.15 mesurée de la même façon : 7513
+# caractères (avant : seuil fixe de 7500, passé ici avec « TonyNio », raté sur GitHub alors que rien n'avait grossi).
+import jarvis_config as _JCF
+_nom = _JCF.NOM
+_taille = len(JC.CONSIGNES) - JC.CONSIGNES.count(_nom) * len(_nom) + JC.CONSIGNES.count(_nom) * len("l'utilisateur")
+TAILLE_2_15 = 7513
+verifier("CONSIGNE_SOUTIEN" not in JC.CONSIGNES and JC.CONSIGNES.count(_nom) >= 1 and _taille <= TAILLE_2_15,
+         f"les consignes permanentes de Claude ne grossissent pas par rapport à la 2.15 ({_taille} caractères "
+         f"avec le nom par défaut, 2.15 : {TAILLE_2_15})")
 import jarvis_assistants as A
 remise()
 verifier(cons in A.consigne(), "les autres assistants (Gemini, Groq…) la reçoivent pour un adulte")
