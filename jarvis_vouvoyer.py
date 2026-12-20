@@ -47,9 +47,11 @@ FIN_COMMANDE = re.compile(r"(?:\b(?:dis|dites|redis|redites)(?:-moi)?|par exempl
 _IMPERATIF_EN_TETE = re.compile(r"(?:^|[.:;!?,]\s*)(?:" + "|".join(sorted(IMPERATIFS, key=len, reverse=True))
                                 + r")(?:-(?:moi|y|en|le|la|les))?\b", re.I)
 _INVERSION = re.compile(r"\b([A-Za-zÀ-ÿ]+)-tu\b")
-_SUJET = re.compile(r"\b([Tt])u\s+((?:(?:me|m'|te|t'|le|la|l'|les|y|en|ne|n'|nous)\s*)*)([A-Za-zÀ-ÿ]+)\b")
+# 2.17 : un pronom entier suivi d'une espace, ou une élision (m', t', l', n') : avant, « en », « te »… étaient pris au milieu
+# du verbe (« tu m'entends » → « m' » + « en » + « te » + « nds ») et la phrase restait au tutoiement.
+_SUJET = re.compile(r"\b([Tt])u\s+((?:(?:me|te|le|la|les|y|en|ne|nous)\s+|(?:m'|t'|l'|n')\s*)*)([A-Za-zÀ-ÿ]+)\b")
 _MOT = re.compile(r"[A-Za-zÀ-ÿ]+(?:-(?:moi|y|en|le|la|les|lui|nous|toi))?")
-_FIN_PROPOSITION = re.compile(r"[.;!?»«,(]\s*$")
+_FIN_PROPOSITION = re.compile(r"[.;:!?»«,(]\s*$")       # 2.17 : « : » aussi (« un autre appareil : choisis… »)
 _MOT_PRECEDENT = re.compile(r"([A-Za-zÀ-ÿ']+)\s+$")
 _NEGATION = re.compile(r"(?:^|[.;!?»«,]\s*)(?:ne\s+|n')$")       # « Ne parle pas », pas « Je ne trouve »
 _TE, _T_APOS = re.compile(r"\bte\b"), re.compile(r"\bt'")

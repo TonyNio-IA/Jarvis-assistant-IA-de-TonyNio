@@ -38,7 +38,9 @@ class _Ecran:
         return self.x0 + fx * (self.x1 - self.x0), self.y0 + fy * (self.y1 - self.y0)
 
     def police(self, taille, gras=False):
-        return ("Segoe UI", max(6, int(taille * self.s)), "bold" if gras else "normal")
+        # en pixels (taille négative) : les dessins sont en pixels, le texte doit suivre la même échelle qu'eux et non
+        # celle de Windows une seconde fois, sinon il déborde à 150 % et plus
+        return ("Segoe UI", -max(8, round(max(6, int(taille * self.s)) * 4 / 3)), "bold" if gras else "normal")
 
     def fond(self, couleur):
         self.c.create_rectangle(self.x0, self.y0, self.x1, self.y1, fill=couleur, width=0)
@@ -104,9 +106,9 @@ def _page_jarvis(e, laquelle):
     e.c.create_oval(x - r, y - r, x + r, y + r, outline="#4fc3f7", width=max(2, int(3 * e.s)))
     e.texte(0.5, 0.33, "L'application Jarvis", 8, "white", True)
     e.bloc(0.1, 0.48, 0.9, 0.6, "#1e88e5", 6)
-    e.texte(0.5, 0.54, "1. Télécharger et installer", 6, "white", True)
+    e.texte(0.5, 0.54, "1. Télécharger et installer", 6, "white", True, largeur=0.76)
     e.bloc(0.1, 0.66, 0.9, 0.78, "#1e88e5", 6)
-    e.texte(0.5, 0.72, "2. Ouvrir dans l'application", 6, "white", True)
+    e.texte(0.5, 0.72, "2. Ouvrir dans l'application", 6, "white", True, largeur=0.76)
     e.texte(0.5, 0.88, "Plus tard", 6, "#9fb3c8")
     if laquelle == 1:
         e.toucher(0.1, 0.48, 0.9, 0.6)
@@ -163,7 +165,7 @@ def _etapes(parent, s):
         boite = (4 + 7 * s, 4 + 16 * s, largeur + 4 - 7 * s, hauteur + 4 - 16 * s)
         dessin(_Ecran(c, boite, s))
         legende = legende.replace("« ", "« ").replace(" »", " »")     # pas de guillemet seul en début de ligne
-        tk.Label(case, text=f"{i + 1}. {legende}", font=("Segoe UI", max(8, int(10 * s))), bg=_T()["FOND"], fg=_T()["TEXTE"],
+        tk.Label(case, text=f"{i + 1}. {legende}", font=("Segoe UI", -round(max(8, int(10 * s)) * 4 / 3)), bg=_T()["FOND"], fg=_T()["TEXTE"],
                  wraplength=largeur + 20, justify="center").pack(pady=(2, 0))
     return grille
 
@@ -202,7 +204,9 @@ def main():
     fen = tk.Tk()
     fen.title(titre)
     import jarvis_theme_fenetre
+    _THEME.clear()
     jarvis_theme_fenetre.appliquer(fen, _T())
+    entete_prisme = jarvis_theme_fenetre.bandeau(fen, _T(), "J A R V I S    /    QR CODE")
     fen.attributes("-topmost", True)
     fen.resizable(False, False)
     hauteur_ecran, largeur_ecran = fen.winfo_screenheight(), fen.winfo_screenwidth()
@@ -213,7 +217,10 @@ def main():
     # Le contenu est dans une zone qui défile : sur un petit écran (ou avec la mise à l'échelle de Windows), la
     # fenêtre ne dépasse jamais l'écran et on atteint tout à la molette.
     toile_fen = tk.Canvas(fen, bg=_T()["FOND"], highlightthickness=0)
-    toile_fen.pack(fill="both", expand=True)
+    import jarvis_fenetre_adaptee as A
+    ascenseur = A.ascenseur(fen, _T(), toile_fen.yview)
+    toile_fen.configure(yscrollcommand=ascenseur.set)
+    toile_fen.pack(side="left", fill="both", expand=True)
     hote = tk.Frame(toile_fen, bg=_T()["FOND"])
     fen_hote = toile_fen.create_window((0, 0), window=hote, anchor="n")
 
@@ -234,7 +241,7 @@ def main():
     gauche = tk.Frame(corps, bg=_T()["FOND"])
     gauche.pack(side="left", anchor="n")
     tk.Label(gauche, text=donnees.get("texte") or "Vise ce code avec l'appareil photo du téléphone", font=("Segoe UI", 12),
-             bg=_T()["FOND"], fg=_T()["DISCRET"]).pack()
+             bg=_T()["FOND"], fg=_T()["DISCRET"], wraplength=max(360, taille + 20)).pack()
     toile = tk.Canvas(gauche, width=taille, height=taille, bg="white", highlightthickness=0)
     toile.pack(padx=12, pady=12)
     for y, ligne in enumerate(matrice):
@@ -249,8 +256,8 @@ def main():
         tk.Label(gauche, text=f"Réseau : {reseau}", font=("Segoe UI", 13), bg=_T()["FOND"]).pack()
         tk.Label(gauche, text=f"Mot de passe : {cle}", font=("Consolas", 15, "bold"), bg=_T()["FOND"]).pack(pady=(2, 6))
     if avec_etapes:
-        # Les écrans doivent tenir à côté du QR code : on les réduit sur les petits écrans
-        s = max(0.6, min(1.15, (hauteur_ecran - 200) / 620, (largeur_ecran - taille - 160) / 520))
+        # Les écrans suivent la taille disponible, sans descendre sous 1,15 (en dessous, leurs textes se chevauchent) : la fenêtre défile
+        s = max(1.15, min(1.15 * A.echelle(fen), (hauteur_ecran * 0.88 - 230) / 660, (largeur_ecran - taille - 160) / 520))
         droite = tk.Frame(corps, bg=_T()["FOND"])
         droite.pack(side="left", anchor="n", padx=(12, 0))
         tk.Label(droite, text="Sur la tablette, touche ce qui est entouré en orange :", font=("Segoe UI", 12, "bold"),
@@ -260,10 +267,17 @@ def main():
              font=("Segoe UI", 9), bg=_T()["FOND"], fg=_T()["DISCRET"]).pack(pady=(4, 14))
 
     fen.update_idletasks()
+    if avec_etapes and hote.winfo_reqwidth() > largeur_ecran * 0.95:      # trop large : les écrans passent sous le code
+        for colonne in (gauche, droite):
+            colonne.pack_configure(side="top", anchor="center", padx=0)
+        fen.update_idletasks()
     largeur = min(hote.winfo_reqwidth(), int(largeur_ecran * 0.95))
-    haut = min(hote.winfo_reqheight(), int(hauteur_ecran * 0.88))           # (la barre des tâches prend de la place)
+    haut = min(hote.winfo_reqheight()+entete_prisme.winfo_reqheight(), int(hauteur_ecran * 0.88))           # (la barre des tâches prend de la place)
+    if haut < hote.winfo_reqheight() + entete_prisme.winfo_reqheight():
+        ascenseur.pack(side="right", fill="y", before=toile_fen)
+        largeur = min(largeur + ascenseur.winfo_reqwidth(), int(largeur_ecran * 0.95))
     fen.geometry(f"{largeur}x{haut}+{max(0, (largeur_ecran - largeur) // 2)}+{max(0, (hauteur_ecran - haut) // 3)}")
-    fen.bind("<Button-1>", lambda e: fen.destroy())
+    fen.bind("<Button-1>", lambda e: None if e.widget is ascenseur else fen.destroy())      # faire défiler ne ferme pas
     fen.bind("<Escape>", lambda e: fen.destroy())
     fen.after(minutes * 60 * 1000, fen.destroy)
     fen.lift()

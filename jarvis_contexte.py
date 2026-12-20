@@ -49,6 +49,78 @@ def profil_actuel():
         return ""
 
 
+oublier_reponse = None  # Renseigné par le moteur vocal, également quand il est lancé en __main__.
+
+
+def invalider_choix():
+    """Un changement de personne ou de mode invalide les confirmations en mémoire."""
+    import sys
+    permissions = sys.modules.get("jarvis_permissions")
+    if permissions and hasattr(permissions, "changer_session"):
+        permissions.changer_session()
+    nouvelle_conversation()
+
+
+def nouvelle_conversation():
+    """Efface les références du dialogue, sans défaire les actions ni perdre leur annulation."""
+    import sys
+    if oublier_reponse is not None:
+        oublier_reponse()
+    listes = sys.modules.get("jarvis_liste_dictee")
+    if listes and hasattr(listes, "etat"):
+        listes.etat.update(dictee=False, nom="courses", contexte=0.0, dernier=0.0)
+    commandes = sys.modules.get("jarvis_commandes")
+    if commandes:
+        if hasattr(commandes, "_dernier_minuteur"):
+            commandes._dernier_minuteur.clear()
+            commandes._dernier_minuteur.update(pose=0.0)
+        if hasattr(commandes, "_dernier_ajout"):
+            commandes._dernier_ajout.clear()
+            commandes._dernier_ajout.update(quand=None, message=None, pose=0.0)
+    if commandes and hasattr(commandes, "_annuler_confirmation"):
+        commandes._annuler_confirmation()
+        if hasattr(commandes, "_derniere_locale"):
+            commandes._derniere_locale.clear()
+            commandes._derniere_locale.update(texte="", quand=0.0)
+    pratique = sys.modules.get("jarvis_pratique")
+    if pratique and hasattr(pratique, "_dernier_calcul"):
+        pratique._dernier_calcul.update(valeur=None, quand=0.0, profil="")
+    fichiers = sys.modules.get("jarvis_demandes175")
+    if fichiers and hasattr(fichiers, "_choix_fichier"):
+        fichiers._choix_fichier.update(liste=[], nom="", quand=0.0, profil=None)
+    comprendre = sys.modules.get("jarvis_comprendre")
+    if comprendre and hasattr(comprendre, "_sujet"):
+        comprendre._sujet.update(nom=None, quand=0.0, ville="", jour="")
+
+
+# Un ordre doit porter sur le tour précédent lui-même. Une demande qui comporte
+# une autre cible (chanson, notification, destinataire…) poursuit le routage.
+_POLITESSE_TOUR = re.compile(r"^(?:s'il (?:te|vous) plait|merci de|stp|svp) | (?:s'il (?:te|vous) plait|merci|stp|svp)$")
+_REPRENDRE_TOUR = re.compile(
+    r"(?:(?:tu (?:peux|pourrais)|vous (?:pouvez|pourriez)|(?:peux|pourrais) tu|(?:pouvez|pourriez) vous) )?"
+    r"(?:me |le |me le )?(?:repete[rz]?|redis|redites|redire)(?: (?:le )?moi)?"
+    r"(?: (?:ca|cela|le|(?:ta|votre|la) (?:derniere )?(?:reponse|phrase)|"
+    r"ce que (?:tu (?:as dit|viens de dire)|vous (?:avez dit|venez de dire))))?"
+    r"(?: (?:encore|une (?:autre |derniere )?fois))?"
+    r"(?: (?:un peu )?(?:plus lentement|moins vite|lentement|(?:plus )?doucement|tu parles trop vite|ralentis))?")
+_NOUVEAU_TOUR = re.compile(
+    r"(?:(?:ouvre|demarre|commence|lance|ouvrons|on commence) )?(?:(?:une |la )?nouvelle conversation)"
+    r"|oublie tout(?: (?:le contexte|notre echange))?")
+
+
+def gestion_tour(phrase):
+    if (phrase or "").lstrip().startswith(("«", '"', "“")):
+        return None
+    t = _POLITESSE_TOUR.sub("", _n(phrase)).strip()
+    if re.fullmatch(r"(?:montre|rappelle|redis|repete)(?:[- ]moi)? (?:notre|la|ta) derniere (?:conversation|reponse)",t):
+        return "repeter"
+    if _REPRENDRE_TOUR.fullmatch(t):
+        return "repeter"
+    if _NOUVEAU_TOUR.fullmatch(t):
+        return "oublier"
+    return None
+
+
 def _nombre(mot):
     return int(mot) if mot.isdigit() else _NOMBRES.get(mot)
 
@@ -58,9 +130,32 @@ _HAUT = r"(?:monte|augmente|hausse|remonte)"
 _BAS = r"(?:baisse|diminue|descends|reduis)"
 _REGLAGE = re.compile(r"^(" + _HAUT + "|" + _BAS + r")\b.*\b(?:son|volume)\b")
 _CHAINE = re.compile(r"\bchaine\s+(suivante|precedente|d'apres|d'avant)\b")
-_MONTANT_FIN = re.compile(r"\s+(?:de|d')\s*" + _NB + r"\s*$")
+_VALEUR_VOLUME = re.compile(r"\s+(de |d['’]|[aà] |sur |au )(.+)$", re.I)
+
+
+def _niveau_precedent(dernier):
+    """Sépare la cible du niveau, sans modifier les noms de périphériques."""
+    base = _nettoyer(dernier).rstrip(" .!?")
+    for debut in reversed(list(re.finditer(r"\s+(?=de |d['’]|[aà] |sur |au )", base, re.I))):
+        montant = _VALEUR_VOLUME.match(base, debut.start())
+        if not montant:
+            continue
+        from jarvis_reprise import _chiffres
+        valeur = re.sub(r"\s*(?:%|pour ?cents?|points?)$", "", montant[2].lower()).strip()
+        n = _nombre(_n(valeur))
+        if n is None:
+            traduit = _chiffres(valeur).strip()
+            if not re.fullmatch(r"[0-9]{1,3}", traduit):
+                continue
+            n = int(traduit)
+        if 0 <= n <= 100:
+            relatif = montant[1].lower().startswith("d")
+            return base[:debut.start()], n if relatif else None
+    return base, None
+
+
 _TELE = re.compile(r"\b(?:tele|television|televiseur|tv)\b")
-_OUVRIR = re.compile(r"^(?:ouvre|lance|demarre|ouvrir)(?:-moi)?\s+(?:l'application\s+|le\s+|la\s+|l'|mon\s+|ma\s+)?(.+)$")
+_OUVRIR = re.compile(r"^(?:ouvre|lance|demarre|ouvrir)(?: moi)?\s+(?:l'application\s+|le\s+|la\s+|l'|mon\s+|ma\s+)?(.+)$")
 
 
 def _repetable(dernier):
@@ -76,14 +171,63 @@ def _tele_de(dernier):
     return m.group(0).replace("television", "télé").replace("televiseur", "télé").replace("tele", "télé") if m else None
 
 
+_REFERENCES = frozenset(("le", "la", "les", "ca", "cela", "celui ci", "celle ci",
+                         "celui la", "celle la", "truc", "machin", "chose"))
+
+
+_OBJET_IMPRECIS = re.compile(
+    r"(?:(?:re)?(?:ouvre|lance|demarre)|rouvre)(?: moi)? "
+    r"(?:(?:le|la|un|une|ce|cette|mon|ma) )?(?:truc|machin|bidule|chose)"
+    r"(?: (?:d'avant|de tout a l'heure|de la derniere fois|d'hier))?")
+_NIVEAU_IMPLICITE = re.compile(r"(?:mets?|remets?) (?:le|la|ca|cela|en) (?:un (?:petit )?peu )?(plus|moins)( fort)?")
+_DESTINATION_IMPRECISE = re.compile(
+    r"(mets?|deplace|transfere|envoie|copie|colle|range) (?:ca|ceci|cela|le|la|les|celui ci|celle ci) "
+    r"(?:ailleurs|la bas|ici|la|autre part|au meme endroit)")
+_HABITUDE = re.compile(r"(?:fais|refais|fait|mets?|remets?) (?:ca |le |la )?comme (?:d'habitude|toujours)")
+
+
+# Un démonstratif seul ne désigne ni un média ni une commande à annuler.
+# Appelé après les résolutions par contexte, avant les raccourcis globaux.
+_RECTIFICATION_INCOMPLETE = re.compile(
+    r"(?:(?:ce n'est |c'est )?pas (?:ca|ceci|cela|(?:celui|celle|ceux|celles)(?: la| ci)?)"
+    r"|(?:le|la|les) (?:suivant|precedent)e?s?|l'autre|les autres)")
+
+
+def precision_manquante(phrase):
+    """Dernier recours après les reprises liées au bon profil et aux outils."""
+    p = _n(phrase)
+    import jarvis_comprendre
+    marque = jarvis_comprendre._MARQUE_CORRECTION.match(p)
+    if marque and _RECTIFICATION_INCOMPLETE.fullmatch(marque.group(2)):
+        return "Que voulais-tu que je fasse exactement ?"
+    if _OBJET_IMPRECIS.fullmatch(p):
+        return "Quel fichier, site ou programme faut-il ouvrir ?"
+    if _NIVEAU_IMPLICITE.fullmatch(p):
+        return "Quel réglage veux-tu modifier ?"
+    if _DESTINATION_IMPRECISE.fullmatch(p):
+        return "De quel élément s'agit-il et quelle est sa destination ?"
+    if _HABITUDE.fullmatch(p):
+        return "Quelle action veux-tu que je refasse ?"
+    if _COMME_AVANT.fullmatch(p) and p != "reviens en arriere":
+        return "Quel réglage veux-tu rétablir ?"
+
+
+def _cible_ouverture(p):
+    """None : autre intention. Chaîne vide : complément sans référent exploitable."""
+    m = _OUVRIR.fullmatch(p)
+    if not m:
+        return None
+    cible = m.group(1).strip()
+    return "" if cible in _REFERENCES else cible
+
+
 def _appli_de(dernier):
-    m = _OUVRIR.match(_n(dernier))
-    if m and not _TELE.search(m.group(1)):
-        return m.group(1).strip()
-    return None
+    cible = _cible_ouverture(_n(dernier))
+    return cible if cible and not _TELE.search(cible) else None
 
 
 # ------------------------------------------------------------------ les suites reconnues
+_PRONOM_SON = re.compile(r"^(" + _HAUT + "|" + _BAS + r"|coupe)(?: (le|la|ca|cela))?(?: encore)?(?: (un peu|un petit peu|un tout petit peu|(?:de |d')" + _NB + r"))?$")
 _ENCORE = re.compile(r"^(?:(?:" + _HAUT + "|" + _BAS + r")\s+)?(?:et\s+)?(?:encore|de nouveau|toujours)"
                      r"(?:\s+(?:de\s+)?(un peu|" + _NB + r"))?(?:\s+(plus fort|moins fort))?$")
 _UN_PEU = re.compile(r"^(?:(?:un peu|encore un peu|juste un peu|un cran|encore un cran)\s+)?(plus fort|moins fort)$|"
@@ -110,7 +254,45 @@ _PLAINTE_PC_BAS = re.compile(r"^c'est trop (?:fort|haut|bruyant)$|^(?:ca|cela) f
                              r"^(?:le )?(?:son|volume) (?:est )?trop (?:fort|haut|eleve)$")
 
 
-def reecrire(phrase, dernier, age, profil_dernier, profil_actuel, meteo_recente=False):
+def reecrire(phrase, dernier, age, profil_dernier, profil_actuel, meteo_recente=False, jour_meteo=""):
+    """Comme _reecrire ; si la phrase telle qu'elle est dite ne donne rien, un second essai sur sa forme normalisée
+    (« c'est trop fort là », « j'entends rien, monte » : jarvis_comprendre.normaliser). Ce qui était compris avant
+    garde exactement la même réponse."""
+    suite = _reecrire(phrase, dernier, age, profil_dernier, profil_actuel, meteo_recente, jour_meteo)
+    if suite is not None:
+        return suite
+    try:
+        import jarvis_comprendre
+        autre = jarvis_comprendre.normaliser(str(phrase or "").lower().replace("’", "'"))
+    except Exception:
+        return None
+    if autre and _n(autre) != _n(phrase):
+        suite = _reecrire(autre, dernier, age, profil_dernier, profil_actuel, meteo_recente, jour_meteo)
+        if suite is not None:
+            return suite
+    # « non, moins fort », « en fait ferme-le » : la même suite, sans la marque de correction
+    #     (la marque est celle de jarvis_comprendre : une seule définition)
+    m = jarvis_comprendre._MARQUE_CORRECTION.match(str(phrase or "").lower().replace("’", "'"))
+    if not m:
+        return None
+    reste = m.group(2)
+    if (dernier and profil_dernier == profil_actuel and age is not None
+            and 0 <= age <= DUREE_REPETITION
+            and re.fullmatch(r"(?:le|la) (?:suivant|precedent)e?", _n(reste))):
+        # Une direction seule ne sélectionne aucun lecteur. Conserver uniquement
+        # une commande de piste explicite, sans perdre un service ou une cible.
+        avant = _n(jarvis_comprendre.normaliser(dernier) or dernier)
+        if re.fullmatch(r"(?:chanson|titre|morceau|piste) (?:suivant|precedent)e?", avant):
+            return ("commande", "chanson " + ("suivante" if "suivant" in _n(reste) else "précédente"))
+    suite = _reecrire(reste, dernier, age, profil_dernier, profil_actuel, meteo_recente, jour_meteo)
+    if suite is None:
+        normal = jarvis_comprendre.normaliser(reste)
+        if normal and _n(normal) != _n(reste):
+            suite = _reecrire(normal, dernier, age, profil_dernier, profil_actuel, meteo_recente, jour_meteo)
+    return suite
+
+
+def _reecrire(phrase, dernier, age, profil_dernier, profil_actuel, meteo_recente=False, jour_meteo=""):
     """Réécrit une suite (« encore deux », « éteins-la »...) en demande complète.
 
     Renvoie None (rien à faire : la phrase suit son chemin), ("commande", texte) ou ("reponse", texte)
@@ -123,14 +305,20 @@ def reecrire(phrase, dernier, age, profil_dernier, profil_actuel, meteo_recente=
     p = _n(phrase)
     if not p or len(p) > 60:
         return None
+    # Une mention antérieure ne prouve pas qu'un fichier ou logiciel a été sélectionné.
+    # Ne pas confier un pronom à la recherche approximative des programmes.
+    if _cible_ouverture(p) == "" or _OBJET_IMPRECIS.fullmatch(p):
+        return ("reponse", "Quel fichier, site ou programme faut-il ouvrir ?")
     # --- « et à Marseille ? » après la météo
     if meteo_recente and (profil_dernier == profil_actuel or not dernier):
-        m = _METEO_VILLE.match(p)
+        lieu = re.sub(r"^(?:(?:je |euh )?non[ ,]+(?:plutot[ ,]+)?|plutot[ ,]+)", "", p)
+        m = _METEO_VILLE.match(lieu)
         if m:
             ville = m.group(1).strip()
             if ville not in _PAS_UNE_VILLE and not re.search(r"\b(?:demain|hier|aujourd'hui|heure|soir|matin|semaine)\b", ville) \
                     and len(ville.split()) <= 3:
-                return ("commande", "quel temps fait-il à " + ville)
+                # 2.17 : le jour de la météo précédente est gardé (« demain à Paris » puis « et à Lyon ? » : demain à Lyon)
+                return ("commande", ("quel temps fait-il " + (jour_meteo + " " if jour_meteo else "") + "à " + ville))
     # --- « c'est trop fort », « ça fait trop de bruit », « on n'entend pas assez » : une plainte vaut une demande
     #     (la télé si on vient de lui parler de la télé, sinon le son de l'ordinateur) ; jamais sur une simple remarque
     haut, bas = _PLAINTE_PC_HAUT.match(p), _PLAINTE_PC_BAS.match(p)
@@ -141,7 +329,8 @@ def reecrire(phrase, dernier, age, profil_dernier, profil_actuel, meteo_recente=
     if not dernier or profil_dernier != profil_actuel or age is None or age < 0:
         return None
     # --- « remets comme avant » : on passe par « annule ta dernière action » (qui garde sa propre confirmation)
-    if _COMME_AVANT.match(p):
+    if _COMME_AVANT.match(p) or (p in ("remets le comme avant", "remet le comme avant") and
+                                  re.search(r"\b(?:son|volume)\b", _n(dernier))):
         d = _n(dernier)
         if age <= DUREE_ANNULATION and re.search(r"\b(?:son|volume|luminosite|muet)\b", d):
             if _TELE.search(d):
@@ -151,8 +340,25 @@ def reecrire(phrase, dernier, age, profil_dernier, profil_actuel, meteo_recente=
         return None
     if age > DUREE_REPETITION:
         return None
+    # « montre-le » peut être une demande d'affichage ou un « monte-le »
+    # mal transcrit. En présence d'une valeur, ne pas deviner le niveau.
+    if (re.fullmatch(r"montre (?:le|la|ca) (?:a |de |d')" + _NB + r"(?: ?%| pour cent)?", p)
+            and re.search(r"\b(?:volume|le son|mon son)\b", _n(dernier))):
+        return ("reponse", "Pour le volume, faut-il augmenter de quelques points ou fixer un niveau précis ?")
+    niveau = _NIVEAU_IMPLICITE.fullmatch(p)
+    if niveau:
+        p = "un peu " + niveau[1] + " fort"
     # --- « encore deux », « un peu plus fort », « augmente encore un peu »
-    m = _ENCORE.match(p) or None
+    cible_pc = None
+    if re.search(r"\b(?:encore|nouveau|toujours)\b", p) and re.search(r"\b(?:son|volume)\b", dernier, re.I):
+        from jarvis_pratique import volume_pc
+        cible_pc = volume_pc(dernier)
+        dernier = cible_pc or dernier
+    m = _ENCORE.match(p)
+    if not m and re.search(r"\b(?:encore|de nouveau|toujours)\b", p):
+        from jarvis_reprise import _chiffres
+        p_nombre = re.sub(r"\s*(?:%|points?)$", "", _chiffres(p))
+        m = _ENCORE.match(p_nombre)
     plus_moins = None
     if m:
         quantite, plus_moins = m.group(1), m.group(2)
@@ -163,26 +369,49 @@ def reecrire(phrase, dernier, age, profil_dernier, profil_actuel, meteo_recente=
         else:
             quantite, plus_moins = "un peu", (u.group(1) if u.group(1) else ("plus fort" if "plus" in p else "moins fort"))
     if m or _UN_PEU.match(p):
-        if not _REGLAGE.match(_n(dernier)):
+        direction = _REGLAGE.match(_n(dernier))
+        if not direction and not re.match(r"^(?:mets?|regle|fixe) (?:le )?(?:son|volume)\b", _n(dernier)):
             return None                                       # « encore » ne se rapporte à aucun réglage : voie habituelle
         verbe = "monte" if re.match(_HAUT, p) else "baisse" if re.match(_BAS, p) else None
         if verbe is None:
             if plus_moins:
                 verbe = "monte" if plus_moins == "plus fort" else "baisse"
             else:
+                if not direction:
+                    return ("reponse", "Tu veux augmenter ou diminuer le volume ?")
                 verbe = "monte" if re.match(_HAUT, _n(dernier)) else "baisse"
-        base = _MONTANT_FIN.sub("", _nettoyer(dernier).rstrip(" .!?"))
+        base, pas = _niveau_precedent(dernier)
         base = re.sub(r"^\s*\w+", verbe, base, count=1)
         if quantite is None:
-            quantite_txt = ""
-            m_dernier = re.search(r"\b(?:de|d')\s*(" + _NB + r")\s*$", _n(dernier))
-            if m_dernier:
-                quantite_txt = " de " + str(_nombre(m_dernier.group(1)))
+            quantite_txt = " de " + str(pas) if pas else ""
         elif quantite == "un peu":
-            quantite_txt = " de 2" if _TELE.search(_n(dernier)) else ""      # « un peu » : 2 pressions sur la télé, le pas habituel sur le PC
+            # Pour un petit ajustement, ne pas dépasser le pas précédent.
+            if _TELE.search(_n(dernier)):
+                quantite_txt = " de 2"
+            elif cible_pc or (pas and pas < 10 and re.fullmatch(r"(?:monte|baisse) (?:le )?(?:son|volume)", _n(base))):
+                quantite_txt = " de " + str(min(2, pas or 2))
+            else:
+                quantite_txt = ""
         else:
             quantite_txt = " de " + str(_nombre(quantite))
         return ("commande", base + quantite_txt)
+    # --- « baisse-le », « monte-la un peu », « baisse un peu », « coupe-le » : le son dont on vient de parler
+    #     (« coupe-la » après la télé reste « éteins la télé », plus bas)
+    m = _PRONOM_SON.match(p)
+    if m and _REGLAGE.match(_n(dernier)) and not (m.group(1) == "coupe" and (m.group(2) == "la" or m.group(3))):
+        tele = _tele_de(dernier)
+        if m.group(1) == "coupe":
+            if not m.group(2):
+                return None                                    # « coupe » tout seul : voie habituelle
+            return ("commande", "coupe le son" + (" de la " + tele if tele else ""))
+        base, _ = _niveau_precedent(dernier)
+        base = re.sub(r"^\s*\w+", "monte" if re.match(_HAUT, m.group(1)) else "baisse", base, count=1)
+        quantite = m.group(3) or ""
+        if "peu" in quantite:
+            quantite = " de 2" if tele else ""
+        elif quantite:
+            quantite = " de " + str(_nombre(re.sub(r"^(?:de |d')", "", quantite)))
+        return ("commande", base + quantite)
     # --- « fais pareil » : seulement les réglages anodins ; sinon on demande
     if _PAREIL.match(p):
         if _repetable(dernier):

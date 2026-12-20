@@ -14,6 +14,7 @@ import jarvis_rapports
 
 FOND, PANNEAU, PANNEAU2 = "#05090e", "#0b121b", "#111b27"
 TEXTE, DISCRET = "#d7e3f4", "#7d8ca3"
+BORD = "#1b2838"
 _ORIGINE = {"FOND": FOND, "PANNEAU": PANNEAU, "PANNEAU2": PANNEAU2, "TEXTE": TEXTE, "DISCRET": DISCRET}
 _GRAPHITE = {"FOND": "#0b0f14", "PANNEAU": "#121821", "PANNEAU2": "#18212c", "TEXTE": "#e6edf5", "DISCRET": "#9aa8b8"}
 
@@ -58,8 +59,8 @@ _ouvertes = set()
 
 def _accent():
     try:
-        import jarvis_reglages_ui
-        return jarvis_reglages_ui._couleurs_theme()[0]
+        import jarvis_theme_fenetre
+        return jarvis_theme_fenetre.couleurs()["ACCENT"]
     except Exception:
         return "#ff8c42"
 
@@ -129,6 +130,12 @@ def _fenetre(titre, largeur, hauteur):
     _poser_theme()
     r = tk.Tk()
     r.title(titre)
+    import jarvis_theme_fenetre
+    palette = jarvis_theme_fenetre.appliquer(r)
+    global BORD
+    BORD = palette["BORD"]
+    globals().update({cle: palette[cle] for cle in _ORIGINE})
+    jarvis_theme_fenetre.bandeau(r, palette, "J A R V I S    /    "+titre[:28].upper())
     r.configure(bg=FOND)
     sc = max(1.0, r.winfo_fpixels("1i") / 96.0)
     # jamais plus grande que l'écran (petit portable, échelle Windows de 125 ou 150 %), et bien placée dessus
@@ -165,7 +172,7 @@ def _fenetre(titre, largeur, hauteur):
         if fin - debut < 0.999:
             hh = barre.winfo_height()
             barre.create_line(int(3 * sc), debut * hh + 3, int(3 * sc), max(debut * hh + 8, fin * hh - 3),
-                              width=max(3, int(4 * sc)), capstyle="round", fill="#3a4a5e")
+                              width=max(3, int(4 * sc)), capstyle="round", fill=palette["ASCENS"])
     toile.configure(yscrollcommand=position_barre)
 
     def regler(_e=None):
@@ -193,7 +200,7 @@ def _fenetre(titre, largeur, hauteur):
 
 def _bouton(parent, texte, action, fort=False, accent="#ff8c42"):
     import tkinter as tk
-    b = tk.Label(parent, text=texte, bg=accent if fort else "#1b2838", fg="#0b0f14" if fort else TEXTE,
+    b = tk.Label(parent, text=texte, bg=accent if fort else BORD, fg="#0b0f14" if fort else TEXTE,
                  font=("Segoe UI Semibold", 11 if fort else 10), padx=18 if fort else 12, pady=9 if fort else 6,
                  cursor="hand2")
     b.bind("<Button-1>", lambda e: action())
@@ -235,7 +242,7 @@ def _accord():
     for valeur, libelle, sous in (("technique", "Rapport technique (conseillé)",
                                    "Erreurs, phrases mal comprises, statistiques, et pour les demandes confiées à une IA ou en erreur : la phrase et la réponse. Pas le reste de vos conversations."),
                                   ("complet", "Rapport complet", "La même chose, plus vos conversations avec Jarvis.")):
-        ligne = tk.Frame(cadre, bg=PANNEAU2, highlightthickness=1, highlightbackground="#1b2838")
+        ligne = tk.Frame(cadre, bg=PANNEAU2, highlightthickness=1, highlightbackground=BORD)
         ligne.pack(fill="x", pady=3)
         tk.Radiobutton(ligne, text=libelle, variable=choix, value=valeur, bg=PANNEAU2, fg=TEXTE, selectcolor=PANNEAU,
                        activebackground=PANNEAU2, activeforeground=TEXTE, font=("Segoe UI Semibold", 10),
@@ -299,7 +306,7 @@ def _message(genre):
                       "Une idée de fonction, quelque chose à changer ? Écrivez-la ici, elle sera lue."),
              bg=FOND, fg=TEXTE, font=("Segoe UI", 10), wraplength=int(510 * sc), justify="left").pack(anchor="w", padx=24)
     zone = tk.Text(r, height=7, bg=PANNEAU2, fg=TEXTE, insertbackground=TEXTE, relief="flat", font=("Segoe UI", 11),
-                   wrap="word", highlightthickness=1, highlightbackground="#1b2838", highlightcolor=accent)
+                   wrap="word", highlightthickness=1, highlightbackground=BORD, highlightcolor=accent)
     zone.pack(fill="x", padx=24, pady=10)
     zone.focus_set()
     joindre = tk.BooleanVar(r, value=probleme)
@@ -356,7 +363,7 @@ def _message(genre):
     r.mainloop()
 
 
-# ---------- Le questionnaire (une seule fois, au bout de 15 demandes) ----------
+# ---------- Le questionnaire (une seule fois, au bout de 30 échanges terminés) ----------
 
 # 1.85 (TonyNio, 01/12/2026) : des questions simples, et une invitation à développer, avec un exemple sous chaque question :
 # les réponses d'un mot (« ? », « trop de chose ») ne disaient pas ce que la personne attendait.
@@ -397,7 +404,7 @@ def _questionnaire():
         tk.Label(r, text=exemple, bg=FOND, fg=DISCRET, font=("Segoe UI", 9), wraplength=int(550 * sc),
                  justify="left").pack(anchor="w", padx=24, pady=(0, 3))
         z = tk.Text(r, height=3, bg=PANNEAU2, fg=TEXTE, insertbackground=TEXTE, relief="flat", font=("Segoe UI", 10),
-                    wrap="word", highlightthickness=1, highlightbackground="#1b2838", highlightcolor=accent)
+                    wrap="word", highlightthickness=1, highlightbackground=BORD, highlightcolor=accent)
         z.pack(fill="x", padx=24)
         zones[cle] = z
     # 1.85 (TonyNio) : sous la dernière case, en rose (quel que soit le thème), le rappel de développer les réponses
@@ -472,8 +479,9 @@ _questionnaire_session = {"vu": False}
 
 
 def apres_demande():
-    """1.79 : appelé après chaque demande ; au bout de 15 demandes, le questionnaire s'ouvre (une fois par session),
+    """1.79 : appelé après chaque demande ; au bout de 30 échanges terminés, le questionnaire s'ouvre (une fois par session),
     quelques secondes après la réponse, et seulement si la fenêtre d'accord n'est plus à montrer."""
+    jarvis_rapports.echange_termine()
     if _questionnaire_session["vu"]:
         return
     try:
@@ -489,7 +497,7 @@ def apres_demande():
 
 def au_demarrage(dire=None):
     """Une minute après le démarrage : l'accord s'il n'a pas encore été donné (ou le rappel unique),
-    sinon le questionnaire au bout d'une semaine. 1.76 : pour ceux qui ont choisi « Rien », la fenêtre s'ouvre
+    sans ouvrir le questionnaire. 1.76 : pour ceux qui ont choisi « Rien », la fenêtre s'ouvre
     quelques secondes après le redémarrage et Jarvis le dit à voix haute (dire), une seule fois."""
     def fil():
         import time
@@ -506,8 +514,6 @@ def au_demarrage(dire=None):
                     except Exception:
                         pass
                 ouvrir_accord()
-            elif jarvis_rapports.questionnaire_a_proposer():
-                ouvrir_questionnaire()
         except Exception as erreur:
             print("(Rapports, fenêtres :", erreur, ")")
     threading.Thread(target=fil, daemon=True).start()

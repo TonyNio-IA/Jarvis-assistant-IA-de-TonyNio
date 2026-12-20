@@ -396,14 +396,20 @@ def _bureau_visible():
 # ---------- Commandes à la voix ----------
 
 _AGRANDIR = (r"\b(agrandis|agrandir|agrandit|maximise|maximiser)\b|"
-             r"\b(mets|mettre|met|passe|passer|affiche|ouvre)\b.*\b(plein écran|grand écran|grande? fenêtre|en grande?|en entier)\b")
+             r"\b(mets|mettre|met|passe|passer|affiche|ouvre)\b.*\b(plein écran|grand écran|grande? fenêtre|en grande?|en entier)\b|"
+             # 2.17 (corpus E) : « fais prendre tout l'écran à cette fenêtre », « que la fenêtre prenne tout l'écran »
+             r"\b(?:prendre|prend|prenne|occuper|occupe)\s+tout l'écran\b")
 _REDUIRE = (r"\b(réduis|réduire|réduit|minimise|minimiser)\b|"
-            r"\b(mets|mettre|passe)\b.*\b(en petit|dans la barre des tâches)\b")
+            r"\b(mets|mettre|passe)\b.*\b(en petit|dans la barre des tâches)\b|"
+            r"\b(mets|mettre|met|passe|passer|envoie|renvoie)\b.*(?:\ben |à l.|a l.)arri[eè]re[- ]plan\b")  # 2.17 (obj. 12)
 _RESTAURER = r"\b(restaure|restaurer)\b|\b(taille|fenêtre) normale\b"
 _PLACER = r"\b(mets|mettre|met|place|placer|déplace|cale|colle)\b.*\b(à gauche|à droite|en haut|en bas)\b"
 _DEVANT = r"\b(mets|mettre|met|passe|affiche|montre|ramène|remets)\b.*\b(au premier plan|devant|en avant)\b"
 _FERMER = r"\b(ferme|fermer|fermes)\b"
-_BUREAU = r"\b(affiche|montre|montre-moi|reviens)\b.*\bbureau\b|\b(réduis|cache|minimise) tout\b"
+# 2.17 (corpus D/E) : « réduis toutes les fenêtres » ne réduisait qu'une fenêtre, « cache toutes les fenêtres » rien
+_BUREAU = (r"\b(affiche|montre|montre-moi|reviens)\b.*\bbureau\b|\b(réduis|cache|minimise) tout\b|"
+           r"\b(?:réduis|réduire|cache|cacher|minimise|minimiser|masque|masquer)[- ]?(?:moi )?(?:toutes )?(?:les|mes) fenêtres\b|"
+           r"\b(?:réduis|cache|minimise|masque) toutes les fenêtres\b")
 _SUIVANTE = r"\b(change de fenêtre|fenêtre (suivante|précédente)|autre fenêtre)\b"
 # 1.81 : « sur l'autre écran », « sur mon deuxième écran », « vers l'écran de droite », « à l'écran de gauche »
 _AUTRE_ECRAN = (r"(?:(?:sur|vers|dans|à|a)\s+)?(?:(?:l'|le |mon |ton |un |cet |ce )\s*)?(?:autre|deuxième|deuxieme|second|seconde|2e|2ème|"
@@ -419,6 +425,8 @@ _MOTS_COMMANDE = (r"\b(jarvis|est-ce que|tu peux|peux-tu|s'il te plaît|stp|moi|
                   r"transfere|glisse|cale|colle|ouvre|ferme|fermer|fermes|"
                   r"en plein écran|plein écran|en grand écran|grand écran|en grande fenêtre|en grand fenêtre|"
                   r"grande fenêtre|en grande|en grand|en entier|en petit|dans la barre des tâches|taille normale|"
+                  r"en arrière-plan|en arrière plan|en arriere-plan|en arriere plan|à l'arrière-plan|arrière-plan|"
+                  r"arriere-plan|arrière plan|arriere plan|renvoie|"
                   r"à gauche|à droite|en haut|en bas|au premier plan|devant|en avant|"
                   r"la fenêtre|cette fenêtre|ma fenêtre|une fenêtre|fenêtre|l'application|cette application|"
                   r"application|appli|logiciel|programme|active|actuelle|en cours|de l'écran|sur l'écran|"
@@ -450,6 +458,9 @@ def commande(t):
         return None          # « ferme-toi » parle de Jarvis (mise en veille), jamais d'une fenêtre (« Trois petites questions »)
     if re.search(_AUTRE_SUJET, t):
         return None
+    # 2.17 (corpus E) : « fais prendre tout l'écran à cette fenêtre » -> « agrandis la fenêtre » (même cible qu'avant)
+    t = re.sub(r"^(\W*(?:jarvis\W+)?)(?:fais |faire )?(?:prendre|prend|prenne|occuper|occupe)\s+tout l'écran\s+(?:à|a)\s+"
+               r"(?:cette|la) fenêtre\W*$", r"\1agrandis la fenêtre", t)
     if re.search(_BUREAU, t):
         afficher_bureau()                              # 1.85 : on regarde si le bureau est bien devant
         etat = _constate(_bureau_visible)

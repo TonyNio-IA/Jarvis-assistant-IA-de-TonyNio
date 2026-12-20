@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """2.14 point 7.2 : une demande partie vers l'assistant porte sa CAUSE (jamais de texte en plus) ; rien pour un enfant."""
 import os, sys
 ici = os.path.dirname(os.path.abspath(__file__))
@@ -28,10 +28,21 @@ verifier(C("", False) == "transcription_douteuse", "texte vide : transcription d
 
 notes = []
 r.noter = lambda genre, **i: notes.append((genre, i))
-r.reponse("explique-moi la photosynthèse des plantes", "claude", 2.0)
-dc = [i for g, i in notes if g == "demande_claude"]
-verifier(len(dc) == 1 and dc[0].get("cause") == "a_examiner" and set(dc[0]) <= {"demande", "categorie", "cause"},
-         "événement demande_claude : champs demande, categorie, cause seulement")
+# La source est un identifiant fermé, jamais un champ de texte libre.
+for source in ("claude", "gemini", "locale", "secours"):
+    notes.clear()
+    r.reponse("explique-moi la photosynthèse des plantes", source, 2.0)
+    dc = [i for g, i in notes if g == "demande_claude"]
+    verifier(len(dc) == 1 and dc[0].get("cause") == "a_examiner"
+             and dc[0].get("par") == source
+             and set(dc[0]) == {"demande", "categorie", "cause", "par"},
+             "demande attribuée à " + source + " sans donnée supplémentaire")
+    notes.clear()
+    r.reponse("raconte une histoire de pirates", source, 2.0, enfant=True)
+    verifier(not any(g == "demande_claude" for g, _ in notes), "enfant protégé avec " + source)
+notes.clear()
+r.reponse("question", "origine inconnue", 1.0)
+verifier(not any(g == "demande_claude" for g, _ in notes), "aucune source arbitraire")
 notes.clear()
 r.reponse("raconte une histoire de pirates", "claude", 2.0, enfant=True)
 verifier(not [1 for g, i in notes if g == "demande_claude"], "profil enfant : aucune demande envoyée")

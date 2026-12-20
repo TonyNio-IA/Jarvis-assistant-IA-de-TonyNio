@@ -274,15 +274,22 @@ def _lancer(commande, executer_commande, apprendre=True):
     print("(Action demandée par l'IA :", commande, ")")
     avant = origine_ia()
     _origine.ia = True
+    interrompue = False
     try:
         with contexte:
             r = executer_commande(commande)
     except Exception as erreur:
         print("Action de l'IA :", type(erreur).__name__, erreur)
-        r = None
+        r, interrompue = None, True
     finally:
         _origine.ia = avant
-    return str(r).strip() if r else f"Je n'ai pas réussi à faire : {commande}."
+    if r:
+        return str(r).strip()
+    # 2.17 (défaut du parc) : un seul message pour deux cas très différents. Action inconnue : rien n'a été fait.
+    # Action interrompue par une erreur : elle a pu commencer, on ne la relance pas à l'aveugle.
+    if interrompue:
+        return f"Je n'ai pas réussi à faire : {commande}. Une erreur est survenue en route : vérifie avant de me le redemander."
+    return f"Je n'ai pas réussi à faire : {commande}. Je ne connais pas cette action, rien n'a été fait."
 
 
 REFUS_EXTERIEUR = "Je ne fais pas d'action demandée à partir d'un contenu extérieur."

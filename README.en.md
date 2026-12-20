@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.16**
+**Français : [README.md](README.md)** · **Current version: 2.17**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,14 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.17
+
+- **Browser** • Specify the profile to open. If several profiles match, Jarvis asks you to choose.
+- **PC volume** • After setting the volume to 65, ask for five more to reach 70.
+- **Microphone pause** • Ask Jarvis to pause listening for five minutes. It still listens locally for the resume command. After a restart, turn the microphone back on manually.
+- **Documents** • If your file is found in another folder, Jarvis asks before opening it.
+- **Conversation** • Starting a new conversation clears the response available for repetition and pending choices. Saved memories are kept.
 
 ## New in 2.16
 

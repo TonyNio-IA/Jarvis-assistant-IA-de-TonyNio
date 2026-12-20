@@ -49,6 +49,12 @@ _APPLIS = (("spotify", "Spotify"), ("deezer", "Deezer"), ("chrome", "Chrome"), (
            ("mpc-hc", "Media Player Classic"), ("mpc-be", "Media Player Classic"), ("potplayer", "PotPlayer"), ("kodi", "Kodi"))
 _NAVIGATEURS = ("Chrome", "Edge", "Firefox", "Brave", "Opera", "Vivaldi")
 
+_LECTURE_ACTUELLE = re.compile(
+    r"(?:jarvis[ ,]+)?(?:dis[- ]moi )?(?:qu'est[- ]ce qui|quel(?:le)? (?:morceau|titre|musique|chanson|vid[ée]o)) "
+    r"(?:est en train de (?:jouer|passer)|est en (?:cours de )?lecture|joue|passe)"
+    r"(?: (?:en ce moment|maintenant|actuellement|sur (?:mon|ce|le) (?:pc|ordinateur)))?[ ?.!,]*")
+
+
 _QUESTION = re.compile(
     r"\bqu'est[- ]ce (?:qui|que) (?:(?:[çc]a |c'est qui )?(?:joue|passe)|se joue|(?:j'[ée]coute|on [ée]coute|tu joues|tu passes))\b"
     r"|\bqu'est[- ]ce que c'est (?:que |comme )?(?:cette |ce |la |le )?(?:musique|chanson|morceau|titre|son)\b"
@@ -228,7 +234,7 @@ def phrase(lecture):
 def commande(t):
     """« qu'est-ce qui joue ? » : le titre en cours. Renvoie la phrase à dire, ou None si ce n'est pas la demande."""
     t = (t or "").replace("’", "'").lower()
-    if not _QUESTION.search(t) or _AUTRE_SUJET.search(t):
+    if _AUTRE_SUJET.search(t) or not (_LECTURE_ACTUELLE.fullmatch(t) or _QUESTION.search(t)):
         return None
     liste = lectures()
     lecture = en_cours(liste)
@@ -243,3 +249,114 @@ def commande(t):
     if liste is None:
         return "Je n'arrive pas à savoir ce qui joue sur ce PC."
     return "Rien ne joue sur ce PC en ce moment."
+
+
+# Commandes explicites uniquement. Aucun titre de fenêtre, parole ou argument libre
+# n'est envoyé à PowerShell. Le lecteur est identifié par Windows, pas par le morceau.
+_LECTEURS_CIBLES = {
+    "spotify": ("Spotify", r"^(?:Spotify(?:\.exe)?|SpotifyAB\.SpotifyMusic_[a-z0-9]+!Spotify)$"),
+    "deezer": ("Deezer", r"^(?:Deezer(?:\.exe)?|Deezer\.DeezerMusic_[a-z0-9]+!App)$"),
+    "vlc": ("VLC", r"^(?:vlc(?:\.exe)?|VideoLAN\.VLC_[a-z0-9]+!App)$"),
+    "apple music": ("Apple Music", r"^(?:AppleMusic(?:\.exe)?|AppleInc\.AppleMusicWin_[a-z0-9]+!App)$"),
+    "netflix": ("Netflix", r"^(?:Netflix(?:\.exe)?|4DF9E0F8\.Netflix_[a-z0-9]+!Netflix\.App)$"),
+    "youtube music": ("YouTube Music", r"^YouTubeMusic(?:\.exe)?$"),
+}
+_NOM_LECTEUR = "(?:" + "|".join(map(re.escape, _LECTEURS_CIBLES)) + ")"
+_MOT_LECTURE = r"(?:(?:la |le |ma |mon )?(?:lecture|musique|video|film|morceau) )?"
+_PAUSE = r"(?:mets?(?:[- ]moi)? (?:en |sur )?pause|pause|mets? " + _MOT_LECTURE + r"en pause)"
+_ACTION_SESSION = re.compile(
+    r"(?:(?P<pause>" + _PAUSE + r")|(?P<lecture>reprends?|reprenez|relance la lecture|remets en lecture))"
+    r"(?: (?:la |le |ma |mon )?(?:lecture|musique|video|film|morceau))?$")
+_LIEU_SESSION = re.compile(r"(?:(?:sur|dans|avec|de) )?(?:l'application |l'appli )?(" + _NOM_LECTEUR + r")$")
+
+_SCRIPT_SESSION = _SCRIPT.split("$courante =", 1)[0] + r"""
+function Piloter {
+  $sessions = @($g.GetSessions() | Where-Object { $_.SourceAppUserModelId -match '__LECTEUR__' })
+  if ($sessions.Count -eq 0) { return 'absent' }
+  if ($sessions.Count -ne 1) { return 'ambigu' }
+  $s = $sessions[0]
+  $cible = '__ETAT__'
+  $avant = [string]$s.GetPlaybackInfo().PlaybackStatus
+  if ($avant -eq $cible) { return 'deja' }
+  if ($avant -notin @('Playing','Paused','Stopped')) { return 'erreur' }
+  if ($cible -eq 'Paused' -and $avant -eq 'Stopped') { return 'deja' }
+  $accord = Attendre ($s.__METHODE__()) ([bool])
+  if (-not $accord) { return 'refuse' }
+  for ($i=0; $i -lt 5; $i++) {
+    if ([string]$s.GetPlaybackInfo().PlaybackStatus -eq $cible) { return 'confirme' }
+    Start-Sleep -Milliseconds 100
+  }
+  return 'incertain'
+}
+'JARVIS-SESSION:' + (Piloter)
+"""
+
+
+def _script_session(service, action):
+    cible, methode = {"pause": ("Paused", "TryPauseAsync"), "lecture": ("Playing", "TryPlayAsync")}[action]
+    return (_SCRIPT_SESSION.replace("__LECTEUR__", _LECTEURS_CIBLES[service][1])
+            .replace("__ETAT__", cible).replace("__METHODE__", methode))
+
+
+def _piloter_session(service, action):
+    try:
+        sortie = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                                 _script_session(service, action)], capture_output=True, timeout=11,
+                                creationflags=SANS_FENETRE)
+        if sortie.returncode == 0:
+            statut = sortie.stdout.decode("utf-8", "replace").strip()
+            if statut.startswith("JARVIS-SESSION:"):
+                return statut[len("JARVIS-SESSION:"):]
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return "erreur"
+
+
+def lecture_ciblee(texte, *, restreint=False, relancer=None):
+    """Séparer l'action et le lecteur, quel que soit leur ordre."""
+    if not any(nom in texte.casefold() for nom in _LECTEURS_CIBLES):
+        return None
+    import jarvis_demandes1412 as d
+    s = re.sub(d._DEB, "", d._simple(texte), count=1)
+    s = re.sub(r"[, ]+(?:s'il (?:te|vous) plait|stp|svp)$", "", s)
+    lieu = _LIEU_SESSION.search(s)
+    if lieu and lieu.start() and s[lieu.start()-1] == " ":
+        service, ordre = lieu[1], s[:lieu.start()].rstrip(" ,")
+    else:
+        debut = re.fullmatch(r"(?:sur|dans|avec) (" + _NOM_LECTEUR + r"),? (.+)", s)
+        milieu = re.fullmatch(r"mets? (" + _NOM_LECTEUR + r") en pause", s)
+        if debut:
+            service, ordre = debut.groups()
+        elif milieu:
+            service, ordre = milieu[1], "pause"
+        else:
+            return None
+    m = _ACTION_SESSION.fullmatch(ordre)
+    if m:
+        action = m.lastgroup
+    else:
+        action = next((nom for nom, motifs in (("pause", d._ARRET), ("lecture", d._REPRISE))
+                       for motif in motifs if (lu := motif.match(s)) and lu.groupdict().get("service") == service), None)
+        if not action:
+            return None
+    if restreint:
+        return "Je ne commande pas cette application avec ce profil."
+    nom = _LECTEURS_CIBLES[service][0]
+    statut = _piloter_session(service, action)
+    pause = action == "pause"
+    if statut == "absent" and not pause and relancer and service in d._PROGRAMMES:
+        # Conserver l'ouverture de l'application fermée, sans toucher au lecteur courant.
+        recent = d._ouverture["service"] == service and 0 <= time.time() - d._ouverture["quand"] < 600
+        if not recent and d._etat_son(d._PROGRAMMES[service]) == "ferme":
+            ouverture = relancer("ouvre " + service)
+            if ouverture:
+                d._ouverture.update(service=service, quand=time.time())
+                return str(ouverture).rstrip() + f" La lecture sur {nom} reste à confirmer."
+    return {
+        "confirme": f"Pause confirmée sur {nom}." if pause else f"Lecture confirmée sur {nom}.",
+        "deja": f"La lecture est déjà suspendue sur {nom}." if pause else f"{nom} joue déjà.",
+        "absent": f"Je n'identifie aucune session de lecture de {nom} dans Windows.",
+        "ambigu": f"Plusieurs sessions de {nom} sont ouvertes. Je n'ai rien changé.",
+        "refuse": f"{nom} a refusé la commande.",
+        "incertain": f"J'ai transmis la demande à {nom} sans pouvoir confirmer le résultat.",
+    }.get(statut, f"Je n'ai pas pu vérifier l'état de {nom}.")

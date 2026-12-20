@@ -11,6 +11,7 @@ import os
 import random
 import re
 import tempfile
+import subprocess
 import unicodedata
 
 EXTENSIONS = (".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wma")
@@ -18,7 +19,8 @@ MAX_MORCEAUX = 1500
 MAX_VISITES = 20000
 
 _VERBE = r"(?:mets|met|mette|mettre|mais|joue|jouer|lance|lancer|ecoute|ecouter|lis|lire|passe|demarre|demarrer|fais|jouez|mettez)"
-_LECTEUR = r"(?:media ?player|lecteur (?:multimedia|windows media|de musique|audio)|windows media(?: player)?|groove|lecteur)"
+_VLC = re.compile(r"\b(?:avec|sur|dans|via) (?:le lecteur )?vlc(?: media player)?\b")
+_LECTEUR = r"(?:vlc|media ?player|lecteur (?:multimedia|windows media|de musique|audio)|windows media(?: player)?|groove|lecteur)"
 _SA_MUSIQUE = (r"(?:(?:ma|mes|mon|ta|ton)\s+(?:toute\s+)?(?:musiques?|chansons?|morceaux?|titres?|bibliotheque(?: musicale)?|"
                r"playlist|dossier musique|dossier de musique|dossier musiques?)"
                r"|toute\s+(?:ma|la)\s+musique|(?:dossier|repertoire)\s+(?:de\s+)?musiques?"
@@ -60,7 +62,7 @@ def demande(t):
         return None
     if _R_OUVRE_DOSSIER.search(s) and not _R_JOUER.search(s):
         return None                                     # « ouvre mon dossier musique » : c'est l'explorateur, pas la lecture
-    restant = re.sub(r"[^a-z0-9' ]", " ", s)
+    restant = re.sub(r"[\W_]+", " ", _VLC.sub(" ", s))
     mots = [m for m in re.split(r"[\s']+", restant) if m and m not in _MOTS_VIDES]
     return True, mots, bool(_HASARD.search(s))
 
@@ -114,6 +116,46 @@ def _liste_de_lecture(fichiers):
     return chemin
 
 
+def _lecteur_vlc():
+    """Un chemin local identifié, jamais un fragment de texte dicté."""
+    import jarvis_web
+    connus = [os.path.join(r, "VideoLAN", "VLC", "vlc.exe")
+              for r in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"),
+                        os.environ.get("LOCALAPPDATA")) if r]
+    try:
+        connus.append(jarvis_web._exe_installe("vlc"))
+    except (OSError, ImportError):
+        pass
+    return next((p for p in connus if p and os.path.basename(p).lower() == "vlc.exe"
+                 and re.match(r"^[A-Za-z]:[\\/]", p) and os.path.isfile(p)), None)
+
+
+def _nom_relatif(fichier, racines):
+    # Le profil Windows, la lettre du disque et l'extension ne sont pas des artistes.
+    chemin = os.path.normcase(os.path.normpath(fichier))
+    for prefixe in racines:
+        if chemin.startswith(prefixe):
+            return os.path.splitext(chemin[len(prefixe):])[0]
+    return os.path.splitext(os.path.basename(fichier))[0]
+
+
+def _selection(fichiers, dossiers, mots):
+    racines = sorted({os.path.normcase(os.path.normpath(r)).rstrip(os.sep) + os.sep for r in dossiers},
+                     key=len, reverse=True)
+    demandes = set(mots)
+    trouves, propositions = [], set()
+    for fichier in fichiers:
+        relatif = _nom_relatif(fichier, racines)
+        if demandes <= set(re.findall(r"[^\W_]+", _simple(relatif))):
+            trouves.append(fichier)
+        elif not trouves and any(c in relatif for c in "äöüß"):
+            # Une variante orthographique propose un titre sans lancer à la place de l'utilisateur.
+            variante = relatif.translate(str.maketrans({"ä":"ae", "ö":"oe", "ü":"ue", "ß":"ss"}))
+            if demandes <= set(re.findall(r"[^\W_]+", _simple(variante))):
+                propositions.add(os.path.splitext(os.path.basename(fichier))[0])
+    return trouves, next(iter(propositions)) if not trouves and len(propositions) == 1 else None
+
+
 def commande(t, enfant=False, invite=False):
     """La phrase à dire si la demande est « mets ma musique / avec le Media Player », sinon None (la demande suit son cours)."""
     if enfant or invite:
@@ -122,6 +164,11 @@ def commande(t, enfant=False, invite=False):
     if not d:
         return None
     _, mots, hasard = d
+    vlc = None
+    if _VLC.search(_simple(t)):
+        vlc = _lecteur_vlc()
+        if not vlc:
+            return "Je ne trouve pas VLC sur ce PC. Je n'ai pas lancé d'autre lecteur."
     dossiers = _dossiers_musique()
     fichiers = trouver_fichiers(dossiers)
     if not fichiers:
@@ -129,8 +176,9 @@ def commande(t, enfant=False, invite=False):
                 "ou dis-moi un titre, et je le cherche sur YouTube.")
     choisis = fichiers
     if mots:                                             # « mets Barbara de ma musique » : seulement ce qui correspond
-        propres = [_simple(f) for f in fichiers]
-        choisis = [f for f, p in zip(fichiers, propres) if all(m in p for m in mots)]
+        choisis, proposition = _selection(fichiers, dossiers, mots)
+        if proposition:
+            return "Je ne trouve pas ce titre exact. Le titre le plus proche est « " + proposition + " »."
         if not choisis:
             return ("Je ne trouve pas « " + " ".join(mots) + " » dans ta musique, sur ce PC. "
                     "Dis-moi seulement : mets ma musique, pour tout lancer.")
@@ -140,10 +188,17 @@ def commande(t, enfant=False, invite=False):
             random.shuffle(choisis)
     try:
         liste = _liste_de_lecture(choisis)
-        os.startfile(liste)
+        if vlc:
+            subprocess.Popen([vlc, liste], close_fds=True)
+        else:
+            os.startfile(liste)
     except Exception as erreur:
         print("Musique du PC :", erreur)
+        if vlc:
+            return "Je n'arrive pas à ouvrir la liste dans VLC."
         return "Je n'arrive pas à ouvrir le lecteur de musique de Windows. Tu peux ouvrir toi-même ton dossier Musique."
     n = len(choisis)
     quoi = "morceau" if n == 1 else "morceaux"
-    return f"Je lance ta musique avec le lecteur de Windows : {n} {quoi}."
+    if vlc:
+        return f"J'ai transmis la liste à VLC : {n} {quoi}."
+    return f"J’ai transmis la liste au lecteur par défaut : {n} {quoi}."

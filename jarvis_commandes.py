@@ -39,6 +39,10 @@ import difflib
 import json
 import os
 import re
+from functools import lru_cache as _cache_motifs
+
+# Réutiliser uniquement les motifs littéraux de ce module. Aucune phrase reçue en clé.
+_motif_fixe = _cache_motifs(maxsize=199)(re.compile)
 import subprocess
 import threading
 import time
@@ -249,21 +253,34 @@ def _ville_parmi(textes):
 
 
 def _commande_meteo(t, brut):
-    if not re.search(r"\b(météo|meteo|quel temps|temps qu'il fait|temps fait)\b", t):
+    if not _motif_fixe(r"\b(météo|meteo|quel temps|temps qu'il fait|temps fait)\b").search(t):
         return None
     # Demande composée (« ouvre Chrome et cherche la météo ») : pour Claude
-    if re.search(r"\b(ouvre|lance|cherche|recherche|site|page)\b", t):
+    if _motif_fixe(r"\b(ouvre|lance|cherche|recherche|site|page)\b").search(t):
+        return None
+    # 2.17 (corpus E) : « va sur Météo-France » : le site, pas la météo d'une ville nommée « météo france »
+    if _motif_fixe(r"\b(?:va|vas|aller|allez) sur\b|\bm[ée]t[ée]o[- ]france\b").search(t):
         return None
     # Demandes plus fines (semaine, week-end, ce soir, un jour précis...) : jarvis_local._meteo, puis Claude
     if re.search(r"\b(semaine|week|weekend|soir|nuit|matin|midi|heures?|" + "|".join(JOURS) + r")\b", t):
         return None
-    jour = 2 if re.search(r"après[- ]demain", t) else 1 if "demain" in t else 0
-    ville = None
-    m = re.search(r"\b(?:à|au|aux|sur)\s+(?!demain|aujourd)([a-zA-ZÀ-ÿ' \-]+)", brut.strip(" .!?"))
-    if m:
-        ville = re.split(r"\s+(?:demain|après|aujourd'hui|s'il|stp|pour)\b", m.group(1))[0].strip()
-    lieu = _lieu(ville)
+    jour = 2 if _motif_fixe(r"après[- ]demain").search(t) else 1 if "demain" in t else 0
+    ville = jarvis_comprendre._contexte_meteo(brut)[0] or None
+    # 2.17 (corpus D) : « quel temps fait-il à Marseille » sans Internet ne répondait rien : le service qui situe les
+    # villes ne répond pas (erreur) et la demande partait en silence. Quand personne d'autre ne peut répondre, Jarvis le
+    # dit, sans rien inventer ; avec une IA branchée, comme avant, la demande lui revient.
+    try:
+        lieu = _lieu(ville)
+    except Exception as erreur:
+        print("Service des villes injoignable :", type(erreur).__name__, erreur)
+        if jarvis_comprendre._sans_aide():
+            return (f"Je ne peux pas donner la météo de {ville} : je n'arrive pas à joindre le service météo. "
+                    "Internet ne répond pas, ou le service est en panne. Réessaie dans un moment.")
+        raise
     if lieu is None:
+        if ville and jarvis_comprendre._sans_aide():
+            return (f"Je ne trouve pas de ville qui s'appelle « {ville} ». "
+                    "Redis-moi son nom, ou ajoute son code postal.")
         return None
     nom, lat, lon = lieu
     # Ville jamais réglée : Jarvis donne celle de Paris et explique, une fois, comment la changer
@@ -334,14 +351,38 @@ def _chiffres_volume(t):
         return t
 
 
+# 2.17 : « baisse la musique », « monte un peu la vidéo », « remonte le film à 40 % » = le son du PC
+_MEDIA_VOLUME = re.compile(r"^\W*(?:jarvis\W+)?(?P<verbe>baisse|diminue|monte|augmente|remonte)[sz]?"
+                           r"(?: un peu| encore| légèrement| legerement)? (?:la musique|la vidéo|la video|la chanson|le film)"
+                           r"(?P<fin>(?: (?:à|a|de) \S+(?: pour ?cent| %)?)?)\W*$")
+
+
 def _commande_volume(t):
+    t = jarvis_pratique.volume_pc(t) or t
+    t, part = jarvis_pratique.part_volume(t)
     m = _PLUS_MOINS_FORT.match(t)              # « plus fort », « mets moins fort », « parle plus fort »
     if m:
         t = ("monte" if m.group(1) == "plus" else "baisse") + " le son"
-    elif re.search(r"\b(?:le )?(?:son|volume) est trop fort\b", t):
+    elif _motif_fixe(r"\b(?:le )?(?:son|volume) est trop fort\b").search(t):
         t = "baisse le son"
-    elif re.search(r"\b(?:son|volume)\b.*\b(?:trop (?:faible|bas)|pas assez fort)\b", t):
+    # 2.17 (objectifs 11/12, audit) : « baisse la musique » ne faisait rien (2,3 s), « la musique est trop forte » ouvrait
+    # même une recherche YouTube (mauvaise action). C'est le volume de ce qui joue : celui du PC.
+    elif _motif_fixe(r"\b(?:la |ta |cette )?(?:musique|vidéo|video|chanson|film)\b.{0,22}\b(?:trop forte?|trop haute?)\b").search(t):
+        t = "baisse le son"
+    elif re.search(r"\b(?:la |ta |cette )?(?:musique|vidéo|video|chanson|film)\b.{0,22}\b(?:trop (?:faible|basse?|bas)|"
+                   r"pas assez forte?)\b", t):
         t = "monte le son"
+    elif _MEDIA_VOLUME.match(t):
+        m = _MEDIA_VOLUME.match(t)
+        verbe = {"remonte": "monte", "augmente": "monte", "diminue": "baisse"}.get(m.group("verbe"), m.group("verbe"))
+        t = verbe + " le son" + m.group("fin")
+    elif _motif_fixe(r"\b(?:son|volume)\b.*\b(?:trop (?:faible|bas)|pas assez fort)\b").search(t):
+        t = "monte le son"
+    # 2.17 (après le corpus C) : « pousse un peu le volume » (monter), « rends-moi le son » (remettre) partaient à l'IA
+    elif _motif_fixe(r"^\W*(?:jarvis\W+)?(?:pousse|pousser|poussez)[- ]?(?:moi )?(?:un peu |encore )?(?:le |ce )(?:son|volume)\b").match(t):
+        t = "monte le son"
+    elif _motif_fixe(r"^\W*(?:jarvis\W+)?(?:rends|rendez|redonne|redonnez)[- ]?(?:moi |nous )?(?:le |du )?(?:son|volume)\W*$").match(t):
+        t = "remets le son"
     # 08/12/2026 (demandé par TonyNio) : « la voix est trop basse », « monte ta voix », « ta voix est trop forte »
     # partaient à l'IA : c'est le volume auquel Jarvis parle.
     elif re.search(r"\b(?:la |ta |votre )?voix\b.{0,15}\b(?:trop (?:basse|faible|douce)|pas assez forte|(?:trop )?faible)\b"
@@ -350,39 +391,42 @@ def _commande_volume(t):
     elif re.search(r"\b(?:la |ta |votre )?voix\b.{0,15}\btrop (?:forte|haute)\b"
                    r"|\b(?:baisse|diminue)[sz]? (?:ta|la|votre) voix\b|\bparle(?:s|z)? (?:un peu )?moins haut\b", t):
         t = "baisse le son"
-    if not re.search(r"\b(son|volume|sourdine|muet)\b", t):
+    if not _motif_fixe(r"\b(son|volume|sourdine|muet)\b").search(t):
         return None
     if len(t.split()) > 16:          # une longue phrase mal entendue ne doit pas toucher au volume
         return None
     v = _volume()
     actuel = round(v.GetMasterVolumeLevelScalar() * 100)
     muet = bool(v.GetMute())
-    if re.search(r"\b(remets|remet|réactive|rétablis|rallume)\b", t):
+    if _motif_fixe(r"\b(remets|remet|réactive|rétablis|rallume)\b").search(t) and not (
+            _nombre(t) is not None and _motif_fixe(r"\b(?:à|a|sur)\b").search(t)):
         _garder_volume(actuel, muet)
         v.SetMute(0, None)
         return f"Le son est remis, à {actuel} pour cent."
-    if re.search(r"\b(coupe|couper|sourdine|muet|mute)\b", t):
+    if _motif_fixe(r"\b(coupe|couper|sourdine|muet|mute)\b").search(t):
         _garder_volume(actuel, muet)
         v.SetMute(1, None)
         return "Le son est coupé."
     nombre = _nombre(t)
-    if re.search(r"\b(?:à fond|au maximum|au max|au plus fort)\b", t):
+    if _motif_fixe(r"\b(?:à fond|au maximum|au max|au plus fort)\b").search(t):
         nombre = 100
-    elif re.search(r"\b(?:au minimum|au plus bas|tout bas)\b", t):
+    elif _motif_fixe(r"\b(?:au minimum|au plus bas|tout bas)\b").search(t):
         nombre = 10
-    if nombre is not None and re.search(r"\b(à|a|sur|au|tout)\b", t):
+    if part:
+        cible = jarvis_pratique.niveau_fraction(actuel, part)
+    elif nombre is not None and _motif_fixe(r"\b(à|a|sur|au|tout)\b").search(t):
         cible = max(0, min(100, nombre))
-    elif (nombre is not None and 0 < nombre <= 100 and re.search(r"\bde\s+\d", _chiffres_volume(t))
-          and re.search(r"\b(monte|monter|augmente|augmenter|baisse|baisser|diminue|diminuer)\b", t)):
+    elif (nombre is not None and 0 < nombre <= 100 and _motif_fixe(r"\bde\s+\d").search(_chiffres_volume(t))
+          and _motif_fixe(r"\b(monte|monter|augmente|augmenter|baisse|baisser|diminue|diminuer)\b").search(t)):
         # 2.14 : « monte le son de cinq » : de cinq (avant : toujours du pas de 10)
-        plus = bool(re.search(r"\b(monte|monter|augmente|augmenter)\b", t))
+        plus = bool(_motif_fixe(r"\b(monte|monter|augmente|augmenter)\b").search(t))
         cible = max(0, min(100, actuel + (nombre if plus else -nombre)))
-    elif re.search(r"\b(monte|monter|augmente|augmenter|plus fort)\b", t):
+    elif _motif_fixe(r"\b(monte|monter|augmente|augmenter|plus fort)\b").search(t):
         cible = min(100, actuel + PAS_VOLUME)
-    elif re.search(r"\b(baisse|baisser|diminue|diminuer|moins fort)\b", t):
+    elif _motif_fixe(r"\b(baisse|baisser|diminue|diminuer|moins fort)\b").search(t):
         cible = max(0, actuel - PAS_VOLUME)
-    elif (re.search(r"\b(quel|combien)\b", t) and re.search(r"\bvolume\b|\b(?:le|ton|mon|du) son\b", t)
-          and not re.search(r"\b(temps|météo|meteo|température|pluie|vent)\b", t)):
+    elif (_motif_fixe(r"\b(quel|combien)\b").search(t) and _motif_fixe(r"\bvolume\b|\b(?:le|ton|mon|du) son\b").search(t)
+          and not _motif_fixe(r"\b(temps|météo|meteo|température|pluie|vent)\b").search(t)):
         return f"Le volume est à {actuel} pour cent."
     else:
         return None
@@ -399,16 +443,17 @@ def _touche(code):
 
 def _commande_lecture(t):
     media = r"(musique|chanson|morceau|piste|titre|vidéo|video|lecture)"
-    if re.fullmatch(r"\W*(?:jarvis\W+)?suivant\W*", t):          # un mot seul, pendant une musique ou une vidéo
+    if _motif_fixe(r"\W*(?:jarvis\W+)?suivant\W*").fullmatch(t):          # un mot seul, pendant une musique ou une vidéo
         _touche(0xB0)
         return "Suivant."
-    if re.fullmatch(r"\W*(?:jarvis\W+)?précédent\W*", t):
+    if _motif_fixe(r"\W*(?:jarvis\W+)?précédent\W*").fullmatch(t):
         _touche(0xB1)
         return "Précédent."
-    if re.search(rf"\b(suivante?|prochaine?)\b", t) and re.search(rf"\b{media}\b", t):
+    # 2.17 : « passe à la musique d'après » lançait une recherche YouTube (« d'après » / « d'avant » non reconnus)
+    if re.search(rf"\b(suivante?|prochaine?)\b|\b{media} d'après\b", t) and re.search(rf"\b{media}\b", t):
         _touche(0xB0)
         return "Suivant."
-    if re.search(r"\bprécédente?\b", t) and re.search(rf"\b{media}\b", t):
+    if re.search(rf"\bprécédente?\b|\b{media} d'avant\b", t) and re.search(rf"\b{media}\b", t):
         _touche(0xB1)
         return "Précédent."
     # 07/12/2026 : la réponse dit ce qui a été fait (« arrête ma musique » répondait « Je l'ai lancé ») ;
@@ -418,9 +463,9 @@ def _commande_lecture(t):
     proche = r"(?:\s+\S+){0,2}?\s+"
     arret = re.search(rf"\b(pause|arrête|arrete|stoppe|stop|coupe|coupes|éteins)\b{proche}{media}\b", t) \
         or re.search(rf"\b{media}\b{proche}(en pause|sur pause)\b", t) \
-        or re.search(r"^\W*(?:jarvis\W+)?(mets (en |sur )?pause|pause)\W*$", t)
+        or _motif_fixe(r"^\W*(?:jarvis\W+)?(mets (en |sur )?pause|pause)\W*$").search(t)
     reprise = re.search(rf"\b(reprends|relance|remets)\b{proche}{media}\b", t) \
-        or re.search(r"^\W*(?:jarvis\W+)?(lecture|reprends|reprends la lecture)\W*$", t)
+        or _motif_fixe(r"^\W*(?:jarvis\W+)?(lecture|reprends|reprends la lecture)\W*$").search(t)
     if arret or reprise:
         _touche(0xB3)                          # la touche lecture/pause du clavier
         return "J'ai appuyé sur pause." if arret else "J'ai relancé la lecture."
@@ -457,37 +502,164 @@ def _ecrire_rappels(rappels):
         pass
 
 
-def _ajouter_rappel(quand, message, nom=None, repete=None):
+def _ajouter_rappel(quand, message, nom=None, repete=None, *, alarme=False, destination=None):
     for essai in range(2):
         try:
-            return _ajouter_rappel_une_fois(quand, message, nom, repete)
+            return _ajouter_rappel_une_fois(quand, message, nom, repete, alarme, destination)
         except OSError as erreur:          # fichier occupé ou illisible : on réessaie une fois, puis on le dit
             if essai:
                 raise RappelNonEnregistre(str(erreur)) from erreur
             time.sleep(1)
 
 
-def _ajouter_rappel_une_fois(quand, message, nom, repete):
+def _index_ajout(rappels, ancien):
+    """Un seul candidat, encore à venir, même personne et contenu inchangé."""
+    if not ancien or ancien.get("quand", 0) <= time.time():
+        return None
+    original = ancien.get("original") or {}
+    if "cree_par" in original:
+        if (original["cree_par"] != (_identite_rappel()[2] or "_")
+                or original.get("demandeur") != _pour_qui() or jarvis_enfant.actif() or jarvis_extras.invite()):
+            return None
+        personne = original.get("pour")
+    else:
+        personne = _pour_qui()
+    indices = [i for i, r in enumerate(rappels) if r.get("quand") == ancien["quand"]
+               and r.get("message") == ancien["message"] and r.get("pour") == personne]
+    if len(indices) != 1:
+        return None
+    original = ancien.get("original")
+    if original is not None and rappels[indices[0]] != original:
+        return None
+    return indices[0]
+
+
+def _ajouter_rappel_une_fois(quand, message, nom, repete, alarme=False, destination=None):
     with _verrou_rappels:
         rappels = _lire_rappels(strict=True)
+        remplacement = getattr(_PROFONDEUR, "remplacement_rappel", None)
         rappel = {"quand": quand, "message": message, "debut": time.time()}
-        if _pour_qui():
-            rappel["pour"] = _pour_qui()
+        personne = _pour_qui()
+        if destination is not None:
+            if destination["auteur"] != _identite_rappel() or jarvis_enfant.actif() or jarvis_extras.invite():
+                raise RappelNonEnregistre("Changement de profil.")
+            personne = destination["pour"]
+            rappel["cree_par"] = destination["auteur"][2] or "_"
+            rappel["demandeur"] = destination["auteur"][1]
+            if personne is None:
+                rappel["foyer"] = True
+        if personne:
+            rappel["pour"] = personne
         if nom:
             rappel["nom"] = nom
-        if repete:                                   # jours de la semaine (0 = lundi) où le rappel revient
+        if repete:
             rappel["repete"] = sorted(set(repete))
-        rappels.append(rappel)
+        if alarme:
+            rappel["alarme"] = True
+        if remplacement is None:
+            rappels.append(rappel)
+        else:
+            ancien, suivi = remplacement
+            i = _index_ajout(rappels, ancien)
+            if i is None or suivi != ancien:
+                raise RappelNonEnregistre("Le rappel initial a changé ou est ambigu.")
+            if "cree_par" in rappels[i] and destination is None:
+                # Changer seulement l'heure conserve le destinataire, même pour le foyer entier.
+                rappel.pop("pour", None)
+                personne = rappels[i].get("pour")
+            if rappels[i].get("pour") != personne:
+                raise RappelNonEnregistre("Le rappel initial a changé ou est ambigu.")
+            rappel = {**rappels[i], **rappel}
+            rappels[i] = rappel
         _ecrire_rappels(rappels)
+        _dernier_ajout.update(quand=quand, message=message, pose=time.time(), original=dict(rappel))
+        # Une annulation sans cible ne vise que le tour qui vient de réussir.
+        _derniere_locale["ajout_annulable"] = (_profil_ctx(), dict(_dernier_ajout))
+        if remplacement is not None:
+            _PROFONDEUR.correction_effectuee = True
+
+
+_dernier_ajout = {"quand": None, "message": None, "pose": 0.0}
+
+
+def _retirer_ajout(ancien):
+    with _verrou_rappels:
+        rappels = _lire_rappels(strict=True)
+        i = _index_ajout(rappels, ancien)
+        if i is None or ancien != _dernier_ajout:
+            return False
+        rappels.pop(i)
+        _ecrire_rappels(rappels)
+        return True
+
+
+def _dernier_rappel_recent():
+    """Le dernier RAPPEL (pas un minuteur) ajouté il y a moins de DUREE_CORRECTION secondes, ou None."""
+    d = dict(_dernier_ajout)
+    if not d["quand"] or not 0 <= time.time() - d["pose"] <= DUREE_CORRECTION:
+        return None
+    if _dernier_minuteur.get("quand") is not None and abs(_dernier_minuteur.get("quand", 0) - d["quand"]) < 0.01:
+        return None                                  # c'était un minuteur : il a sa propre correction
+    return d
+
+
+def _corriger_rappel(corrige, annoncer=None):
+    """Construire le rappel corrigé avant de remplacer l'ancien en une écriture."""
+    d = _dernier_rappel_recent()
+    if not d or getattr(_PROFONDEUR, "remplacement_rappel", None) is not None:
+        return None
+    _PROFONDEUR.remplacement_rappel = (d, _dernier_ajout)
+    _PROFONDEUR.correction_effectuee = False
+    try:
+        reponse = commande_instantanee([corrige], annoncer)
+        if _PROFONDEUR.correction_effectuee:
+            return "D'accord, je corrige. " + str(reponse or "")
+        return "Je n'ai pas pu corriger ce rappel."
+    finally:
+        _PROFONDEUR.remplacement_rappel = None
+        _PROFONDEUR.correction_effectuee = False
+
+
+_ANNULER_DERNIER = re.compile(r"^\W*(?:jarvis\W+)?(?:non\W+)?(?:annule(?:-le|-la)?|laisse tomber|oublie(?:-le|-la)?|"
+                              r"supprime(?:-le|-la)?|efface(?:-le|-la)?)(?:\s+(?:ce|le|mon) rappel)?"
+                              r"(?:\W+(?:s'il te pla[iî]t|finalement))?\W*$", re.I)
+
+
+def _commande_annuler_dernier_rappel(t):
+    """2.17 (objectif 3) : « annule » juste après avoir posé un rappel : ce rappel-là seulement."""
+    if not _ANNULER_DERNIER.match(t):
+        return None
+    d = getattr(_PROFONDEUR, "annulable", None)
+    if not d or not 0 <= time.time() - d["pose"] <= DUREE_CORRECTION:
+        return None
+    minuteur = _dernier_minuteur.get("original") == d["original"]
+    if minuteur and _motif_fixe(r"\brappel\b").search(t):
+        return None
+    with _verrou_rappels:
+        if not _retirer_ajout(d):
+            return None
+        _dernier_ajout.update(quand=None, message=None, pose=0.0)
+        if minuteur:
+            _dernier_minuteur.clear()
+            _dernier_minuteur.update(pose=0.0)
+            return "D'accord, j'annule ce minuteur."
+    quoi = _motif_fixe(r"^Rappel\s*:\s*").sub("", str(d["message"] or "")).strip(" .")
+    return f"D'accord, j'annule ce rappel{' : ' + quoi if quoi else ''}."
 
 
 def prochain_rappel():
     """Le prochain minuteur ou rappel : (moment prévu, moment de création, message), ou None."""
-    rappels = [r for r in _lire_rappels() if r.get("quand", 0) > time.time()]
+    # Le bandeau n'est pas le mécanisme de déclenchement des alarmes.
+    invite = jarvis_extras.invite()
+    personne = None if invite else _pour_qui()
+    maintenant = time.time()
+    rappels = [r for r in _lire_rappels() if r.get("quand", 0) > maintenant
+               and (not invite or r.get("nom") or str(r.get("message", "")).startswith("Le minuteur"))
+               and r.get("pour") in (None, personne)]
     if not rappels:
         return None
     r = min(rappels, key=lambda x: x["quand"])
-    return r["quand"], r.get("debut", r["quand"] - 3600), r.get("message", "")
+    return r["quand"], r.get("debut", r["quand"] - 3600), ("Minuteur" if invite else r.get("message", ""))
 
 
 def demarrer_rappels(annoncer):
@@ -526,19 +698,81 @@ def demarrer_rappels(annoncer):
     threading.Thread(target=boucle, daemon=True).start()
 
 
+
+def _intention_arret_minuteur(t):
+    """Séparer le verbe de la cible. Une durée seule ne désigne pas un minuteur de façon sûre."""
+    m = _motif_fixe(r"\b(?:minuteurs?|compte [àa] rebours)\b").search(t)
+    if not m:
+        return None
+    avant, apres = t[:m.start()], t[m.end():]
+    verbe = r"\b(?:d[ée]sactiv|annul|arr[êe]t|stopp|supprim|effac|enl[èe]v)(?:e|er|ez|es)\b"
+    if not re.search(verbe, avant):
+        return None
+    # « rappelle-moi dans 10 minutes de désactiver le minuteur du riz » : c'est un rappel à créer, pas une annulation
+    # (relecture de Claude Code : le candidat annulait le minuteur) ; de même une annulation remise à plus tard
+    if _motif_fixe(r"\b(?:rappelle|rappelez|rappeler|pr[ée]viens|pr[ée]venez|r[ée]veille|pense|pensez|oublie|oubliez|dans|tout [àa] l'heure|plus tard)\b").search(avant):
+        return None
+    if _motif_fixe(r"\b(?:pourrais-je|puis-je|comment|pourquoi|sans|pas|jamais|surtout pas|ne|si|sais|expliquer|explique|voulais|hier)\b").search(t):
+        return "aide"
+    if _motif_fixe(r"\b(?:tous les|les|mes)\s*$").search(avant) and not apres.strip(" .?!,"):
+        return "tous"
+    return "un"
+
+
+def _cible_arret_minuteur(t, liste):
+    """Retourne une seule cible exacte, ou un motif sans écriture. Même décision sur PC et tablette."""
+    if not liste:
+        return None, "Aucun minuteur ne tourne en ce moment."
+    fin = re.split(r"\b(?:minuteurs?|compte [àa] rebours)\b", t, maxsplit=1)[1].strip(" .?!,")
+    fin = _motif_fixe(r"\s*(?:s'il (?:te|vous) pla[iî]t|stp|svp)$").sub("", fin).strip(" ,")
+    fin = _motif_fixe(r"^(?:(?:du|des|pour les|pour le|pour la|de la|de|pour)\s+|de l'|d')").sub("", fin)
+    matches = [r for r in liste if r.get("nom") and r["nom"].casefold() == fin.casefold()] if fin else liste
+    if len(matches) == 1:
+        return matches[0], None
+    return None, "Quel minuteur veux-tu annuler ? " + ", ".join(r.get("nom") or "sans nom" for r in liste) + "."
+
+
+def _arret_minuteur(t):
+    mode = _intention_arret_minuteur(t)
+    if not mode:
+        return None
+    if mode == "aide":
+        return "Pour arrêter un minuteur, dis « annule le minuteur » suivi de son nom."
+    with _verrou_rappels:
+        tous = _lire_rappels(strict=True)
+        personne = _pour_qui()
+        liste = [r for r in tous if r.get("quand", 0) > time.time() and
+                 r.get("pour") == personne and _categorie_rappel(r) == "minuteur"]
+        if _pour_qui() != personne:
+            return "Le profil a changé. Je n'ai rien annulé."
+        if mode == "tous":
+            if not liste:
+                return "Aucun minuteur ne tourne en ce moment."
+            _ecrire_rappels([r for r in tous if r not in liste])
+            return f"J'ai annulé {len(liste)} minuteur{'s' if len(liste)>1 else ''}."
+        cible, raison = _cible_arret_minuteur(t, liste)
+        if raison:
+            return raison
+        _ecrire_rappels([r for r in tous if r is not cible])
+        return "J'annule le minuteur" + (" " + cible["nom"] if cible.get("nom") else "") + "."
+
 def _commande_minuteur(t, annoncer):
-    if not re.search(r"\b(minuteur|compte à rebours|rappelle|rappel|préviens|réveille)\b", t):
+    if not _motif_fixe(r"\b(minuteur|compte à rebours|rappelle|rappel|préviens|réveille)\b").search(t):
         return None
     # « un rappel à 13 h 56 » donne une heure, pas une durée : ce n'est pas un minuteur
-    if re.search(r"\b(à|a)\s+(\d|\S+\s+heures?\b)", t) and not re.search(r"\bdans\b|\bminuteur\b|compte à rebours", t):
+    if _motif_fixe(r"\b(à|a)\s+(\d|\S+\s+heures?\b)").search(t) and not _motif_fixe(r"\bdans\b|\bminuteur\b|compte à rebours").search(t):
         return None
-    if re.search(r"\bavant\b", t) and not re.search(r"\bdans\b|\bminuteur\b|compte à rebours", t):
+    if _motif_fixe(r"\bavant\b").search(t) and not _motif_fixe(r"\bdans\b|\bminuteur\b|compte à rebours").search(t):
         return None                              # « avant deux heures » n'est pas « dans deux heures »
     duree = _duree(t)
     if duree is None or duree > 24 * 3600:
         return None
     nom = _nom_minuteur(t)
-    m = re.search(r"\b(?:minutes?|secondes?|heures?)\s+(?:de |d'|que |qu')(.+)$", t)
+    m = _motif_fixe(r"\b(?:minutes?|secondes?|heures?)\s+(?:de |d'|que |qu')(.+)$").search(t)
+    if not m:                # 2.17 : « rappelle-moi de sortir le plat dans 20 minutes » : la chose à faire est dite avant la durée
+        m = _motif_fixe(r"\b(?:rappelle|rappelez|pr[ée]viens|pr[ée]venez)[- ](?:moi|nous) (?:de |d')(.+?),? dans \b").search(t)
+    if m and _motif_fixe(r"\b(?:rappelle|rappelez|pr[ée]viens|pr[ée]venez)\b").search(t):
+        nom = None        # 2.17 : « rappelle-moi dans 10 minutes de désactiver le minuteur du riz » est un rappel, pas un minuteur nommé
     if nom:
         message = f"Le minuteur {nom} est terminé."
     elif m:
@@ -550,7 +784,7 @@ def _commande_minuteur(t, annoncer):
         _ajouter_rappel(quand, message, nom)
     except RappelNonEnregistre:
         return "Je n'ai pas pu enregistrer ce minuteur : le fichier des rappels est occupé. Redis-le-moi dans un instant."
-    _dernier_minuteur.update(quand=quand, message=message, nom=nom, duree=duree, pose=time.time())
+    _dernier_minuteur.update(quand=quand, message=message, nom=nom, duree=duree, pose=time.time(), original=_dernier_ajout.get("original"))
     if nom:
         return f"C'est parti, minuteur {nom} pour {_duree_parlee(duree)}."
     return f"C'est noté, je te préviens dans {_duree_parlee(duree)}."
@@ -559,47 +793,56 @@ def _commande_minuteur(t, annoncer):
 def _commande_correction_minuteur(t):
     """« non, je voulais dire 10 minutes », juste après « mets un minuteur de 5 minutes » : le minuteur est remplacé
     (l'ancien est retiré, jamais deux minuteurs). Seulement dans les deux minutes, et s'il y a une nouvelle durée."""
-    if time.time() - _dernier_minuteur.get("pose", 0) > DUREE_CORRECTION or not _CORRECTION.match(t):
+    avant = dict(_dernier_minuteur)
+    if not avant.get("quand") or not 0 <= time.time() - avant.get("pose", 0) <= DUREE_CORRECTION or not _CORRECTION.match(t):
         return None
-    if re.search(r"\b(?:rappel|alarme|r[ée]veil|r[ée]veille)\b|\b[àa]\s+\d", t):
+    if _motif_fixe(r"\b(?:rappel|alarme|r[ée]veil|r[ée]veille)\b|\b[àa]\s+\d").search(t):
         return None
     duree = _duree(t)
-    if duree is None or duree > 24 * 3600 or duree == _dernier_minuteur.get("duree"):
+    if duree is None or duree > 24 * 3600 or duree == avant.get("duree"):
         return None
-    with _verrou_rappels:
-        rappels = _lire_rappels(strict=True)
-        garde = [r for r in rappels if not (abs(r.get("quand", 0) - _dernier_minuteur["quand"]) < 0.01
-                                           and r.get("message") == _dernier_minuteur["message"])]
-        if len(garde) == len(rappels):
-            return None                           # il a déjà sonné ou a été annulé : rien à corriger
-        _ecrire_rappels(garde)
-    ancienne, nom = _dernier_minuteur["duree"], _dernier_minuteur.get("nom")
-    message = _dernier_minuteur["message"]
+    ancienne, nom = avant["duree"], avant.get("nom")
+    message = avant["message"]
     if message.startswith("Le minuteur de "):
         message = f"Le minuteur de {_duree_parlee(duree)} est terminé."
     quand = time.time() + duree
+    if getattr(_PROFONDEUR, "remplacement_rappel", None) is not None:
+        return None
+    _PROFONDEUR.remplacement_rappel = (avant, _dernier_minuteur)
     try:
         _ajouter_rappel(quand, message, nom)
     except RappelNonEnregistre:
-        return "Je n'ai pas pu enregistrer ce minuteur : le fichier des rappels est occupé. Redis-le-moi dans un instant."
-    _dernier_minuteur.update(quand=quand, message=message, duree=duree, pose=time.time())
+        return "Je n'ai pas pu corriger ce minuteur."
+    finally:
+        _PROFONDEUR.remplacement_rappel = None
+        _PROFONDEUR.correction_effectuee = False
+    _dernier_minuteur.update(quand=quand, message=message, duree=duree, pose=time.time(), original=_dernier_ajout.get("original"))
     return f"D'accord, je corrige : je te préviens dans {_duree_parlee(duree)}, au lieu de {_duree_parlee(ancienne)}."
 
 
 def _commande_minuteurs_nommes(t):
     """« combien de temps pour les pâtes ? », « annule le minuteur du four », « où en sont les minuteurs ? »"""
-    if not re.search(r"\bminuteurs?\b|\bcombien de temps (?:il reste |reste-t-il )?pour\b", t):
+    # 2.17 (objectif 3) : « combien de temps il reste ? » tout court, quand un minuteur tourne (sinon : rien ici)
+    bref = re.match(r"^\W*(?:jarvis\W+)?(?:et |alors )?(?:combien de temps (?:il )?(?:me |nous )?reste(?:-t-il)?|"
+                    r"il (?:me |nous )?reste combien(?: de temps)?|(?:ça|ca) reste combien(?: de temps)?|"
+                    r"reste combien(?: de temps)?)\W*$", t)
+    if not bref and not _motif_fixe(r"\bminuteurs?\b|\bcombien de temps (?:il reste |reste-t-il )?pour\b").search(t):
         return None
-    if _duree(t) and not re.search(r"\b(annule|arrête|arrete|supprime|stoppe|enlève|combien|reste)\b", t):
+    personne = _pour_qui()
+    if bref:
+        if not any(r.get("pour") == personne and r.get("quand", 0) > time.time() and (r.get("nom") or str(r.get("message", "")).startswith("Le minuteur"))
+                   for r in _lire_rappels()):
+            return None
+    if _duree(t) and not _motif_fixe(r"\b(annule|arrête|arrete|supprime|stoppe|enlève|combien|reste)\b").search(t):
         return None                             # « minuteur pâtes 10 minutes » : c'en est un nouveau
     with _verrou_rappels:
-        rappels = [r for r in _lire_rappels() if r.get("nom") and r["quand"] > time.time()]
-        sans_nom = [r for r in _lire_rappels() if not r.get("nom") and r["quand"] > time.time()
+        rappels = [r for r in _lire_rappels() if r.get("pour") == personne and r.get("nom") and r["quand"] > time.time()]
+        sans_nom = [r for r in _lire_rappels() if r.get("pour") == personne and not r.get("nom") and r["quand"] > time.time()
                     and str(r.get("message", "")).startswith("Le minuteur")]
     if not rappels:
         # « où en sont les minuteurs ? » sans minuteur nommé : on répond quand même, sans passer par Claude
-        if re.search(r"\b(o[uù] en sont|combien|quels|il reste|reste-t-il)\b", t) and \
-                not re.search(r"\b(annule|arrête|arrete|supprime|stoppe|enlève)\b", t):
+        if _motif_fixe(r"\b(o[uù] en sont|combien|quels|il reste|reste-t-il)\b").search(t) and \
+                not _motif_fixe(r"\b(annule|arrête|arrete|supprime|stoppe|enlève)\b").search(t):
             if not sans_nom:
                 return "Aucun minuteur ne tourne en ce moment."
             return "Minuteurs en cours : " + " ; ".join(
@@ -623,53 +866,170 @@ def _commande_minuteurs_nommes(t):
                     meilleur, note = r, x
         return meilleur if note >= 0.8 else None
     r = trouve()
-    # « le minuteur du four » : un nom est donné (ce n'est pas une durée)
-    nomme = re.search(r"\bminuteur (?:du |de la |des |de l'|de |d'|pour le |pour la |pour les )?(?P<nom>[^\W\d_]{3,})", t)
-    nom_dit = nomme.group("nom") if nomme and not re.match(r"(?:en|qui|que|est|sont|cours|de|des|du|pour)$|minute|seconde|heure",
-                                                             nomme.group("nom")) else None
-    if re.search(r"\b(annule|arrête|arrete|supprime|stoppe|enlève)\b", t):
-        if r is None:
-            if nom_dit:                         # un nom inconnu : on ne supprime surtout pas tout
-                en_cours = ", ".join(x["nom"] for x in sorted(rappels, key=lambda x: x["quand"]))
-                return f"Je n'ai pas de minuteur {nom_dit}. Les minuteurs en cours sont : {en_cours}."
-            if len(rappels) == 1 and re.search(r"\ble minuteur\b", t):
-                r = rappels[0]                  # « annule le minuteur » : le seul qui tourne
-            else:
-                return None                     # « annule les minuteurs » : tous les minuteurs, plus loin
-        with _verrou_rappels:
-            _ecrire_rappels([x for x in _lire_rappels(strict=True) if not (x.get("nom") == r["nom"] and x["quand"] == r["quand"])])
-        return f"J'annule le minuteur {r['nom']}."
+    if _motif_fixe(r"\b(annule|arrête|arrete|supprime|stoppe|enlève)\b").search(t):
+        # Toute suppression passe par la sélection exacte de _arret_minuteur.
+        return None
     if r is not None:
         reste = int(r["quand"] - time.time())
         return f"Il reste {_duree_parlee(max(1, reste))} pour le minuteur {r['nom']}."
-    if re.search(r"\b(o[uù] en sont|combien|quels|il reste|les minuteurs)\b", t):
+    if _motif_fixe(r"\b(o[uù] en sont|combien|quels|il reste|les minuteurs)\b").search(t):
         phrases = [f"{r['nom']}, encore {_duree_parlee(max(1, int(r['quand'] - time.time())))}"
                    for r in sorted(rappels, key=lambda x: x["quand"])]
         return "Minuteurs en cours : " + " ; ".join(phrases) + "."
     return None
 
 
+
+
+
+def _categorie_rappel(r):
+    message = str(r.get("message", ""))
+    if r.get("nom") or message.startswith("Le minuteur"):
+        return "minuteur"
+    if r.get("alarme") is True or (message.startswith("Il est ") and message.endswith("c'est l'heure de te réveiller.")):
+        return "alarme"
+    return "rappel"
+
+
+def _annulation_ciblee(t):
+    """Sélection stricte dans le profil courant. Jamais de repli sur toute la liste."""
+    import math
+    demande = _motif_fixe(r"[, ]+(?:s'il (?:te|vous) pla[iî]t|stp|svp)$").sub("", t.strip(" .?!,"))
+    m = re.fullmatch(
+        r"(?:jarvis[ ,]+)?(?:(?:tu peux|peux-tu|pourrais-tu|pouvez-vous) )?"
+        r"(?:annul|supprim|effac|enl[èe]v)(?:e|er|ez)(?:-moi)? "
+        r"(?:(?:tous |toutes )?(?:mes|les) |(?:mon|ma|le|la|ce|cette) |l')?"
+        r"(?:(dernier|dernière|prochaine?) )?(rappel|alarme|réveil)(s)?"
+        r"(?:(?: du | de la | de | des | d'| de l')(.+))?", demande)
+    if not m:
+        return "Je n'ai rien annulé. Précise le rappel ou l'alarme à supprimer."
+    ordre, genre, pluriel, sujet = m.groups()
+    partage = genre == "rappel" and sujet and re.fullmatch(
+        r"(?:foyer|famille)(?: (?:de |pour |d')(.+))?", sujet)
+    if partage:
+        if pluriel or jarvis_enfant.actif() or jarvis_extras.invite():
+            return "Je n’ai rien annulé. Seul l’adulte qui a créé le rappel partagé peut l’annuler."
+        auteur = _identite_rappel()
+        sujet = partage.group(1)
+    genre = "rappel" if genre == "rappel" else "alarme"
+    doute = "Précise lequel. Je n'ai rien annulé."
+    if pluriel and (ordre or sujet or not _motif_fixe(r"\b(?:mes|les) (?:rappels|alarmes|réveils)$").search(demande)):
+        return doute
+    with _verrou_rappels:
+        personne = _pour_qui()
+        tous = _lire_rappels(strict=True)
+        maintenant = time.time()
+        def appartient(r):
+            if partage:
+                return (r.get("foyer") is True and not r.get("pour")
+                        and r.get("cree_par") == (auteur[2] or "_") and r.get("demandeur") == personne)
+            return not r.get("foyer") and r.get("pour") == personne
+
+        candidats = [r for r in tous if appartient(r) and
+                     r.get("quand", 0) > maintenant and _categorie_rappel(r) == genre]
+        if sujet:
+            candidats = [r for r in candidats if _motif_fixe(r"^rappel\s*:\s*").sub("", str(r.get("message", "")).casefold()).strip(" .!?") == sujet.casefold()]
+        if not candidats:
+            return "Je ne trouve aucun rappel correspondant." if genre == "rappel" else "Je ne trouve aucune alarme correspondante."
+        if ordre and len(candidats) > 1:
+            dernier = ordre.startswith("derni")
+            cle = "debut" if dernier else "quand"
+            if any(type(r.get(cle)) not in (int, float) or not math.isfinite(r[cle]) for r in candidats):
+                return doute
+            cible = (max if dernier else min)(r[cle] for r in candidats)
+            candidats = [r for r in candidats if r[cle] == cible]
+        if partage and (jarvis_enfant.actif() or jarvis_extras.invite() or auteur != _identite_rappel()):
+            return doute
+        if (not pluriel and len(candidats) != 1) or _pour_qui() != personne:
+            return doute
+        ids = {id(r) for r in candidats}
+        _ecrire_rappels([r for r in tous if id(r) not in ids])
+        return f"J'ai annulé {len(candidats)} {genre}{'s' if len(candidats) > 1 else ''}."
+
+
+def _identite_rappel():
+    # Le contexte de conversation et le destinataire du rappel évoluent séparément.
+    import jarvis_profils
+    return _profil_ctx(), _pour_qui(), jarvis_profils.auteur_memoire(jarvis_profils.actif())
+
+
+def _demander_heure_rappel(t, destination=None):
+    if jarvis_extras.invite():
+        return jarvis_extras.REFUS_FOYER
+    # Une annulation porte désormais sur la demande incomplète.
+    _dernier_ajout.update(quand=None, message=None, pose=0.0)
+    _derniere_locale["rappel_attendu"] = (_identite_rappel(), time.monotonic(), t, destination)
+    return "À quelle heure veux-tu que je te le rappelle ?"
+
+
+def _preciser_rappel(attente, textes):
+    profil, debut, demande, destination = attente
+    variantes = {_propre(t) for t in textes if t}
+    if len(variantes) != 1:
+        return
+    heure = re.fullmatch(r"(?:jarvis,? )?(?:(?:à|a|vers|pour) )?((?:\d{1,2}\s*(?:h|heures?)"
+                         r"(?:\s*\d{1,2}| (?:et quart|et demie|moins le quart))?|midi|minuit)"
+                         r"(?: du (?:matin|soir))?)[ .!]*", variantes.pop())
+    if not heure:
+        return
+    if profil != _identite_rappel() or not 0 <= time.monotonic() - debut <= 60:
+        return False
+    ajout = " à " + heure[1]
+    jour = _motif_fixe(r"\b(?:après[- ]demain|demain|ce soir)\b").search(demande)
+    pos = (jour or _motif_fixe(r"\b(?:rappelle|préviens)[- ]moi\b").search(demande)).end()
+    complete = demande[:pos] + ajout + demande[pos:]
+    if destination:
+        complete = complete.replace("rappelle-moi", destination["prefixe"], 1)
+        if _destination_foyer(complete)[1] != destination:
+            return False
+    return complete
+
+
+def _destination_foyer(t):
+    """Réutiliser le calcul des dates des rappels personnels, en conservant le destinataire."""
+    m = _motif_fixe(r"^(?:jarvis,? )?rappelle(?:[- ]nous| (?:à|a) (?:toute la famille|la famille|tout le monde|tout le foyer|[a-zà-ÿ][a-zà-ÿ'-]*))(?= )").match(t)
+    if not m or _motif_fixe(r"^(?:jarvis,? )?rappelle (?:à|a) (?:midi|minuit|\w+ heures?)\b").match(t):
+        return t, None
+    if jarvis_enfant.actif() or jarvis_extras.invite():
+        return t, False
+    cible = re.split(r"rappelle(?:[- ]| (?:à|a) )", m.group(), 1)[-1]
+    cible = _motif_fixe(r"^(?:à|a) ").sub("", cible)
+    nom = None
+    if cible not in ("nous", "toute la famille", "la famille", "tout le monde", "tout le foyer"):
+        import jarvis_foyer, jarvis_profils
+        noms = [n for _, n, _ in jarvis_foyer._joueurs() if n and jarvis_profils._simple(n) == jarvis_profils._simple(cible)]
+        if len(noms) != 1:
+            return t, False
+        nom = noms[0]
+    return "rappelle-moi" + t[m.end():], {"pour": nom, "prefixe": m.group(), "auteur": _identite_rappel()}
+
+
 def _commande_rappel(t):
-    if not re.search(r"\b(rappelle|rappels?|préviens|réveille|reveille|réveil|alarmes?|minuteurs?)\b", t):
+    if not _motif_fixe(r"\b(rappelle|rappels?|préviens|réveille|reveille|réveil|alarmes?|minuteurs?)\b").search(t):
         return None
-    if re.search(r"\b(annule|supprime|efface|enlève)\b.*\b(rappels?|minuteurs?|alarmes?|réveil)\b", t):
-        # « annule les minuteurs » ne touche qu'aux minuteurs, jamais aux rappels
-        minuteurs = bool(re.search(r"\bminuteurs?\b", t)) and not re.search(r"\b(rappels?|alarmes?|réveil)\b", t)
-        with _verrou_rappels:
-            rappels = _lire_rappels(strict=True)
-            garde = [r for r in rappels if not str(r.get("message", "")).startswith("Le minuteur")] if minuteurs else []
-            nombre = len(rappels) - len(garde)
-            _ecrire_rappels(garde)
-        if minuteurs:
-            return (f"J'ai annulé {nombre} minuteur{'s' if nombre > 1 else ''}." if nombre
-                    else "Aucun minuteur ne tournait.")
-        return (f"J'ai annulé {nombre} rappel{'s' if nombre > 1 else ''}." if nombre
-                else "Tu n'avais aucun rappel.")
-    if re.search(r"\b(quels?|quelles?|liste|lis|dis-moi|ai-je|j'ai)\b.*\b(rappels?|rappelle|minuteurs?|alarmes?)\b", t) \
-            and not re.search(r"\brappelle[- ]moi\b", t):
-        rappels = sorted(_lire_rappels(), key=lambda r: r["quand"])
+    t, destination = _destination_foyer(t)
+    if destination is False:
+        return "Je ne peux pas adresser ce rappel à ce profil. Je n’ai rien enregistré."
+    invite = jarvis_extras.invite()
+    # 2.17 : un invité garde les minuteurs, jamais les rappels ni les alarmes des membres du foyer
+    prive = invite and bool(_motif_fixe(r"\b(?:rappels?|alarmes?|r[ée]veils?)\b").search(t))
+    if prive and _motif_fixe(r"\b(annule|supprime|efface|enlève)\b").search(t):
+        return jarvis_extras.REFUS_FOYER
+    if not destination and _motif_fixe(r"\b(annule|supprime|efface|enlève)\b.*\b(rappels?|minuteurs?|alarmes?|réveil)\b").search(t):
+        return _annulation_ciblee(t)
+    if _motif_fixe(r"\b(quels?|quelles?|liste|lis|dis-moi|ai-je|j'ai)\b.*\b(rappels?|rappelle|minuteurs?|alarmes?)\b").search(t) \
+            and not _motif_fixe(r"\brappelle[- ]moi\b").search(t):
+        if prive:
+            return jarvis_extras.REFUS_FOYER
+        personne = _pour_qui()
+        alarmes = bool(_motif_fixe(r"\b(?:alarmes?|réveils?)\b").search(t))
+        rappels = sorted((r for r in _lire_rappels() if (r.get("pour") in (None, personne)) and
+                          (not alarmes or _categorie_rappel(r) == "alarme") and
+                          (not invite or _categorie_rappel(r) == "minuteur")), key=lambda r: r["quand"])
         if not rappels:
-            return "Tu n'as aucun rappel."
+            if invite:
+                return "Aucun minuteur ne tourne en ce moment."
+            return "Tu n'as aucune alarme." if alarmes else "Tu n'as aucun rappel."
         phrases = []
         for r in rappels[:5]:
             q = time.localtime(r["quand"])
@@ -678,65 +1038,88 @@ def _commande_rappel(t):
             if r.get("repete"):
                 jour = _repetition_dite(r["repete"]) + " "
             phrases.append(f"{jour}à {_heure_parlee(q.tm_hour, q.tm_min)} : {r['message']}")
-        return f"Tu as {len(rappels)} rappel{'s' if len(rappels) > 1 else ''}. " + " ".join(phrases)
-    if not re.search(r"\b(rappelle|préviens|réveille|reveille|alarme|réveil|rappel)\b", t):
+        nom = "minuteur" if invite else "alarme" if alarmes else "rappel"
+        return f"Tu as {len(rappels)} {nom}{'s' if len(rappels) > 1 else ''}. " + " ".join(phrases)
+    if not _motif_fixe(r"\b(rappelle|préviens|réveille|reveille|alarme|réveil|rappel)\b").search(t):
         return None
-    if re.search(r"\bdans\b", t) and not re.search(r"\b(à|a)\s+\d|\bheures?\b.*\bdans\b", t):
+    if _motif_fixe(r"\bdans\b").search(t) and not _motif_fixe(r"\b(à|a)\s+\d|\bheures?\b.*\bdans\b").search(t):
         return None                              # « un rappel dans 20 minutes » : c'est un minuteur
-    if not re.search(r"\b(à|a|demain|midi|minuit|ce soir)\b", t):
+    if (_motif_fixe(r"^(?:jarvis,? )?(?:rappelle|préviens)[- ]moi (?:de |d')\w+(?:er|ir|re|oir)\b").match(t)
+            and not _motif_fixe(r"\b(?:demain|ce soir|matin|soir|aujourd'hui|midi|minuit|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|chaque|tous|heures?|minutes?|secondes?)\b|\d").search(t)
+            and _heure_fixe(t) is None):
+        return _demander_heure_rappel(t, destination)
+    if not _motif_fixe(r"\b(à|a|demain|midi|minuit|ce soir)\b").search(t):
         return None
+    # Isoler les indications temporelles du libellé et du type de demande.
+    nature = _motif_fixe(r"\b(rappelle|préviens|rappel|réveille|reveille|alarme|réveil)\b").search(t)
+    alarme = nature.group() in ("réveille", "reveille", "alarme", "réveil")
+    t = _motif_fixe(r"\b(\d{1,2})h(\d{2})\b").sub(r"\1 h \2", t)
     heure = _heure_fixe(t)
     if heure is None:
+        # 2.17 : « rappelle-moi demain d'appeler maman » (sans heure) partait à l'IA : Jarvis demande l'heure
+        if _motif_fixe(r"\b(?:rappelle|préviens)[- ]moi\b").search(t) and _motif_fixe(r"\b(?:demain|après[- ]demain|ce soir)\b").search(t) \
+                and not _motif_fixe(r"\b(?:annule|supprime|efface|quels?|liste)\b").search(t):
+            return _demander_heure_rappel(t, destination)
         return None
+    if invite:
+        return jarvis_extras.REFUS_FOYER
     h, m = heure
+    if 0 < h < 12 and _motif_fixe(r"\b(?:demain soir|ce soir|chaque soir|tous les soirs)\b").search(t):
+        h += 12
     jours, repete = _jours_du_rappel(t)
-    decalage = 2 if re.search(r"après[- ]demain", t) else 1 if "demain" in t else 0
+    decalage = 2 if _motif_fixe(r"après[- ]demain").search(t) else 1 if "demain" in t else 0
     maintenant = datetime.datetime.now()
     cible = maintenant.replace(hour=h, minute=m, second=0, microsecond=0) + datetime.timedelta(days=decalage)
     if cible <= maintenant:
         cible += datetime.timedelta(days=1)
         decalage = 1
     if jours:                                    # un jour de la semaine est dit : le prochain de ces jours
-        apres = maintenant + datetime.timedelta(days=7) if re.search(r"\bprochain\b", t) and not repete \
+        apres = maintenant + datetime.timedelta(days=7) if _motif_fixe(r"\bprochain\b").search(t) and not repete \
             and maintenant.weekday() in jours else maintenant
         cible = datetime.datetime.fromtimestamp(_prochaine_fois(jours, h, m, apres.timestamp()))
         decalage = (cible.date() - maintenant.date()).days
     t = _QUAND_JOURS.sub(" ", t) if jours else t     # « tous les lundis » ne fait pas partie du texte du rappel
-    t = re.sub(r"\s+", " ", t).strip()
+    t = _motif_fixe(r"\s+").sub(" ", t).strip()
     texte = None
-    trouve = re.search(r"(?:rappelle|préviens)[- ]moi (?:de |d')(.+?)\s+(?:à|a|demain|après[- ]demain|ce soir)\b", t)
+    trouve = _motif_fixe(r"(?:rappelle|préviens)[- ]moi (?:de |d')(.+?)\s+(?:à|a|demain|après[- ]demain|ce soir)\b").search(t)
     if trouve:
         texte = trouve.group(1)
     else:
         # Le texte du rappel est ce qui suit « de » ou « d' », après l'heure
         # « 14 heures » en entier (sinon « 14 h » était reconnu au milieu et le rappel devenait « eures… »)
-        heure_dite = re.search(r"\d{1,2}\s?(?:heures?|h)\b|\bheures?\b|\bmidi\b|\bminuit\b", t)
+        # 2.17 : « 9h30 » (minutes collées) n'était pas reconnu : le rappel perdait son texte
+        heure_dite = _motif_fixe(r"\d{1,2}\s?(?:heures?|h)(?:\d{1,2})?\b|\bheures?\b|\bmidi\b|\bminuit\b").search(t)
         if heure_dite:
             # ce qui suit l'heure, une fois retirés les minutes et « du matin », « de », « pour »...
             suite = t[heure_dite.end():].replace("-", " ").split()
             while suite and (suite[0].isdigit() or suite[0] in _VALEURS or suite[0] in ("et", "demie", "demi", "quart")):
                 suite.pop(0)
-            suite = re.sub(r"^(du matin|du soir|de l'après[- ]midi|de la matinée|pile|précises?)\b\s*", "", " ".join(suite))
-            suite = re.sub(r"^(de |d'|que |qu'|pour |il faut |je dois )", "", suite).strip()
+            suite = _motif_fixe(r"^(du matin|du soir|de l'après[- ]midi|de la matinée|pile|précises?)\b\s*").sub("", " ".join(suite))
+            suite = _motif_fixe(r"^(?:(?:après )?demain(?: matin| soir)?|ce soir|aujourd'hui)\b\s*").sub("", suite)
+            suite = _motif_fixe(r"^(de |d'|que |qu'|pour |il faut |je dois )").sub("", suite).strip()
             if len(suite) >= 3:
                 texte = suite
+    if destination and not texte:
+        return "Que dois-je rappeler ? Je n’ai rien enregistré."
     if texte:
         message = "Rappel : " + texte.strip() + "."
-    elif re.search(r"\b(réveille|reveille|réveil)\b", t):
+    elif alarme:
         message = f"Il est {_heure_parlee(h, m)}, c'est l'heure de te réveiller."
     else:
         message = f"Il est {_heure_parlee(h, m)}, c'est l'heure de ton rappel."
     try:
-        _ajouter_rappel(cible.timestamp(), message, repete=jours if repete else None)
+        _ajouter_rappel(cible.timestamp(), message, repete=jours if repete else None, alarme=alarme, **({"destination": destination} if destination else {}))
     except RappelNonEnregistre:
         return "Je n'ai pas pu enregistrer ce rappel : le fichier des rappels est occupé. Redis-le-moi dans un instant."
+    destinataire = ("à " + (destination["pour"] or "tout le foyer")) if destination else None
+    annonce = "je le rappellerai " + destinataire if destinataire else "je te préviendrai"
     if repete:
-        return f"C'est noté, je te préviendrai {_repetition_dite(jours)} à {_heure_parlee(h, m)}."
+        return f"C'est noté, {annonce} {_repetition_dite(jours)} à {_heure_parlee(h, m)}."
     if jours and decalage > 2:
         jour = f"{JOURS[cible.weekday()]} {cible.day} "
     else:
         jour = ("demain " if decalage == 1 else "après-demain " if decalage == 2 else "")
-    return f"C'est noté, je te préviendrai {jour}à {_heure_parlee(h, m)}."
+    return f"C'est noté, {annonce} {jour}à {_heure_parlee(h, m)}."
 
 
 # ---------- Applications ----------
@@ -768,11 +1151,357 @@ _OUVRE_UN_SITE = re.compile(r"^\W*(?:jarvis\W+)?(?:ouvre|ouvrir|ouvres|lance|lan
                             r"(?:\W+s'il (?:te|vous) pla[iî]t)?\W*$", re.I)
 
 
-def _commande_ouvrir(t):
+# 2.17 (objectif 4) : noms anglais écrits « à la française » par la transcription (« ouatsape », « spotifaille »,
+# « crome », « steamme », « poweur point », « aoutlouk », « téléguerame », « mainecraft », « épique games »).
+# Seulement en dernier recours (rien trouvé sous le nom entendu), et le résultat doit encore ressembler au nom ouvert.
+_ANGLAIS_ENTENDU = (
+    (r"^gougueul$", "google"), (r"^ou(?=[aeio])", "w"), (r"^aou", "ou"), (r"aille$", "y"), (r"a[iï]te$", "ite"),
+    (r"iou", "u"), (r"^cr(?=[oa])", "chr"), (r"eur$", "er"), (r"ouk$", "ook"), (r"gue(?=r)", "g"),
+    (r"aine", "ine"), (r"ique$", "ic"), (r"([bcdfgklmnprst])\1e$", r"\1"), (r"rde$", "rd"), (r"ame$", "am"),
+    (r"^wh?ats?ap+e?$", "whatsapp"),
+)
+
+
+def _candidats_ambigus(demande, raccourcis, maxi=5):
+    """2.17 (objectif 8) : les programmes du menu Démarrer dont le nom contient tous les mots demandés (mots entiers),
+    ceux qui COMMENCENT par la demande d'abord. Seulement s'il y en a de 2 à maxi (1 : déjà ouvert plus haut ; plus :
+    trop vague). Jamais pour un mot vide ou trop court."""
+    mots = [m for m in demande.split() if len(m) >= 3]
+    if not mots or not raccourcis:
+        return []
+    motif = [re.compile(r"(?<![a-z0-9])" + re.escape(m) + r"(?![a-z0-9])") for m in mots]
+    trouves = [cle for cle in raccourcis if all(p.search(cle) for p in motif)]
+    debut = [c for c in trouves if c.startswith(demande)]
+    choisis = debut if 2 <= len(debut) <= maxi else trouves
+    if not 2 <= len(choisis) <= maxi:
+        return []
+    vus, sortie = set(), []
+    for cle in sorted(choisis, key=lambda c: (not c.startswith(demande), len(c), c)):
+        nom = str(raccourcis[cle][0])
+        if nom.lower() not in vus:
+            vus.add(nom.lower())
+            sortie.append(raccourcis[cle])
+    return sortie if len(sortie) >= 2 else []
+
+
+def _anglais_entendu(demande):
+    mots = []
+    for mot in demande.split():
+        for motif, remplacement in _ANGLAIS_ENTENDU:
+            mot = re.sub(motif, remplacement, mot)
+        mots.append(mot)
+    return " ".join(mots)
+
+
+class TranscriptionIncertaine(str):
+    """La suggestion ne vit que sur ce résultat audio, jamais sur une demande suivante."""
+    def __new__(cls, texte, cible):
+        obj = super().__new__(cls, texte)
+        obj.cible = cible
+        return obj
+
+
+def garder_alternative(texte, vosk, parakeet):
+    """Deux lectures strictement identiques permettent une question, jamais une exécution."""
+    if not texte or not parakeet or not vosk:
+        return texte
+    def mots(s):
+        return s.casefold().strip().rstrip(" .!?")
+    commun = mots(parakeet)
+    if commun != mots(vosk) or commun == mots(texte):
+        return texte
+    m = _motif_fixe(r"(?:ouvre|lance) ([a-z][a-z0-9-]{2,30})").fullmatch(commun)
+    if not m or len(texte.split()) > 4 or re.search(
+            r"\b(?:ne|n|non|pas|jamais|plus|aucun|sans|stop|annule|attends?|arr[êe]te|ferme|coupe|efface|supprime|"
+            r"profil|compte|code|cl[ée]|passe|secret|adulte|enfant|oui|pourquoi|comment|si)\b", texte, re.I):
+        return texte
+    return TranscriptionIncertaine(texte, m[1])
+
+
+_OUVRIR_HEURE = re.compile(
+    r"(?:jarvis[ ,]+)?(?:ouvre[rz]?|ouvrir|lance[rz]?|d[ée]marre[rz]?)(?:[- ]moi)? "
+    r"(?:l['’](?:appli(?:cation)?) |le logiciel )?(\d{1,2}|[a-zé]+) *(?:h|heures?)", re.I)
+
+
+def _nom_entendu_comme_heure(phrase):
+    """Phonétique de liaison très limitée. Une ressemblance ne donne jamais l'autorisation."""
+    m = _OUVRIR_HEURE.fullmatch(phrase.casefold().strip(" .?!"))
+    if not m:
+        return None
+    n = m[1]
+    if n.isdigit():
+        n = next((mot for mot, valeur in _VALEURS.items() if valeur == int(n)), "")
+    if n not in _VALEURS or _VALEURS[n] > 23:
+        return None
+    liaison = _motif_fixe(r"[xs]$").sub("z", n)
+    def cle(mot):
+        return _motif_fixe(r"eur$").sub("er", _motif_fixe("ee").sub("i", mot.casefold()))
+    attendu = cle(liaison + "eur")
+    noms = set()
+    for source in (_menu_demarrer(False), _store or {}):
+        for nom in source or {}:
+            if not isinstance(nom, str):
+                continue
+            if cle(nom) == attendu:
+                noms.add(nom)
+            if nom in (n+" heures", m[1]+"h", m[1]+" heures"):
+                return None
+    return noms.pop() if len(noms) == 1 else None
+
+
+def _proposer_application(phrase):
+    """Seulement une application identifiée sans ambiguïté dans le catalogue local."""
+    if not isinstance(phrase, TranscriptionIncertaine) or confirmation_en_attente():
+        return None
+    if jarvis_enfant.actif() or jarvis_extras.invite() or _dictee_en_cours():
+        return None
+    import jarvis_mails, jarvis_protection_adulte
+    profil = jarvis_mails.profil_actif()
+    cible = phrase.cible
+    heure = getattr(phrase, "heure_ambigue", False)
+    if jarvis_protection_adulte.refus("ouvre " + cible):
+        return None
+    def retrouver(actualiser=False):
+        choix = {tuple(source[cible]) for source in (_menu_demarrer(actualiser), _store or {}) if cible in source}
+        if len(choix) != 1:
+            return None
+        nom, lien = choix.pop()
+        if nom.casefold() == cible and lien and lien.lower().endswith(".lnk"):
+            return nom, lien
+    app = retrouver()
+    if not app:
+        return None
+    def confirmer():
+        if (profil != jarvis_mails.profil_actif() or jarvis_enfant.actif() or jarvis_extras.invite()
+                or _dictee_en_cours() or jarvis_protection_adulte.refus('ouvre ' + cible) or app != retrouver(True)
+                or (heure and _nom_entendu_comme_heure(phrase) != cible)):
+            return "La situation a changé. Je n'ouvre rien."
+        try:
+            os.startfile(app[1])
+        except OSError:
+            return f"Je n'ai pas pu ouvrir {app[0]}."
+        return f"J'ai demandé l'ouverture de {app[0]}."
+    demander_confirmation(confirmer)
+    DERNIER_MODULE["nom"] = "precision_programme"
+    return f"J'ai peut-être mal entendu. Ouvrir {app[0]} ?"
+
+
+def _reponse_programme(t):
+    proposition = getattr(_PROFONDEUR, "programmes", None)
+    if not proposition or getattr(_PROFONDEUR, "n", 0) != 1:
+        return None
+    import jarvis_demandes175 as choix
+    profil, instant, demande, liste = proposition
+    if (profil != _profil_ctx() or not 0 <= time.monotonic() - instant <= choix._DELAI_CHOIX
+            or not _derniere_locale.get("texte") or confirmation_en_attente()
+            or jarvis_enfant.actif() or jarvis_extras.invite() or choix._choix_fichier.get("liste")):
+        return None
+    s = choix._simple(t)
+    rang = choix._RANGS.get(s) or choix._RANGS.get(_motif_fixe(r"^(?:le |la |numero )").sub("", s))
+    if rang is None:
+        rang = {"quatrieme": 4, "cinquieme": 5, "4": 4, "5": 5}.get(_motif_fixe(r"^(?:le |la |numero )").sub("", s))
+    if rang == 99:
+        rang = len(liste)
+    if rang is None:
+        m = _motif_fixe(r"(?:la version|l'edition|celui en version) (.+)").fullmatch(s)
+        if not m:
+            return None
+        candidats = [i for i,(nom,_) in enumerate(liste,1)
+                     if _cle_titre_jeu(nom).removeprefix(demande + " ") == m[1]]
+        if len(candidats) != 1:
+            return "Je n'identifie pas cette édition."
+        rang = candidats[0]
+    if not 1 <= rang <= len(liste):
+        return "Ce numéro ne figure pas dans la liste."
+    nom, chemin = liste[rang - 1]
+    # Ne jamais transformer le nom du raccourci en une nouvelle instruction.
+    catalogue = {**(_store or {}), **_menu_demarrer(True)}
+    if (nom, chemin) not in catalogue.values():
+        try:                                 # 2.17 (objectif 8) : un logiciel portable choisi parmi des homonymes passe
+            import jarvis_portables          # par le même contrôle et la même confirmation qu'une demande directe
+            portable = [(n, c) for n, c in jarvis_portables.trouver(demande) if c == chemin]
+        except Exception:
+            portable = []
+        if portable:
+            return _lancer_portable(*portable[0])
+        return "La liste des programmes a changé. Je n'ouvre rien."
+    try:
+        os.startfile(chemin)
+    except OSError:
+        return f"Je n'ai pas pu ouvrir {nom}."
+    return f"J'ai demandé l'ouverture de {nom}."
+
+
+def _preciser_programme(demande, plusieurs):
+    if getattr(_PROFONDEUR, "n", 0) == 1 and not jarvis_enfant.actif() and not jarvis_extras.invite():
+        _derniere_locale["programmes"] = (_profil_ctx(), time.monotonic(), demande, tuple(plusieurs))
+    noms = [n for n, _ in plusieurs]
+    liste = ", ".join(noms[:-1]) + " et " + noms[-1]
+    return jarvis_comprendre._tu(
+        f"J'ai plusieurs programmes pour « {demande} » : {liste}. Lequel ? Dis par exemple : ouvre {noms[0]}.",
+        f"J'ai plusieurs programmes pour « {demande} » : {liste}. Lequel ? Dites par exemple : ouvre {noms[0]}.")
+
+
+# Les connecteurs résolvent le titre dans la bibliothèque demandée.
+# Reconnaître un client ne garantit pas qu'on puisse y lancer un jeu.
+_CLIENTS_JEU = {
+    "Steam": ("steam",),
+    "Epic Games": ("epic", "epic game", "epic games", "epic store", "epic games store",
+                   "epic game store", "epic launcher", "epic games launcher", "epic game launcher"),
+    "Ubisoft Connect": ("ubisoft", "ubisoft connect", "uplay"),
+    "GOG Galaxy": ("gog", "gog galaxy"),
+    "client Riot": ("riot", "riot client", "riot games"),
+    "EA app": ("ea", "ea app", "origin"),
+    "Battle.net": ("battle.net", "battle net", "battlenet"),
+    "Xbox": ("xbox", "xbox app"),
+}
+_CLIENT_DIT = {alias: nom for nom, aliases in _CLIENTS_JEU.items() for alias in aliases}
+_CLIENT_MOTIF = "|".join(re.escape(alias) for alias in _CLIENT_DIT)
+
+
+# Uniquement la dernière transmission réussie pendant cette session. Un
+# lancement demandé au client n'est pas une preuve que la partie a démarré.
+_dernier_jeu_demande = None
+_REPRISE_JEU = re.compile(
+    r"^(?:jarvis[ ,]+)?(?:(?P<ordre>(?:(?:tu peux|peux-tu|pourrais-tu) )?"
+    r"(?:r?ouvre|relance|lance|d[ée]marre|red[ée]marre)(?:r)?(?:[- ]moi)?) "
+    r"|(?:quel (?:est|[ée]tait)|c'est quoi|rappelle-moi|dis-moi) )"
+    r"(?:mon|le) dernier jeu(?: (?:auquel j'ai jou[ée]|que (?:j'ai|tu as) lanc[ée]))?"
+    r"(?: (?:sur|avec|via|dans) (?P<client>" + _CLIENT_MOTIF + r"))?[ .?!]*$")
+
+
+def _reprendre_jeu(t):
+    m = _REPRISE_JEU.fullmatch(t)
+    if not m:
+        return None
+    import jarvis_permissions
+    session = jarvis_permissions.session_historique()
+    dernier = _dernier_jeu_demande
+    if not session:
+        return "Je ne peux pas consulter les jeux récents avec ce profil."
+    client = _CLIENT_DIT.get(m["client"])
+    if not dernier or dernier[0] != session or (client and dernier[1][2] != client):
+        return "Je ne connais pas le dernier jeu lancé ici. Quel est son titre ?"
+    nom, cible, service = dernier[1]
+    info = f"Le dernier jeu dont j'ai demandé le lancement ici est {nom} sur {service}."
+    if not m["ordre"]:
+        return info + " Je ne peux pas vérifier quelle partie a été jouée."
+
+    def reprendre():
+        if jarvis_permissions.session_historique() != session or dernier is not _dernier_jeu_demande:
+            return "La session ou la demande a changé. Je ne lance rien."
+        return _jeu_sur_client(nom, service, attendu=dernier)
+    demander_confirmation(reprendre)
+    return info + " Faut-il le relancer ?"
+
+
+def _transmettre_jeu(jeu):
+    global _dernier_jeu_demande
+    import jarvis_permissions
+    session = jarvis_permissions.session_historique()
+    nom, cible, client = jeu
+    try:
+        if client == "client Riot":
+            subprocess.Popen(cible, creationflags=0x08000000)
+        else:
+            os.startfile(cible)
+    except OSError:
+        return f"Je n'ai pas pu transmettre la demande à {client}."
+    if session and session == jarvis_permissions.session_historique():
+        _dernier_jeu_demande = (session, tuple(jeu))
+    return f"J'ai demandé à {client} de lancer {nom}."
+
+
+def _cible_lanceur(client, actualiser=False):
+    """Un raccourci local ou une application Windows au nom exact, jamais une recherche approximative."""
+    noms = {_sans_accents(client)}
+    if client == "EA app":
+        noms.add("ea")
+    elif client == "Battle.net":
+        noms.add("battle net")
+    raccourcis = _menu_demarrer(True) if actualiser else _menu_demarrer()
+    for source in (raccourcis, _store or {}):
+        cibles = set()
+        for cle in noms:
+            entree = source.get(cle)
+            if not entree:
+                continue
+            nom, cible = entree
+            if _sans_accents(nom) not in noms or not isinstance(cible, str):
+                continue
+            if source is raccourcis:
+                if not (re.fullmatch(r"[a-z]:[\\/].+\.lnk", cible, re.I) and os.path.isfile(cible)):
+                    continue
+            elif not re.fullmatch(r"shell:AppsFolder\\[\w.-]+![\w.-]+", cible, re.I):
+                continue
+            cibles.add(cible)
+        if cibles:
+            return next(iter(cibles)) if len(cibles) == 1 else None
+    return None
+
+
+def _proposer_lanceur(client):
+    """Ne pas confondre l'ouverture du lanceur avec le démarrage du jeu."""
+    limite = f"Je ne peux pas vérifier les jeux installés dans {client}."
+    if jarvis_enfant.actif() or jarvis_extras.invite():
+        return "Je ne peux pas lancer ce jeu avec ce profil."
+    cible = _cible_lanceur(client)
+    if not cible:
+        return limite + " Je n'ai pas identifié de lanceur unique sur ce PC."
+    profil = _profil_ctx()
+    debut = time.monotonic()
+
+    def accord():
+        if (profil != _profil_ctx() or jarvis_enfant.actif() or jarvis_extras.invite()
+                or not 0 <= time.monotonic() - debut <= DELAI_CONFIRMATION):
+            return "Cette demande n'est plus valable."
+        try:
+            if _cible_lanceur(client, actualiser=True) != cible:
+                return "Le lanceur a changé. Je n'ai rien ouvert."
+            os.startfile(cible)
+        except OSError:
+            return f"Je n'ai pas pu ouvrir {client}."
+        return f"J'ai demandé l'ouverture de {client} uniquement."
+
+    demander_confirmation(accord)
+    return limite + f" Ouvrir seulement {client} ?"
+
+
+def _jeu_sur_client(titre, client, attendu=None):
+    if client == "Steam":
+        jeu = _jeu_steam(titre)
+    elif client == "Epic Games":
+        jeu = _jeu_epic(titre, exact=True)
+    elif client == "client Riot":
+        jeu = _jeu_riot(titre, exact=True)
+    elif client in ("GOG Galaxy", "Ubisoft Connect"):
+        jeu = _jeu_lanceurs(titre, client=client)
+    else:
+        return _proposer_lanceur(client)
+    if not jeu:
+        return f"Je ne trouve pas de jeu unique à ce nom dans {client}. Quel est son titre exact ?"
+    if attendu:
+        import jarvis_permissions
+        if (attendu is not _dernier_jeu_demande or attendu[0] != jarvis_permissions.session_historique()
+                or attendu[1] != (jeu[0], jeu[1], client)):
+            return "La cible du jeu a changé. Je ne lance rien."
+    return _transmettre_jeu((jeu[0], jeu[1], client))
+
+
+def _commande_ouvrir(t, _relance=None):
+    """_relance (2.17) : le nom anglais retrouvé, quand on réessaie après « ouatsape » → « watsap »."""
     # 05/12/2026 (rapport du PC 4f6d84) : « ouvre un site pour nous » partait vers l'IA, qui demandait quel site
+    chaine = _motif_fixe(r"(?:jarvis\s+)?(?:ouvre|lance|affiche|montre)(?:[- ]moi)? (?:la )?cha[îi]ne you ?tube (?:de |d')(.{1,80})[.?!]?").fullmatch(t)
+    if chaine and not jarvis_enfant.actif():
+        auteur = chaine[1].strip(" .?!")
+        if auteur and not _motif_fixe(r"\b(?:annule|non|pas|oublie|laisse tomber)\b").search(auteur):
+            # Ne jamais substituer la page d'accueil ou choisir un homonyme au hasard.
+            jarvis_web.ouvrir_devant("https://www.youtube.com/results?search_query=" +
+                                     urllib.parse.quote(auteur, safe="") + "&sp=EgIQAg%253D%253D")
+            return f"Je cherche les chaînes YouTube correspondant à « {auteur} ». Vérifie le nom dans les résultats."
     if _OUVRE_UN_SITE.match(t):
         t = "ouvre le navigateur"
-    m = re.search(r"\b(ouvre|ouvrir|ouvres|lance|lancer|lances|démarre|démarrer)\b(.*)", t)
+    m = _motif_fixe(r"\b(ouvre|ouvrir|ouvres|lance|lancer|lances|démarre|démarrer)\b(.*)").search(t)
     if not m:
         # « lance » mal entendu (« lors / lorses l'application Riot Games ») ou verbe avalé (« l'application Deezer ») :
         # seulement si toute la demande tient en « l'application + 1 à 3 mots », sans rien qui ressemble à une remarque
@@ -782,9 +1511,20 @@ def _commande_ouvrir(t):
                               r"rame\w*|ferme\w*|quitte\w*|pas|plus|comment|pourquoi)\b", m.group(2)):
             return None
     # Une question (« comment ouvrir les réglages ? ») n'est pas un ordre : on explique au lieu d'ouvrir
-    if re.match(r"^\W*(?:jarvis\W+)?(?:comment|pourquoi|quand|où)\b", t[:m.start()] + (m.group(1) or "")):
+    if _motif_fixe(r"^\W*(?:jarvis\W+)?(?:comment|pourquoi|quand|où)\b").match(t[:m.start()] + (m.group(1) or "")):
         return "Pour ouvrir une application, dis par exemple : Jarvis, ouvre Chrome. Ça marche avec toutes les applications installées sur ton PC."
     reste = m.group(2)
+    plateforme = re.fullmatch(
+        r"(?:jarvis[ ,]+)?(?:(?:est-ce que )?(?:tu peux|peux-tu|pourrais-tu|vous pouvez|pouvez-vous) )?"
+        r"(?:ouvre[rs]?|ouvrir|lance[rs]?|démarrer?)(?:[- ]moi)? (?:le jeu |mon jeu )?(.{1,100}?) "
+        r"(?:sur|avec|via|dans) (" + _CLIENT_MOTIF + r")(?: s'il (?:te|vous) plaît)?\s*[.?!]*", t)
+    if plateforme:
+        if jarvis_enfant.actif() or jarvis_extras.invite():
+            return "Je ne peux pas lancer ce jeu avec ce profil."
+        titre, service = plateforme.groups()
+        if _motif_fixe(r"\b(?:non|annule|pas|oublie|puis|finalement)\b").search(titre):
+            return "Quel jeu faut-il lancer ?"
+        return _jeu_sur_client(titre, _CLIENT_DIT[service])
     # Une demande plus complexe (« ouvre Chrome et cherche... », « ferme ça et ouvre Chrome »)
     # reste pour Claude : sinon Jarvis n'en ferait que la moitié
     # 13/12/2026 (Drive, PC b2c9e0 : « ouvre le disque D », « ouvre le disque D sur l'explorateur de fichiers »)
@@ -797,19 +1537,23 @@ def _commande_ouvrir(t):
             return f"J'ouvre le disque {lettre}."
         return f"Je ne trouve pas de disque {lettre} sur ce PC."
     # « ouvre ton dossier » (PC 508119) : le dossier où Jarvis est installé
-    if re.match(r"^\s*(?:moi )?(?:ton|votre) (?:dossier|r[ée]pertoire)(?: d'installation)?\W*$", reste):
+    if _motif_fixe(r"^\s*(?:moi )?(?:ton|votre) (?:dossier|r[ée]pertoire)(?: d'installation)?\W*$").match(reste):
         os.startfile(os.path.dirname(os.path.abspath(__file__)))
         return "J'ouvre mon dossier."
     # 12/12/2026 (Drive) : sauf si tout le reste est le nom d'une application connue (« Liaison avec le téléphone »)
-    nom_seul = re.sub(r"^\s*(?:le |la |les |l'|mon |ma |mes )", "", reste.strip(" .!?,"))
+    nom_seul = _motif_fixe(r"^\s*(?:le |la |les |l'|mon |ma |mes )").sub("", reste.strip(" .!?,"))
     entier = any(re.fullmatch(rf"(?:{motif})", nom_seul) for motif, _, _ in APPLICATIONS)
-    if not entier and (re.search(r"\b(et|puis|pour|avec|sur|dans)\b", reste)
-                       or re.search(r"\b(et|puis|ferme\w*|quitte\w*)\b", t[:m.start()])):
+    if not entier and (_motif_fixe(r"\b(et|puis|pour|avec|sur|dans)\b").search(reste)
+                       or _motif_fixe(r"\b(et|puis|ferme\w*|quitte\w*)\b").search(t[:m.start()])):
         return None
+    if re.fullmatch(r"\s*(?:-?moi )?(?:(?:le|mon) )?navigateur(?: internet| web)?(?: par d[eé]faut)?[.!? ]*", reste):
+        return _ouvrir_navigateur(NAVIGATEUR, "le navigateur")
+    if re.fullmatch(r"\s*(?:-?moi )?(?:(?:le|mon) )?mozilla(?: firefox)?[.!? ]*", reste):
+        return _ouvrir_navigateur("firefox", "Firefox")
     for motif, cible, nom in APPLICATIONS:
         if re.search(rf"\b(?:{motif})\b", reste):
             # « Opera GX » n'est pas « Opera » : on le cherche parmi les programmes installés
-            if cible == "opera" and re.search(r"\bg\.? ?x\b", reste):
+            if cible == "opera" and _motif_fixe(r"\bg\.? ?x\b").search(reste):
                 continue
             # La calculatrice de Windows peut avoir été désinstallée : on ne dit pas « j'ouvre » pour rien
             if cible == "calc" and not os.path.isdir(os.path.expandvars(
@@ -821,22 +1565,42 @@ def _commande_ouvrir(t):
                 continue
             if cible == NAVIGATEUR or cible in jarvis_web.NAVIGATEURS:
                 return _ouvrir_navigateur(cible, nom)
+            if cible is None or cible == "explorer" or (isinstance(cible, str)
+                    and os.path.normcase(cible).startswith(os.path.normcase(DOSSIER_PERSO + os.sep))):
+                from jarvis_permissions import refus_documents_windows
+                refus = refus_documents_windows()
+                if refus:
+                    return refus
             if cible is None:                             # le Bureau : là où Windows le range (parfois dans OneDrive)
                 cible = _dossier_bureau()
             os.startfile(cible)
             return f"J'ouvre {nom}."
     # Sinon, une application du menu Démarrer qui porte ce nom
-    demande = _sans_accents(re.sub(r"\b(le|la|les|l'|mon|ma|mes|un|une|moi|logiciel|application|appli|programme|dossier|onglet|jeu)\b",
-                                   " ", reste))
+    demande = _cle_titre_jeu(_motif_fixe(r"\b(le|la|les|l'|mon|ma|mes|un|une|moi|logiciel|application|appli|programme|dossier|onglet|jeu)\b").sub(                                  " ", reste))
     if len(demande) >= 2:
+        if _motif_fixe(r"\bportables?\b").search(demande):            # 2.17 (objectif 8) : « ouvre X portable » : le portable d'abord
+            portable = _ouvrir_portable(demande)
+            if portable:
+                return portable
         raccourcis = _menu_demarrer()
-        choix = raccourcis.get(demande)
+        # Le catalogue Windows est préchargé. Ne jamais bloquer la voix sur PowerShell
+        # pour départager un raccourci et une application déjà connue de Windows.
+        catalogue = _store or {}
+        choix = raccourcis.get(demande) or catalogue.get(demande)
         exact = choix is not None
+        if not exact and len(demande) >= 3:
+            editions = {cle: infos for source in (catalogue, raccourcis)
+                        for cle, infos in source.items() if cle.startswith(demande + " ")}
+            if 2 <= len(editions) <= 5:
+                return _preciser_programme(demande, list(editions.values()))
+            if len(editions) > 5:
+                return "Trop de programmes correspondent. Quelle édition faut-il ouvrir ?"
         if choix is None:
             # une application déjà ouverte par le passé, même si son nom est mal entendu
+            # 2.17 (objectif 8) : seuil 0,7 (et non 0,6, celui des fenêtres) : « ouvre kalimux » ouvrait Imou (0,67)
             choix = jarvis_fenetres.meilleur(demande, [((nom, infos["chemin"]), [nom])
                                                        for nom, infos in applications_connues().items()
-                                                       if os.path.exists(infos["chemin"])])
+                                                       if os.path.exists(infos["chemin"])], seuil=0.7)
         if choix is None and len(demande) >= 3:
             proches = difflib.get_close_matches(demande, list(raccourcis), 1, cutoff=0.82)
             choix = raccourcis[proches[0]] if proches else None
@@ -857,20 +1621,41 @@ def _commande_ouvrir(t):
                     return f"J'ouvre {nom}."
                 except OSError as erreur:
                     print("Ouverture de", nom, ":", erreur)
+        if choix is None:                                    # 2.17 (objectif 8) : rien d'installé à ce nom : un logiciel portable ?
+            portable = _ouvrir_portable(demande)
+            if portable:
+                return portable
         if choix is None:
-            jeu = _jeu_epic(demande)                         # 14/12/2026 : un jeu installé par Epic Games, sans raccourci
-            if jeu:
-                try:
-                    os.startfile(jeu[1])
-                    return f"J'ouvre {jeu[0]} avec Epic Games."
-                except OSError as erreur:
-                    print("Epic Games :", erreur)
+            # Résoudre sans effet avant de lancer. Un ordre de parcours ne définit
+            # jamais la préférence du joueur quand le titre existe sur plusieurs clients.
+            jeux = _jeux_registre(demande)
+            jeux.extend((*jeu, "Epic Games") for jeu in _jeux_epic(demande))
+            riot = _jeu_riot(demande)
+            if riot:
+                jeux.append((*riot, "client Riot"))
+            # Steam peut être le seul client installé, même sans le mot « jeu ».
+            jeux.extend((*jeu, "Steam") for jeu in _jeux_steam(demande))
+            if jeux:
+                if jarvis_enfant.actif() or jarvis_extras.invite():
+                    return "Je ne peux pas lancer ce jeu avec ce profil."
+                if len(jeux) > 1:
+                    clients = sorted({j[2] for j in jeux})
+                    if len(clients) == 1:
+                        return f"Plusieurs installations dans {clients[0]}. Peux-tu préciser l'édition ?"
+                    return "Sur quelle plateforme ? " + " ou ".join(clients) + " ?"
+                return _transmettre_jeu(jeux[0])
         if choix and not exact:
             # 14/12/2026 : « les impôts » ouvrait une application au nom voisin (Imou) au lieu du site connu
             site_ = _site_connu(demande)
-            voisin = " ".join(re.sub(r"[^a-z0-9]+", " ", _sans_accents(str(choix[0])).lower()).split())
+            voisin = " ".join(_motif_fixe(r"[^a-z0-9]+").sub(" ", _sans_accents(str(choix[0])).lower()).split())
             if site_ and demande not in voisin and voisin not in demande:
                 choix = None
+            # 2.17 : sur un nom anglais retrouvé (« crome » → « chrome »), on n'ouvre que ce qui lui ressemble vraiment
+            if choix and _relance:
+                serre = lambda x: _motif_fixe(r"[^a-z0-9]").sub("", x)
+                if not (serre(demande) in serre(voisin)
+                        or difflib.SequenceMatcher(None, serre(demande), serre(voisin)).ratio() >= 0.8):
+                    choix = None
         if choix:
             nom, chemin = choix
             os.startfile(chemin)
@@ -882,14 +1667,38 @@ def _commande_ouvrir(t):
             if connu[0] in ("Spotify", "Deezer"):
                 return f"{connu[0]} n'est pas installé sur ce PC : j'ouvre son site."
             return f"J'ouvre le site {_de(connu[0])}."
+        # 2.17 (objectif 4) : un nom anglais écrit à la française (« spotifaille », « aoutlouk ») : un seul nouvel essai
+        if not _relance:
+            alt = _anglais_entendu(demande)
+            if alt and alt != demande:
+                debut = m.start(2) if m.lastindex and m.lastindex >= 2 else 0
+                r = _commande_ouvrir(t[:debut] + " " + alt, _relance=alt)
+                if r and not str(r).startswith("Je ne trouve pas"):
+                    return r
+        elif _relance:
+            return None                                      # le nouvel essai n'a rien donné : la phrase d'origine conclut
+        # 2.17 (objectif 8) : plusieurs programmes portent ce nom (« python » : Python 3.14, Python 3.15, IDLE…) :
+        # on ne devine jamais, mais on ne dit plus « introuvable » : on les nomme et on demande lequel
+        plusieurs = _candidats_ambigus(demande, {**(_store or {}), **raccourcis})
+        if plusieurs:
+            return _preciser_programme(demande, plusieurs)
+        # 2.17 (objectif 17) : un appareil de la maison ou un véhicule qui n'est pas relié n'est pas un programme
+        # introuvable (« lance la machine à laver », « démarre la voiture ») : la limite est dite (jarvis_limites)
+        if not _motif_fixe(r"\b(application|appli|logiciel|programme|jeu)\b").search(reste):
+            try:
+                limite = __import__("jarvis_limites").commande(t)
+            except Exception:
+                limite = None
+            if limite:
+                return limite
         # ni application, ni site connu : réponse locale (sans appeler Claude) pour « l'application X » ou quand personne d'autre ne peut répondre
-        if 1 <= len(demande.split()) <= 3 and (re.search(r"\b(application|appli|logiciel|programme|jeu)\b", reste)
+        if 1 <= len(demande.split()) <= 3 and (_motif_fixe(r"\b(application|appli|logiciel|programme|jeu)\b").search(reste)
                                               or jarvis_comprendre._sans_aide()):
             # 06/12/2026 (« ouvre mon ENT ») : si ce n'est pas une application, c'est peut-être un site propre à chacun,
             # qui s'apprend une fois (jarvis_sites_perso)
             nom_ = demande.strip()
             try:
-                site = (not re.search(r"\b(application|appli|logiciel|programme|jeu)\b", reste)
+                site = (not _motif_fixe(r"\b(application|appli|logiciel|programme|jeu)\b").search(reste)
                         and __import__("jarvis_sites_perso").peut_etre_un_site(nom_))
             except Exception:
                 site = False
@@ -911,6 +1720,78 @@ _SANS_RACCOURCI = (
 )
 
 
+def _ouvrir_portable(demande):
+    """2.17 (objectif 8) : un logiciel portable (sans installation, donc sans raccourci) rangé dans un dossier prévu pour
+    cela (jarvis_portables). Un seul de ce nom : il est ouvert, dans son dossier. Plusieurs : on demande lequel.
+    Renvoie la phrase à dire, ou None s'il n'y en a pas."""
+    try:
+        import jarvis_portables
+        portables = jarvis_portables.trouver(demande)
+    except Exception:
+        return None
+    if not portables:
+        return None
+    if jarvis_enfant.actif() or jarvis_extras.invite():
+        return "Je ne peux pas ouvrir un logiciel portable avec ce profil."
+    if len(portables) > 1:
+        if len({n for n, _ in portables}) < len(portables):          # même nom dans deux dossiers : on dit où
+            portables = [(f"{n} dans {jarvis_portables.emplacement(c)}", c) for n, c in portables]
+        return _preciser_programme(demande, portables[:5])
+    return _lancer_portable(*portables[0])
+
+
+def _lancer_portable(nom, exe):
+    """Le SEUL chemin de lancement d'un logiciel portable, aussi après un choix entre homonymes. La cible est contrôlée
+    (jarvis_portables.controle : ni réseau, ni lien ou jonction, vrai fichier), puis :
+      - support amovible, logiciel jamais confirmé par ce profil, ou programme remplacé depuis : un « oui » est demandé,
+        et au « oui » le profil ET la cible sont contrôlés de nouveau (même taille, même date, même empreinte) ;
+      - logiciel déjà confirmé par ce profil, inchangé, sur un disque du PC : lancé directement."""
+    import jarvis_portables
+    if jarvis_enfant.actif() or jarvis_extras.invite():
+        return "Je ne peux pas ouvrir un logiciel portable avec ce profil."
+    refus, etat = jarvis_portables.controle(nom, exe)
+    if refus:
+        return refus
+    def identite():
+        import jarvis_profils as profils
+        return _profil_ctx(), profils.auteur_memoire(profils.actif())
+    profil = identite()
+    ou = jarvis_portables.emplacement(exe)
+
+    def lancer(verifie):
+        try:
+            subprocess.Popen([exe], cwd=os.path.dirname(exe), close_fds=True,
+                             creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+        except OSError as erreur:
+            print("Ouverture de", nom, ":", erreur)
+            return f"Je n'ai pas pu ouvrir {nom}, le logiciel portable rangé dans {ou}."
+        jarvis_portables.retenir(profil, exe, verifie)
+        return f"J'ouvre {nom}, un logiciel portable rangé dans {ou}."
+
+    deja = jarvis_portables.connu(profil, exe, etat)
+    if deja == "oui" and not etat.get("amovible"):
+        return lancer(etat)
+
+    def confirmer():
+        if profil != identite() or jarvis_enfant.actif() or jarvis_extras.invite() or _dictee_en_cours():
+            return "La situation a changé. Je n'ouvre rien."
+        refus2, etat2 = jarvis_portables.controle(nom, exe)
+        if refus2:
+            return refus2
+        if not jarvis_portables.meme(etat, etat2):
+            return f"{nom} a changé depuis ma question. Je n'ouvre rien : redemande-le-moi si tu veux toujours l'ouvrir."
+        return lancer(etat2)
+
+    demander_confirmation(confirmer)
+    DERNIER_MODULE["nom"] = "portable_confirmation"
+    if etat.get("amovible"):
+        return f"{nom} est un logiciel portable sur un support amovible, dans {ou}. Je l'ouvre ? Dis oui."
+    if deja == "change":
+        return (f"{nom}, dans {ou}, n'est plus le même programme que la dernière fois que je l'ai ouvert. "
+                "Je l'ouvre quand même ? Dis oui.")
+    return f"J'ai trouvé {nom}, un logiciel portable rangé dans {ou}, que je n'ai jamais ouvert avec ce profil. Je l'ouvre ? Dis oui."
+
+
 def _programme_sans_raccourci(demande):
     """(nom, chemin du programme) pour un programme connu installé sans raccourci, ou None."""
     d = " ".join(str(demande or "").split())
@@ -923,16 +1804,101 @@ def _programme_sans_raccourci(demande):
     return None
 
 
-def _jeu_epic(demande):
-    """14/12/2026 (Drive, PC b66ec1 : « lance Fortnite » introuvable, six fois) : un jeu installé par Epic Games n'a pas
-    toujours de raccourci dans le menu Démarrer. Epic note chaque jeu installé dans une petite fiche ; on le lance par
-    l'adresse que ses propres raccourcis utilisent. Renvoie (nom, adresse) ou None."""
+def _dossier_steam():
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as cle:
+        return winreg.QueryValueEx(cle, "SteamPath")[0]
+
+
+def _cle_titre_jeu(titre):
+    """Conserver les lettres de tous les alphabets et les numéros des éditions."""
+    import unicodedata
+    texte = unicodedata.normalize("NFC", str(titre or "")).casefold()
+    texte = "".join(unicodedata.normalize("NFD", ch)[0]
+                    if unicodedata.name(ch, "").startswith("LATIN ") else ch for ch in texte)
+    return " ".join(re.findall(r"[^\W_]+", texte))
+
+
+def _jeu_steam(titre):
+    candidats = _jeux_steam(titre)
+    return candidats[0] if len(candidats) == 1 else None
+
+
+def _jeux_steam(titre):
+    """Lecture à la demande des bibliothèques locales. Seul un identifiant numérique est lancé."""
+    from pathlib import Path
+    def lire(p):
+        try:
+            with p.open(encoding="utf-8-sig") as f:
+                texte = f.read(1048577)
+                return texte if len(texte) <= 1048576 else ""
+        except (OSError, UnicodeError):
+            return ""
+
+    def local(s):
+        return isinstance(s, str) and _motif_fixe(r"^[A-Za-z]:[\\/]").match(s) and "\0" not in s
+
+    recherche = _cle_titre_jeu(titre)
+
+    try:
+        racine = _dossier_steam()
+    except (OSError, ImportError):
+        return []
+    if not local(racine) or not recherche:
+        return []
+    bases = {Path(racine) / "steamapps"}
+    index = lire(Path(racine) / "steamapps" / "libraryfolders.vdf")
+    for chemin in re.findall(r'(?im)^\s*"path"\s+"([^"]+)"', index):
+        if local(chemin):
+            bases.add(Path(chemin.replace("\\\\", "\\")) / "steamapps")
+    trouves = {}
+    for base in bases:
+        try:
+            fiches = list(base.glob("appmanifest_*.acf"))
+        except OSError:
+            continue
+        for fiche in fiches:
+            champs = {k.lower(): v for k, v in re.findall(
+                r'(?im)^\s*"(appid|name|installdir|stateflags)"\s+"([^"]+)"', lire(fiche))}
+            ident = champs.get("appid", "")
+            dossier = champs.get("installdir", "")
+            if (not _motif_fixe("[1-9][0-9]{0,9}").fullmatch(ident)
+                    or fiche.name.lower() != f"appmanifest_{ident}.acf"
+                    or champs.get("stateflags") != "4" or _cle_titre_jeu(champs.get("name")) != recherche
+                    or not dossier or dossier in (".", "..") or _motif_fixe(r'[\\/:\x00]').search(dossier)
+                    or not (base / "common" / dossier).is_dir()):
+                continue
+            trouves[ident] = (champs["name"], "steam://rungameid/" + ident)
+    return list(trouves.values())
+
+
+def _choix_catalogue_jeu(jeux, demande, exact=False):
+    """Résoudre un nom une seule fois et conserver toutes ses installations."""
+    cle = _cle_titre_jeu(demande)
+    if not cle or not jeux:
+        return []
+    if cle in jeux or exact or len(cle) < 3 or not cle.isascii():
+        return jeux.get(cle, [])
+    # La phonétique ne doit jamais transformer un numéro de jeu en un autre.
+    numeros = re.findall(r"\d+", cle)
+    index = {k: (k, k) for k in jeux if k.isascii() and re.findall(r"\d+", k) == numeros}
+    proche = _apparier(cle, index)
+    return jeux[proche[0]] if proche else []
+
+
+def _jeu_epic(demande, exact=False):
+    candidats = _jeux_epic(demande, exact)
+    return candidats[0] if len(candidats) == 1 else None
+
+
+def _jeux_epic(demande, exact=False):
+    """Jeux installés par Epic, y compris sans raccourci dans le menu Démarrer."""
     dossier = os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "Epic", "EpicGamesLauncher", "Data",
                            "Manifests")
     try:
         fiches = [f for f in os.listdir(dossier) if f.lower().endswith(".item")]
     except OSError:
-        return None
+        return []
     jeux = {}
     for f in fiches[:400]:
         try:
@@ -940,22 +1906,118 @@ def _jeu_epic(demande):
                 d = json.load(fiche)
         except (OSError, ValueError):
             continue
-        if not isinstance(d, dict):
+        if not isinstance(d, dict) or d.get("bIsIncompleteInstall"):
             continue
         nom, appli = str(d.get("DisplayName") or "").strip(), str(d.get("AppName") or "").strip()
         espace, article = str(d.get("CatalogNamespace") or "").strip(), str(d.get("CatalogItemId") or "").strip()
         if not (nom and appli and espace and article) or str(d.get("MainGameAppName") or appli) != appli:
             continue                               # un contenu additionnel : seul le jeu se lance
-        if not all(re.fullmatch(r"[\w.-]+", x) for x in (appli, espace, article)):
+        if not all(_motif_fixe(r"[\w.-]+").fullmatch(x) for x in (appli, espace, article)):
             continue
-        cle = " ".join(re.sub(r"[^a-z0-9]+", " ", _sans_accents(nom).lower()).split())
+        cle = _cle_titre_jeu(nom)
         if cle:
-            jeux.setdefault(cle, (nom, f"com.epicgames.launcher://apps/{espace}%3A{article}%3A{appli}"
-                                       "?action=launch&silent=true"))
-    if not jeux:
+            jeu = (nom, f"com.epicgames.launcher://apps/{espace}%3A{article}%3A{appli}?action=launch&silent=true")
+            choix = jeux.setdefault(cle, [])
+            if jeu not in choix:
+                choix.append(jeu)
+    return _choix_catalogue_jeu(jeux, demande, exact)
+
+
+# 2.17 (objectif 10) : les jeux du client Riot n'ont souvent qu'un raccourci « Riot Client » ; leurs propres raccourcis
+# lancent RiotClientServices.exe --launch-product=<produit> --launch-patchline=live. Le client note chaque jeu installé
+# dans ProgramData\Riot Games\Metadata\<produit>.<ligne>\ ; son chemin est dans RiotClientInstalls.json. Lecture seule.
+_JEUX_RIOT = {"league_of_legends": ("League of Legends", ("league of legends", "lol", "league", "lige of legends")),
+              "valorant": ("Valorant", ("valorant", "valo")),
+              "bacon": ("Legends of Runeterra", ("legends of runeterra", "runeterra")),
+              "lion": ("2XKO", ("2xko", "2 x k o", "two x k o"))}
+
+
+def _jeu_riot(demande, exact=False):
+    """(nom, [programme, arguments]) pour un jeu Riot installé, ou None."""
+    base = os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "Riot Games")
+    try:
+        with open(os.path.join(base, "RiotClientInstalls.json"), encoding="utf-8") as f:
+            installs = json.load(f)
+        client = installs.get("rc_default") or installs.get("rc_live") or ""
+        installes = os.listdir(os.path.join(base, "Metadata"))
+    except (OSError, ValueError, AttributeError):
         return None
-    demande = " ".join(re.sub(r"[^a-z0-9]+", " ", _sans_accents(str(demande or "")).lower()).split())
-    return jeux.get(demande) or (_apparier(demande, jeux) if len(demande) >= 3 else None)
+    if not (client and os.path.isfile(client)):
+        return None
+    d = _cle_titre_jeu(demande)
+    for produit, (nom, noms) in _JEUX_RIOT.items():
+        if d in noms or (not exact and len(d) >= 6 and _apparier(d, {n: n for n in noms})):
+            lignes = [x.split(".", 1)[1] for x in installes if x.lower().startswith(produit + ".")]
+            if len(lignes) == 1 and _motif_fixe(r"[a-zA-Z0-9_-]+").fullmatch(lignes[0]):
+                ligne = lignes[0]
+                return nom, [client, f"--launch-product={produit}", f"--launch-patchline={ligne}"]
+    return None
+
+
+# 2.17 (objectif 10) : jeux Ubisoft Connect et GOG Galaxy installés SANS raccourci (raccourci refusé ou supprimé). Les
+# lanceurs les notent dans le registre (lecture seule) : Ubisoft → Installs\<numéro>\InstallDir (le nom du dossier est
+# celui du jeu ; lancement par uplay://launch/<numéro>/0, comme ses raccourcis) ; GOG → Games\<numéro> (gameName, exe).
+def _lire_registre(chemin):
+    """{sous-clé: {valeur: donnée}} d'une clé HKLM (32 bits), ou {} si elle n'existe pas."""
+    try:
+        import winreg
+        sortie = {}
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, chemin, 0, winreg.KEY_READ | winreg.KEY_WOW64_32KEY) as cle:
+            i = 0
+            while True:
+                try:
+                    nom = winreg.EnumKey(cle, i)
+                except OSError:
+                    break
+                i += 1
+                valeurs = {}
+                try:
+                    with winreg.OpenKey(cle, nom) as sous:
+                        j = 0
+                        while True:
+                            try:
+                                v, d, _ = winreg.EnumValue(sous, j)
+                            except OSError:
+                                break
+                            valeurs[v] = d
+                            j += 1
+                except OSError:
+                    pass
+                sortie[nom] = valeurs
+        return sortie
+    except (OSError, ImportError):
+        return {}
+
+
+def _jeux_registre(demande, client=None):
+    """Conserve les installations distinctes du même titre, quel que soit leur ordre."""
+    jeux = {}
+    def inscrire(cle, jeu):
+        if client and client != jeu[2]:
+            return
+        choix = jeux.setdefault(cle, [])
+        if jeu not in choix:
+            choix.append(jeu)
+
+    for numero, v in _lire_registre(r"SOFTWARE\Ubisoft\Launcher\Installs").items():
+        dossier = str(v.get("InstallDir") or "").rstrip("/\\")
+        if numero.isdigit() and dossier and os.path.isdir(dossier):
+            nom = os.path.basename(dossier.replace("/", "\\"))
+            cle = _cle_titre_jeu(nom)
+            if cle:
+                inscrire(cle, (nom, f"uplay://launch/{numero}/0", "Ubisoft Connect"))
+    for numero, v in _lire_registre(r"SOFTWARE\GOG.com\Games").items():
+        nom, exe = str(v.get("gameName") or "").strip(), str(v.get("exe") or "")
+        if nom and re.fullmatch(r"[A-Za-z]:[\\/].+\.exe", exe, re.I) and os.path.isfile(exe):
+            cle = _cle_titre_jeu(nom)
+            if cle:
+                inscrire(cle, (nom, exe, "GOG Galaxy"))
+    return _choix_catalogue_jeu(jeux, demande, exact=bool(client))
+
+
+def _jeu_lanceurs(demande, client=None):
+    candidats = _jeux_registre(demande, client)
+    return candidats[0] if len(candidats) == 1 else None
 
 
 _raccourcis = None
@@ -994,6 +2056,19 @@ def _applications_store():
     return _store
 
 
+_priorite_audio = None
+
+
+def _ceder_ecoute():
+    """Uniquement pour la préparation en arrière-plan. Même chargé, le PC avance."""
+    if _priorite_audio is None:
+        return
+    for _ in range(4):
+        if not _priorite_audio():
+            break
+        time.sleep(0.1)
+
+
 def preparer_programmes(dossier=None, pause=0.02):
     """2.06 : la première commande après une installation ou une mise à jour attendait environ 2 s de plus, le temps
     que Python prépare les programmes de Jarvis chargés à ce moment-là. Ils sont préparés d'avance, un par un et
@@ -1004,6 +2079,7 @@ def preparer_programmes(dossier=None, pause=0.02):
     vus = 0
     for chemin in sorted(glob.glob(os.path.join(dossier, "jarvis_*.py"))):
         try:
+            _ceder_ecoute()
             compileall.compile_file(chemin, quiet=2)
             vus += 1
         except Exception:
@@ -1018,6 +2094,7 @@ def _prechauffer():
     for etape in (jarvis_web.navigateur_par_defaut, _menu_demarrer, applications_connues, _applications_store,
                   preparer_programmes, _prechauffer_reponses):
         try:
+            _ceder_ecoute()
             etape()
         except Exception as erreur:
             print("Préparation des applications :", type(erreur).__name__, erreur)
@@ -1030,14 +2107,50 @@ def _prechauffer_reponses():
     for nom in ("jarvis_recherche", "jarvis_wikipedia", "jarvis_assistants", "jarvis_rapports_ui", "jarvis_demandes",
                 "jarvis_demandes175", "jarvis_demandes1412", "jarvis_caractere", "jarvis_parole", "jarvis_regles", "jarvis_modules"):
         try:
+            _ceder_ecoute()
             __import__(nom)
         except Exception as erreur:
             print("Préparation des réponses :", nom, type(erreur).__name__)
     try:
+        _ceder_ecoute()
         import jarvis_fenetres
         jarvis_fenetres.contexte()
     except Exception as erreur:
         print("Préparation des réponses : fenêtres", type(erreur).__name__)
+    # 2.17 (objectifs 6 et 17, mesuré le 19/12/2026 avec outils\mesure_premier_appel.py) : même après le démarrage et le
+    # préchauffage ci-dessus, la PREMIÈRE commande locale (« quelle heure est-il », « baisse le son », « ouvre la
+    # calculatrice ») prenait 1,0 à 1,4 s sur un PC rapide (puis 0,01 à 0,07 s) : elle chargeait encore une cinquantaine de
+    # modules du parcours des commandes. Ils sont chargés ici d'avance (import seulement : rien n'est lancé ni ouvert),
+    # un par un avec une courte pause entre deux : l'écoute du micro et le mot d'appel gardent la main (~1,1 s de travail
+    # étalé sur environ 4 s, en arrière-plan, au moins 25 s après le démarrage).
+    for nom in _PRECHAUFFAGE_COMMANDES:
+        if nom in __import__("sys").modules:
+            continue
+        try:
+            _ceder_ecoute()
+            __import__(nom)
+        except Exception as erreur:
+            print("Préparation des commandes :", nom, type(erreur).__name__)
+        time.sleep(0.05)
+
+
+_PRECHAUFFAGE_COMMANDES = (
+    "jarvis_peripheriques", "jarvis_portables",
+    "jarvis_maison",      # 2.17 : chargé par l'aiguillage dès la première commande de son ou d'appareil (sinon 0,1 à 0,2 s de plus)
+    "jarvis_actualites", "jarvis_agenda_ui", "jarvis_alertes", "jarvis_annonces", "jarvis_appareils", "jarvis_audio_choix",
+    "jarvis_boutons", "jarvis_box", "jarvis_chat", "jarvis_cle_api", "jarvis_coffre", "jarvis_complements",
+    "jarvis_contexte", "jarvis_decisions", "jarvis_demandes0412", "jarvis_demandes185", "jarvis_demandes207",
+    "jarvis_departements", "jarvis_disque", "jarvis_documents", "jarvis_dossier_rapports", "jarvis_faits",
+    "jarvis_guide_ia", "jarvis_ia_locale", "jarvis_imprimante3d", "jarvis_initiative", "jarvis_intentions", "jarvis_jeux",
+    "jarvis_liste_dictee", "jarvis_logiciels", "jarvis_mails_ui", "jarvis_manque", "jarvis_mission", "jarvis_mode_jeu",
+    "jarvis_multi", "jarvis_musique", "jarvis_musique_locale", "jarvis_nature", "jarvis_nombres_ecrits", "jarvis_obsidian",
+    "jarvis_permissions", "jarvis_pilotage_windows", "jarvis_protection_adulte", "jarvis_panne",   # 2.17
+    "jarvis_petites_reponses", "jarvis_placement", "jarvis_profils_navigateur", "jarvis_premiers_pas", "jarvis_proche", "jarvis_recherche_locale",
+    "jarvis_recherche_web", "jarvis_reprise", "jarvis_routines", "jarvis_routines_prog", "jarvis_sante_pc",
+    "jarvis_sites_perso", "jarvis_soutien", "jarvis_telegram", "jarvis_telegram_ui", "jarvis_veille", "jarvis_vouvoyer",
+    "jarvis_wifi",
+    # 2.17 : modules ajoutés le 19/12 et consultés dès la première commande locale (sinon « baisse le son » les chargeait)
+    "jarvis_actions_bureau", "jarvis_associations", "jarvis_limites", "jarvis_navigateur_voix", "jarvis_sortie_audio")
 
 
 def precharger_applications(delai=25):
@@ -1055,6 +2168,8 @@ def _application_windows(demande):
     liste = _applications_store()
     if demande in liste:
         return liste[demande]
+    if _candidats_ambigus(demande, liste):
+        return None
     if len(demande) >= 4:
         proches = difflib.get_close_matches(demande, list(liste), 1, cutoff=0.85)
         if proches:
@@ -1166,6 +2281,7 @@ def _ouvrir_navigateur(cible, nom):
 
 # ----- Éteindre, redémarrer, mettre en veille : toujours après confirmation -----
 
+_dernier_sujet_confirmation = object()
 _attente = None      # (action, moment limite) quand Jarvis attend un « oui »
 
 
@@ -1194,8 +2310,8 @@ def _corbeille():
 def _commande_corbeille(t):
     # 07/12/2026 : « supprime les fichiers de la corbeille » partait à l'IA (toujours avec un « oui » avant de vider)
     if not re.search(r"\b(?:vide|vider|vides|nettoie|nettoyer|efface|effacer|vidange|supprime|supprimer|enl[èe]ve|"
-                     r"enlever|jette|jeter)\b.*\bcorbeille\b", t) or re.search(r"\b(?:restaure|r[ée]cup[èe]re|remets)\b", t) \
-            or re.search(r"\b(?:à|a|dans) la corbeille\b", t):     # « jette ce fichier à la corbeille » : pas la vider
+                     r"enlever|jette|jeter)\b.*\bcorbeille\b", t) or _motif_fixe(r"\b(?:restaure|r[ée]cup[èe]re|remets)\b").search(t) \
+            or _motif_fixe(r"\b(?:à|a|dans) la corbeille\b").search(t):     # « jette ce fichier à la corbeille » : pas la vider
         return None
     etat = _corbeille()
     if etat is None:
@@ -1224,32 +2340,47 @@ def _commande_alimentation(t):
             return _executer_alimentation(action)
         if _OUI_DEBUT.match(t):              # « oui, mais... », « oui... non », une question : dans le doute, rien
             return "Dans le doute, je ne fais rien. Redemande-le-moi, puis réponds juste oui."
-        if re.match(r"\W*(non|annule|laisse|surtout pas|pas maintenant|plus tard)\b", t):
+        # Une nouvelle commande ciblée décline la recherche proposée.
+        # Laisser ensuite le gestionnaire de la cible vérifier et exécuter la demande.
+        if getattr(action, "recherche_google", False) and re.fullmatch(
+                r"\W*annule\s+(?:(?:le|la|les|mon|ma|mes)\s+|l['’])[^,;!?]+[.!]?", t):
+            return None
+        if _motif_fixe(r"\W*(non|annule|laisse|surtout pas|pas maintenant|plus tard)\b").match(t):
             if action == "maj":
                 return "D'accord. Quand tu voudras, dis-moi : Jarvis, mets-toi à jour."
             return "D'accord, j'annule."
     _attente = None
-    if re.search(r"\b(annule|arrête|stoppe)\b.*\b(extinction|arrêt|redémarrage)\b", t):
+    if _motif_fixe(r"\b(annule|arrête|stoppe)\b.*\b(extinction|arrêt|redémarrage)\b").search(t):
         resultat = subprocess.run(["shutdown", "/a"], capture_output=True, creationflags=SANS_FENETRE)
         return "L'extinction est annulée." if resultat.returncode == 0 else "Aucune extinction n'était prévue."
-    machine = r".*\b(pc|ordinateur|ordi)\b"
+    # (2.17, corpus E : « tu peux éteindre la machine » ; jamais « la machine à laver / à café », et toujours une question)
+    machine = r".*\b(pc|ordinateur|ordi|(?<=la )machine(?!\s+(?:à|a|de|du|d')\b))\b"
     # (« éteins » est parfois entendu « et tel » ou « estelle » : la confirmation évite toute erreur)
     if re.search(r"(\b(éteins|éteindre|éteint|éteigne|eteins|eteindre|estelle)\b|^\W*et tel\b)" + machine, t):
         action, question = "eteindre", "éteindre l'ordinateur"
     elif re.search(r"\b(redémar\w*|redemar\w*|relance\w*)\b" + machine, t):
         action, question = "redemarrer", "redémarrer l'ordinateur"
-    elif re.search(r"\b(mets|mettre|passe|passer)\b" + machine + r".*\ben veille\b", t) \
-            or re.search(r"\ben veille\b" + machine, t):
+    elif re.search(r"\b(mets|mettre|passe|passer)\b" + machine + r".*\ben (?:mode )?veille\b", t) \
+            or re.search(r"\ben (?:mode )?veille\b" + machine, t) \
+            or re.search(r"^\W*(?:jarvis\W+)?(?:endors|endort|endormir|endormez)\b" + machine + r"\W*$", t):   # 2.17 (corpus D)
         action, question = "veille", "mettre l'ordinateur en veille"
     else:
         return None
+    # Une explication ou un récit ne doit jamais armer la confirmation suivante.
+    if _motif_fixe(r"\b(?:pas|jamais|sans|[ée]vite|ne veux plus|n['’]ai plus envie)\b").search(t):
+        return "D'accord, je ne fais rien."
+    if _motif_fixe(r"\b(?:comment|explique\w*|proc[ée]dure|marche [àa] suivre|quelles? [ée]tapes?|tutoriel)\b").search(t):
+        choix = {"eteindre": "Arrêter", "redemarrer": "Redémarrer", "veille": "Mettre en veille"}[action]
+        return f"Dans le menu Démarrer de Windows, ouvre le menu d'alimentation puis choisis « {choix} ». Je n'ai rien lancé."
+    if _motif_fixe(r"\b(?:pensais|croyais|allais|allait|avais|hier|pourquoi|si tu|quand tu)\b").search(t):
+        return "Je n'ai lancé aucune action sur l'ordinateur."
     _attente = (action, time.time() + DELAI_CONFIRMATION)
     return f"Tu veux vraiment {question} ? Dis oui pour confirmer."
 
 
 def _commande_verrouiller(t):
     # Toujours après un « oui » : un mot mal entendu ne doit pas fermer la session de quelqu'un
-    if re.search(r"\bverrouille\w*\b.*\b(pc|ordinateur|ordi|session|écran)\b", t):
+    if _motif_fixe(r"\bverrouille\w*\b.*\b(pc|ordinateur|ordi|session|écran)\b").search(t):
         def verrouiller():
             minuteur = threading.Timer(3, ctypes.windll.user32.LockWorkStation)
             minuteur.daemon = True
@@ -1263,15 +2394,20 @@ def _commande_verrouiller(t):
 # ---------- Routines ----------
 
 def _rappels_du_jour(decalage=0):
-    jour = time.localtime(time.time() + 86400 * decalage).tm_yday
-    return sorted((r for r in _lire_rappels() if time.localtime(r["quand"]).tm_yday == jour),
+    if jarvis_extras.invite():
+        return []
+    # Le bonsoir, le bonjour et le résumé partagent le même périmètre et le même jour civil.
+    jour = datetime.date.fromtimestamp(time.time()) + datetime.timedelta(days=decalage)
+    personne = _pour_qui()
+    return sorted((r for r in _lire_rappels() if r.get("pour") in (None, personne)
+                   and datetime.date.fromtimestamp(r["quand"]) == jour),
                   key=lambda r: r["quand"])
 
 
 def _commande_routine(t):
     global _attente
-    if re.match(r"\W*(?:jarvis\W+)?(bonjour|bonsoir|salut)\b(?! (à|a) )", t) \
-            and len(re.sub(r"^\W*jarvis\W+", "", t).split()) <= 3:
+    if _motif_fixe(r"\W*(?:jarvis\W+)?(bonjour|bonsoir|salut)\b(?! (à|a) )").match(t) \
+            and len(_motif_fixe(r"^\W*jarvis\W+").sub("", t).split()) <= 3:
         enfant = jarvis_famille.enfant_actif()
         h = time.localtime().tm_hour
         phrases = [("Bonsoir" if h >= 18 else "Bonjour") + f"{jarvis_config.SALUT}.", _date(), _heure()]
@@ -1290,7 +2426,7 @@ def _commande_routine(t):
                 details.append(f"à {_heure_parlee(q.tm_hour, q.tm_min)}, {r['message']}")
             phrases.append(f"Tu as {len(rappels)} rappel{'s' if len(rappels) > 1 else ''} aujourd'hui : "
                            + " ".join(details))
-        else:
+        elif not jarvis_extras.invite():
             phrases.append("Tu n'as aucun rappel aujourd'hui.")
         try:
             evenements = jarvis_foyer.evenements_du_jour()
@@ -1317,7 +2453,7 @@ def _commande_routine(t):
             except Exception as erreur:
                 print("Musique du matin :", erreur)
         return " ".join(phrases)
-    if re.match(r"\W*(?:jarvis\W+)?bonne nuit\b", t) and not jarvis_famille.enfant_actif():   # enfant : c'est le coucher
+    if _motif_fixe(r"\W*(?:jarvis\W+)?bonne nuit\b").match(t) and not jarvis_famille.enfant_actif():   # enfant : c'est le coucher
         demain = _rappels_du_jour(1)
         info = ""
         if demain:
@@ -1332,7 +2468,7 @@ def _commande_routine(t):
 
 
 def _commande_dictee(t, brut):
-    if re.match(r"\W*(appuie sur|tape|fais) entrée\W*$", t) or re.match(r"\W*(valide|envoie)\W*$", t):
+    if _motif_fixe(r"\W*(appuie sur|tape|fais) entrée\W*$").match(t) or _motif_fixe(r"\W*(valide|envoie)\W*$").match(t):
         _touche(0x0D)
         return "Je l'ai lancé, mais je ne peux pas le confirmer."
     # « tap » : c'est ainsi que « tape » est parfois entendu
@@ -1378,29 +2514,148 @@ def _video_de_musique(demande, titre):
     return bool(mots) and all(m in n(titre) for m in mots) and bool(_MARQUES_MUSIQUE.search(titre or ""))
 
 
-def _youtube(recherche):
-    """Première vidéo trouvée pour cette recherche : (identifiant, titre), ou None."""
+def _fiches_youtube(page):
+    """Chaque titre, chaîne et identifiant provient du même objet, jamais du voisin."""
+    decodeur = json.JSONDecoder()
+    for indice, m in enumerate(re.finditer(r'"videoRenderer"\s*:\s*(?=\{)', page)):
+        if indice >= 60:
+            break
+        try:
+            fiche, _ = decodeur.raw_decode(page, m.end())
+        except (ValueError, RecursionError):
+            continue
+        ident = fiche.get("videoId")
+        if not isinstance(ident, str) or not _motif_fixe(r"[a-zA-Z0-9_-]{11}").fullmatch(ident):
+            continue
+        def lire(champ):
+            obj = fiche.get(champ)
+            if not isinstance(obj, dict):
+                return "", ""
+            runs = obj.get("runs")
+            if not isinstance(runs, list):
+                texte = obj.get("simpleText")
+                return (texte.strip() if isinstance(texte, str) else ""), ""
+            morceaux, canal = [], ""
+            for bloc in runs:
+                if not isinstance(bloc, dict) or not isinstance(bloc.get("text"), str):
+                    return "", ""
+                morceaux.append(bloc["text"])
+                nav = bloc.get("navigationEndpoint")
+                dest = nav.get("browseEndpoint") if isinstance(nav, dict) else None
+                if isinstance(dest, dict) and isinstance(dest.get("browseId"), str):
+                    canal = dest["browseId"]
+            return "".join(morceaux).strip(), canal
+
+        titre, _ = lire("title")
+        if not titre:
+            continue
+        auteur, canal = "", ""
+        for champ in ("ownerText", "longBylineText", "shortBylineText"):
+            auteur, canal = lire(champ)
+            if auteur:
+                break
+        yield ident, titre, auteur, canal
+
+
+def _selection_youtube(recherche, page, auteur_demande=False, au_choix=False, morceau=False):
+    """Une mention de l'auteur dans le titre n'est pas une preuve de provenance."""
+    def cle(t):
+        import unicodedata
+        lettres = unicodedata.normalize("NFD", t.casefold())
+        return "".join(c for c in lettres if c.isalnum())
+
+    voulu = cle(recherche)
+    if not voulu:
+        return None
+    # Séparer les mentions de l'artiste du titre. Un titre qui cite un
+    # créateur ne suffit pas à lui attribuer la publication.
+    chanson = re.fullmatch(r"(.+?)\s+(?:de\s+|d['’])(.+)", recherche, re.I) if morceau else None
+    choix = {}
+    for ident, titre, auteur, canal in _fiches_youtube(page):
+        if recherche == MUSIQUE_PAR_DEFAUT:
+            return ident, titre
+        if auteur_demande:
+            if cle(auteur) != voulu:
+                continue
+            # Nom identique sur deux chaînes : ne pas se fier à leur ordre.
+            if not _motif_fixe(r"UC[a-zA-Z0-9_-]{22}").fullmatch(canal):
+                return None
+            choix.setdefault(canal if au_choix else ident, (ident, titre))
+        elif chanson:
+            titre_voulu, artiste = map(cle, chanson.groups())
+            if not artiste or not titre_voulu or cle(auteur) != artiste:
+                continue
+            if not _motif_fixe(r"UC[a-zA-Z0-9_-]{22}").fullmatch(canal):
+                return None
+            nettoye = re.sub(r"\s*[\[(](?:official audio|official video|clip officiel|audio officiel)[\])]\s*$", "", titre, flags=re.I)
+            if cle(nettoye) in (titre_voulu, artiste + titre_voulu, titre_voulu + artiste):
+                choix[ident] = (ident, titre)
+        elif cle(titre) == voulu:
+            choix[ident] = (ident, titre)
+        elif cle(auteur) == voulu and _video_de_musique(recherche, titre):
+            if not _motif_fixe(r"UC[a-zA-Z0-9_-]{22}").fullmatch(canal):
+                return None
+            choix.setdefault(canal, (ident, titre))
+    return next(iter(choix.values())) if len(choix) == 1 else None
+
+
+def _page_youtube(recherche):
+    """Page de résultats, de taille bornée, sans lancer la lecture."""
     url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote(recherche)
     requete = urllib.request.Request(url, headers={
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                       "(KHTML, like Gecko) Chrome/130.0 Safari/537.36",
         "Accept-Language": "fr-FR,fr;q=0.9", "Cookie": "SOCS=CAI; CONSENT=YES+1"})
     with urllib.request.urlopen(requete, timeout=8) as reponse:
-        page = reponse.read().decode("utf-8", "replace")
-    m = re.search(r'"videoRenderer":\{"videoId":"([\w-]{11})".*?"title":\{"runs":\[\{"text":"(.*?)"\}', page, re.S)
+        page = reponse.read(8 * 1024 * 1024 + 1)
+    if len(page) > 8 * 1024 * 1024:
+        return None
+    return page.decode("utf-8", "replace")
+
+
+def _youtube(recherche, auteur_demande=False, au_choix=False, morceau=False):
+    page = _page_youtube(recherche)
+    if page:
+        return _selection_youtube(recherche, page, auteur_demande, au_choix, morceau)
+
+
+def _publication_recente(t):
+    """La pertinence d'une recherche YouTube n'indique pas la chronologie."""
+    debut = _motif_fixe(r"^sur you ?tube[, ]+").match(t)
+    fin = _motif_fixe(r"\s+sur you ?tube[.?!]*$").search(t)
+    if bool(debut) == bool(fin):
+        return None
+    ordre = t[debut.end():] if debut else t[:fin.start()]
+    m = re.fullmatch(r"(?:mets|lance|ouvre|affiche|montre|joue)(?:[- ]moi)? la "
+                     r"(?:derni[èe]re vid[ée]o|vid[ée]o la plus r[ée]cente) (?:de |d['’])"
+                     r"(?:la cha[îi]ne )?([\w@.-]+(?: [\w.-]+){0,6})[?!]?", ordre)
     if not m:
         return None
+    if jarvis_enfant.actif() or jarvis_extras.invite():
+        return "Je ne peux pas consulter cette chaîne avec ce profil."
+    auteur = m[1].strip(" .")
+    if not auteur or _motif_fixe(r"\b(?:pas|non|annule|puis|ensuite|et|sauf|plutôt)\b").search(auteur):
+        return "Quelle chaîne souhaites-tu consulter ?"
+    import jarvis_permissions
+    session = jarvis_permissions.session_historique()
     try:
-        titre = json.loads('"' + m.group(2) + '"')
-    except ValueError:
-        titre = m.group(2)
-    return m.group(1), titre
+        page = _page_youtube(auteur)
+        canaux = {canal for _,_,nom,canal in _fiches_youtube(page or "")
+                  if nom.casefold().strip() == auteur.casefold()}
+        if len(canaux) != 1 or not _motif_fixe(r"UC[a-zA-Z0-9_-]{22}").fullmatch(next(iter(canaux)) or ""):
+            return "Je ne reconnais pas une chaîne unique. Quel est son nom exact ?"
+        if session != jarvis_permissions.session_historique() or jarvis_enfant.actif() or jarvis_extras.invite():
+            return "Le profil a changé, je n'ouvre rien."
+        jarvis_web.ouvrir_devant("https://www.youtube.com/channel/" + next(iter(canaux)) + "/videos")
+    except (OSError,ValueError,TypeError):
+        return "Je n'ai pas pu consulter cette chaîne."
+    return "J'ouvre les vidéos de la chaîne. Je ne peux pas vérifier laquelle est la dernière."
 
 
 def _commande_musique(t):
     # Une phrase qui parle de la télé (ou de l'Apple TV) ne lance jamais de musique sur le PC : mal entendue
     # (« mais france de sur la télé »), elle ouvrait une vidéo YouTube au hasard dans Chrome.
-    if re.search(r"\b(?:télé|tele|télévision|television|tv|téloche|cha[îi]ne|player|freebox|apple)\b", t):
+    if _motif_fixe(r"\b(?:télé|tele|télévision|television|tv|téloche|cha[îi]ne|player|freebox|apple)\b").search(t):
         return None
     # Mode enfant : jamais le YouTube ordinaire. Une vidéo ou une musique passe par YouTube Kids.
     if jarvis_enfant.actif() and re.match(r"\W*(mets|mets-moi|met|mettre|mais|mes|joue|joue-moi|jouer|lance|passe|"
@@ -1411,51 +2666,210 @@ def _commande_musique(t):
         if re.search(r"\b(premi[eè]re?|deuxi[eè]me|troisi[eè]me|quatri[eè]me|cinqui[eè]me|\d+(?:e|ème|eme|ère|ere)|derni[eè]re)\s+"
                      r"(vidéo|video)\b", t):
             return "Je ne vois pas la liste des vidéos. Mets la page de YouTube Kids devant, puis redis-moi quelle vidéo."
-        if re.search(r"\b(vidéo|video|musique|chanson|youtube|dessin animé|clip)\b", t):
+        if _motif_fixe(r"\b(vidéo|video|musique|chanson|youtube|dessin animé|clip)\b").search(t):
             return "Dis-moi quelle vidéo tu veux, par exemple : mets une vidéo de dinosaures."
         # « mets la Reine des neiges » : un titre, cherché sur YouTube Kids
         # (une phrase mal entendue, « mets menpoie là-t-il que je restais », n'est pas un titre : trop longue,
         #  ou avec des mots de phrase comme « je », « que », « hein »)
-        if re.match(r"\W*(mets|mets-moi|joue|joue-moi)\s+(?!à |a |en |au |aux |sur |dans |ça |le pc|l'ordi)\S+\s+\S+", t) \
+        if _motif_fixe(r"\W*(mets|mets-moi|joue|joue-moi)\s+(?!à |a |en |au |aux |sur |dans |ça |le pc|l'ordi)\S+\s+\S+").match(t) \
                 and not re.search(_PAS_UN_TITRE, t) and len(t.split()) <= 7 \
-                and not re.search(r"\b(?:je|j'|tu|il|elle|on|que|qu'|hein|est-ce|pourquoi|comment|quoi|là-t-il)\b|,", t):
-            titre = re.sub(r"^\W*(mets-moi|mets|joue-moi|joue)\s+", "", t)
-            titre = re.sub(r"^(?:la |le |les |l'|un |une |des )", "", titre).strip(" .!?")
+                and not _motif_fixe(r"\b(?:je|j'|tu|il|elle|on|que|qu'|hein|est-ce|pourquoi|comment|quoi|là-t-il)\b|,").search(t):
+            titre = _motif_fixe(r"^\W*(mets-moi|mets|joue-moi|joue)\s+").sub("", t)
+            titre = _motif_fixe(r"^(?:la |le |les |l'|un |une |des )").sub("", titre).strip(" .!?")
             return jarvis_enfant.commande_web("mets une vidéo de " + titre)
         return None
     return _commande_musique_adulte(t)
 
 
+# 2.17 (objectif 11) : un titre sur un service vidéo (« lance la série Lucifer sur Netflix », « regarde Stranger Things sur
+# Netflix », « cherche Inception sur Prime Video ») ne faisait rien, ouvrait une recherche Google, ou proposait YouTube.
+# On ouvre la recherche de CE service (comme pour Spotify et Deezer), sans prétendre lancer la vidéo.
+_SERVICE_VIDEO = re.compile(
+    r"^\W*(?:jarvis\W+)?(?:mets-moi|mets|met|mettre|lance-moi|lance|lancer|passe-moi|passe|regarde|regarder|ouvre|cherche|"
+    r"chercher|recherche|trouve|trouve-moi)\s+(.+?)\s+(?:sur|avec|dans)\s+"
+    r"(netflix|prime video|amazon prime(?: video)?|disney(?: plus|\+)?)\W*$")
+_ADRESSES_VIDEO = {"netflix": ("Netflix", "https://www.netflix.com/search?q="),
+                   "disney": ("Disney+", "https://www.disneyplus.com/search?q="),
+                   "prime": ("Prime Video", "https://www.primevideo.com/search/?phrase="),
+                   "amazon": ("Prime Video", "https://www.primevideo.com/search/?phrase=")}
+
+
+# 2.17 (objectifs 2/9) : « montre-moi des images de chats », « cherche des photos de la tour Eiffel » : des images d'un
+# SUJET quelconque (pas « mes photos ») → la recherche d'images du navigateur. Avant : rien, ou une recherche de FICHIERS
+# « chats » dans les dossiers personnels. « Mes photos », « la photo de mon dossier » restent aux fichiers du PC.
+_IMAGES_WEB = re.compile(
+    r"^\W*(?:jarvis\W+)?(?:(?:est-ce que )?(?:tu peux |tu pourrais |peux-tu |pourrais-tu |je veux que tu |j'aimerais que tu )"
+    r"(?:me |m')?)?"
+    r"(?:montre|montre-moi|montrez-moi|affiche|affiche-moi|cherche|cherche-moi|trouve|trouve-moi|recherche|"
+    r"montrer|afficher|chercher|trouver|rechercher)\s+"
+    r"(?:des |une |un |quelques |plein d'|de belles |des belles |de jolies |des jolies )"
+    r"(?:images?|photos?|dessins?|illustrations?|fonds? d'écran|wallpapers?)\s+(?:de |d'|du |des |avec |sur )(?P<sujet>.+?)"
+    r"(?:\s+sur (?:internet|google|le web|le net))?\W*$")
+
+
+def _commande_images_web(t):
+    m = _IMAGES_WEB.match(t)
+    if not m:
+        return None
+    sujet = m.group("sujet").strip(" .,!?")
+    if not sujet or len(sujet.split()) > 8 or _motif_fixe(r"\b(?:mon|ma|mes|notre|nos)\b").search(sujet):
+        return None                            # « des photos de mon voyage » : les fichiers du PC
+    if jarvis_enfant.actif():
+        return None                            # mode enfant : les règles du mode enfant s'appliquent
+    jarvis_web.ouvrir_devant("https://www.google.com/search?tbm=isch&safe=active&q=" + urllib.parse.quote(sujet))
+    return f"J'ouvre des images de {sujet} sur Google."
+
+
+def _commande_service_video(t):
+    if jarvis_enfant.actif():                  # mode enfant : jamais (comme le YouTube ordinaire)
+        return None
+    m = _SERVICE_VIDEO.match(t)
+    if not m:
+        return None
+    quoi = re.sub(r"^(?:la série |la serie |le film |l'épisode |l'episode |le documentaire |le dessin animé |les |la |le |"
+                  r"l'|un |une |des )", "", m.group(1)).strip(" .,!?")
+    if not quoi or len(quoi.split()) > 8 or quoi in ("moi", "ça", "ca"):
+        return None
+    if re.fullmatch(r"(?:n'importe (?:quel|quelle) )?(?:film|s[ée]rie|documentaire|dessin anim[ée])",quoi):
+        service = m[2]
+        if getattr(_PROFONDEUR,"n",0)==1:
+            _derniere_locale["video_a_preciser"] = (_profil_ctx(),time.monotonic(),service)
+        return f"Quel titre ou quel genre veux-tu rechercher sur {service} ?"
+    return _recherche_media(t, m, quoi, "video")
+
+
+_ADRESSES_AUDIO = {"spotify": ("Spotify", "https://open.spotify.com/search/"),
+                   "deezer": ("Deezer", "https://www.deezer.com/search/")}
+_DESTINATIONS_MEDIA = {
+    "video": {"netflix": "netflix", "disney": "disney", "disney+": "disney", "disney plus": "disney",
+              "prime video": "prime", "amazon prime": "amazon", "amazon prime video": "amazon"},
+    "audio": {nom: nom for nom in _ADRESSES_AUDIO},
+}
+
+
+_NOMS_MEDIA = "|".join(re.escape(n) for f in _DESTINATIONS_MEDIA.values() for n in f)
+_SERVICE_D_ABORD = re.compile(
+    r"^(?:jarvis[ ,]+)?(?:ouvre|lance|ouvrir)(?:[- ]moi)? (?:l'application |le site )?"
+    r"(?P<service>" + _NOMS_MEDIA + r")\s*(?:,|\bet\b|\bpuis\b|\bensuite\b)\s*"
+    r"(?:que tu )?(?:me )?(?:" + jarvis_web._VERBE_RECHERCHE + r"|joue|lance)(?:[- ]moi)? "
+    r"(?P<objet>.+)$")
+
+
+# La destination est une contrainte de la demande, indépendante de l'ordre des mots.
+_LIEU_MEDIA = re.compile(r"(?<!\S)(?:sur|dans|avec) (?:le site |l'application )?"
+                         r"(?P<service>" + _NOMS_MEDIA + r")(?=$|[\s,])")
+_ACTION_MEDIA = re.compile(
+    r"^(?:jarvis[ ,]+)?(?:(?:tu peux|peux[- ]tu|pourrais[- ]tu|vous pouvez|pouvez[- ]vous|"
+    r"je (?:veux|voudrais|souhaite|aimerais) (?:que tu )?|j'aimerais (?:que tu )?)\s*)?"
+    r"(?:me )?(?:cherche[rsz]?|recherche[rsz]?|trouve[rsz]?|mets?|mettre|mettes|joue[rsz]?|lance[rsz]?)"
+    r"(?:[- ]moi)?\s+(?P<objet>.+)")
+
+
+def _catalogues_destinations():
+    """Lire les noms des outils déjà configurés uniquement en cas de correction explicite."""
+    import jarvis_profils_navigateur as nav
+    navigateurs = {n for noms, _ in nav.CHROMIUM.values() for n in noms}
+    navigateurs.update(nav.FIREFOX_NOMS)
+    return dict(_DESTINATIONS_MEDIA, jeu=_CLIENT_DIT, navigateur=navigateurs)
+
+
+def _service_d_abord(phrase):
+    """Associer l'objet à son service puis repasser par le circuit normal de la demande simple."""
+    texte = phrase.lower().replace("’", "'").strip(" .!?")
+    m = _SERVICE_D_ABORD.fullmatch(texte)
+    if m:
+        service, objet = m["service"], m["objet"]
+        # Ouverture explicite sans titre : ne pas la transformer en reprise de session.
+        if service in _ADRESSES_AUDIO and _motif_fixe(r"(?:de la |la |une )?musique").fullmatch(objet):
+            return "ouvre " + service
+    else:
+        lieux = list(_LIEU_MEDIA.finditer(texte))
+        if len(lieux) != 1:
+            return None
+        lieu = lieux[0]
+        service = lieu["service"]
+        avant, apres = texte[:lieu.start()].rstrip(" ,"), texte[lieu.end():].lstrip(" ,")
+        if avant and apres and _ACTION_MEDIA.fullmatch(avant):
+            return None  # ne pas intégrer une suite ou une restriction dans le titre
+        action = _ACTION_MEDIA.fullmatch(" ".join(part for part in (avant,apres) if part))
+        if not action:
+            return None
+        objet = action["objet"]
+        if objet in ("moi","ça","ca","cela","ceci","la","le","les","en","rien","quelque chose"):
+            return None
+    if re.search(r"\b(?:veille|ordinateur|pc|mode|volume|son|luminosité|minuteur|alarme|réveil|rappel|pause|télé|tv|écran|"
+                 r"annule|non|pas|plutôt|finalement|sinon|puis|ensuite|sauf|surtout|sur|dans|avec)\b"
+                 r"|[,;]|\bet\b|\b(?:" + _NOMS_MEDIA + r")\b", objet):
+        return None
+    return f"mets {objet} sur {service}"
+
+
+def _recherche_media(texte, correspondance, titre, famille):
+    """Ne mémoriser qu'une recherche effectivement transmise au navigateur."""
+    cle = _DESTINATIONS_MEDIA[famille][correspondance.group(2)]
+    nom, adresse = (_ADRESSES_VIDEO if famille == "video" else _ADRESSES_AUDIO)[cle]
+    # 2.17 (objectif 11) : « mets la même chose sur Deezer » sans demande précédente : on ne cherche pas ces mots-là
+    if _motif_fixe(r"(?i)(?:(?:la |le |les )?m[êe]mes?(?: chose| titre| chanson| musique| vid[ée]o| artiste)?|pareil|[çc]a|cela)").fullmatch(titre.strip()):
+        return f"La même chose que quoi ? Je n'ai pas de demande précédente à reprendre : dis-moi le titre ou l'artiste à chercher sur {nom}."
+    try:
+        jarvis_web.ouvrir_devant(adresse + urllib.parse.quote(titre, safe=""))
+    except OSError:
+        return f"Je n'ai pas réussi à ouvrir la recherche sur {nom}."
+    if getattr(_PROFONDEUR, "n", 0) == 1:
+        _PROFONDEUR.media = (famille, texte[:correspondance.start(2)])
+    suite = "choisissez-le pour le lancer" if famille == "video" else "lancez le morceau qui vous plaît"
+    return f"J'ouvre la recherche de « {titre} » sur {nom} : {suite}."
+
+
+def _changer_service(phrase, precedent, age, profil, contexte):
+    """Changer uniquement la destination. Le circuit normal réévalue toute la commande."""
+    p = contexte._n(phrase)
+    refus = _motif_fixe(r"(?:(?:non|mais|surtout|finalement) )?(?:pas|jamais|plus) (?:sur|avec|dans) (.+)").fullmatch(p)
+    if refus and any(refus[1] in d for d in _DESTINATIONS_MEDIA.values()):
+        return ("reponse", "D'accord, je ne lance pas cette recherche.")
+    m = _motif_fixe(r"(?:(?:et|non|mais) )?(?:plutot )?(?:sur|avec|dans) (.+?)(?: s'il (?:te|vous) plait)?").fullmatch(p)
+    if not m:
+        return None
+    cible = m.group(1)
+    if not any(cible in d for d in _DESTINATIONS_MEDIA.values()):
+        return None
+    if jarvis_enfant.actif() or jarvis_extras.invite():
+        return ("reponse", "Je ne reprends pas de recherche avec ce profil.")
+    if precedent and 0 <= age <= contexte.DUREE_REPETITION and profil == contexte.profil_actuel():
+        famille, prefixe = precedent
+        if cible in _DESTINATIONS_MEDIA[famille]:
+            return ("commande", prefixe + cible)
+    return ("reponse", "Que veux-tu chercher sur ce service ?")
+
+
 def _commande_musique_adulte(t):
     # « je lance la musique ... » : « Jarvis, lance » mal entendu (rapport du 30/11/2026)
-    t = re.sub(r"^\W*(?:jarvis\W+)?je\s+(lance|mets|joue)\b", r"\1", t)
-    if re.fullmatch(r"\W*(?:jarvis\W+)?(?:lance|lancer|mets|ouvre|démarre)\s+(?:le site\s+|l'application\s+|l'appli\s+|l'app\s+|le logiciel\s+)?youtube\W*", t):
+    t = _motif_fixe(r"^\W*(?:jarvis\W+)?je\s+(lance|mets|joue)\b").sub(r"\1", t)
+    if _motif_fixe(r"\W*(?:jarvis\W+)?(?:lance|lancer|mets|ouvre|démarre)\s+(?:le site\s+|l'application\s+|l'appli\s+|l'app\s+|le logiciel\s+)?youtube\W*").fullmatch(t):
         return None                              # « lance YouTube » : on ouvre YouTube (plus bas), sans musique
     # « mets » est souvent entendu « mais », « mes » ou « les » : on le rétablit quand la
     # phrase parle clairement de musique (« mais de la musique », « mais 50 Cent sur YouTube »).
     # 07/12/2026 : pas quand la phrase est une question ou une phrase de conversation (« mais moi je vais comment
     # pour regarder la vidéo » lançait une chanson).
-    if re.match(r"\W*(mais|mes|mai|m'est|les)\b", t) and re.search(_MOTS_MUSIQUE, t) \
+    if _motif_fixe(r"\W*(mais|mes|mai|m'est|les)\b").match(t) and re.search(_MOTS_MUSIQUE, t) \
             and len(t.split()) <= 10 and not re.search(_PHRASE_PARLEE, t):
-        t = re.sub(r"^\W*(mais|mes|mai|m'est|les)\b", "mets", t)
-    if not re.match(r"\W*(mets|mets-moi|met|mettre|joue|joue-moi|jouer|lance|passe|passe-moi)\b", t):
+        t = _motif_fixe(r"^\W*(mais|mes|mai|m'est|les)\b").sub("mets", t)
+    # 2.17 (corpus E) : « envoie un peu de musique », « envoie la musique » (familier) partaient à l'IA
+    t = _motif_fixe(r"^(\W*(?:jarvis\W+)?)(?:envoie|envoies|balance)(?=(?:-moi| moi)?\s+(?:un peu de |de la |la |du )?musique(?:\s+(?:stp|s'il te plaît|jarvis))?\W*$)").sub(              r"\1mets", t)
+    if not _motif_fixe(r"\W*(mets|mets-moi|met|mettre|joue|joue-moi|jouer|lance|passe|passe-moi)\b").match(t):
         return None
     # 08/12/2026 : la reconnaissance vocale écrit souvent « mets moi » sans trait d'union
-    t = re.sub(r"^(\W*)(mets|joue|passe)\s+moi\b", r"\1\2-moi", t)
+    t = _motif_fixe(r"^(\W*)(mets|joue|passe)\s+moi\b").sub(r"\1\2-moi", t)
     # 09/12/2026 (Drive, PC d8365c : « Lance moi sur YouTube Damien 16 Château de Brume » refusé) : « lance-moi »
-    t = re.sub(r"^(\W*)lance[- ]moi\b", r"\1lance", t)
+    t = _motif_fixe(r"^(\W*)lance[- ]moi\b").sub(r"\1lance", t)
     # 12/12/2026 (Drive) : « lance AC/DC sur Deezer », « mets Daft Punk sur Spotify » : la recherche sur ce service
     service = re.match(r"\W*(?:mets-moi|mets|met|mettre|joue-moi|joue|jouer|lance|passe-moi|passe)\s+(.+?)\s+"
                        r"(?:sur|avec|dans)\s+(deezer|spotify)\W*$", t)
     if service:
-        quoi = re.sub(r"^(?:la musique |la chanson |le morceau |l'album |la playlist |du |de la |des |de |d')", "",
+        quoi = _motif_fixe(r"^(?:la musique |la chanson |le morceau |l'album |la playlist |du |de la |des |de |d')").sub("",
                       service.group(1)).strip(" .,!?")
         if quoi:
-            if service.group(2) == "deezer":
-                jarvis_web.ouvrir_devant("https://www.deezer.com/search/" + urllib.parse.quote(quoi))
-                return f"J'ouvre la recherche de « {quoi} » sur Deezer : lancez le morceau qui vous plaît."
-            jarvis_web.ouvrir_devant("https://open.spotify.com/search/" + urllib.parse.quote(quoi))
-            return f"J'ouvre la recherche de « {quoi} » sur Spotify : lancez le morceau qui vous plaît."
+            return _recherche_media(t, service, quoi, "audio")
     # 07/12/2026 : « mets les infos », « mets les impôts », « mets tout en standby », « mets les couleurs de Vice City »
     # ne sont pas de la musique (vidéos lancées au hasard, vues dans les conversations).
     if re.search(_PAS_DE_MUSIQUE, t) and not re.search(_MOTS_MUSIQUE_SURS, t):
@@ -1466,24 +2880,24 @@ def _commande_musique_adulte(t):
         return None
     # Avec un mot comme « musique » ou « chanson », ou bien « mets » / « joue » suivi d'un titre.
     # (Minuteur, volume, pause, veille... sont reconnus avant d'arriver ici.)
-    simple = re.match(r"\W*(mets|mets-moi|joue|joue-moi)\s+(?!à |a |en |au |aux |sur |dans |ça |le pc|l'ordi)\S+\s+\S+", t)
+    simple = _motif_fixe(r"\W*(mets|mets-moi|joue|joue-moi)\s+(?!à |a |en |au |aux |sur |dans |ça |le pc|l'ordi)\S+\s+\S+").match(t)
     # « mets l'application en grand écran » n'est pas un titre de chanson : ces demandes vont à Claude
     if simple and re.search(_PAS_UN_TITRE, t):
         simple = None
     if not (re.search(_MOTS_MUSIQUE, t)
-            or re.match(r"\W*joue\b", t) or simple):
+            or _motif_fixe(r"\W*joue\b").match(t) or simple):
         return None
     # 07/12/2026 : Jarvis n'agit que s'il a compris. « mets » + des mots sans rien qui parle de musique
     # (« mets la phonétique ») : il demande avant de lancer quoi que ce soit ; une phrase de conversation
     # ou mal entendue (« je », « que », « comment »...) n'est jamais prise pour un titre.
-    if not re.search(_MOTS_MUSIQUE, t) and not re.match(r"\W*joue\b", t):
+    if not re.search(_MOTS_MUSIQUE, t) and not _motif_fixe(r"\W*joue\b").match(t):
         if re.search(_PHRASE_PARLEE, t) or len(t.split()) > 7:
             return None
-        titre = re.sub(r"^\W*(mets-moi|mets|met|mettre)\s+", "", t).strip(" .,!?")
-        titre_sans = re.sub(r"^(?:la |le |les |l'|un |une |des |du |de la |de )", "", titre).strip()
+        titre = _motif_fixe(r"^\W*(mets-moi|mets|met|mettre)\s+").sub("", t).strip(" .,!?")
+        titre_sans = _motif_fixe(r"^(?:la |le |les |l'|un |une |des |du |de la |de )").sub("", titre).strip()
         if not titre_sans:
             return None
-        # Ce que YouTube trouve décide : si la première vidéo est clairement un morceau de musique qui porte ces
+        # Si la sélection est sans ambiguïté et que la vidéo est clairement un morceau de musique qui porte ces
         # mots (« mets daft punk » -> « Daft Punk - Get Lucky (Official Audio) »), Jarvis est sûr et la lance ;
         # sinon (« mets les impôts » -> une vidéo pour le CE2), il demande avant.
         try:
@@ -1496,33 +2910,43 @@ def _commande_musique_adulte(t):
             return f"Je lance {video[1]}."
         demander_confirmation(lambda: _commande_musique_adulte("mets la musique " + titre_sans))
         return f"Tu veux que je cherche « {titre_sans} » sur YouTube ? Dis oui."
-    recherche = re.sub(r"^\W*(mets-moi|mets|met|mettre|joue-moi|joue|jouer|lance|passe-moi|passe)\b", " ", t)
-    recherche = re.sub(r"\b(sur youtube|youtube|s'il te plaît|stp)\b", " ", recherche)
-    for _ in range(2):                           # « une vidéo de recettes » -> « recettes »
-        recherche = re.sub(r"^\s*(moi\s+)?(de la musique|la musique|une musique|la chanson|une chanson|le morceau|"
-                           r"un morceau|le titre|le clip|la vidéo|une vidéo|la video|une video|l'album|la playlist|du|de la|des|de l'|de|un peu de)\b",
-                           " ", recherche)
+    recherche = _motif_fixe(r"^\W*(mets-moi|mets|met|mettre|joue-moi|joue|jouer|lance|passe-moi|passe)\b").sub(" ", t)
+    recherche = _motif_fixe(r"\b(sur youtube|youtube|s'il te plaît|stp)\b").sub(" ", recherche)
+    # Extraire le nom avant le nettoyage générique, qui retirerait un
+    # article du pseudonyme (« La ... ») ou conserverait le d' de liaison.
+    createur = _motif_fixe(r"\s*(?:une?|la|le)\s+(?:vid[ée]o|clip)\s+(?:de\s+|d['’])(.+?)\s*").fullmatch(recherche)
+    if createur:
+        recherche = createur[1]
+    else:
+        for _ in range(2):                           # « une vidéo de recettes » -> « recettes »
+            recherche = re.sub(r"^\s*(moi\s+)?(de la musique|la musique|une musique|la chanson|une chanson|le morceau|"
+                               r"un morceau|le titre|le clip|la vidéo|une vidéo|la video|une video|l'album|la playlist|du|de la|des|de l'|de|un peu de)\b",
+                               " ", recherche)
     recherche = " ".join(recherche.split()).strip(" .,!?")
     # « ..., c'est le générique de Dragon Ball Super, le remake » : on cherche le générique, pas toute la phrase
-    generique = re.search(r"\bg[ée]n[ée]riques?\s+(?:de |du |des |d'|de l')?(?:la |le |l'|les )?([^,.;!?]{3,60})", t)
+    generique = _motif_fixe(r"\bg[ée]n[ée]riques?\s+(?:de |du |des |d'|de l')?(?:la |le |l'|les )?([^,.;!?]{3,60})").search(t)
     if generique:
         recherche = "générique " + generique.group(1).strip()
     if recherche in ("musique", "musiques", "de musique", "les musiques"):
         recherche = ""
     # 08/12/2026 (bilan des conversations) : « mets la vidéo » sans dire laquelle lançait « musique du moment » :
     # Jarvis demande laquelle au lieu de lancer n'importe quoi.
-    if not recherche and re.search(r"\b(?:vid[ée]os?|clips?|film)\b", t) and not re.search(r"\bmusiques?\b", t):
+    if not recherche and _motif_fixe(r"\b(?:vid[ée]os?|clips?|film)\b").search(t) and not _motif_fixe(r"\bmusiques?\b").search(t):
         return "Quelle vidéo veux-tu ? Par exemple : mets une vidéo de recettes de crêpes."
     precise = bool(recherche)
     try:
-        video = _youtube(recherche or MUSIQUE_PAR_DEFAUT)
+        auteur_demande = bool(createur)
+        au_choix = bool(_motif_fixe(r"\b(?:une vid[ée]o|un clip)\b").search(t))
+        morceau = bool(_motif_fixe(r"\b(?:chanson|morceau|titre|clip)\b").search(t))
+        video = _youtube(recherche or MUSIQUE_PAR_DEFAUT, auteur_demande=auteur_demande,
+                         au_choix=au_choix, morceau=morceau)
     except Exception as erreur:
         print("YouTube :", erreur)
         video = None
     if video is None:
         jarvis_web.ouvrir_devant("https://www.youtube.com/results?search_query="
                      + urllib.parse.quote(recherche or MUSIQUE_PAR_DEFAUT))
-        return "Je n'ai pas pu lancer la lecture directement, je t'ouvre la recherche sur YouTube."
+        return "Je n'ai pas pu identifier une vidéo avec certitude. Je t'ouvre les résultats sur YouTube."
     jarvis_web.ouvrir_devant("https://www.youtube.com/watch?v=" + video[0])
     return f"Je lance {video[1]}." if precise else "Je lance de la musique."
 
@@ -1543,8 +2967,19 @@ def _commande_memoire(brut):
     if resultat is None:
         return None
     action, texte = resultat
+    if action == "rappel":                       # 2.17 : « rappelle-toi de lancer la machine à 10 heures » est un rappel
+        phrase = _propre("rappelle-moi " + texte)
+        reponse = _commande_rappel(phrase) or _commande_minuteur(phrase, None)
+        if reponse:
+            return reponse
+        resultat = jarvis_memoire.commande(brut, deja_rappel=True)
+        if resultat is None:
+            return None
+        action, texte = resultat
     if action == "confirmer_effacement":
         _attente = ("effacer_memoire", time.time() + DELAI_CONFIRMATION)
+    elif action == "confirmer_gouts":            # 2.17 (objectif 14) : retenir / oublier des préférences sur « oui »
+        _attente = (jarvis_memoire.confirmer_gouts, time.time() + DELAI_CONFIRMATION)
     elif action == "confirmer_effacement_conversations":
         _attente = (lambda: "C'est fait, j'ai effacé le souvenir de nos conversations." if jarvis_memoire.effacer_conversations()
                     else "Je n'ai pas pu l'effacer : le fichier de ma mémoire est inaccessible sur ce PC.",
@@ -1555,13 +2990,60 @@ def _commande_memoire(brut):
 # ---------- État du PC et notes ----------
 
 
+def _memoriser_ajout(type_, cible):
+    if getattr(_PROFONDEUR, "n", 0):
+        cle = "ajout_ecrit"
+        _derniere_locale[cle] = (None if cle in _derniere_locale else
+                                 (_profil_ctx(), time.monotonic(), type_, cible))
+
+
+_RETRAIT_ECRIT = re.compile(
+    r"^(?:jarvis[ ,]+)?(?:(?:en fait|finalement|non)[ ,]+)*(?:enl[èe]ve|retire|supprime|efface)"
+    r"[- ](?:le|la|ça|ca|ceci|cela)(?: s'il te pla[iî]t)?[ .!]*$", re.I)
+
+
+def _suite_ajout_ecrit(ajout, textes):
+    profil, debut, type_, cible = ajout
+    if (profil != _profil_ctx() or not 0 <= time.monotonic()-debut <= 30
+            or not textes or not all(t and _RETRAIT_ECRIT.fullmatch(t.replace("’", "'").strip()) for t in textes)):
+        return None
+    if type_ == "liste":
+        import jarvis_pratique
+        return jarvis_pratique.retirer_dernier_article(cible)
+    if type_ == "note":
+        import jarvis_notes
+        with jarvis_notes.VERROU:
+            if cible != _empreinte_note():
+                return "Les notes ont changé. Je n'ai rien supprimé."
+            return jarvis_notes.commande_supprimer("supprime ma dernière note", FICHIER_NOTES, demander_confirmation)
+
+
+def _empreinte_note():
+    import jarvis_notes, hashlib
+    lu = jarvis_notes._lire(FICHIER_NOTES)
+    if lu and lu[2]:
+        return FICHIER_NOTES, hashlib.sha256(lu[0]).digest()
+
+
 def _commande_notes(t, brut):
+    import jarvis_notes
+    suppression = jarvis_notes.commande_supprimer(t, FICHIER_NOTES, demander_confirmation)
+    if suppression:
+        return suppression
     if re.search(_LIRE_NOTES, t):
+        if _motif_fixe(r"\b(?:ne|pas|jamais|sans|si|aucune?|rien)\b").search(t):
+            return "Je ne lis aucune note."
+        import jarvis_permissions
+        session = jarvis_permissions.session_historique()
+        if not session:
+            return "Je ne peux pas lire les notes avec ce profil."
         try:
             with open(FICHIER_NOTES, encoding="utf-8") as f:
                 notes = [ligne.split(" : ", 1)[-1].strip() for ligne in f if ligne.strip()]
         except OSError:
             notes = []
+        if session != jarvis_permissions.session_historique():
+            return "Le profil a changé, je ne lis aucune note."
         if not notes:
             return "Tu n'as aucune note."
         dernieres = notes[-5:]
@@ -1576,8 +3058,12 @@ def _commande_notes(t, brut):
     if re.match(r"\W*notes\s+(?:de|du|des)\s+(?:patch|mises?\s+[àa]\s+jour|version|la mise|la version|maj)\b", brut.strip(), re.I):
         return None
     contenu = m.group(1).strip()
-    with open(FICHIER_NOTES, "a", encoding="utf-8") as f:
-        f.write(time.strftime("%d/%m/%Y %H:%M") + " : " + contenu + "\n")
+    with jarvis_notes.VERROU:
+        with open(FICHIER_NOTES, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%d/%m/%Y %H:%M") + " : " + contenu + "\n")
+        cible = _empreinte_note()
+        if cible and len(contenu.splitlines()) == 1:
+            _memoriser_ajout("note", cible)
     return "C'est noté."
 
 
@@ -1595,7 +3081,7 @@ def sans_whisper(texte_vosk):
         return True
     if MODE_LEGER and len(t.split()) <= 9 and _COMMANDES_LEGER.search(t) and not deux_demandes(t):
         return True
-    if re.match(r"\W*(?:jarvis\W+)?(bonjour|bonsoir|salut|bonne nuit)(?:\W+jarvis)?\W*$", t):
+    if _motif_fixe(r"\W*(?:jarvis\W+)?(bonjour|bonsoir|salut|bonne nuit)(?:\W+jarvis)?\W*$").match(t):
         return True
     if deux_demandes(t):
         return False
@@ -1603,11 +3089,11 @@ def sans_whisper(texte_vosk):
         return True
     if jarvis_pratique.rapide(t) or jarvis_web.rapide(t) or jarvis_reglages.rapide(t):
         return True
-    if re.search(r"\b(cherche|recherche|puis)\b", t):
+    if _motif_fixe(r"\b(cherche|recherche|puis)\b").search(t):
         return False
-    if re.search(r"\b(éteins|redémarre|en veille|capture d'écran|annule l'extinction)\b", t):
+    if _motif_fixe(r"\b(éteins|redémarre|en veille|capture d'écran|annule l'extinction)\b").search(t):
         return True
-    if re.search(r"\b(ferme|quitte)\b", t):
+    if _motif_fixe(r"\b(ferme|quitte)\b").search(t):
         return (any(re.search(rf"\b(?:{motif})\b", t) for motif, _, _ in A_FERMER)
                 or _fenetre_claire(t, jarvis_fenetres.SEUIL_FERMER))
     # Fenêtres : si le nom entendu désigne bien une fenêtre ouverte, inutile de réécouter
@@ -1619,19 +3105,19 @@ def sans_whisper(texte_vosk):
                                                  jarvis_fenetres._DEVANT)):
             return _fenetre_claire(t, jarvis_fenetres.SEUIL)
     # « un minuteur de dix minutes » : une durée et rien d'autre à comprendre
-    if re.search(r"\bminuteur (de |d'|pour )?.*\b(secondes?|minutes?|heures?|quart d'heure|demi[- ]heure)\W*$", t) \
+    if _motif_fixe(r"\bminuteur (de |d'|pour )?.*\b(secondes?|minutes?|heures?|quart d'heure|demi[- ]heure)\W*$").search(t) \
             and _duree(t):
         return True
     if re.search(r"\b(quelle heure|quel jour|quelle date|point du jour|nouvelle conversation|"
-                 r"oublie tout|répète|verrouille)\b", t) and not re.search(r"\b(à|au|aux|en)\s+\w", t):
+                 r"oublie tout|répète|verrouille)\b", t) and not _motif_fixe(r"\b(à|au|aux|en)\s+\w").search(t):
         return True
-    if re.search(r"\b(son|volume|sourdine)\b", t):
+    if _motif_fixe(r"\b(son|volume|sourdine)\b").search(t):
         return True
     if re.search(_ETAT_PC, t) or re.search(_LIRE_NOTES, t):
         return True
-    if re.search(r"\b(météo|quel temps)\b", t) and not re.search(r"\b(à|au|aux|sur|et)\s+\w", t):
+    if _motif_fixe(r"\b(météo|quel temps)\b").search(t) and not _motif_fixe(r"\b(à|au|aux|sur|et)\s+\w").search(t):
         return True
-    if re.search(r"\b(ouvre|lance)\b", t) and not re.search(r"\b(et|puis|pour|avec|sur|dans)\b", t):
+    if _motif_fixe(r"\b(ouvre|lance)\b").search(t) and not _motif_fixe(r"\b(et|puis|pour|avec|sur|dans)\b").search(t):
         return any(re.search(rf"\b(?:{motif})\b", t) for motif, _, _ in APPLICATIONS)
     return False
 
@@ -1693,7 +3179,7 @@ def _suite_dictee_createur(textes):
     global _attente
     _attente = None
     brut = next((x for x in textes if x and x.strip()), "")
-    propre = re.sub(r"^\W*jarvis\W+", "", _propre(brut))
+    propre = _motif_fixe(r"^\W*jarvis\W+").sub("", _propre(brut))
     if len(propre.split()) <= 5 and _ANNULE_DICTEE.search(propre.strip(" ,.!")):     # « non laisse tomber », « annule », « rien finalement »
         return "D'accord, je n'envoie rien."
     # 09/12/2026 (PC cf24f0 : le message reçu était « envoie un message à ton créateur ») : la commande répétée n'est
@@ -1716,6 +3202,15 @@ def _commande_message_createur(t, brut):
         suite = re.search(r"(?i)(?:" + _CREATEUR + r")\s*(?:pour lui dire\s+|pour dire\s+|que\s+|qu'|:|,)\s*(.+)$", brut)
     if suite and len(suite.group(1).split()) >= 3:      # « dis à ton créateur que la météo ne marche plus »
         return _envoyer_au_createur(suite.group(1))
+    if _motif_fixe(r"\b(?:rapports?|bilans?)\b").search(t):     # 2.17 (test vocal) : un RAPPORT à envoyer n'est pas un message à dicter
+        try:
+            import jarvis_complements
+            sans = re.sub(r"\s+(?:à|a|au)\s+(?:" + _CREATEUR + r")\W*$", "", t)
+            reponse = jarvis_complements.peut_rapport(sans) or jarvis_complements.rapport(sans)
+            if reponse:
+                return reponse
+        except Exception as erreur:
+            print("Rapport demandé :", type(erreur).__name__)
     _attente = ("message_createur", time.time() + DELAI_DICTEE)
     return "Oui, je t'écoute."
 
@@ -1736,6 +3231,9 @@ def _refaire_corrige(corrige, annoncer=None):
     """P3 : « non, douze » juste après une commande. Minuteur : il est remplacé (jamais deux minuteurs), seulement
     pour une nouvelle durée. Volume, côté de l'écran... : la commande corrigée est refaite (sans risque de doublon)."""
     if re.search(r"\b(?:minuteurs?|rappelle|rappels?|pr[ée]viens|compte [àa] rebours|r[ée]veille|alarmes?)\b", corrige, re.I):
+        # 2.17 (objectif 3) : le dernier ajout était un RAPPEL (« … à 18 h ») : on le remplace, jamais le minuteur
+        if _dernier_rappel_recent() and _dernier_ajout["pose"] >= _dernier_minuteur.get("pose", 0):
+            return _corriger_rappel(corrige, annoncer)
         duree = None
         for m in re.finditer(r"\d+(?:[.,]\d+)?\s*(?:minutes?|mn|min|secondes?|sec|heures?|h)\b", corrige, re.I):
             duree = m.group(0)
@@ -1786,11 +3284,44 @@ du svp déjà deja exactement maintenant ce matin soir ici bien sais tu-sais est
 semaine donne donne-moi précisément precisement exacte vous pouvez pourriez-vous rappelle-moi sommes-on""".split())
 
 
+def _question_heure_locale(t):
+    if _motif_fixe(r"\bquelle heure\b|^\W*(?:jarvis\W+)?(?:dis|donne|rappelle)[- ]moi l'heure\b|\bl'heure qu'il est\b").search(t) \
+            and not _motif_fixe(r"\b(à|au|aux|en)\s+\w").search(t) \
+            and not _motif_fixe(r"\b(?:sera|serait)\b.*\bdans\b|\bdans\b.*\b(?:sera|serait)\b").search(t):   # 2.17 : « quelle heure il sera dans trois heures » (jarvis_eventail)
+        return _heure()
+    if _motif_fixe(r"(?:^|\s)(?:et )?(?:quelle heure est[- ]il|il est quelle heure)\W*$").search(t) and len(t.split()) <= 25:
+        return _heure()                    # « maintenant tu es connecté à Gemini, quelle heure est-il » : la fin compte
+    # 2.17 (après le corpus C) : « t'as l'heure ? », « vous avez l'heure », « tu aurais l'heure » (formule familière)
+    # (2.17, corpus E : « t'aurais l'heure par hasard », « tu pourrais me dire l'heure » : formules réunies)
+    _poli = r"(?:\s+(?:s'il (?:te|vous) pla[iî]t|stp|svp|jarvis|par hasard|maintenant|exacte|svp jarvis))*\W*"
+    if re.fullmatch(r"\W*(?:jarvis\W+)?(?:est-ce que )?(?:t'as|tu as|tu aurais|t'aurais|vous avez|vous auriez|"
+                    r"as-tu|avez-vous|aurais-tu|auriez-vous)\s+l'heure" + _poli, t):
+        return _heure()
+    # 2.17 (corpus D) : « tu me donnes l'heure (s'il te plaît) », « l'heure s'il te plaît », « l'heure ? »
+    if re.fullmatch(r"\W*(?:jarvis\W+)?(?:(?:est-ce que )?(?:tu me donnes|tu peux me donner|tu pourrais me donner|"
+                    r"vous me donnez|pouvez-vous me donner|pourriez-vous me donner|vous pourriez me donner|"
+                    r"tu me dis|tu peux me dire|tu pourrais me dire|pourrais-tu me dire|peux-tu me dire|"
+                    r"vous pouvez me dire|vous pourriez me dire|pouvez-vous me dire|pourriez-vous me dire)\s+)?l'heure"
+                    + _poli, t):
+        return _heure()
+
+
+def relecture_sans_action(phrase):
+    """Une fin de demande isolée ne donne jamais accès aux outils d'action."""
+    t = _propre(phrase)
+    heure = _question_heure_locale(t)
+    if heure:
+        return heure
+    if _motif_fixe(r"\b(quel jour|quelle date|on est le combien|nous sommes le combien)\b").search(t) and _question_date_seule(t):
+        return _date()
+    return jarvis_local.calendrier(t)
+
+
 def _question_date_seule(t):
     mots = re.findall(r"[\w'-]+", t.lower().replace("’", "'"))
     nom = set(str(getattr(jarvis_config, "NOM", "") or "").lower().split())
     reste = [m for m in mots if m not in _MOTS_DATE_SEULE and m not in nom
-             and not re.fullmatch(r"(?:qu'|c'|d'|l')?(?:est|on|il)", m)]
+             and not _motif_fixe(r"(?:qu'|c'|d'|l')?(?:est|on|il)").fullmatch(m)]
     return not reste
 
 
@@ -1803,23 +3334,102 @@ def _jour_retenu(t):
         sujet = re.sub(r"\b(?:quel jour|quelle date|quelle heure|à quelle heure|a quelle heure|quand|c'est|est-ce que|"
                        r"est-ce qu'|j'ai|on a|il a|elle a|tu as|nous avons|la|le|les|de|du|des|est|a lieu|jarvis)\b",
                        " ", t.lower().replace("’", "'"))
-        if not re.search(r"\w{4,}", sujet):
+        if not _motif_fixe(r"\w{4,}").search(sujet):
             return None
         trouves = jarvis_memoire.sur(sujet)
         if not trouves:
             return None
-        return "D'après ce que j'ai retenu : " + " ; ".join(trouves[-3:]) + "."
+        return "D'après ce que j'ai retenu : " + " ; ".join(jarvis_memoire.a_dire(trouves[-3:])) + "."
     except Exception as erreur:
         print("Mémoire (jour retenu) :", erreur)
         return None
 
 
+def _demande_directe(t):
+    """Lever les formes de politesse sur une action explicite, garder les compléments."""
+    s = re.sub(r"^jarvis[ ,]+", "", t.lower().replace("’", "'")).strip(" .!?")
+    if re.search(r"\b(?:pas|jamais|sans|sauf|ni|interdit|annule|comment|pourquoi|si)\b", s):
+        return t
+    s = re.sub(r"^(?:non[, ]+)?(?:je (?:veux|voudrais) que tu |(?:est-ce que )?(?:tu (?:peux|pourrais)|peux-tu|pourrais-tu) (?:me |m')?)", "", s)
+    s = re.sub(r"[, ]+s'il (?:te|vous) pla[iî]t$", "", s)
+    m = re.fullmatch(r"(?:mets?|mettre|mettez)(?:-moi)? (?:en route|en marche) (.+)", s)
+    if m:
+        cible = m[1]
+        if re.fullmatch(r"(?:(?:la|ma) )?(?:play ?station|ps) ?(?:5|cinq)",cible):
+            return "allume "+cible
+        if re.fullmatch(r"(?:mon |le )?(?:navigateur|google chrome|chrome|firefox|edge|brave|opera|vivaldi|safari)",cible):
+            return "ouvre "+cible
+    return t
+
+
 def commande_instantanee(textes, annoncer=None):
     """Comme _commande_instantanee, avec le suivi de la conversation : « et demain ? » juste après la date ou la
     météo devient la demande complète (voir jarvis_comprendre.suivi)."""
+    # Une seule relance, consommée aussi si la nouvelle phrase est refusée ou dictée.
+    video_a_preciser = None
+    precedent_nav = None
+    precedent_media = None
+    precision = None
+    if getattr(_PROFONDEUR, "n", 0) == 0:
+        global _dernier_sujet_confirmation
+        if not textes or not all(_oui_franc(_propre(t)) for t in textes if t):
+            _dernier_sujet_confirmation = object()
+        ecrit = _derniere_locale.pop("ajout_ecrit", None)
+        ajout = _derniere_locale.pop("ajout_annulable", None)
+        _PROFONDEUR.annulable = None
+        if (ajout and ajout[0] == _profil_ctx() and textes
+                and all(b and _ANNULER_DERNIER.fullmatch(_propre(b)) for b in textes)):
+            _PROFONDEUR.annulable = ajout[1]
+        rappel_attendu = _derniere_locale.pop("rappel_attendu", None)
+        piece_attendue = _derniere_locale.pop("piece_maison", None)
+        _PROFONDEUR.piece_maison = None
+        precision = _derniere_locale.pop("precision_valeur", None)
+        _PROFONDEUR.programmes = _derniere_locale.pop("programmes", None)
+        video_a_preciser = _derniere_locale.pop("video_a_preciser", None)
+        precedent_media = _derniere_locale.pop("media", None)
+        precedent_nav = _derniere_locale.pop("navigateur", None)
+        contexte_nav = _derniere_locale.pop("contexte_nav", {})
+        _PROFONDEUR.contexte_nav = {}
+        _PROFONDEUR.media = None
     if dictee_createur_en_attente():             # « Oui, je t'écoute. » : cette phrase est le message
         return _suite_dictee_createur(textes)
+    if (getattr(_PROFONDEUR, "n", 0) == 0 and ecrit and not confirmation_en_attente()
+            and not _dictee_en_cours()):
+        retrait = _suite_ajout_ecrit(ecrit, textes)
+        if retrait:
+            DERNIER_MODULE["nom"] = "suite_note" if ecrit[2] == "note" else "suite_liste"
+            return _habiller(retrait)
+    if (getattr(_PROFONDEUR, "n", 0) == 0 and rappel_attendu and not precision
+            and not confirmation_en_attente() and not _dictee_en_cours()):
+        complete = _preciser_rappel(rappel_attendu, textes)
+        if complete is False:
+            return _habiller("Je n’ai rien enregistré. Peux-tu redonner le rappel en entier ?")
+        if complete:
+            textes = [complete]
+    if (precision and not confirmation_en_attente() and not _dictee_en_cours()
+            and precision[0] == _profil_ctx() and 0 <= time.monotonic() - precision[1] <= 20):
+        import jarvis_reprise
+        complete = jarvis_reprise.completer_valeur(precision[2], textes)
+        if complete:
+            textes = [complete]  # repasse par les contrôles et les outils habituels
+    if not _dictee_en_cours():                   # 2.17 (obj. 16) : avant toute couche (réécritures, raccourcis appris…)
+        try:
+            import jarvis_protection_adulte
+            refus_ = next((r for r in (jarvis_protection_adulte.refus(b) for b in textes if b) if r), None)
+            if refus_:
+                DERNIER_MODULE["nom"] = "protection_adulte"
+                return _habiller(refus_)
+        except Exception as erreur:
+            print("Protection (2.17) :", type(erreur).__name__, erreur)
     if getattr(_PROFONDEUR, "n", 0) == 0 and not _dictee_en_cours():
+        if (piece_attendue and not confirmation_en_attente()
+                and piece_attendue[0] == _profil_ctx() and 0 <= time.monotonic() - piece_attendue[1] <= 20):
+            import jarvis_maison
+            resultat_piece = jarvis_maison.completer_piece(piece_attendue[2], textes)
+            if resultat_piece:
+                _derniere_locale.update(texte="", quand=0.0)
+                DERNIER_MODULE["nom"] = "maison"
+                return _habiller(resultat_piece)
         try:                                     # 2.14 : le soutien volontaire (jarvis_soutien) : demandes directes,
             import jarvis_soutien                # refus ponctuel ou permanent, questions sur le créateur ou la gratuité
             avant = _attente
@@ -1845,16 +3455,49 @@ def commande_instantanee(textes, annoncer=None):
         try:                                     # 2.14 point 3 : « encore deux », « éteins-la », « et à Marseille ? »
             import jarvis_contexte               # (réécrit la suite en demande complète, qui suit tout le circuit normal)
             quand = _derniere_locale.get("quand") or 0.0
+            precedent = _derniere_locale.get("texte") or ""
+            meme = (_derniere_locale.get("profil") == jarvis_contexte.profil_actuel()
+                    and 0 <= time.time()-quand <= 30)
+            if textes and all(x and _demande_directe(x)==_demande_directe(textes[0]) for x in textes):
+                demande = _demande_directe(textes[0])
+                if demande != textes[0]:
+                    textes = [demande]
+                actuel = _propre(demande).strip(" .?!")
+                if video_a_preciser and meme and video_a_preciser[0]==_profil_ctx() and 0<=time.monotonic()-video_a_preciser[1]<25:
+                    genre = re.fullmatch(r"(?:(?:un |une |du |de la |plut[oô]t )?(?:film (?:de |d')?)?)"
+                                         r"(com[ée]die|science[- ]fiction|action|horreur|aventure|drame|fantastique|thriller|policier|animation|romance|documentaire)",actuel)
+                    if genre:
+                        textes = [f"cherche {genre[1]} sur {video_a_preciser[2]}"]
+                if meme and re.search(r"\b(?:mises? [aà] jour|windows update)\b",precedent,re.I):
+                    correction = re.fullmatch(r"(?:non[ ,]+)?(?:je (?:ne )?parle pas de toi mais de |je parle de |celles? de |pour |de )?windows",actuel)
+                    relance = re.fullmatch(r"(?:lance|relance|effectue|fais)(?: la recherche de| les?| une recherche de) mises? [aà] jour",actuel)
+                    if correction or (relance and "windows" in precedent.lower()):
+                        textes = ["ouvre Windows Update"]
             sujet = jarvis_comprendre._sujet
             suite = jarvis_contexte.reecrire(
                 next((b for b in textes if b), ""), _derniere_locale.get("texte"),
                 (time.time() - quand) if quand else None, _derniere_locale.get("profil") or "",
                 jarvis_contexte.profil_actuel(),
                 sujet.get("nom") == "meteo" and time.time() - sujet.get("quand", 0.0) <= jarvis_comprendre.DUREE_SUIVI
-                and sujet.get("profil", "") == jarvis_comprendre._profil_en_cours())
+                and sujet.get("profil", "") == jarvis_comprendre._profil_en_cours(),
+                jour_meteo=str(sujet.get("jour") or ""))
+            if not suite and precedent_nav and _derniere_locale.get("texte") == precedent_nav:
+                import jarvis_profils_navigateur
+                suite = jarvis_profils_navigateur.suite_profil(
+                    next((b for b in textes if b), ""), precedent_nav, time.time() - quand,
+                    _derniere_locale.get("profil") == jarvis_contexte.profil_actuel(), contexte_nav)
+            if not suite:
+                suite = _changer_service(next((b for b in textes if b), ""), precedent_media,
+                                          time.time() - quand if quand and _derniere_locale.get("texte") else -1,
+                                          _derniere_locale.get("profil"), jarvis_contexte)
+            if not suite:
+                manque = jarvis_contexte.precision_manquante(next((b for b in textes if b), ""))
+                if manque:
+                    suite = ("reponse", manque)
             if suite and suite[0] == "reponse":
                 DERNIER_MODULE["nom"] = "contexte"
-                return _habiller(suite[1])
+                refus = jarvis_apprentissage.refus_immediat(next((b for b in textes if b), ""))
+                return _habiller(suite[1] + refus)
             if suite:
                 textes = [suite[1]]
         except Exception as erreur:
@@ -1874,11 +3517,47 @@ def commande_instantanee(textes, annoncer=None):
             try:
                 import jarvis_multi
                 phrase = next((b for b in textes if b), "")
+                # Qualifier la demande avant de découper son contenu en actions.
+                import jarvis_nature
+                enonce = jarvis_nature.enonce_sans_ordre(phrase)
+                if enonce:
+                    DERNIER_MODULE["nom"] = "enonce"
+                    return _habiller(enonce)
+                humour = jarvis_nature.humour_cible(phrase)
+                if humour or jarvis_nature.demande_avis(phrase):
+                    DERNIER_MODULE["nom"] = "conversation"
+                    if jarvis_comprendre._sans_aide() or jarvis_enfant.actif() or jarvis_extras.invite():
+                        if humour:
+                            return _habiller("Je n'ai pas de blague toute prête sur ce sujet. Je peux en raconter une autre.")
+                        return _habiller("Je n'ai pas d'avis personnel. Quel aspect t'intéresse en particulier ?")
+                    return None  # voie normale de discussion, aucune commande locale
                 try:                             # « minuteur pour les pâtes non pour le riz » : déjà réglé par P3
                     import jarvis_reprise
+                    attente_valeur = jarvis_reprise.valeur_en_attente(phrase)
+                    if attente_valeur:
+                        _derniere_locale.update(texte="", quand=0.0)
+                        if (not getattr(_PROFONDEUR, "n", 0) and len(phrase) <= 180
+                                and not re.search(r"[;!?]|\b(?:puis|ensuite|et|ou|sans|pas|jamais|sauf|si)\b", attente_valeur, re.I)
+                                and all(jarvis_reprise.valeur_en_attente(t) == attente_valeur for t in textes if t)):
+                            _derniere_locale["precision_valeur"] = (_profil_ctx(), time.monotonic(), attente_valeur)
+                        DERNIER_MODULE["nom"] = "precision_valeur"
+                        return _habiller("Quelle valeur faut-il corriger, et avec quelle unité ? Je n'ai rien lancé.")
+                    revision = jarvis_reprise.reviser_destination(phrase, _catalogues_destinations)
+                    if revision is False:
+                        DERNIER_MODULE["nom"] = "precision_destination"
+                        return _habiller("Je n'ai rien lancé. Quelle destination dois-je utiliser ?")
+                    if revision:
+                        phrase = revision
+                        textes = [revision]
                     phrase = jarvis_reprise.dans_la_phrase(phrase) or phrase
                 except Exception as erreur:
                     print("Reprise :", type(erreur).__name__, erreur)
+                media = _service_d_abord(phrase)
+                if media:
+                    if jarvis_enfant.actif():
+                        return "Ce service n'est pas disponible en mode enfant. Tu peux demander une recherche sur YouTube Kids."
+                    phrase = media
+                    textes = [media]
                 plan = jarvis_multi.analyser(phrase, _propre)
             except Exception as erreur:
                 print("Commandes multiples :", type(erreur).__name__, erreur)
@@ -1913,8 +3592,12 @@ def commande_instantanee(textes, annoncer=None):
         try:
             import jarvis_reprise
             textes = [jarvis_reprise.dans_la_phrase(x) if x else x for x in textes]
-            corrige = jarvis_reprise.apres_coup(next((b for b in textes if b), ""), _derniere_locale.get("texte"),
-                                                _derniere_locale.get("quand"))
+            corrige = None
+            # Une correction générique remplacerait le navigateur par le nom du profil.
+            # Elle ne doit pas non plus reprendre la dernière commande d'une autre personne.
+            if not precedent_nav and _derniere_locale.get("profil", "") == _profil_ctx():
+                corrige = jarvis_reprise.apres_coup(next((b for b in textes if b), ""), _derniere_locale.get("texte"),
+                                                    _derniere_locale.get("quand"))
             if corrige:
                 reponse = _refaire_corrige(corrige, annoncer)
                 if reponse:
@@ -1928,6 +3611,33 @@ def commande_instantanee(textes, annoncer=None):
         except Exception as erreur:
             print("Reprise :", type(erreur).__name__, erreur)
     textes_dits = list(textes)
+    alternative = (textes_dits[0] if len(textes_dits) == 1 and isinstance(textes_dits[0], TranscriptionIncertaine)
+                   and not confirmation_en_attente() else None)
+    if (alternative is None and len(textes_dits) == 1 and not getattr(_PROFONDEUR, "n", 0)
+            and not confirmation_en_attente() and isinstance(textes_dits[0], str)
+            and _OUVRIR_HEURE.fullmatch(textes_dits[0].strip(" .?!"))
+            and not jarvis_enfant.actif() and not jarvis_extras.invite() and not _dictee_en_cours()):
+        try:
+            cible = _nom_entendu_comme_heure(textes_dits[0])
+            if cible:
+                hypothese = TranscriptionIncertaine(textes_dits[0], cible)
+                hypothese.heure_ambigue = True
+                precision = _proposer_application(hypothese)
+                if precision:
+                    _derniere_locale.update(texte="", quand=0.0)
+                    return _habiller(precision)
+        except (OSError, ValueError, TypeError):
+            return "Je ne peux pas vérifier les applications disponibles."
+    if alternative and not getattr(_PROFONDEUR, "n", 0) and not _dictee_en_cours() and re.match(
+            r"^(?:ouvre|lance)\b", alternative, re.I):
+        # Deux noms concurrents : empêcher l'ouverture approximative, même si le second existe.
+        _derniere_locale.update(texte="", quand=0.0)
+        DERNIER_MODULE["nom"] = "precision_programme"
+        try:
+            precision = _proposer_application(alternative)
+        except Exception:
+            precision = None
+        return _habiller(precision or "J'ai entendu deux noms différents. Quel programme faut-il ouvrir ?")
     textes = jarvis_apprentissage.reecrire(textes)          # Jarvis 2 : les phrases apprises toutes seules
     DERNIER_MODULE["nom"] = ""
     _PROFONDEUR.n = getattr(_PROFONDEUR, "n", 0) + 1
@@ -1936,10 +3646,18 @@ def commande_instantanee(textes, annoncer=None):
     try:
         reponse = (jarvis_apprentissage.commande(next((b for b in textes if b), ""), demander_confirmation)
                    or _commande_instantanee(textes, annoncer))
+        if alternative and _PROFONDEUR.n == 1 and (not reponse or DERNIER_MODULE["nom"] == "bruit_court"):
+            try:
+                reponse = _proposer_application(alternative) or reponse
+            except Exception as erreur:
+                print("Alternative vocale indisponible :", type(erreur).__name__)
     finally:
         _PROFONDEUR.n -= 1
         if _libre:
             _multi_libre(False)
+    if _PROFONDEUR.n == 0 and DERNIER_MODULE.get("nom") == "precision_programme":
+        _derniere_locale.update(texte="", quand=0.0)
+        return reponse
     if _PROFONDEUR.n == 0:                                 # seulement ce que la personne a dit (pas les relances internes)
         try:                                                # Jarvis 2 : apprendre des reformulations
             en_attente = confirmation_en_attente()
@@ -1952,6 +3670,15 @@ def commande_instantanee(textes, annoncer=None):
         DERNIER_MODULE["nom"] = "commandes"
     if _PROFONDEUR.n == 0:                         # P3 : « non, douze » dans les 20 s corrige cette commande
         _derniere_locale.update(profil=_profil_ctx(), texte=next((b for b in textes if b), "") if reponse else "", quand=time.time())
+        if reponse and DERNIER_MODULE.get("nom") == "profils_navigateur":
+            _derniere_locale["navigateur"] = _derniere_locale["texte"]
+            _derniere_locale["contexte_nav"] = getattr(_PROFONDEUR, "contexte_nav", {})
+        choix_piece = getattr(_PROFONDEUR, "piece_maison", None)
+        if reponse and choix_piece and not confirmation_en_attente():
+            _derniere_locale["piece_maison"] = choix_piece
+        if reponse and getattr(_PROFONDEUR, "media", None):
+            _derniere_locale["media"] = _PROFONDEUR.media
+        _PROFONDEUR.media = None
     try:                                           # historique des actions (« qu'est-ce que tu as fait ? »)
         import jarvis_permissions
         brut = next((b for b in textes if b), "")
@@ -2091,15 +3818,70 @@ def _plusieurs_etapes(textes, annoncer=None):
     return " ".join(faites)
 
 
+def _objet_physique(t):
+    """Réserver les ordres physiques avant les recherches approximatives de fichiers et médias."""
+    import jarvis_appareils as appareils
+    texte = t.lower().replace("’", "'").strip(" ?.!")
+    action = appareils._ACTION.match(texte)
+    if not action or appareils._AUTRE.search(texte):
+        return None
+    objet = texte[action.end():].lstrip()
+    if _motif_fixe(r"\b(?:fichier|document|dossier|rapport|film|musique|chanson|jeu|logiciel|application|profil|navigation|internet|web|chrome|spotify|deezer|netflix|sur)\b").search(objet):
+        return None
+    cible = _motif_fixe(r"^(?:(?:les?|la|mes?|ma|mon|un|une|des|du) |l')").sub("", objet)
+    piece = r"(?:salon|cuisine|chambre|bureau|garage|couloir|terrasse|jardin|maison|salle de bains?|s[ée]jour)"
+    if re.fullmatch(r"fen[êe]tre(?:s)? (?:du |de la |dans la |dans le )" + piece, cible):
+        return "Je ne sais pas encore piloter les fenêtres de la maison."
+    if _motif_fixe(r"portail\b").match(cible) and not re.fullmatch(r"portail(?: (?:du |de la )" + piece + r")?", cible):
+        return None
+    if _motif_fixe(r"aspirateur(?:$| (?:du|de|dans|au) )").match(cible):
+        return "Je ne sais pas encore piloter cet aspirateur."
+    for motif, cle, nom in appareils.AUTRES:
+        if cle in {"chauffage", "climatisation", "volets", "portail", "aspirateur", "serrure"} and (
+                motif.match(objet) or motif.match(cible)):
+            return f"Je ne sais pas encore piloter {nom}."
+    return None
+
+
+_ETAT_RECONNAISSANCE = re.compile(
+    r"(?:jarvis )?(?:dis[- ]moi )?(?:(?:est[- ]ce que )?(?:tu es|es[- ]tu|vous [êe]tes|[êe]tes[- ]vous) en mode (?:l[ée]ger|normal)"
+    r"|(?:est[- ]ce que )?(?:le |ton |votre )?mode (?:l[ée]ger|normal) (?:est|est[- ]il) (?:actif|activ[ée]|en marche)"
+    r"|quel (?:est (?:ton|votre) mode de reconnaissance|mode de reconnaissance (?:utilises[- ]tu|utilisez[- ]vous|est actif)))"
+    r"(?: (?:actuellement|en ce moment))?[ ?.!]*", re.I)
+
+
+def _etat_reconnaissance(t):
+    if _ETAT_RECONNAISSANCE.fullmatch(t):
+        return "Je suis en mode léger." if MODE_LEGER else "Je suis en mode normal."
+    return None
+
+
 def _commande_instantanee(textes, annoncer=None):
     """
     textes   : les retranscriptions de la demande (Whisper et Vosk).
     annoncer : fonction appelée plus tard avec un texte à dire (minuteurs).
     Renvoie la réponse à dire, ou None si la demande doit aller à Claude.
     """
+    def demander_piece(choix):
+        if (getattr(_PROFONDEUR, "n", 0) != 1 or _dictee_en_cours()
+                or len({_propre(x) for x in textes if x}) != 1):
+            return False
+        _PROFONDEUR.piece_maison = (_profil_ctx(), time.monotonic(), choix)
+        return True
+
     repete = jarvis_comprendre.perroquet(textes)          # juste après « répète après moi »
     if repete:
         return repete
+    # 2.17 (obj. 16) : contenus pornographiques refusés pour tous les profils, avant toute couche qui pourrait les ouvrir
+    try:
+        import jarvis_protection_adulte
+        for brut in textes:
+            refus_ = jarvis_protection_adulte.refus(brut)
+            if refus_:
+                DERNIER_MODULE["nom"] = "protection_adulte"
+                return refus_
+    except Exception as erreur:
+        print("Protection (2.17) :", erreur)
     if not confirmation_en_attente():
         # Règles permanentes, jeux, et demandes vues dans les rapports (1.74) : avant tout le reste, sinon
         # « remets ma playlist au début » partait en musique et « ne clique jamais dans… » en deux demandes
@@ -2114,6 +3896,16 @@ def _commande_instantanee(textes, annoncer=None):
                     ("dors", lambda: __import__("jarvis_comprendre").dors(t)),                 # « mets-toi en pause » (2.04)
                     ("proche", lambda: __import__("jarvis_proche").suite(t)),                  # réponse à « tu veux X ou Y ? » (1.78)
                     ("liste_dictee", lambda: __import__("jarvis_liste_dictee").commande(t)),   # liste de courses dictée (1.86)
+                    ("images_recentes", lambda: None if enfant_ or invite_ else __import__("jarvis_pilotage_windows").images_recentes(__import__("jarvis_pilotage_windows")._simple(t))),
+                    ("precision_envoi", lambda: None if _MESSAGE_CREATEUR.search(t) else jarvis_mails.preciser_envoi(t, enfant_ or invite_)),
+                    ("tri_courrier", lambda: jarvis_mails.tri_courrier(t, enfant_, invite_, demander_confirmation)),
+                    ("box_locale", lambda: __import__("jarvis_box").acces_local(t, enfant_ or invite_)),
+                    ("reprise_jeu", lambda: _reprendre_jeu(t)),
+                    ("etat_reconnaissance", lambda: _etat_reconnaissance(t)),
+                    ("restaurer_onglet", lambda: jarvis_pratique.restaurer_onglet(t)),
+                    ("publication_recente", lambda: _publication_recente(t)),
+                    ("lecture_ciblee", lambda: __import__("jarvis_musique").lecture_ciblee(
+                        t, restreint=enfant_ or invite_, relancer=lambda ph: _commande_instantanee([ph], annoncer))),
                     ("demandes1412", lambda: __import__("jarvis_demandes1412").commande(
                         t, lambda ph: _commande_instantanee([ph], annoncer), brut)),                 # Drive du 14/12 : secours, lecture...
                     ("titre", lambda: __import__("jarvis_personnalite").commande_titre(t)),   # « arrête de m'appeler monsieur » (Jarvis 2)
@@ -2147,6 +3939,12 @@ def _commande_instantanee(textes, annoncer=None):
                         t, lambda ph: _commande_instantanee([ph], annoncer))),                 # variantes vues sur le Drive (1.85)
                     ("musique_locale", lambda: __import__("jarvis_musique_locale").commande(t, enfant=enfant_, invite=invite_)),
                     ("demandes", lambda: __import__("jarvis_demandes").commande(t)),
+                    # 2.17 : avant demandes175, qui prenait « trouve-moi X sur Netflix » pour une recherche de fichier
+                    ("service_video", lambda: _commande_service_video(t)),
+                    ("images_web", lambda: _commande_images_web(t)),          # 2.17 : « montre-moi des images de chats »
+                    # 2.17 (obj. 12) : « ouvre le document que j'ai utilisé hier » (historique de Windows, lecture seule)
+                    ("recents", lambda: __import__("jarvis_pilotage_windows").commande_recents(t)),
+                    ("choix_programme", lambda: _reponse_programme(t)),
                     ("demandes175", lambda: __import__("jarvis_demandes175").commande(t, brut)),
                 )
                 reponse = None
@@ -2224,15 +4022,13 @@ def _commande_instantanee(textes, annoncer=None):
             reponse = __import__("jarvis_sante_pc").commande(t)   # santé, vitesse, mémoire du PC et de Jarvis (1.74)
             if reponse:
                 return reponse
-            if re.search(r"\bquelle heure\b|^\W*(?:jarvis\W+)?(?:dis|donne|rappelle)[- ]moi l'heure\b|\bl'heure qu'il est\b", t) \
-                    and not re.search(r"\b(à|au|aux|en)\s+\w", t):
-                return _heure()
-            if re.search(r"(?:^|\s)(?:et )?(?:quelle heure est[- ]il|il est quelle heure)\W*$", t) and len(t.split()) <= 25:
-                return _heure()                    # « maintenant tu es connecté à Gemini, quelle heure est-il » : la fin compte
+            heure_locale = _question_heure_locale(t)
+            if heure_locale:
+                return heure_locale
             reponse = jarvis_eventail.entre_deux_dates(t)   # deux dates dans la phrase : avant le calendrier, qui n'en voit qu'une
             if reponse:
                 return reponse
-            if re.search(r"\bvacances\b", t):          # « les vacances de Noël » : les vacances, pas le jour de Noël
+            if _motif_fixe(r"\bvacances\b").search(t):          # « les vacances de Noël » : les vacances, pas le jour de Noël
                 reponse = jarvis_infos.commande_vacances(t)
                 if reponse:
                     return reponse
@@ -2245,9 +4041,9 @@ def _commande_instantanee(textes, annoncer=None):
             reponse = jarvis_eventail.commande(t, brut)  # pourcentages, tables, chiffres romains, départements, culture générale...
             if reponse:
                 return reponse
-            if re.search(r"\b(quel jour|quelle date|on est le combien|nous sommes le combien)\b", t) \
-                    and not re.search(r"\b(sera|était|demain|hier)\b", t):
-                if _question_date_seule(t) or re.search(r"\b(?:on est|nous sommes) le combien\b", t):
+            if _motif_fixe(r"\b(quel jour|quelle date|on est le combien|nous sommes le combien)\b").search(t) \
+                    and not _motif_fixe(r"\b(sera|était|demain|hier)\b").search(t):
+                if _question_date_seule(t) or _motif_fixe(r"\b(?:on est|nous sommes) le combien\b").search(t):
                     return _date()
                 retenu = _jour_retenu(t)          # 2.16 : « quel jour j'ai natation ? » : la mémoire, pas la date
                 if retenu:
@@ -2255,7 +4051,7 @@ def _commande_instantanee(textes, annoncer=None):
             for commande in (lambda: jarvis_mails.commande_suite_envoi(t, brut, demander_confirmation,   # mail en plusieurs fois
                                                                        enfant=jarvis_enfant.actif(),
                                                                        invite=jarvis_extras.invite()),
-                             lambda: __import__("jarvis_complements").commande(t, brut, _commande_meteo),  # Windows Update, fichiers...
+                             lambda: None if _objet_physique(t) else __import__("jarvis_complements").commande(t, brut, _commande_meteo),  # Windows Update, fichiers...
                              lambda: __import__("jarvis_disque").commande(t),   # avant les rappels (« préviens-moi »)
                              lambda: __import__("jarvis_demandes0412").commande(      # 2.04 : rapports du 04/12 (minuteur, alarmes...)
                                  t, relancer=lambda p: commande_instantanee([p], annoncer=annoncer)),
@@ -2292,6 +4088,7 @@ def _commande_instantanee(textes, annoncer=None):
                              lambda: jarvis_enfant.commande_web(t),
                              lambda: jarvis_tablette.commande(t, enfant=jarvis_enfant.actif(),
                                                               invite=jarvis_extras.invite()),
+                             lambda: __import__("jarvis_profils_navigateur").commande(t, getattr(_PROFONDEUR, "contexte_nav", None)),   # 2.17 : « ouvre Chrome avec mon profil perso »
                              lambda: jarvis_profils.commande(t, demander_confirmation),
                              lambda: jarvis_locuteur.commande(t, demander_confirmation),
                              lambda: jarvis_famille.commande_fin_devoirs(t),
@@ -2311,6 +4108,8 @@ def _commande_instantanee(textes, annoncer=None):
                                                                        enfant=jarvis_enfant.actif(),
                                                                        invite=jarvis_extras.invite()),
                              lambda: jarvis_mails.commande(t, enfant=jarvis_enfant.actif()),
+                             lambda: __import__("jarvis_maison").commande(t, signaler_absence=True, demander_piece=demander_piece),
+                             lambda: (_commande_appareil_inconnu(t) or limite) if (limite := _objet_physique(t)) else None,
                              lambda: jarvis_appletv.commande(t, enfant=jarvis_enfant.actif()),
                              lambda: _commande_appareil_inconnu(t, teles_seulement=True),
                              lambda: jarvis_tele.commande(t, enfant=jarvis_enfant.actif()),
@@ -2344,12 +4143,15 @@ def _commande_instantanee(textes, annoncer=None):
                              lambda: jarvis_ecran.lecture_directe(t),
                              lambda: _commande_dictee(t, brut),
                              lambda: _commande_alimentation(t),
+                             lambda: __import__("jarvis_navigateur_voix").commande(t),   # 2.17 (objectif 9)
                              lambda: jarvis_pratique.commande_raccourci(t),
                              lambda: jarvis_web.commande_lire_page(t),
                              lambda: jarvis_web.commande_recherche(t),
                              lambda: jarvis_pratique.commande_chrono(t),
+                             lambda: _arret_minuteur(t),
                              lambda: _commande_correction_minuteur(t),
                              lambda: _commande_minuteurs_nommes(t),
+                             lambda: _commande_annuler_dernier_rappel(t),   # 2.17 : « annule » juste après un rappel
                              lambda: _commande_rappel(t),
                              lambda: _commande_minuteur(t, annoncer),
                              lambda: jarvis_foyer.commande_ajout(t, _heure_fixe),
@@ -2358,12 +4160,18 @@ def _commande_instantanee(textes, annoncer=None):
                              lambda: jarvis_pratique.commande_conversion(t),
                              lambda: jarvis_pratique.commande_calcul(t),
                              lambda: _commande_meteo(t, brut),
+                             # Une TV non pilotable ne doit jamais devenir le mélangeur Windows.
+                             lambda: ("Je ne sais pas régler ce volume sur la télévision. Le son du PC reste inchangé."
+                                      if jarvis_tele._TELE.search(t) and _motif_fixe(r"\b(?:volume|le son|du son)\b").search(t) else None),
                              lambda: jarvis_pratique.commande_volume_appli(t),
                              lambda: _commande_volume(t),
+                             lambda: jarvis_pratique.commande_passage(t),   # 2.17 : « je n'ai pas entendu ce passage »
                              lambda: jarvis_pratique.commande_avance(t),
                              lambda: jarvis_pratique.commande_theme(t),
                              lambda: _commande_lecture(t),
                              lambda: jarvis_web.commande_navigation(t),
+                             # 2.17 (obj. 12) : notifications, taille du texte, programmes inutilisés, « efface le fichier »
+                             lambda: __import__("jarvis_pilotage_windows").commande(t, enfant=jarvis_enfant.actif()),
                              lambda: _commande_fermer(t),
                              lambda: jarvis_fenetres.commande(t),
                              lambda: _commande_fermer_absent(t),

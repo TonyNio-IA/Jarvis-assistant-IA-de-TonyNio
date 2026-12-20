@@ -66,13 +66,16 @@ _DEBUT = re.compile(r"\b(?:remets?|remet|reneme|recommence|reprends?|relance|red
                     r"reviens|revenir)\b.{0,25}\b(?:au (?:tout )?debut|a debut|depuis le debut|du debut|a zero|au commencement)\b"
                     # 14/12/2026 : « relance la musique » reprend la lecture (elle repartait du début)
                     r"|\b(?:recommence|rejoue)\b.{0,6}\b(?:la|le|ma|mon|cette|ce) " + _MEDIA + r"\b"
+                    # 2.17 (objectif 2) : « redémarre la vidéo », « recommence le film / l'épisode » (audit : sans réponse)
+                    r"|\b(?:recommence|rejoue|redemarre)\b.{0,6}\b(?:la|le|l'|ma|mon|cette|ce|cet) ?"
+                    r"(?:video|clip|film|episode|chanson|musique|morceau)\W*$"
                     r"|\b(?:remets?|remet|reneme) (?:ma|la|mon|le|un|une) " + _MEDIA + r" (?:au |a |du )?debut\b")
 _CHANGER = re.compile(r"^\W*(?:change|changer|passe a une autre|mets une autre|mets[- ]moi une autre|une autre) "
                       r"(?:de |d'|la |le )?(?:musique|chanson|morceau|titre|son)\W*$")
 
 
 def musique(s):
-    if _DEBUT.search(s) and re.search(r"\b" + _MEDIA + r"\b|\b(?:recommence|rejoue)\b", s):
+    if _DEBUT.search(s) and re.search(r"\b" + _MEDIA + r"\b|\b(?:recommence|rejoue|film|episode)\b", s):
         _touche(0xB1)                          # « précédent » : le morceau en cours repart à zéro
         if re.search(r"\b(?:playlist|play list|plaie liste|liste)\b", s):
             return _tv("Je remets le morceau en cours au début. Pour repartir du premier titre de la playlist, choisis-le "
@@ -363,7 +366,9 @@ def divers(s):
                    "ignorer les autres voix : ce n'est pas assez sûr. Vous pouvez couper mon micro (« coupe ton micro ») "
                    "quand d'autres parlent.")
     if re.match(r"^\W*(?:jarvis\W+)?(?:affiche|montre|ouvre|fais apparaitre)[- ]?(?:moi )?(?:ton|tes|le) (?:panneau|tableau de bord|"
-                r"menu|interface|panneau de (?:controle|configuration|reglages))\W*$", s):
+                r"menu|interface|panneau de (?:controle|configuration|reglages))\W*$", s) \
+            and not re.search(r"\ble panneau de (?:controle|configuration)\b", s):
+        # 2.17 : « ouvre LE panneau de configuration » est celui de Windows (il ouvrait les réglages de Jarvis)
         if _ouvrir_reglages():
             return "J'ouvre mes réglages."
         return None

@@ -6,7 +6,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import jarvis_memoire as m
 sys.stdout.reconfigure(encoding="utf-8")
 VRAI = m.FICHIER
-m.FICHIER = os.path.join(tempfile.mkdtemp(), "memoire.json")
+dossier_essai = tempfile.mkdtemp()
+m.FICHIER = os.path.join(dossier_essai, "memoire.json")
+def empreinte_vraie():
+    import hashlib
+    if not os.path.isfile(VRAI):
+        return None
+    with open(VRAI, "rb") as f:
+        return hashlib.sha256(f.read()).digest()
+avant_essai = empreinte_vraie()
 m._donnees = None
 m._invite = lambda: False
 ok = total = 0
@@ -111,5 +119,8 @@ m.tout_effacer()
 m.retenir("j'aime le jazz")
 verifier(m.contexte().count("j'aime le jazz") == 1 and "plus anciens" not in m.contexte() and m.nouveautes("jazz") == "",
          "peu de faits : exactement comme avant (tout est donné au début, rien de plus ensuite)")
-verifier(m.FICHIER != VRAI and "Temp" in m.FICHIER, "la vraie mémoire n'a pas été touchée")
+verifier(os.path.normcase(os.path.realpath(m.FICHIER)) != os.path.normcase(os.path.realpath(VRAI))
+         and os.path.samefile(os.path.dirname(m.FICHIER), dossier_essai)
+         and os.path.samefile(os.path.dirname(dossier_essai), tempfile.gettempdir())
+         and empreinte_vraie() == avant_essai, "la vraie mémoire n'a pas été touchée")
 print(f"\n{ok} / {total} essais réussis.")

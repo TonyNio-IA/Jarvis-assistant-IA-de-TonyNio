@@ -68,6 +68,48 @@ def windows_update(t):
                "J'ouvre Windows Update. Cliquez sur « Rechercher des mises à jour » ; Windows peut demander de redémarrer le PC.")
 
 
+# 2.17 (test vocal, Q-C217-014) : les pilotes. Jarvis n'installe JAMAIS un pilote. Une demande ou une question reçoit une
+# explication, sans rien ouvrir ; la page de Windows ne s'ouvre que si on demande de l'ouvrir. Regardé avant Windows Update.
+_PILOTES = re.compile(r"\b(?:pilotes?|drivers?)\b")
+_PILOTES_SUJET = re.compile(
+    r"\b(?:mets?|mettre|mettez|mise|mises|faire|fais) (?:moi )?(?:[àa] jour|les mises? [àa] jour)\b|\b[àa] jour\b|\bmises? [àa] jour\b|"
+    r"\b(?:install\w*|r[ée]install\w*|actualis\w*|v[ée]rifi\w*|t[ée]l[ée]charg\w*|cherch\w*|trouv\w*|r[ée]cents?|anciens?|"
+    r"obsol[èe]tes?|p[ée]rim[ée]s?|manquants?|carte graphique|carte son|imprimante|wifi|wi-fi|bluetooth|audio|clavier|souris|"
+    r"[ée]cran|webcam|p[ée]riph[ée]riques?|mat[ée]riel|nvidia|amd|intel|realtek)\b")
+_PILOTES_OUVRIR = re.compile(r"^\W*(?:jarvis\W+)?(?:oui\W+)?(?:ouvre|ouvrir|ouvrez|affiche|montre|va (?:sur|dans|voir)|emm[èe]ne[- ]moi)\b")
+_FACULTATIVES = re.compile(r"^\W*(?:jarvis\W+)?(?:ouvre|ouvrir|ouvrez|affiche|montre)(?:-moi| moi)? (?:les |la page des )?"
+                           r"mises? [àa] jour (?:facultatives?|optionnelles?)\W*$")
+
+
+def pilotes(t):
+    facultatives = bool(_FACULTATIVES.match(t))
+    if not facultatives and not (_PILOTES.search(t) and _PILOTES_SUJET.search(t)):
+        return None
+    if re.search(r"\b(?:avion|bus|taxi|ligne|formule|course|drone|automatique|auto)\b", t):
+        return None                          # un pilote de ligne, le pilote automatique : pas le matériel du PC
+    if len(t.split()) > 25:
+        return None
+    if facultatives or _PILOTES_OUVRIR.match(t):
+        try:
+            os.startfile("ms-settings:windowsupdate-optionalupdates")
+        except Exception as erreur:
+            print("Pilotes :", type(erreur).__name__)
+            return _tu("Je n'arrive pas à ouvrir cette page. Ouvre les Paramètres, Windows Update, Options avancées, "
+                       "Mises à jour facultatives.",
+                       "Je n'arrive pas à ouvrir cette page. Ouvrez les Paramètres, Windows Update, Options avancées, "
+                       "Mises à jour facultatives.")
+        return _tu("J'ouvre les mises à jour facultatives de Windows : les pilotes proposés y sont listés. C'est toi qui "
+                   "choisis et qui installes, je n'installe rien.",
+                   "J'ouvre les mises à jour facultatives de Windows : les pilotes proposés y sont listés. C'est vous qui "
+                   "choisissez et qui installez, je n'installe rien.")
+    return _tu("Je n'installe jamais de pilote moi-même : un mauvais pilote peut dérégler le PC. Windows les propose dans "
+               "Windows Update, Options avancées, Mises à jour facultatives ; pour une carte graphique, le programme de son "
+               "fabricant est plus à jour. Si tu veux que j'ouvre cette page, dis : ouvre les mises à jour facultatives.",
+               "Je n'installe jamais de pilote moi-même : un mauvais pilote peut dérégler le PC. Windows les propose dans "
+               "Windows Update, Options avancées, Mises à jour facultatives ; pour une carte graphique, le programme de son "
+               "fabricant est plus à jour. Si vous voulez que j'ouvre cette page, dites : ouvre les mises à jour facultatives.")
+
+
 _DEMARRER = re.compile(r"^\W*(?:jarvis\W+)?(?:ouvre|ouvrir|affiche|montre)(?:-moi| moi)? (?:le )?menu (?:démarrer|demarrer|windows)\W*$")
 
 
@@ -145,9 +187,12 @@ def _dossiers_du_lieu(lieu):
 
 
 def _correspond(termes, simple, flou):
+    mots = [x for x in re.split(r"[^a-z0-9]+", simple) if x]
+    # 2.17 : un mot de 1 ou 2 lettres doit commencer ou finir un mot (« EA » trouvait « umath-validation-set-README »)
+    if any(len(m) <= 2 and not any(w.startswith(m) or w.endswith(m) for w in mots) for m in termes):
+        return False
     if not flou:
         return all(m in simple for m in termes)
-    mots = [x for x in re.split(r"[^a-z0-9]+", simple) if x]
     for m in termes:
         if m in simple:
             continue
@@ -204,7 +249,16 @@ def ouvrir_fichier(t):
         return None
     if not genre and not lieu and len(termes) < 2:
         return None                          # « ouvre chrome » : une application, pas un fichier
+    if not genre and re.search(r"\b(?:application|applications|appli|applis|app|logiciel|programme|jeu|lanceur|launcher)\b",
+                               " ".join(termes)):
+        return None                          # 2.17 : « lance l'application EA » : une application, pas un fichier
     extensions = _EXTENSIONS.get(genre, ()) if genre else _DOCUMENTS
+    from jarvis_permissions import refus_documents_windows
+    refus = refus_documents_windows()
+    if refus:
+        # Deux mots peuvent aussi désigner une application. Sans indication de
+        # fichier, laisser les autres outils décider sans parcourir le disque.
+        return refus if genre or lieu else None
     dossiers = _dossiers_du_lieu(lieu)
     trouves = trouver_fichiers(termes, extensions, dossiers=dossiers)
     if not trouves:
@@ -235,6 +289,30 @@ _RAPPORT = re.compile(r"^\W*(?:jarvis\W+)?(?:envoie|envoyer|envoies|transmets|fa
                       r"(?:rapport|bilan)(?: complet| technique| d'utilisation| du jour)?(?: maintenant| tout de suite)?\W*$")
 
 
+# 2.17 (test vocal) : « tu peux envoyer un rapport ? » partait à l'assistant, qui répondait que non. C'est une QUESTION :
+# Jarvis dit ce qu'il sait faire et comment le demander, sans rien envoyer.
+_PEUT_RAPPORT = re.compile(r"\b(?:tu (?:peux|sais|pourrais|saurais)|peux[- ]tu|sais[- ]tu|pourrais[- ]tu|vous (?:pouvez|savez)|"
+                           r"pouvez[- ]vous|est[- ]il possible|c'est possible|comment)\b.{0,20}\b(?:envoyer|envoies?|transmettre|"
+                           r"faire partir)\s+(?:un|ton|le|ce|mon|tes|des|les|ta|la)\s+(?:rapports?|bilans?)"
+                           r"(?!\s+(?:de|du|des|d'|sur)\b)")
+
+
+def peut_rapport(t):
+    if not _PEUT_RAPPORT.search(t):
+        return None
+    import jarvis_rapports
+    if jarvis_rapports.niveau() == "aucun":
+        return _tu("Oui, je sais envoyer un rapport à mon créateur, mais les rapports sont éteints sur ce PC. Pour les "
+                   "allumer : Réglages, page Rapports. Je n'ai rien envoyé.",
+                   "Oui, je sais envoyer un rapport à mon créateur, mais les rapports sont éteints sur ce PC. Pour les "
+                   "allumer : Réglages, page Rapports. Je n'ai rien envoyé.")
+    niveau = "Complet" if jarvis_rapports.niveau() == "complet" else "Technique"
+    return _tu(f"Oui. Ils partent tout seuls, au niveau {niveau} choisi dans les réglages, et tu peux en demander un tout "
+               "de suite en disant : envoie ton rapport. Là, je n'ai rien envoyé.",
+               f"Oui. Ils partent tout seuls, au niveau {niveau} choisi dans les réglages, et vous pouvez en demander un "
+               "tout de suite en disant : envoie ton rapport. Là, je n'ai rien envoyé.")
+
+
 def rapport(t):
     if not _RAPPORT.match(t):
         return None
@@ -253,6 +331,52 @@ _REESSAYER = re.compile(r"^\W*(?:jarvis\W+)?(?:réessaie|reessaie|réessaye|rees
                         r"(?:-moi| moi)? (?:les |mes |tes )?(?:autres )?assistants?\W*$")
 
 
+# 2.17 (test vocal) : « quels assistants sont branchés ? », « est-ce que Claude est disponible ? » : Jarvis le sait
+# lui-même (lecture seule, rien de secret : ni clé ni compte), inutile de le demander à un assistant.
+_QUELS_ASSISTANTS = re.compile(r"\b(?:quels?|quelles?|combien d[e'])\s*(?:autres? )?(?:assistants?|ia|intelligences? artificielles?)\b"
+                               r".{0,30}\b(?:utilises?|branch\w*|reli\w*|connect\w*|disponibles?|as[- ]tu|tu as|actifs?|"
+                               r"install\w*|marchent|fonctionnent)\b"
+                               r"|\b(?:est[- ]ce que |est[- ]ce qu')?(?:claude|gemini|groq|ton assistant|l'assistant) (?:est|marche|"
+                               r"fonctionne|r[ée]pond)\b.{0,12}\b(?:disponible|branch\w*|reli\w*|connect\w*|install\w*|en panne|"
+                               r"en ligne|hors ligne)\b\W*$")
+
+
+def etat_assistants(t):
+    if not _QUELS_ASSISTANTS.search(t):
+        return None
+    import sys
+    phrases = []
+    j = sys.modules.get("jarvis_claude")
+    etat = ""
+    try:
+        etat = j.etat_compte_claude() if j is not None else ""
+    except Exception:
+        etat = ""
+    phrases.append({"ok": "Claude est installé et relié à un compte.", "absent": "Claude n'est pas installé sur ce PC.",
+                    "deconnecte": "Claude est installé, mais pas encore relié à un compte.",
+                    "sans_abonnement": "Claude est relié à un compte gratuit, qui ne suffit pas pour moi."}
+                   .get(etat, "Je ne sais pas dire pour l'instant si Claude est disponible."))
+    try:
+        import jarvis_assistants
+        comptes = jarvis_assistants.charger().get("comptes") or []
+        noms = []
+        for c in comptes:
+            nom = jarvis_assistants.nom_affiche(c)
+            if nom not in noms:
+                noms.append(nom)
+        if noms:
+            phrases.append(("Autre assistant branché : " if len(noms) == 1 else "Autres assistants branchés : ")
+                           + ", ".join(noms[:6]) + ".")
+            raison = jarvis_assistants.pourquoi_indisponible()
+            if raison:
+                phrases.append(raison)
+        else:
+            phrases.append("Aucun autre assistant n'est branché.")
+    except Exception as erreur:
+        print("Compléments (assistants) :", type(erreur).__name__)
+    return " ".join(phrases)
+
+
 def assistants(t):
     if not _REESSAYER.match(t):
         return None
@@ -268,7 +392,7 @@ def assistants(t):
 
 def commande(t, brut, commande_meteo):
     """Essaie chaque demande ci-dessus, dans l'ordre. Une erreur n'empêche jamais Jarvis de continuer."""
-    for f in (windows_update, menu_demarrer, photo, ouvrir_fichier, rapport, assistants,
+    for f in (pilotes, windows_update, menu_demarrer, photo, ouvrir_fichier, peut_rapport, rapport, etat_assistants, assistants,
               lambda x: meteo(x, brut, commande_meteo)):
         try:
             r = f(t)

@@ -58,6 +58,12 @@ def cle_existe(nom):
 
 
 vraie_cle = cle_existe(d.CLE_REGISTRE)
+# État du vrai dossier AVANT l'essai : une copie de travail (archive du dépôt) n'a pas de python-env ; le contrôle final
+# vérifie que rien n'a bougé, pas que le dossier ressemble à une installation complète.
+vrai_gardien = os.path.join(jarvis_config.DOSSIER, "jarvis_gardien.py")
+vrai_env = os.path.join(jarvis_config.DOSSIER, "python-env")
+vrai_avant = (os.path.isfile(vrai_gardien), os.path.isdir(vrai_env), sorted(os.listdir(jarvis_config.DOSSIER)))
+verifie("le vrai dossier de Jarvis contient son gardien avant l'essai", vrai_avant[0])
 
 # 1. garder et copie compressée
 garde, nombre = d.garder(os.path.join(bureau, d.NOM_DOSSIER_GARDE), dossier=faux)
@@ -97,7 +103,11 @@ verifie("les fichiers gardés sont toujours là", os.path.isfile(os.path.join(ga
 
 # 4. le vrai Jarvis n'a pas bougé
 verifie("le vrai dossier de Jarvis est intact", os.path.isfile(jarvis_config.chemin("jarvis_gardien.py"))
-        and os.path.isdir(jarvis_config.chemin("python-env")))
+        and os.path.isdir(jarvis_config.chemin("python-env")) == vrai_avant[1])
+verifie("le vrai dossier de Jarvis n'a perdu aucun fichier ni dossier",
+        not [n for n in vrai_avant[2] if not os.path.exists(os.path.join(jarvis_config.DOSSIER, n)) and not n.endswith((".tmp", ".lock"))])
+if not vrai_avant[1]:
+    print("      (copie de travail sans python-env : son absence est constatée avant et après, rien n'a été retiré)")
 verifie("la vraie clé de registre est intacte", cle_existe(d.CLE_REGISTRE) == vraie_cle)
 verifie("Claude Code est intact", os.path.exists(d.CLAUDE_EXE) or not os.path.exists(os.path.dirname(d.CLAUDE_EXE)))
 

@@ -138,17 +138,27 @@ _AJOUT_CAL = re.compile(r"^\W*(?:jarvis\W+)?(?:note|ajoute|mets|inscris)(?: dans
                         r"(?:calendrier|agenda)(?: que)? (?P<reste>.+)$")
 
 
+def _refus_invite():
+    """La phrase de refus en mode invité, sinon "" (le calendrier du foyer et l'agenda relié sont privés)."""
+    import jarvis_extras
+    return jarvis_extras.REFUS_FOYER if jarvis_extras.invite() else ""
+
+
 def commande_ajout(t, heure_fixe):
     """« Léo a piscine mercredi à 14 h » : ajoute l'événement au calendrier. heure_fixe : lit l'heure."""
     t = t.replace("’", "'")
     m = _AJOUT_CAL.match(t)
     phrase = m.group("reste") if m else t
+    ajout = bool(m)
     m = _EVENEMENT.match(phrase)
     if not m:
         return None
     jour, heure = _date_dite(m.group("quand")), heure_fixe(m.group("quand"))
     if jour is None or heure is None:
         return None
+    refus = _refus_invite()
+    if refus:                             # sans chercher le prénom : la réponse ne dit pas qui fait partie du foyer
+        return refus if ajout or m.group("moi") else None
     ident = jarvis_profils.actif() or "" if m.group("moi") else _qui(m.group("nom"))
     if ident is None:
         return None                       # « Le train a du retard demain à 8 h » : pas un membre du foyer
@@ -239,6 +249,8 @@ def commande_consulter(t):
             return None
         debut = datetime.datetime.combine(jour, datetime.time()).timestamp()
         fin, periode = debut + 86400, _jour_parle(debut + 43200)
+    if _refus_invite():
+        return _refus_invite()
     ident = None
     if re.search(r"\b(j'ai|je|mon programme|mes rendez-vous|moi)\b", t):
         ident = jarvis_profils.actif() or ""
@@ -288,6 +300,8 @@ def commande_annuler(t):
                   r"vendredi|samedi|dimanche))?\W*$", t)
     if not m:
         return None
+    if _refus_invite():                   # jamais « c'est annulé », ni un indice sur ce que contient le calendrier
+        return _refus_invite() if re.search(r"\b(?:calendrier|agenda|rendez[- ]vous|rdv)\b", t) else None
     with _verrou:
         calendrier = _lire(FICHIER_CALENDRIER, [])
         candidats = []
@@ -306,6 +320,8 @@ def commande_annuler(t):
             candidats.append(e)
         if not candidats:
             return None
+        if len(candidats) > 1:
+            return "Plusieurs rendez-vous correspondent. Précise la personne ou le jour. Je n’ai rien annulé."
         e = candidats[0]
         calendrier.remove(e)
         _ecrire(FICHIER_CALENDRIER, calendrier)
@@ -362,6 +378,8 @@ def evenements_a_venir(ident, duree=86400):
 
 def evenements_du_jour(decalage=0):
     """Pour « Jarvis, bonjour » : les événements du jour de la personne en cours."""
+    if _refus_invite():
+        return []
     debut = datetime.datetime.combine(datetime.date.today() + datetime.timedelta(days=decalage), datetime.time()).timestamp()
     ident = jarvis_profils.actif() or ""
     return [_phrase_evenement(e, avec_jour=False, avec_qui=False) for e in _evenements(debut, debut + 86400, ident)]
@@ -386,6 +404,10 @@ def commande_message(t, moi=None):
     m = _MESSAGE.match(t.replace("’", "'"))
     if not m:
         return None
+    if moi is None:
+        import jarvis_extras
+        if jarvis_extras.invite():
+            return "Les messages du foyer sont privés en mode invité."
     for n_, t_ in (("nom", "texte"), ("nom2", "texte2"), ("nom3", "texte3"), ("nom4", "texte4")):
         if m.group(n_):
             nom, texte = m.group(n_), m.group(t_)
@@ -402,20 +424,26 @@ def commande_message(t, moi=None):
     de = (jarvis_profils.prenom_actif() or "") if moi is None else _prenom(moi)
     with _verrou:
         messages = _lire(FICHIER_MESSAGES, [])
-        messages.append({"pour": ident, "de": de, "texte": texte, "quand": time.time()})
+        messages.append({"pour": jarvis_profils.auteur_memoire(ident), "de": de, "texte": texte, "quand": time.time()})
         _ecrire(FICHIER_MESSAGES, messages[-50:])
     return f"D'accord, je le dirai à {_prenom(ident)} dès que je l'entendrai."
 
 
 def messages_en_attente(ident=None):
     """Les messages pour la personne en cours (ou pour ident), à dire avant la réponse (ils sont ensuite effacés)."""
-    ident = (jarvis_profils.actif() or "") if ident is None else ident
+    if ident is None:
+        import jarvis_extras
+        if jarvis_extras.invite():
+            return ""
+        ident = jarvis_profils.actif()
+    destinataire = jarvis_profils.auteur_memoire(ident)
     with _verrou:
         messages = _lire(FICHIER_MESSAGES, [])
-        pour_moi = [x for x in messages if x.get("pour") == ident]
+        pour_moi = [x for x in messages if x.get("pour") == destinataire][:5]
         if not pour_moi:
             return ""
-        _ecrire(FICHIER_MESSAGES, [x for x in messages if x.get("pour") != ident])
+        lus = {id(x) for x in pour_moi}
+        _ecrire(FICHIER_MESSAGES, [x for x in messages if id(x) not in lus])
     phrases = []
     for x in pour_moi[:5]:
         de = x.get("de") or "Quelqu'un"

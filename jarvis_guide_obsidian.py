@@ -167,6 +167,7 @@ def fenetre(boucle=True):
     f = tk.Tk()
     import jarvis_theme_fenetre
     T = jarvis_theme_fenetre.appliquer(f)
+    jarvis_theme_fenetre.bandeau(f, T, "J A R V I S    /    OBSIDIAN")
     f.title(TITRE_FENETRE)
     larg = min(680, f.winfo_screenwidth() - 60)
     haut = min(600, f.winfo_screenheight() - 100)

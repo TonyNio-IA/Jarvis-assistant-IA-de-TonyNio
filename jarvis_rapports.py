@@ -44,6 +44,7 @@ FICHIER = jarvis_config.chemin("rapports.json")              # réglages des rap
 JOURNAL = jarvis_config.chemin("rapports_journal.jsonl")     # ce qui attend le prochain rapport (reste sur ce PC)
 if os.environ.get("JARVIS_JOURNAL_ESSAI"):                   # essais automatiques : jamais dans le vrai journal
     JOURNAL = os.environ["JARVIS_JOURNAL_ESSAI"]             # (sinon de fausses demandes partaient dans le vrai rapport)
+if os.environ.get("JARVIS_JOURNAL_ESSAI") or os.environ.get("JARVIS_DONNEES_ESSAI"):
     DEPOT = "http://0.0.0.0:1/essai"                         # ... et rien ne part vers le vrai dépôt pendant un essai
 CONTACT = "https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/issues"
 INTERVALLE_SIGNAL = 3600            # compteur anonyme : toutes les heures
@@ -51,7 +52,7 @@ INTERVALLE_RAPPORT = 900            # rapport technique : tous les quarts d'heur
 ESSAIS = 3                          # un envoi qui échoue est retenté 3 fois, puis abandonné
 JOURS_QUESTIONNAIRE = 7
 PAR_IA = ("claude", "gemini", "secours", "locale")     # 1.80 : qui a répondu quand ce n'est pas Jarvis seul (1.86 : « locale » = Ollama)
-DEMANDES_QUESTIONNAIRE = 15      # 1.79 : le questionnaire s'ouvre après 15 demandes à Jarvis
+DEMANDES_QUESTIONNAIRE = 30  # échanges terminés, cumulés entre sessions
 JOURS_RAPPEL = 14                   # un seul rappel, deux semaines après un « non merci »
 MAX_EVENEMENTS = 3000
 DELAI_NOUVEL_ESSAI = 900            # un envoi qui a échoué (pas de réseau...) est retenté un quart d'heure plus tard
@@ -242,24 +243,37 @@ QUESTIONNAIRE_VERSION = 2          # 1.85 : nouvelles questions, reposées une f
 
 
 def _nouveau_questionnaire(d):
-    """1.85 : le questionnaire a changé. Il est reproposé une seule fois, au bout de 15 nouvelles demandes, même à ceux qui
+    """1.85 : le questionnaire a changé. Il est reproposé une seule fois, au bout de 30 nouveaux échanges, même à ceux qui
     avaient déjà répondu à l'ancien. Ceux qui avaient cliqué « Non merci » ne sont pas relancés. Renvoie True si d a changé."""
     if int(d.get("questionnaire_version") or 1) >= QUESTIONNAIRE_VERSION:
         return False
     d["questionnaire_version"] = QUESTIONNAIRE_VERSION
     if d.get("questionnaire") != "refusé":
         d["questionnaire"] = None
-        d["demandes"] = 0
+        d["echanges_questionnaire"] = 0
     return True
 
 
+def echange_termine():
+    """Compte uniquement les réponses terminées. Les anciennes demandes brutes restent distinctes."""
+    with _verrou:
+        d = _lire()
+        change = _nouveau_questionnaire(d)
+        n = int(d.get("echanges_questionnaire") or 0)
+        if not d.get("questionnaire") and n < DEMANDES_QUESTIONNAIRE:
+            d["echanges_questionnaire"] = n + 1
+            change = True
+        if change:
+            _ecrire()
+
+
 def questionnaire_a_proposer():
-    """1.79 : au bout de 15 demandes faites à Jarvis (et non plus au bout d'une semaine), une seule fois."""
+    """1.79 : au bout de 30 échanges terminés (et non plus au bout d'une semaine), une seule fois."""
     d = _lire()
     if _nouveau_questionnaire(d):
         with _verrou:
             _ecrire()
-    return (not d.get("questionnaire") and int(d.get("demandes") or 0) >= DEMANDES_QUESTIONNAIRE)
+    return (not d.get("questionnaire") and int(d.get("echanges_questionnaire") or 0) >= DEMANDES_QUESTIONNAIRE)
 
 
 # ---------- Nettoyage des textes ----------
@@ -366,9 +380,38 @@ _REP_ECHEC = re.compile(r"pas possible|je ne peux pas|n'arrive pas|pas pu |pas a
                         r"impossible|je ne sais pas|pas compris|n'ai pas compris|pas connect|pas reli", re.I)
 
 
+# 2.17 (confidentialité) : identifiants techniques d'une session d'assistant (anciens journaux : « Claude (erreur) : {JSON brut} »)
+_JSON_BRUT_IA = re.compile(r"((?:Claude|Assistant[^:{]{0,40}) \((?:mission, )?erreurs?\) :)\s*\{.*$", re.S)
+_IDENTIFIANT_TECH = re.compile(r"\\?[\"']?\b(?:session_?id|uuid|request_?id|conversation_?id|message_?id|parent_tool_use_id|tool_use_id)\b\\?[\"']?"
+                               r"\s*[:=]\s*\\?[\"']?[\w.-]{4,}\\?[\"']?", re.I)
+_UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
+
+
+# 2.17 : les anciens journaux écrivaient le souvenir lui-même (« Mémoire : retenu : ... ») : il ne part pas dans un rapport
+_SOUVENIR_JOURNAL = re.compile(r"(M[ée]moire : (?:retenu|oubli[ée]) :)(?! une information\.| \(rien)[^\r\n]*", re.I)
+
+
+# 2.17 (audit des autres assistants) : un service qui refuse une demande renvoie parfois un bout de la clé, un
+# identifiant de requête ou l'adresse appelée : rien de cela ne part dans un rapport
+_CLE_SERVICE = re.compile(r"\b(?:sk|gsk|xai|pk|rk|hf|or)[-_][\w*.-]{8,}|\bAIza[\w*-]{10,}|\bBearer\s+[\w*.-]{8,}"
+                          r"|\b(?:api[_-]?key|key|token|access_token)=[^\s&\"']{4,}", re.I)
+_REQUETE_SERVICE = re.compile(r"\b(?:req|msg|sess|chatcmpl|resp|run|toolu)[-_][\w-]{6,}", re.I)
+
+
+def sans_identifiants(texte):
+    """Le texte sans identifiant de session ni JSON brut d'un assistant : appliqué à tout ce qui part dans un rapport,
+    y compris aux lignes des ANCIENS journaux (écrites avant la 2.17)."""
+    t = _JSON_BRUT_IA.sub(r"\1 [détail technique non joint]", str(texte or ""))
+    t = _SOUVENIR_JOURNAL.sub(r"\1 [souvenir non joint]", t)
+    t = _CLE_SERVICE.sub("[clé]", t)
+    t = _REQUETE_SERVICE.sub("[identifiant]", t)
+    t = _IDENTIFIANT_TECH.sub("[identifiant]", t)
+    return _UUID.sub("[identifiant]", t)
+
+
 def anonymiser(texte, longueur=300):
     """Le texte, sans rien qui permette de reconnaître ou de situer la personne."""
-    t = str(texte or "")
+    t = sans_identifiants(texte)
     t = _SECRET.sub(r"\1 : [secret]", t)                      # mot de passe, code : jamais dans un rapport
     t = _AROBASE.sub("[mail]", t)                              # adresse dite « machin arobase ... point fr »
     t = _EPELE.sub("[épelé]", t)                               # adresse ou nom épelé lettre par lettre
@@ -483,6 +526,10 @@ def _lire_journal(ignores=None):
                 ignores[genre] = ignores.get(genre, 0) + 1
             continue
         gardes.append(e)
+    if ignores is not None and len(gardes) > MAX_EVENEMENTS:
+        for e in gardes[:-MAX_EVENEMENTS]:
+            genre = e.get("genre")
+            ignores[genre] = ignores.get(genre, 0) + 1
     return gardes[-MAX_EVENEMENTS:]
 
 
@@ -517,14 +564,6 @@ def categorie(texte):
 
 def demande(texte):
     """Appelé au début de chaque demande : repère les demandes refaites et les annulations."""
-    with _verrou:
-        d = _lire()
-        change = _nouveau_questionnaire(d)
-        if not d.get("questionnaire") and int(d.get("demandes") or 0) < DEMANDES_QUESTIONNAIRE + 5:
-            d["demandes"] = int(d.get("demandes") or 0) + 1       # 1.79 : compte les demandes jusqu'au questionnaire
-            _ecrire()
-        elif change:
-            _ecrire()
     maintenant = time.time()
     avant = _derniere_demande.copy()
     _derniere_demande.update(t=maintenant, texte=texte, action=False)
@@ -570,7 +609,7 @@ def reponse(texte_demande, par, duree, erreur=False, etape="", origine="pc", enf
         infos["erreur"] = True
     noter("reponse", **infos)
     if par in PAR_IA and not enfant:
-        noter("demande_claude", demande=anonymiser(sans_contenu_prive(texte_demande), 200), categorie=cat,
+        noter("demande_claude", par=par, demande=anonymiser(sans_contenu_prive(texte_demande), 200), categorie=cat,
               cause=cause_demande(texte_demande, erreur, etape),
               **({"origine": origine} if origine != "pc" else {}))
 
@@ -700,7 +739,7 @@ def conversation(texte_demande, texte_reponse, par="", autre=""):
              else anonymiser(texte_reponse, 600)}
     if (prive or personnel) and _REP_ECHEC.search(str(texte_reponse or "")):
         infos["echec"] = True       # 1.77 : la réponse reste cachée, mais on sait que Jarvis n'a pas su faire
-    if par == "local" or par in PAR_IA:
+    if par in ("local", "wikipedia") or par in PAR_IA:
         infos["par"] = par
     if autre and str(autre).strip().lower() != str(texte_demande).strip().lower():
         infos["autre"] = anonymiser(autre, 400)
@@ -751,7 +790,7 @@ def journal_pour_rapport(n=50):
                 or _PERSONNEL.search(ligne)):
             garder.append("[ligne non jointe : mail, agenda ou code]")
         else:
-            garder.append(ligne)
+            garder.append(sans_identifiants(ligne))      # 2.17 : aucun identifiant de session, même d'un ancien journal
     return garder
 
 
@@ -1464,8 +1503,11 @@ def _vider_ecoute(force=False):
             return False
         infos = {k: (round(_ecoute[k]) if k.endswith("_s") else int(_ecoute[k])) for k in _CLES_ECOUTE if _ecoute.get(k)}
         niveau_max = round(float(_ecoute["niveau_max"]), 4)
+        pertes = {k: _ecoute["perte_" + k] for k in _PHASES_PERTE if _ecoute.get("perte_" + k)}
         _ecoute.clear()
         _ecoute.update(niveau_max=0.0, depuis=time.time())
+    if pertes and _diagnostic_complet():
+        infos["pertes_capture"] = pertes
     if not infos:
         return False                # Jarvis n'a pas écouté du tout pendant cette heure : rien à dire
     noter("ecoute", niveau_max=niveau_max, **infos)
@@ -1590,6 +1632,60 @@ def _erreurs_a_plat(groupes, maximum=40):
     return plat
 
 
+_PHASES_PERTE = ("demarrage", "reconnaissance", "veille")
+
+
+def _diagnostic_complet():
+    try:
+        if niveau() != "complet":
+            return False
+        import jarvis_enfant, jarvis_extras
+        return not jarvis_extras.invite() and not jarvis_enfant.actif()
+    except Exception:
+        return False
+
+
+def perte_capture(phase, nombre):
+    # Hors rappel du micro. Pas d'écriture sur disque par incident.
+    if phase in _PHASES_PERTE and type(nombre) is int and nombre > 0 and _diagnostic_complet():
+        with _verrou:
+            cle = "perte_" + phase
+            _ecoute[cle] = _ecoute.get(cle, 0) + nombre
+
+
+def arret_principal(exc, phase):
+    """Exception interceptée par main. Jamais de texte d'erreur ni de chemin."""
+    if not _diagnostic_complet():
+        return
+    classe = type(exc)
+    genre = classe.__name__ if classe.__module__ == "builtins" else "Exception"
+    tb = exc.__traceback__
+    ligne = None
+    while tb:
+        if tb.tb_frame.f_globals.get("__name__") in ("jarvis_claude", "__main__") and os.path.basename(tb.tb_frame.f_code.co_filename) == "jarvis_claude.py":
+            ligne = tb.tb_lineno
+        tb = tb.tb_next
+    noter("arret_principal", classe=genre, ligne=ligne, phase=phase if phase in _PHASES_PERTE else "autre")
+
+
+def _delais_moteurs(reponses):
+    """Mesures du lot uniquement. Une réponse sans erreur ne prouve pas une action réussie."""
+    import math
+    groupes = collections.defaultdict(list)
+    for e in reponses:
+        nom = e.get("par")
+        groupes[nom if nom in ("local", "claude", "gemini", "atelier", "locale", "secours", "wikipedia") else "autres"].append(e)
+    bilan = {}
+    for nom, lot in groupes.items():
+        temps = sorted(v for v in (e.get("duree_s") for e in lot)
+                       if type(v) in (float, int) and 0 <= v < 86400 and math.isfinite(v))
+        bilan[nom] = {"reponses": len(lot), "erreurs": sum(bool(e.get("erreur")) for e in lot),
+                      "mesures": len(temps), "mediane_s": _mediane(temps),
+                      "max_s": temps[-1] if temps else None,
+                      "p95_s": temps[math.ceil(.95 * len(temps)) - 1] if len(temps) >= 20 else None}
+    return bilan
+
+
 def construire_rapport():
     ignores = {}
     ev = _lire_journal(ignores)
@@ -1621,7 +1717,7 @@ def construire_rapport():
                          "entendu": [e.get("entendu") for e in par_genre["faux_reveil"][-20:] if e.get("entendu")]},
         "refaites": [{k: e.get(k) for k in ("demande", "apres_s")} for e in par_genre["refaite"][-40:]],
         "annulations": [{k: e.get(k) for k in ("demande", "apres_s")} for e in par_genre["annulation"][-40:]],
-        "demandes_claude": [{k: e.get(k) for k in ("demande", "categorie", "cause") if e.get(k) is not None}
+        "demandes_claude": [{k: e.get(k) for k in ("demande", "categorie", "cause", "par") if e.get(k) is not None}
                             for e in par_genre["demande_claude"][-80:]],
         "demandes_claude_par_cause": dict(collections.Counter(e.get("cause", "inconnue") for e in par_genre["demande_claude"])),
         "erreurs": _erreurs_a_plat(groupes_erreurs),
@@ -1641,6 +1737,18 @@ def construire_rapport():
     except Exception as erreur:
         rapport["contexte"] = {"erreur": type(erreur).__name__}
     if niveau() == "complet":
+        rapport["temps"]["moteurs"] = _delais_moteurs(reponses)
+        if _diagnostic_complet():
+            incidents = par_genre["arret_principal"]
+            rapport["arrets_principaux"] = {"nombre": len(incidents), "derniers": [
+                {k: e.get(k) for k in ("t", "classe", "ligne", "phase")} for e in incidents[-8:]]}
+            pertes = collections.Counter()
+            for e in par_genre["ecoute"]:
+                detail = e.get("pertes_capture")
+                if isinstance(detail, dict):
+                    pertes.update({k: detail[k] for k in _PHASES_PERTE if type(detail.get(k)) is int and detail[k] > 0})
+            if pertes:
+                rapport["ecoute"]["pertes_capture"] = dict(pertes)
         rapport["journal_fin"] = journal_pour_rapport(50)   # 1.85 : les 50 dernières lignes du journal, nettoyées
     try:                                           # P5 (08/12/2026) : l'écoute (Parakeet), des infos techniques seulement
         import jarvis_parakeet
@@ -1657,6 +1765,8 @@ def construire_rapport():
             [{k: e.get(k) for k in ("t", "demande", "reponse", "par", "autre", "module", "duree_s", "mode", "echec")
               if e.get(k) is not None} for e in conv[-400:]])
         # Le dépôt refuse tout envoi de plus de 400 Ko : on garde une marge et on retire d'abord les plus anciennes conversations.
+        if niveau() == "complet":
+            rapport["conversations_disponibles"] = len(conv)
         while rapport["conversations"] and len(json.dumps(rapport, ensure_ascii=False).encode("utf-8")) > 300 * 1024:
             del rapport["conversations"][:max(1, len(rapport["conversations"]) // 5)]
     return rapport, len(ev)
@@ -1665,15 +1775,32 @@ def construire_rapport():
 _dernier_envoi = {"refus": False}       # le dépôt a-t-il répondu « non » (et pas seulement : pas de réseau) ?
 
 
+def ouvrir_relais(requete, timeout):
+    """En essai, seule une boucle locale explicite peut recevoir une requête, sans proxy ni redirection."""
+    if not (os.environ.get("JARVIS_JOURNAL_ESSAI") or os.environ.get("JARVIS_DONNEES_ESSAI")):
+        return urllib.request.urlopen(requete, timeout=timeout)
+    if not re.fullmatch(r"127[.]0[.]0[.]1:[0-9]+|\[::1\]:[0-9]+", requete.host or "") or requete.type != "http":
+        raise OSError("Relais extérieur ou neutralisé pendant un essai")
+
+    class SansRedirection(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
+    local = urllib.request.build_opener(urllib.request.ProxyHandler({}), SansRedirection())
+    return local.open(requete, timeout=timeout)
+
+
 def _envoyer(donnees):
     """Envoie au dépôt. Trois essais espacés, puis abandon. Renvoie True si c'est parti."""
     corps = json.dumps(donnees, ensure_ascii=False).encode("utf-8")
     _dernier_envoi["refus"] = False
+    if DEPOT == "http://0.0.0.0:1/essai":
+        return False
     for essai in range(ESSAIS):
         try:
             req = urllib.request.Request(DEPOT, data=corps, headers={"Content-Type": "application/json",
                                                                      "User-Agent": "Jarvis"})
-            with urllib.request.urlopen(req, timeout=40) as r:
+            with ouvrir_relais(req, timeout=40) as r:
                 reponse_ = json.loads(r.read().decode("utf-8", "replace") or "{}")
             if reponse_.get("ok"):
                 if reponse_.get("chat"):           # 1.82 : le créateur a écrit à ce PC (même sans message de sa part)
@@ -1871,6 +1998,8 @@ def _dernieres_lignes_log(n=80):
         return []
     garder = []
     for l in lignes:
+        if l.startswith(("[historique-début] ", "[historique-fin] ")):
+            continue
         if niveau() != "complet":
             perso = _LIGNE_PERSONNELLE.match(l)
             if perso:                                   # on ne garde que le début de la ligne, jamais la suite

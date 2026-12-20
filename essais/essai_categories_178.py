@@ -112,7 +112,8 @@ def essai():
         cliquer(etiquette("Apparence"))
         verifier("Apparence : la page Apparence", a_texte("Apparence"))
         verifier("Apparence : plus d'alertes ici (1.85 : rangées dans Mon PC)", not a_texte("Alertes et automatismes"))
-        verifier("Apparence : le choix de l'ancien ou du nouveau réacteur (1.85)", any("ANCIEN OU NOUVEAU" in t.upper() for t in textes()))
+        modeles = {str(w.cget("text")).lstrip("✓ ") for w in tous() if isinstance(w, tkinter.Button) and w.cget("command") and str(w.cget("state")) != "disabled"}
+        verifier("Apparence : choix des deux réacteurs actifs", {"Horizon", "Astra"} <= modeles)
         verifier("mode Essentiel par défaut", etiquette("Mode : Essentiel") is not None)
         verifier("Essentiel : « Couleurs et reflets » est caché", not a_fin("Couleurs et reflets"))
         verifier("Essentiel : « Taille et place » reste visible", a_fin("Taille et place"))

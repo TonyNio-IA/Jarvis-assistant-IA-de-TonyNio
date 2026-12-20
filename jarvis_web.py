@@ -189,6 +189,8 @@ def lancer_navigateur(*arguments, programme=None):
         if exe:
             subprocess.Popen([exe, *arguments])
         else:
+            if arguments:
+                return None  # ne jamais perdre le profil, l'adresse ou la navigation privée
             os.startfile(programme + ".exe")
         return nom_navigateur(programme)
     except OSError:

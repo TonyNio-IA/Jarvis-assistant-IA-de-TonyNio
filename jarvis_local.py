@@ -23,6 +23,10 @@ import math
 import os
 import random
 import re
+from functools import lru_cache as _cache_motifs
+
+# Réutiliser uniquement les motifs littéraux de ce module. Aucune phrase reçue en clé.
+_motif_fixe = _cache_motifs(maxsize=69)(re.compile)
 import shutil
 import socket
 import subprocess
@@ -52,8 +56,8 @@ def _phrase(t, accents=False):
     t = t.replace("’", "'").lower()
     if not accents:
         t = _sans_accents(t)
-    t = re.sub(r"^\W*(?:jarvis\W+)?", "", t)
-    t = re.sub(r"[\s,]*(?:s'il (?:te|vous) pla[iî]t|stp|jarvis)\W*$", "", t)
+    t = _motif_fixe(r"^\W*(?:jarvis\W+)?").sub("", t)
+    t = _motif_fixe(r"[\s,]*(?:s'il (?:te|vous) pla[iî]t|stp|jarvis)\W*$").sub("", t)
     return t.strip(" .!?")
 
 
@@ -264,7 +268,7 @@ def _prochaine(jour, mois, annee=None, aujourdhui=None):
 def _evenement(s):
     """Ce que la phrase désigne : (date, nom dit, est une fête) ou None. Une fête ou une date précise."""
     aujourdhui = datetime.date.today()
-    annee = re.search(r"\b(20\d\d)\b", s)
+    annee = _motif_fixe(r"\b(20\d\d)\b").search(s)
     annee = int(annee.group(1)) if annee else None
     for motif, calcul, nom in _FETES:
         if re.search(r"(?<![a-z])(?:" + motif + r")(?![a-z])", s):
@@ -315,7 +319,9 @@ _QUAND = re.compile(r"^(?:c'est quand|quand (?:est|tombe|sera|a lieu|arrive)|que
                     r"quel jour de la semaine (?:est|tombe|sera))\s*")
 _DECALAGE = re.compile(r"\b(apres[- ]demain|avant[- ]hier|demain|hier)\b")
 _DATE_INTENT = re.compile(r"\b(?:quel(?:le)? (?:est la )?(?:date|jour)|on (?:est|sera|etait)|nous (?:sommes|serons|etions)|"
-                          r"sera[- ]t?[- ]?on|etait[- ]on|est[- ]on|sommes[- ]nous|serons[- ]nous|etions[- ]nous)\b")
+                          r"sera[- ]t?[- ]?on|etait[- ]on|est[- ]on|sommes[- ]nous|serons[- ]nous|etions[- ]nous|"
+                          # 2.17 (corpus E) : « c'est quoi la date de demain », « la date d'hier »
+                          r"c'est quoi la date|(?:^|donne[- ]moi |dis[- ]moi )la date (?:de|d'))\b")
 _NOMBRE_UNITE = re.compile(r"\b(?P<n>.+?)\s+(?P<u>jours?|semaines?|mois|ans?|annees?)\b")
 
 
@@ -342,14 +348,14 @@ def _calendrier(s):
         return (f"Nous sommes en semaine {semaine}, du lundi {debut} au dimanche {dimanche.day} "
                 f"{MOIS[dimanche.month - 1]}.")
     # année bissextile
-    if re.search(r"\bbissextile", s):
-        a = re.search(r"\b(\d{4})\b", s)
+    if _motif_fixe(r"\bbissextile").search(s):
+        a = _motif_fixe(r"\b(\d{4})\b").search(s)
         a = int(a.group(1)) if a else aujourdhui.year
         return (f"Oui, {a} est une année bissextile : février a 29 jours." if _bissextile(a)
                 else f"Non, {a} n'est pas une année bissextile.")
     # demain, hier... : « quelle est la date de demain », « on sera quel jour demain »
     m = _DECALAGE.search(s)
-    if m and _DATE_INTENT.search(s) and not re.search(r"\b(?:meteo|temps|pluie|rendez|reunion|rappel|minuteur)\b", s):
+    if m and _DATE_INTENT.search(s) and not _motif_fixe(r"\b(?:meteo|temps|pluie|rendez|reunion|rappel|minuteur)\b").search(s):
         n = {"demain": 1, "hier": -1, "apres demain": 2, "apres-demain": 2, "avant hier": -2, "avant-hier": -2}[
             m.group(1).replace("  ", " ")]
         d = aujourdhui + datetime.timedelta(days=n)
@@ -357,7 +363,7 @@ def _calendrier(s):
         return f"{quand}, {'nous serons' if n > 0 else 'nous étions'} le {_date_longue(d)}."
     # « dans trois semaines », « il y a dix jours » + quel jour / quelle date
     if _DATE_INTENT.search(s):
-        m = re.search(r"\b(dans|il y a)\s+(.+)", s)
+        m = _motif_fixe(r"\b(dans|il y a)\s+(.+)").search(s)
         if m:
             u = _NOMBRE_UNITE.match(m.group(2))
             if u:
@@ -528,8 +534,8 @@ def _lire_registre(cle, nom):
 
 def _processeur():
     nom = _lire_registre(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")
-    nom = re.sub(r"\((?:R|TM|tm|r)\)|\bCPU\b|\b\d+(?:st|nd|rd|th) Gen\b", "", nom)
-    nom = re.sub(r"\s*@.*$", "", nom)
+    nom = _motif_fixe(r"\((?:R|TM|tm|r)\)|\bCPU\b|\b\d+(?:st|nd|rd|th) Gen\b").sub("", nom)
+    nom = _motif_fixe(r"\s*@.*$").sub("", nom)
     nom = " ".join(nom.split())
     return f"Ton processeur est un {nom}, avec {os.cpu_count()} threads."
 
@@ -541,7 +547,7 @@ def _carte_graphique():
     if not noms:
         return "Je ne trouve pas ta carte graphique."
     if len(noms) == 1:
-        return f"Ta carte graphique est une {noms[0]}." if not re.match(r"(?i)[aeiouy]", noms[0]) else \
+        return f"Ta carte graphique est une {noms[0]}." if not _motif_fixe(r"(?i)[aeiouy]").match(noms[0]) else \
             f"Ta carte graphique est une {noms[0]}."
     return f"Ton PC a {len(noms)} cartes graphiques : " + ", ".join(noms[:-1]) + " et " + noms[-1] + "."
 
@@ -571,42 +577,128 @@ def _ecran():
 _PC_VERBES = r"\b(?:ouvre|ferme|lance|nettoie|vide|supprime|formate|ejecte|cherche|trouve|deplace|copie|range)\b"
 
 
+# 2.17 (objectif 17) : « est-ce que ton assistant marche », « tu es relié à une IA » : Internet et l'assistant distant
+# sont deux choses, dites séparément. Aucune question n'est envoyée à l'assistant pour le savoir.
+_ASSISTANT = r"(?:assistant(?: distant| externe| en ligne| de secours)?|ia|intelligence artificielle|claude|gemini|chatgpt|groq)"
+_ETAT_ASSISTANT = re.compile(
+    r"^(?:est[- ]ce que |dis[- ]moi si |sais[- ]tu si )?(?:ton |ta |l'|le |la |mon |notre |une? )?" + _ASSISTANT +
+    r" (?:marche|fonctionne|repond|est (?:la|disponible|branchee?|connectee?|reliee?|en panne|joignable|en ligne|active?|installee?))"
+    r"(?: encore| bien| en ce moment| actuellement| la| toujours)*$"
+    r"|^(?:est[- ]ce que )?(?:tu es|es[- ]tu|t'es|tu as|as[- ]tu) (?:bien |toujours )?(?:reliee? a|connectee? a|branchee? a|acces a) ?"
+    r"(?:une? |ton |ta |l'|la |le )?" + _ASSISTANT + r"$"
+    r"|^(?:est[- ]ce que )?(?:tu as|as[- ]tu) (?:une? |ton |ta )" + _ASSISTANT + r"(?: de branchee?| branchee?| disponible| qui marche)?$")
+_ETAT_MICRO = re.compile(r"^(?:est[- ]ce que |dis[- ]moi si |sais[- ]tu si )(?:mon |le |ton )?micro(?:phone)? (?:est |n'est pas )?(?:bien )?"
+                         r"(?:coupe|desactive|bloque|autorise|refuse|interdit|active|eteint|muet)(?: par windows| dans windows)?$"
+                         r"|^(?:est[- ]ce que )?windows (?:bloque|autorise|refuse|interdit) (?:mon |le |ton )?micro(?:phone)?$")
+lecture_confidentialite_micro = None       # essais : fonction() -> « refuse », « autorise » ou None
+
+
+def _etat_assistant():
+    vous = _vous()
+    try:
+        import jarvis_enfant
+        import jarvis_extras
+        if jarvis_enfant.actif() or jarvis_extras.invite():
+            return "Avec ce profil, je n'utilise aucun assistant : je réponds seul, avec ce que je sais faire sur ce PC."
+    except Exception:
+        pass
+    claude = _claude_installe()
+    try:
+        import jarvis_assistants
+        autre = bool(jarvis_assistants.disponible())
+    except Exception:
+        autre = False
+    try:
+        import jarvis_panne
+        internet = bool(jarvis_panne.internet_ok())
+    except Exception:
+        internet = None
+    reseau = "" if internet is None else " Internet marche." if internet else " Internet ne répond pas non plus."
+    if not claude and not autre:
+        return ("Aucun assistant n'est branché : je réponds seul, avec ce que je sais faire sur ce PC." + reseau +
+                (" Pour en brancher un, ouvrez les Réglages." if vous else " Pour en brancher un, ouvre les Réglages."))
+    nom = "Claude est branché" if claude else "Un assistant de secours est branché"
+    if internet is False:
+        return (nom + ", mais Internet ne répond pas : il ne peut pas me répondre pour l'instant. Les commandes de l'ordinateur "
+                "marchent toujours.")
+    return (nom + (" et Internet marche." if internet else ".") + " Je ne sais pas s'il répondra avant de lui poser une question : "
+            + ("s'il ne répond pas, je vous dirai pourquoi." if vous else "s'il ne répond pas, je te dirai pourquoi."))
+
+
+def _etat_micro():
+    import sys
+    lire = lecture_confidentialite_micro
+    if lire is None and not ("bac_a_sable" in sys.modules or os.environ.get("JARVIS_DONNEES_ESSAI")):
+        lire = getattr(sys.modules.get("jarvis_claude"), "_confidentialite_micro", None)
+    try:
+        etat = lire() if lire else None
+    except Exception:
+        etat = None
+    if etat == "refuse":
+        return ("Windows bloque le micro pour les applications. Ouvre Paramètres, Confidentialité et sécurité, Microphone, et "
+                "autorise les applications de bureau. Je n'y change rien moi-même.")
+    if etat == "autorise":
+        return ("Windows autorise le micro. Si je réponds quand tu me parles, c'est qu'il marche ; je ne vois pas l'état d'un "
+                "bouton de coupure placé sur le micro ou le casque.")
+    return "Je n'arrive pas à lire l'autorisation du micro dans Windows. Regarde dans Paramètres, Confidentialité et sécurité, Microphone."
+
+
 def _systeme(s):
+    if _ETAT_ASSISTANT.fullmatch(s):
+        return _etat_assistant()
+    if _ETAT_MICRO.fullmatch(s):
+        return _etat_micro()
     if re.search(_PC_VERBES, s):
         return None
+    if re.search(r"\b(?:combien (?:il (?:me |nous )?reste |(?:me |nous )?reste[- ]t[- ]il )?d(?:e place|'espace)"
+                 r"(?: (?:me |nous )?reste(?:[- ]t[- ]il)?)? sur (?:mon|notre|le|cet?|l')\s*(?:ordinateur|ordi|pc|disque))\b", s):
+        return _disque()
     if re.search(r"\b(?:espace disque|espace libre|place (?:libre|disponible|sur le disque|qu'il (?:me )?reste)|"
                  r"stockage|disque dur|disque c|le disque)\b", s) \
-            and re.search(r"\b(?:reste|libre|disponible|combien|plein|occupe|quel(?:le)?)\b", s):
+            and _motif_fixe(r"\b(?:reste|libre|disponible|combien|plein|occupe|quel(?:le)?)\b").search(s):
         return _disque()
-    if re.search(r"\b(?:memoire vive|ram)\b", s) and re.search(r"\b(?:combien|utilise|libre|j'ai|ai[- ]je|occupe|reste|quelle?|taille)\b", s) \
-            and not re.search(r"\b(?:charge|temperature)\b", s):
+    # 2.17 : « combien de mémoire est utilisée », « ma RAM est pleine ? » (sans « vive ») ; « ta mémoire » reste celle de Jarvis
+    if (_motif_fixe(r"\b(?:memoire vive|ram)\b").search(s) or _motif_fixe(r"\b(?:combien de|la|de) memoire\b(?! de toi| que tu)").search(s)
+            or _motif_fixe(r"\bmemoire (?:du|de l'|de mon) (?:pc|ordi\w*)\b").search(s)) \
+            and _motif_fixe(r"\b(?:combien|utilise\w*|libre|j'ai|ai[- ]je|occupe\w*|reste|quelle?|taille|consomm\w*|plein\w*)\b").search(s) \
+            and not _motif_fixe(r"\b(?:charge|temperature|ta memoire|tes souvenirs|retien\w*|souvien\w*|efface\w*|oublie\w*)\b").search(s) \
+            and (_motif_fixe(r"\b(?:memoire vive|ram)\b").search(s) or not re.search(
+                r"\b(?:tu|te|ta|tes|ton|jarvis|cle|usb|disque|telephone|portable|carte|sd|clef|qu'est[- ]ce qui|quel programme|"
+                r"le plus)\b", s)):
         return _memoire()
-    if re.search(r"\b(?:depuis (?:combien de temps|quand)|combien de temps)\b.*\b(?:pc|ordinateur|ordi|machine)\b.*\b(?:allume|demarre|marche|tourne)\b", s) \
-            or re.search(r"\b(?:uptime|duree d'allumage)\b", s):
+    if _motif_fixe(r"\b(?:depuis (?:combien de temps|quand)|combien de temps)\b.*\b(?:pc|ordinateur|ordi|machine)\b.*\b(?:allume|demarre|marche|tourne)\b").search(s) \
+            or _motif_fixe(r"\b(?:uptime|duree d'allumage)\b").search(s):
         return _allume()
-    if re.search(r"\b(?:batterie|autonomie)\b", s) and re.search(r"\b(?:niveau|combien|reste|quel(?:le)?|charge|pourcentage|etat|est[- ]elle|%)\b", s) \
-            and not re.search(r"\b(?:telephone|tablette|manette|casque|souris|clavier|telecommande|montre)\b", s):
+    if _motif_fixe(r"\b(?:batterie|autonomie)\b").search(s) and _motif_fixe(r"\b(?:niveau|combien|reste|quel(?:le)?|charge|pourcentage|etat|est[- ]elle|%)\b").search(s) \
+            and not _motif_fixe(r"\b(?:telephone|tablette|manette|casque|souris|clavier|telecommande|montre)\b").search(s):
         return _batterie()
-    if re.search(r"\badresse ip\b|\bmon ip\b|\bip locale\b", s) and not re.search(r"\b(?:publique|externe|internet|exterieure)\b", s):
+    if _motif_fixe(r"\badresse ip\b|\bmon ip\b|\bip locale\b").search(s) and not _motif_fixe(r"\b(?:publique|externe|internet|exterieure)\b").search(s):
         return _adresse_ip()
+    if _motif_fixe(r"\b(?:faire|lancer|effectuer|fais|lance|effectue) (?:une |la )?recherche (?:sur (?:l')?)?(?:internet|le web|google)\W*$").search(s):
+        return "Que veux-tu chercher ? Dis « cherche sur Internet » suivi du sujet."
     if re.search(r"\b(?:suis[- ]je|je suis|on est|est[- ]ce que (?:je suis|on est|j'ai)|j'ai)\b.*\binternet\b|"
-                 r"\binternet\b.*\b(?:marche|fonctionne|coupe|disponible)\b|\by a[- ]t[- ]il internet\b|\bconnexion internet\b", s) \
-            and not re.search(r"\b(?:freebox|box|debit|vitesse|test)\b", s):
+                 r"\binternet\b.*\b(?:marche|fonctionne|coupe|disponible)\b|\by a[- ]t[- ]il internet\b|\bconnexion internet\b|"
+                 # 2.17 (objectif 17) : la question posée à Jarvis lui-même (« est-ce que tu as internet », « tu es connecté à internet »)
+                 r"\b(?:tu as|as[- ]tu|tu captes|tu es|es[- ]tu|t'es)\b.{0,24}\binternet\b|\b(?:tu es|es[- ]tu|t'es) en ligne\b|"
+                 # 2.17 (après le corpus C) : « le wifi ne marche plus », « mon wifi marche pas » : Jarvis vérifie la connexion
+                 r"\b(?:le |mon |ma |notre )?(?:wi-?fi|wifi|connexion)\b.{0,12}\b(?:ne )?(?:marche|fonctionne|repond)\w* (?:pas|plus)\b|"
+                 r"\b(?:le |mon |notre )?(?:wi-?fi|wifi)\b.{0,8}\b(?:est )?(?:coupe|en panne|mort|plante)\b", s) \
+            and not _motif_fixe(r"\b(?:freebox|box|debit|vitesse|test|recherche|chercher|trouver)\b").search(s):
         return _internet()
-    if re.search(r"\bquel(?:le)?\b.*\b(?:processeur|cpu)\b|\b(?:j'ai|ai[- ]je)\b.*\b(?:processeur|cpu)\b", s) \
-            and not re.search(r"\b(?:charge|utilise|temperature|pour cent|%|sollicite)\b", s):
+    if _motif_fixe(r"\bquel(?:le)?\b.*\b(?:processeur|cpu)\b|\b(?:j'ai|ai[- ]je)\b.*\b(?:processeur|cpu)\b").search(s) \
+            and not _motif_fixe(r"\b(?:charge|utilise|temperature|pour cent|%|sollicite)\b").search(s):
         return _processeur()
-    if re.search(r"\b(?:quelle|quel|j'ai|ai[- ]je)\b.*\b(?:carte graphique|gpu|carte video)\b", s):
+    if _motif_fixe(r"\b(?:quelle|quel|j'ai|ai[- ]je)\b.*\b(?:carte graphique|gpu|carte video)\b").search(s):
         return _carte_graphique()
-    if re.search(r"\b(?:quelle?|sous quel(?:le)?|j'ai|ai[- ]je)\b.*\bwindows\b", s) and re.search(r"\b(?:version|windows 10|windows 11|quel windows|sous quel)\b", s):
+    if _motif_fixe(r"\b(?:quelle?|sous quel(?:le)?|j'ai|ai[- ]je)\b.*\bwindows\b").search(s) and _motif_fixe(r"\b(?:version|windows 10|windows 11|quel windows|sous quel)\b").search(s):
         return _windows()
-    if re.search(r"\b(?:resolution|taille)\b.*\becran\b|\becran\b.*\bresolution\b|\bquelle?\b.*\bresolution\b", s):
+    if _motif_fixe(r"\b(?:resolution|taille)\b.*\becran\b|\becran\b.*\bresolution\b|\bquelle?\b.*\bresolution\b").search(s):
         return _ecran()
-    if re.search(r"\b(?:nom|comment s'appelle)\b.*\b(?:mon|ce|cet|de mon|de ce)\b.*\b(?:pc|ordinateur|ordi)\b", s) \
-            and not re.search(r"\b(?:change|renomme|appelle[- ]le|s'appelle (?:maintenant|desormais))\b", s):
+    if _motif_fixe(r"\b(?:nom|comment s'appelle)\b.*\b(?:mon|ce|cet|de mon|de ce)\b.*\b(?:pc|ordinateur|ordi)\b").search(s) \
+            and not _motif_fixe(r"\b(?:change|renomme|appelle[- ]le|s'appelle (?:maintenant|desormais))\b").search(s):
         nom = os.environ.get("COMPUTERNAME")
         return f"Ce PC s'appelle {nom}." if nom else None
-    if re.search(r"\bnom d'utilisateur\b|\bquel compte\b.*\bwindows\b|\bsous quel compte\b", s):
+    if _motif_fixe(r"\bnom d'utilisateur\b|\bquel compte\b.*\bwindows\b|\bsous quel compte\b").search(s):
         nom = os.environ.get("USERNAME")
         return f"Tu es connecté à Windows avec le compte {nom}." if nom else None
     return None
@@ -644,18 +736,18 @@ def _ville():
 
 
 def _soleil(s):
-    lever = re.search(r"\b(?:se leve|lever|leve)\b", s)
-    coucher = re.search(r"\b(?:se couche|coucher|couche)\b", s)
-    if not (re.search(r"\bsoleil\b", s) and (lever or coucher)):
+    lever = _motif_fixe(r"\b(?:se leve|lever|leve)\b").search(s)
+    coucher = _motif_fixe(r"\b(?:se couche|coucher|couche)\b").search(s)
+    if not (_motif_fixe(r"\bsoleil\b").search(s) and (lever or coucher)):
         return None
     nom, lat, lon = _ville()
     d = datetime.date.today()
     quand = "aujourd'hui"
-    if re.search(r"\bapres[- ]demain\b", s):
+    if _motif_fixe(r"\bapres[- ]demain\b").search(s):
         d, quand = d + datetime.timedelta(days=2), "après-demain"
-    elif re.search(r"\bdemain\b", s):
+    elif _motif_fixe(r"\bdemain\b").search(s):
         d, quand = d + datetime.timedelta(days=1), "demain"
-    elif re.search(r"\bhier\b", s):
+    elif _motif_fixe(r"\bhier\b").search(s):
         d, quand = d - datetime.timedelta(days=1), "hier"
     heures = _soleil_minutes(d, lat, lon)
     if not heures:
@@ -685,10 +777,10 @@ def _age_lune(moment=None):
 
 
 def _lune(s):
-    if not re.search(r"\blune\b", s):
+    if not _motif_fixe(r"\blune\b").search(s):
         return None
     age = _age_lune()
-    m = re.search(r"\bprochaine (pleine|nouvelle) lune\b|\bquand (?:est|sera) la (?:prochaine )?(pleine|nouvelle) lune\b", s)
+    m = _motif_fixe(r"\bprochaine (pleine|nouvelle) lune\b|\bquand (?:est|sera) la (?:prochaine )?(pleine|nouvelle) lune\b").search(s)
     if m:
         cible = 14.765 if (m.group(1) or m.group(2)) == "pleine" else 0.0
         reste = (cible - age) % _SYNODIQUE
@@ -714,7 +806,8 @@ _CIEL = {0: "ciel dégagé", 1: "ciel peu nuageux", 2: "ciel partiellement nuage
          77: "neige en grains", 80: "averses", 81: "averses", 82: "fortes averses", 85: "averses de neige",
          86: "fortes averses de neige", 95: "orages", 96: "orages avec grêle", 99: "orages avec grêle"}
 _MOT_METEO = re.compile(r"\b(?:pleuvoir|pleut|pleuvra|parapluie|impermeable|pluie|neiger|neige|neigera|orage|orages|"
-                        r"vent|rafales?|temperature|degres|froid|chaud|frais|ressenti|dehors|il fait combien|meteo|quel temps|temps (?:fait|qu'il)|"
+                        r"vent|rafales?|temperature|degres|froid|chaud|frais|ressenti|dehors|il (?:fait|fera|va faire) combien(?! (?:de |d')(?!degres))|"
+                        r"combien (?:il|qu'il) (?:fait|fera|va faire)|meteo|quel temps|temps (?:fait|qu'il)|"
                         r"previsions?)\b")
 _MOMENTS = {"apres-midi": (15, "cet après-midi", "demain après-midi"), "matin": (8, "ce matin", "demain matin"),
             "midi": (12, "à midi", "demain midi"), "soir": (21, "ce soir", "demain soir")}
@@ -722,9 +815,9 @@ _MOMENTS = {"apres-midi": (15, "cet après-midi", "demain après-midi"), "matin"
 
 def _jour_cible(s):
     """Nombre de jours à partir d'aujourd'hui, et comment le dire ; None si la demande vise plusieurs jours."""
-    if re.search(r"\bapres[- ]demain\b", s):
+    if _motif_fixe(r"\bapres[- ]demain\b").search(s):
         return 2, "Après-demain"
-    if re.search(r"\bdemain\b", s):
+    if _motif_fixe(r"\bdemain\b").search(s):
         return 1, "Demain"
     aujourdhui = datetime.date.today()
     for i, nom in enumerate(_JOURS_SANS):
@@ -735,26 +828,31 @@ def _jour_cible(s):
 
 
 def _meteo(s, brut):
-    if not _MOT_METEO.search(s) or re.search(r"\b(?:ouvre|lance|cherche|recherche|site|page|rappelle|minuteur|reveil|musique)\b", s):
+    if not _MOT_METEO.search(s) or _motif_fixe(r"\b(?:ouvre|lance|cherche|recherche|site|page|rappelle|minuteur|reveil|musique)\b").search(s):
         return None
-    pluie = re.search(r"\b(?:pleuvoir|pleut|pleuvra|parapluie|impermeable|risque de pluie|de la pluie|neiger|neigera|orage|orages)\b", s)
-    vent = re.search(r"\b(?:vent|rafales?)\b", s)
-    temp = re.search(r"\b(?:temperature|ressenti|dehors|exterieur|il fait combien|fait[- ]il (?:froid|chaud|frais|doux|bon))\b", s) \
-        and not re.search(r"\b(?:meteo|quel temps|chauffage|clim|climatisation|pc|ordinateur|processeur|cpu|piece|salon|chambre)\b", s)
-    semaine = re.search(r"\b(?:semaine|week[- ]?end)\b", s) and re.search(r"\b(?:meteo|temps|previsions?|pluie|pleuvoir)\b", s)
+    # 2.17 (corpus C) : « la température de ma carte graphique » recevait la météo : le matériel n'est pas le temps qu'il fait
+    if re.search(r"\b(?:carte graphique|gpu|processeur|cpu|puce|pc|ordinateur|ordi|disque|batterie|composants?|"
+                 r"cuisson|four|frigo|congelateur|eau du bain|aquarium|bebe|fievre)\b", s) \
+            and not _motif_fixe(r"\b(?:dehors|exterieur|meteo|quel temps|il fait|ville|demain|ce soir|aujourd'hui)\b").search(s):
+        return None
+    pluie = _motif_fixe(r"\b(?:pleuvoir|pleut|pleuvra|parapluie|impermeable|risque de pluie|de la pluie|neiger|neigera|orage|orages)\b").search(s)
+    vent = _motif_fixe(r"\b(?:vent|rafales?)\b").search(s)
+    temp = re.search(r"\b(?:temperature|ressenti|dehors|exterieur|il (?:fait|fera|va faire) combien(?! (?:de |d')(?!degres))|"
+                     r"combien (?:il|qu'il) (?:fait|fera|va faire)|fait[- ]il (?:froid|chaud|frais|doux|bon))\b", s) \
+        and not re.search(r"\b(?:meteo|quel temps|chauffage|clim|climatisation|pc|ordinateur|processeur|cpu|piece|salon|chambre|"
+                          r"(?:ma|mon|sa|ta) temperature)\b", s)
+    semaine = _motif_fixe(r"\b(?:semaine|week[- ]?end)\b").search(s) and _motif_fixe(r"\b(?:meteo|temps|previsions?|pluie|pleuvoir)\b").search(s)
     moment = next((k for k in _MOMENTS if re.search(r"\b" + k.replace("-", "[- ]") + r"\b", s)), None) \
-        if re.search(r"\b(?:meteo|quel temps|temps (?:fait|qu'il)|pleuvoir|pleut|froid|chaud)\b", s) else None
-    jour_precis = re.search(r"\b(?:" + "|".join(_JOURS_SANS) + r")\b", s) and re.search(r"\b(?:meteo|quel temps|temps)\b", s)
+        if re.search(r"\b(?:meteo|quel temps|temps (?:fait|qu'il)|pleuvoir|pleut|froid|chaud|il (?:fait|fera|va faire) combien(?! (?:de |d')(?!degres))|"
+                     r"combien (?:il|qu'il) (?:fait|fera|va faire))\b", s) else None
+    jour_precis = re.search(r"\b(?:" + "|".join(_JOURS_SANS) + r")\b", s) and _motif_fixe(r"\b(?:meteo|quel temps|temps)\b").search(s)
     if not (pluie or vent or temp or semaine or moment or jour_precis):
         return None
-    if semaine and re.search(r"\bsemaine prochaine\b", s):
+    if semaine and _motif_fixe(r"\bsemaine prochaine\b").search(s):
         return None                                   # au-delà des 7 jours prévus : pour Claude
     import jarvis_commandes as c
-    ville = None
-    m = re.search(r"\b(?:à|a|au|aux)\s+([A-ZÀ-Ý][\wÀ-ÿ'\-]*(?:[ \-][A-ZÀ-Ýa-zà-ÿ'\-]+){0,3})", brut.strip(" .!?"))
-    if m:
-        ville = re.split(r"\s+(?:demain|après|apres|aujourd|ce|cet|cette|ce soir|samedi|dimanche|lundi|mardi|mercredi|jeudi|"
-                         r"vendredi|s'il|stp|pour|dehors)\b", m.group(1))[0].strip()
+    import jarvis_comprendre
+    ville = jarvis_comprendre._contexte_meteo(brut)[0] or None
     try:
         lieu = c._lieu(ville)
         if lieu is None:
@@ -778,7 +876,7 @@ def _meteo(s, brut):
         return JOURS[datetime.date.fromisoformat(jours[i]).weekday()]
 
     if semaine:
-        if re.search(r"\bweek[- ]?end\b", s):
+        if _motif_fixe(r"\bweek[- ]?end\b").search(s):
             indices = [i for i in range(len(jours)) if datetime.date.fromisoformat(jours[i]).weekday() >= 5]
             debut = "Ce week-end"
         else:
@@ -818,8 +916,8 @@ def _meteo(s, brut):
         return reponse + (f". Risque de pluie de {c._arrondi(pp)} pour cent." if pp is not None else ".")
     cur = d["current"]
     if pluie:
-        neige = re.search(r"\bneig", s)
-        orage = re.search(r"\borage", s)
+        neige = _motif_fixe(r"\bneig").search(s)
+        orage = _motif_fixe(r"\borage").search(s)
         if neige:
             cm = val("snowfall_sum", n) or 0
             return (f"{quand} à {nom}, oui, de la neige est prévue : environ {_p.dire_nombre(round(cm, 1))} centimètres."
@@ -834,7 +932,7 @@ def _meteo(s, brut):
         mm = val("precipitation_sum", n) or 0
         cumul = f", environ {_p.dire_nombre(round(mm, 1))} millimètres" if mm >= 0.5 else ""
         verdict = "oui, il devrait pleuvoir" if pp >= 60 else "il pourrait pleuvoir" if pp >= 30 else "non, peu de risque de pluie"
-        if re.search(r"\b(?:parapluie|impermeable)\b", s):
+        if _motif_fixe(r"\b(?:parapluie|impermeable)\b").search(s):
             conseil = ("Oui, prends un parapluie. " if pp >= 40 else "Pas besoin de parapluie. ") if not _vous() \
                 else ("Oui, prenez un parapluie. " if pp >= 40 else "Pas besoin de parapluie. ")
             return f"{conseil}{quand} à {nom}, risque de pluie de {c._arrondi(pp)} pour cent{cumul}."
@@ -948,6 +1046,28 @@ def _compliment_vous(texte):
         .replace("Ta curiosité", "Votre curiosité").replace("Continue", "Continuez")
 
 
+def _diagnostic_capture():
+    """Lecture passive, valable également quand la question est tapée au clavier."""
+    import sys, time
+    hote = sys.modules.get("__main__")
+    if not hasattr(hote, "_etat_capture"):
+        hote = sys.modules.get("jarvis_claude")
+    if getattr(hote, "micro_coupe", False):
+        return "Mon écoute est coupée. Je n'ai modifié aucun réglage."
+    bloc, signal, perte = getattr(hote, "_etat_capture", (None, None, None))
+    instant = time.monotonic()
+    if bloc is None:
+        return _tu("Je ne peux pas confirmer que ton micro fonctionne. Je n'ai pas encore de mesure.",
+                   "Je ne peux pas confirmer que votre micro fonctionne. Je n'ai pas encore de mesure.")
+    if not 0 <= instant - bloc <= 3:
+        return "Je n'ai pas reçu de bloc audio récent. Vérifions le micro sélectionné et les autorisations Windows."
+    if perte is not None and 0 <= instant - perte <= 30:
+        return "Je reçois du son, mais j'ai détecté des pertes audio dans les 30 dernières secondes."
+    if signal is None or not 0 <= instant - signal <= 10:
+        return "Le micro envoie des données, mais le dernier échantillon est silencieux. Essaie de parler près du micro."
+    return "Je reçois des données du micro et j'ai détecté un signal sonore dans les 10 dernières secondes."
+
+
 def _conversation(s):
     if _devinette_en_cours["reponse"] and time.time() - _devinette_en_cours["moment"] < 300 \
             and re.fullmatch(r"(?:la reponse|donne[- ]moi la reponse|dis[- ]moi la reponse|je donne ma langue au chat|"
@@ -971,27 +1091,22 @@ def _conversation(s):
                 "Je m'appelle Jarvis, votre assistant vocal. Je tourne sur votre PC : je réponds à l'heure, à la météo, "
                 "aux calculs, je gère vos minuteurs, vos rappels, votre musique, vos applications et vos fenêtres. "
                 "Dites : qu'est-ce que tu sais faire, pour en savoir plus."))
-    if re.fullmatch(r"bonne (?:journee|soiree|apres[- ]midi|matinee|semaine|fin de journee|week[- ]end)(?: jarvis)?", s):
+    if _motif_fixe(r"bonne (?:journee|soiree|apres[- ]midi|matinee|semaine|fin de journee|week[- ]end)(?: jarvis)?").fullmatch(s):
         return _tu("Merci, à toi aussi !", "Merci, à vous aussi !")
     if re.fullmatch(r"(?:tu es la|t'es la|tu m'entends|tu m'entend|tu m'ecoutes|est[- ]ce que tu m'entends|"
                     r"tu es toujours la|allo|vous m'entendez|vous etes la)", s):
         return _tu("Oui, je suis là et je t'écoute.", "Oui, je suis là et je vous écoute.")
     # « as-tu réussi à activer mon micro ? », « est-ce que mon micro marche ? » (rapport du 30/11/2026) : Jarvis
-    # vient d'entendre la question, donc le micro fonctionne ; il ne touche pas aux réglages de Windows.
-    if (re.search(r"\bmicro(?:phone)?s?\b(?![- ]?ondes?)", s) and not re.search(r"\b(?:ne|pas|plus|coupe|change|choisi|regle|quel|autre|casque)\b", s)
-            and re.search(r"\b(?:marche|marchent|fonctionne|fonctionnent|activ\w*|allum\w*|branch\w*)\b", s)
+    # peut avoir reçu la question par écrit. Aucune modification des réglages Windows.
+    if (_motif_fixe(r"\bmicro(?:phone)?s?\b(?![- ]?ondes?)").search(s) and not _motif_fixe(r"\b(?:ne|pas|plus|coupe|change|choisi|regle|quel|autre|casque)\b").search(s)
+            and _motif_fixe(r"\b(?:marche|marchent|fonctionne|fonctionnent|activ\w*|allum\w*|branch\w*)\b").search(s)
             and re.search(r"(?:\bas[- ]tu\b|\btu as\b|\bavez[- ]vous\b|\bvous avez\b|\best[- ]ce\b|\best[- ]il\b|"
                           r"\best bien\b|\bmarche\b|\bfonctionne\b|\breussi\b|\?$)", s)):
-        return _tu("Oui, ton micro fonctionne : c'est grâce à lui que je t'entends en ce moment. Je ne touche pas aux "
-                   "réglages de Windows. Si un autre programme n'arrive pas à s'en servir, dis : mon micro ne marche pas, "
-                   "et j'ouvre les réglages du son.",
-                   "Oui, votre micro fonctionne : c'est grâce à lui que je vous entends en ce moment. Je ne touche pas aux "
-                   "réglages de Windows. Si un autre programme n'arrive pas à s'en servir, dites : mon micro ne marche pas, "
-                   "et j'ouvre les réglages du son.")
-    if re.fullmatch(r"(?:tu peux m'aider|peux[- ]tu m'aider|pouvez[- ]vous m'aider|j'ai besoin d'aide|j'ai besoin de toi)", s):
+        return _diagnostic_capture()
+    if _motif_fixe(r"(?:tu peux m'aider|peux[- ]tu m'aider|pouvez[- ]vous m'aider|j'ai besoin d'aide|j'ai besoin de toi)").fullmatch(s):
         return _tu("Bien sûr. Dis-moi ce dont tu as besoin, ou dis : qu'est-ce que tu sais faire, pour connaître mes commandes.",
                    "Bien sûr. Dites-moi ce dont vous avez besoin, ou dites : qu'est-ce que tu sais faire, pour connaître mes commandes.")
-    if re.fullmatch(r"(?:je m'ennuie|je m'ennuis|y a rien a faire|j'ai rien a faire|je m'embete)", s):
+    if _motif_fixe(r"(?:je m'ennuie|je m'ennuis|y a rien a faire|j'ai rien a faire|je m'embete)").fullmatch(s):
         return _tu("Je peux te raconter une blague, te poser une devinette, te dire un fait amusant ou te mettre de la "
                    "musique. Dis par exemple : raconte-moi une blague.",
                    "Je peux vous raconter une blague, vous poser une devinette, vous dire un fait amusant ou vous mettre de "
@@ -999,7 +1114,7 @@ def _conversation(s):
     if re.fullmatch(r"(?:tu es|t'es|vous etes) (?:genial|super|top|formidable|incroyable|excellent|le meilleur|trop fort|fort)|"
                     r"bravo|bien joue|felicitations|bon travail|beau travail|c'est super", s):
         return "Merci, ça me fait plaisir !"
-    if re.fullmatch(r"(?:fais[- ]moi|dis[- ]moi|donne[- ]moi) un compliment|complimente[- ]moi", s):
+    if _motif_fixe(r"(?:fais[- ]moi|dis[- ]moi|donne[- ]moi) un compliment|complimente[- ]moi").fullmatch(s):
         c = _piocher("compliment", _COMPLIMENTS)
         return _compliment_vous(c) if _vous() else c
     if re.search(r"\b(?:raconte|raconter|dis|dire|fais|faire|donne|donner|sors|sortir|balance|balancer)\b(?:-moi| moi)? "
@@ -1007,7 +1122,7 @@ def _conversation(s):
                  r"(?:blague|histoire drole|plaisanterie|vanne)\b|^fais[- ]moi rire$|^(?:une |encore une )?(?:autre )?blague\W*$|"
                  r"\b(?:connais|sais)[- ]tu une (?:autre )?blague\b|\bune autre blague\b|"
                  r"\b(?:tu peux|peux[- ]tu|pourrais[- ]tu|tu pourrais|tu connais|tu as|t'as)\b.{0,12}\bblague\b", s) \
-            and not re.search(r"\b(?:enfants?|fils|fille|c'est quoi|qu'est-ce qu|pourquoi)\b", s):
+            and not _motif_fixe(r"\b(?:enfants?|fils|fille|c'est quoi|qu'est-ce qu|pourquoi)\b").search(s):
         return _piocher("blague", _BLAGUES)
     if re.search(r"\b(?:raconte|dis|pose|donne|fais)\b(?:-moi| moi)? (?:une |une petite |une autre )?devinette\b|^une devinette$|"
                  r"\bune autre devinette\b", s):
@@ -1021,9 +1136,9 @@ def _conversation(s):
     if re.search(r"\b(?:dis|donne|raconte)\b(?:-moi| moi)? (?:un |une )?(?:fait amusant|fait insolite|anecdote|truc surprenant|"
                  r"chose surprenante|info insolite|fait curieux)\b|\bsais[- ]tu que\b|^(?:surprends[- ]moi|apprends[- ]moi quelque chose)$", s):
         return _piocher("fait", _FAITS)
-    if re.fullmatch(r"(?:dis|raconte)(?:-moi| moi) quelque chose", s):
+    if _motif_fixe(r"(?:dis|raconte)(?:-moi| moi) quelque chose").fullmatch(s):
         return random.choice([_piocher("fait", _FAITS), _piocher("blague", _BLAGUES), "Voici un proverbe : " + _piocher("proverbe", _PROVERBES)])
-    m = re.fullmatch(r"epelle(?:-moi| moi)? (?:le mot )?([a-z][a-z'-]{1,24})", s)
+    m = _motif_fixe(r"epelle(?:-moi| moi)? (?:le mot )?([a-z][a-z'-]{1,24})").fullmatch(s)
     if m:
         lettres = [("tiret" if x == "-" else "apostrophe" if x == "'" else x.upper()) for x in m.group(1)]
         return f"{m.group(1)} s'écrit : " + ", ".join(lettres) + "."
@@ -1048,6 +1163,24 @@ def commande(t, brut=""):
     if not s or len(s.split()) > 22:
         return None
     reponse = _hasard(s, _phrase(t, accents=True))
+    if reponse:
+        return reponse
+    try:                                             # 2.17 (objectif 17) : la sortie audio de la voix, demandée à la voix
+        import jarvis_sortie_audio
+        reponse = jarvis_sortie_audio.commande(t)
+        if not reponse:                              # 2.17 : « éteins l'écran », « crée un dossier … sur le bureau »
+            import jarvis_actions_bureau
+            reponse = jarvis_actions_bureau.commande(t, brut or t)
+        if not reponse:                              # 2.17 (objectif 8) : associations de fichiers et origine des applications, en lecture seule
+            import jarvis_associations
+            import jarvis_enfant
+            reponse = jarvis_associations.commande(t, enfant=jarvis_enfant.actif())
+        if not reponse:                              # 2.17 (objectif 8) : périphériques branchés et logiciels portables, en lecture seule
+            import jarvis_peripheriques
+            import jarvis_portables
+            reponse = jarvis_peripheriques.commande(t) or jarvis_portables.commande(t)
+    except Exception:
+        reponse = None
     if reponse:
         return reponse
     for fonction in (_conversation, _calendrier, _soleil, _lune, _systeme):
@@ -1134,9 +1267,23 @@ def proposer_google_apres_ia(demande, reponse, demander_confirmation, ouvrir):
     return str(reponse).rstrip() + fin
 
 
+_RIEN_A_ANNULER = re.compile(r"^(?:non[ ,]*|ah non[ ,]*|euh[ ,]*)?(?:annule(?:[- ]moi)?(?: ca| cela| tout| tout ca| cette demande| la demande| ma demande)?|"
+                             r"finalement non|non finalement|non rien|rien finalement)$")
+
+
 def sans_claude(t, brut, demander_confirmation, ouvrir):
     """Sans Claude : une question que Jarvis ne sait pas traiter lui-même. Il propose de la chercher sur Google
     (ou les actualités) et ne le fait qu'après un « oui » (un bruit mal compris n'ouvre donc pas le navigateur)."""
+    try:                                    # 2.17 (objectif 17) : ce que ni Jarvis ni un assistant ne fait (payer, acheter,
+        import jarvis_limites               # piloter un appareil non relié…) est dit franchement, assistant branché ou non
+        reponse = jarvis_limites.commande(t, brut)
+        if reponse:
+            return reponse
+    except Exception as erreur:
+        print("Limites :", type(erreur).__name__, erreur)
+    # 2.17 (objectif 3) : « non annule », « finalement non » alors que rien n'attend : on le dit, au lieu d'envoyer la phrase ailleurs
+    if _RIEN_A_ANNULER.fullmatch(_phrase(t)):
+        return "Il n'y a rien en cours à annuler."
     if _claude_installe():
         return None
     try:
@@ -1152,6 +1299,13 @@ def sans_claude(t, brut, demander_confirmation, ouvrir):
             return None
     except Exception:
         pass
+    try:                                    # 2.17 (objectif 15) : un style que Jarvis n'a pas hors ligne (« parle comme un pirate »)
+        import jarvis_personnalite
+        reponse = jarvis_personnalite.style_hors_ligne(brut or t)
+        if reponse:
+            return reponse
+    except Exception as erreur:
+        print("Style hors ligne :", type(erreur).__name__, erreur)
     try:                                    # « résumé de la dernière mise à jour du jeu X », « fais une recherche google »
         import jarvis_notes_maj
         reponse = jarvis_notes_maj.repondre(brut, demander_confirmation, ouvrir, _vous())
@@ -1177,7 +1331,7 @@ def sans_claude(t, brut, demander_confirmation, ouvrir):
     mots = s.split()
     if len(mots) < 3 or len(mots) > 25 or not _QUESTION.match(s):
         return None
-    if re.fullmatch(r"(?:qu'est[- ]ce qu'il y a|qu'est[- ]ce que (?:c'est|tu dis|tu fais|ca)|comment (?:ca va|vas[- ]tu)|c'est quoi ca|quoi de neuf)", s):
+    if _motif_fixe(r"(?:qu'est[- ]ce qu'il y a|qu'est[- ]ce que (?:c'est|tu dis|tu fais|ca)|comment (?:ca va|vas[- ]tu)|c'est quoi ca|quoi de neuf)").fullmatch(s):
         return None
     if _ACTU.search(s):
         adresse, quoi = "https://news.google.com/?hl=fr&gl=FR&ceid=FR:fr", "les actualités"
@@ -1192,7 +1346,7 @@ def sans_claude(t, brut, demander_confirmation, ouvrir):
         adresse, quoi = "https://www.google.com/search?q=" + urllib.parse.quote(question.strip()), "cette question"
 
     # une recherche demandée en toutes lettres (« fais une recherche sur les tortues ») : lancée tout de suite
-    if quoi == "cette question" and re.match(r"^(?:fais|fait|lance) (?:une |moi une )?recherche|^(?:cherche|recherche|trouve)", s):
+    if quoi == "cette question" and _motif_fixe(r"^(?:fais|fait|lance) (?:une |moi une )?recherche|^(?:cherche|recherche|trouve)").match(s):
         ouvrir(adresse)
         return "Je lance la recherche sur Google."
 
@@ -1203,5 +1357,5 @@ def sans_claude(t, brut, demander_confirmation, ouvrir):
     lancer.recherche_google = True        # 2.04 : « recherche Google », « cherche-la » valent un oui
     demander_confirmation(lancer)
     if _vous():
-        return f"Je n'ai pas Claude sur ce PC pour vous répondre moi-même.{_astuce_ia(True)} Voulez-vous que je cherche {quoi} sur Google ? Dites oui."
-    return f"Je n'ai pas Claude sur ce PC pour te répondre moi-même.{_astuce_ia(False)} Veux-tu que je cherche {quoi} sur Google ? Dis oui."
+        return f"Je n'ai pas de réponse locale fiable.{_astuce_ia(True)} Voulez-vous que je cherche {quoi} sur Google ? Dites oui."
+    return f"Je n'ai pas de réponse locale fiable.{_astuce_ia(False)} Veux-tu que je cherche {quoi} sur Google ? Dis oui."

@@ -106,6 +106,10 @@ def ouvrir_sur(page):
     return None
 
 
+def repere(phase):
+    print(f"ETAPE-UI {tour}/2 {PAGES.index(page)+1}/17 {phase}", flush=True)
+
+
 def examiner(r, page):
     fait, out = threading.Event(), {}
 
@@ -125,6 +129,7 @@ def examiner(r, page):
         r.after(50, r.destroy)
     r.after(800, regard)
     fait.wait(60)
+    repere('fermeture')
     for _ in range(300):                         # la fenêtre est vraiment fermée (le fil de Tk a fini)
         if not ui._fenetre.get("ouverte"):
             break
@@ -138,11 +143,15 @@ sys.stdout = tee
 for tour in (1, 2):
     for page in PAGES:
         debut = len(tee.texte)
+        repere('ouverture')
         r = ouvrir_sur(page)
         if r is None:
             verifier(f"tour {tour} · {page} : la fenêtre s'ouvre", False)
             continue
+        repere('inspection')
         out = examiner(r, page)
+        if not ui._fenetre.get('ouverte'):
+            repere('terminee')
         ecrit = "".join(tee.texte[debut:])
         verifier(f"tour {tour} · {page} : aucune erreur « does not exist »", "does not exist" not in ecrit and "erreur" not in out,
                  (ecrit.strip()[-200:] or out.get("erreur", "")))

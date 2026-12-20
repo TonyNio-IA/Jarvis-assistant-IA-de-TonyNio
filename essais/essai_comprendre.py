@@ -75,9 +75,17 @@ print("3. Avec Claude : la conversation part toujours à Claude")
 import jarvis_comprendre as jc
 import jarvis_commandes as c
 jc._sans_aide = lambda: False
+# 2.17 : ce contrôle tourne hors du sous-processus isolé ; sans mémoire fictive, il lisait la mémoire du poste et ratait
+# « je suis né quand » dès qu'une date de naissance y était retenue (piste de Codex, vérifiée sur deux mémoires fictives)
+import jarvis_memoire
+jarvis_memoire.faits = lambda *a, **k: []
 for phrase in ("non", "oui", "as tu deep seek sur toi", "t'es nul", "j'ai faim", "jarvis est-ce", "raconte-moi une histoire",
                "comment on dit bonjour en anglais", "je suis né quand"):
     verifier(f"« {phrase} » laissé à Claude", jc.repondre([phrase], c._propre, None) is None)
+jarvis_memoire.faits = lambda *a, **k: ["Ma date de naissance : le 3 mars 1990"]
+verifier("« je suis né quand » avec une date retenue (fictive) : Jarvis répond lui-même, même avec Claude",
+         "3 mars 1990" in str(jc.repondre(["je suis né quand"], c._propre, None)))
+jarvis_memoire.faits = lambda *a, **k: []
 print("4. Normalisation sans effet sur les phrases ordinaires")
 for phrase in ("quel temps fait-il", "mets de la musique", "ouvre chrome", "rappelle-moi d'appeler maman dans 10 minutes",
                "qu'est-ce que ça fait", "combien de jours avant noël", "cherche des recettes de crêpes"):

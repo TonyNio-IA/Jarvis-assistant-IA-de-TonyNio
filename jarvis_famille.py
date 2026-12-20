@@ -279,6 +279,10 @@ def noter_rappel_fait(rappel):
 def note_resume(rappels_demain):
     """Ce que Claude reçoit pour résumer la journée : échanges du jour (du profil en cours), rappels sonnés
     aujourd'hui et rappels de demain."""
+    import jarvis_extras
+    if jarvis_extras.invite():
+        return ("(Mode invité : le résumé de la journée, les conversations et les rappels du foyer sont privés. "
+                "Dis-le simplement, sans rien inventer.)\n")
     import jarvis_memoire
     aujourdhui = time.strftime("%Y-%m-%d")
     prenom = jarvis_profils.prenom_actif()
@@ -343,6 +347,42 @@ def _accord(entendu, titre):
     return bons / len(demandes)
 
 
+def _titre_du_matin(quoi, page):
+    """Sélection pour mémorisation uniquement. Garder la chaîne, le titre et la vidéo liés."""
+    import jarvis_commandes as C
+    if not page:
+        return None
+    direct = C._selection_youtube(quoi, page)
+    if direct:
+        return direct[1]
+    demande = re.fullmatch(r"(.+?)\s+(?:de\s+|d['’])(.+)", quoi, re.I)
+    if not demande:
+        return None
+    titre_voulu, artiste = demande.groups()
+    mots = _mots(titre_voulu)
+    if len(mots) < 2 or not _mots(artiste):
+        return None
+    choix = {}
+    for ident, titre, auteur, canal in C._fiches_youtube(page):
+        if _mots(auteur) != _mots(artiste) or not re.fullmatch(r"UC[a-zA-Z0-9_-]{22}", canal):
+            continue
+        parties = re.split(r"\s+[-–—]\s+", _VIDE_TITRE.sub("", titre).strip())
+        if len(parties) != 2 or _mots(parties[0]) != _mots(auteur):
+            continue
+        morceau = parties[1]
+        def proche(a, b):
+            # Les mots concordants ne doivent pas masquer un autre titre.
+            def son(x):
+                x = re.sub(r"gu(?=[ei])", "g", x)
+                return re.sub(r"(.)\1+", r"\1", x.removesuffix("e"))
+            return a == b or (min(len(a), len(b)) >= 3 and son(a) == son(b))
+        if (len(_mots(morceau)) == len(mots) and set(mots).intersection(_mots(morceau))
+                and all(proche(a, b) for a, b in zip(mots, _mots(morceau)))
+                and _accord(titre_voulu, morceau) >= 0.5 and _accord(quoi, titre) >= 0.75):
+            choix[ident] = titre
+    return next(iter(choix.values())) if len(choix) == 1 else None
+
+
 def musique_parmi(textes):
     """« Ma musique du matin, c'est … » : les titres anglais sont souvent mal retranscrits (« Guette-Lucy de
     Daffte-Pinck »). Chaque retranscription est cherchée sur YouTube, et Jarvis garde le vrai titre de la vidéo qui
@@ -363,9 +403,9 @@ def musique_parmi(textes):
 
     def chercher(quoi):
         try:
-            trouve = jarvis_commandes._youtube(quoi)
+            trouve = _titre_du_matin(quoi, jarvis_commandes._page_youtube(quoi))
             if trouve:
-                resultats[quoi] = trouve[1]
+                resultats[quoi] = trouve
         except Exception as erreur:
             print("Musique du matin (recherche) :", erreur)
     fils = [threading.Thread(target=chercher, args=(q,), daemon=True) for q in entendus]
@@ -374,7 +414,7 @@ def musique_parmi(textes):
     for f in fils:
         f.join(10)
     choix = sorted(((_accord(q, titre), titre) for q, titre in resultats.items()), reverse=True)
-    if not choix or choix[0][0] < 0.5:
+    if not choix or choix[0][0] < 0.5 or len({t for score, t in choix if score >= 0.5}) != 1:
         return None
     titre = " ".join(_VIDE_TITRE.sub("", choix[0][1]).split(" | ")[0].split())
     _regler(jarvis_profils.actif(), musique=titre)

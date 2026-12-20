@@ -184,6 +184,7 @@ def fenetre(boucle=True):
     f = tk.Tk()
     import jarvis_theme_fenetre
     T = jarvis_theme_fenetre.appliquer(f)
+    jarvis_theme_fenetre.bandeau(f, T, "J A R V I S    /    ASSISTANTS IA")
     f.title(TITRE_FENETRE)
     larg = min(660, f.winfo_screenwidth() - 60)
     haut = min(560, f.winfo_screenheight() - 100)
@@ -191,15 +192,18 @@ def fenetre(boucle=True):
     f.minsize(420, 380)
     g = Guide()
     police = ("Segoe UI", 11)
-    titre = tk.Label(f, font=("Segoe UI", 14, "bold"), anchor="w", justify="left")
-    titre.pack(fill="x", padx=16, pady=(14, 6))
     barre = tk.Frame(f)
-    barre.pack(fill="x", padx=16, pady=14, side="bottom")
-    texte = tk.Label(f, font=police, anchor="nw", justify="left")
-    texte.pack(fill="x", padx=16)
-    zone = tk.Frame(f)
-    zone.pack(fill="both", expand=True, padx=16, pady=6)
-    f.bind("<Configure>", lambda e: texte.config(wraplength=max(300, f.winfo_width() - 40)))
+    barre.pack(fill="x", padx=12, pady=10, side="bottom")
+    defilement = jarvis_theme_fenetre.corps_guide(f, T)
+    page, vue = defilement.contenu, defilement.toile
+    titre = tk.Label(page, font=("Segoe UI", 14, "bold"), anchor="w", justify="left")
+    titre.pack(fill="x", pady=(14, 6))
+    texte = tk.Label(page, font=police, anchor="nw", justify="left")
+    texte.pack(fill="x")
+    defilement.suivre(titre, 10)
+    defilement.suivre(texte, 10)
+    zone = tk.Frame(page)
+    zone.pack(fill="x", pady=6)
     a_faire = queue.Queue()
     var_cle = tk.StringVar()
     etat = {"visible": False, "dernier_presse_papiers": ""}
@@ -215,6 +219,7 @@ def fenetre(boucle=True):
             w.destroy()
         p = g.page
         t, corps = TEXTES[p]
+        vue.yview_moveto(0)
         titre.config(text=t)
         extra = ""
         if p == "accueil" and gemini_deja_branche():
@@ -229,9 +234,9 @@ def fenetre(boucle=True):
         elif p == "coller":
             rang = tk.Frame(zone)
             rang.pack(anchor="w", pady=8, fill="x")
-            widgets["champ"] = tk.Entry(rang, textvariable=var_cle, font=police, width=34, show="" if etat["visible"] else "•",
+            widgets["champ"] = tk.Entry(rang, textvariable=var_cle, font=police, width=10, show="" if etat["visible"] else "•",
                                         bg=T["CREUX"], fg=T["TEXTE"], insertbackground=T["TEXTE"], relief="flat")
-            widgets["champ"].pack(side="left", ipady=4, padx=(0, 8))
+            widgets["champ"].pack(side="top", fill="x", pady=4, ipady=4, padx=(0, 8))
             bouton(rang, "Coller la clé", coller, True).pack(side="left", padx=(0, 6))
             bouton(rang, "Masquer" if etat["visible"] else "Afficher", basculer_vue).pack(side="left")
             widgets["statut"] = tk.Label(zone, font=("Segoe UI", 10), fg=T["DISCRET"], anchor="w", justify="left")
@@ -239,16 +244,17 @@ def fenetre(boucle=True):
             majstatut()
         elif p == "essai":
             tk.Label(zone, text="Un instant…", font=("Segoe UI", 12), fg=T["ACCENT"]).pack(anchor="w", pady=10)
+        from jarvis_fenetre_adaptee import boutons
         if p == "fin":
-            bouton(barre, "Fermer", f.destroy, True).pack(side="right", padx=4)
+            boutons(barre, droite=[bouton(barre, "Fermer", f.destroy, True)])
         elif p != "essai":
             libelle = {"accueil": "Commencer", "accord": "J'ai compris, j'autorise"}.get(p, "Suivant")
             b = bouton(barre, libelle, avancer, True, "normal" if g.peut_avancer() else "disabled")
-            b.pack(side="right", padx=4)
+            droite = [b]
             widgets["suivant"] = b
             if g.i > 0:
-                bouton(barre, "Retour", reculer).pack(side="right", padx=4)
-            bouton(barre, "Plus tard", f.destroy).pack(side="left", padx=4)
+                droite.append(bouton(barre, "Retour", reculer))
+            boutons(barre, gauche=[bouton(barre, "Plus tard", f.destroy)], droite=droite)
 
     def majstatut():
         s = widgets.get("statut")
@@ -308,10 +314,15 @@ def fenetre(boucle=True):
             pass
         except tk.TclError:
             return
-        f.after(800, surveiller)
+        etat["rappel"] = f.after(800, surveiller)
 
     dessiner()
-    f.after(800, surveiller)
+    etat["rappel"] = f.after(800, surveiller)
+    def annuler_rappel(e):
+        if e.widget is f and etat.get("rappel"):
+            f.after_cancel(etat.pop("rappel"))
+    f.bind("<Destroy>", annuler_rappel, add="+")
+
     if not boucle:
         return f, g, var_cle, dessiner
     f.mainloop()

@@ -121,9 +121,9 @@ function Fenetre-Possible($malgreAuto = $false) {
         Add-Type -AssemblyName System.Windows.Forms, System.Drawing
         if (-not $script:FOND) {
             [Windows.Forms.Application]::EnableVisualStyles()
-            $script:FOND = [Drawing.Color]::FromArgb(13, 27, 42)
-            $script:ACCENT = [Drawing.Color]::FromArgb(79, 195, 247)
-            $script:GRIS = [Drawing.Color]::FromArgb(160, 180, 200)
+            $script:FOND = [Drawing.Color]::FromArgb(19, 23, 50)
+            $script:ACCENT = [Drawing.Color]::FromArgb(84, 231, 255)
+            $script:GRIS = [Drawing.Color]::FromArgb(180, 191, 210)
         }
         return $true
     } catch { return $false }
@@ -185,7 +185,7 @@ function Fenetre-Entete($f, $titre, $sousTitre, $hauteur = 88) {
     $p = New-Object Windows.Forms.Panel
     $p.Location = New-Object Drawing.Point(0, 0)
     $p.Size = New-Object Drawing.Size($f.ClientSize.Width, $hauteur)
-    $p.BackColor = [Drawing.Color]::FromArgb(16, 34, 54)
+    $p.BackColor = [Drawing.Color]::FromArgb(23, 38, 55)
     $p.Tag = @{ T = "$titre"; S = "$sousTitre" }
     $p.Anchor = 'Top,Left,Right'                  # petit écran : le bandeau suit la largeur de la fenêtre qui défile
     Fenetre-Tampon $p
@@ -196,19 +196,19 @@ function Fenetre-Entete($f, $titre, $sousTitre, $hauteur = 88) {
             $g.TextRenderingHint = 'ClearTypeGridFit'
             $l = $this.Width; $h = $this.Height
             $zone = New-Object Drawing.Rectangle 0, 0, $l, $h
-            $fondu = New-Object Drawing.Drawing2D.LinearGradientBrush($zone, [Drawing.Color]::FromArgb(24, 52, 84), [Drawing.Color]::FromArgb(11, 23, 37), [single]0)
+            $fondu = New-Object Drawing.Drawing2D.LinearGradientBrush($zone, [Drawing.Color]::FromArgb(25, 45, 66), [Drawing.Color]::FromArgb(20, 26, 59), [single]0)
             $g.FillRectangle($fondu, $zone); $fondu.Dispose()
             # le réacteur de Jarvis : un halo, un anneau, un cœur
             $cx = 52; $cy = [int]($h / 2)
             $halo = New-Object Drawing.Drawing2D.GraphicsPath
             $halo.AddEllipse(($cx - 34), ($cy - 34), 68, 68)
             $lueur = New-Object Drawing.Drawing2D.PathGradientBrush($halo)
-            $lueur.CenterColor = [Drawing.Color]::FromArgb(150, 79, 195, 247)
-            $lueur.SurroundColors = [Drawing.Color[]]@([Drawing.Color]::FromArgb(0, 79, 195, 247))
+            $lueur.CenterColor = [Drawing.Color]::FromArgb(150, 84, 231, 255)
+            $lueur.SurroundColors = [Drawing.Color[]]@([Drawing.Color]::FromArgb(0, 84, 231, 255))
             $g.FillPath($lueur, $halo); $lueur.Dispose(); $halo.Dispose()
-            $anneau = New-Object Drawing.Pen([Drawing.Color]::FromArgb(79, 195, 247), 3)
+            $anneau = New-Object Drawing.Pen([Drawing.Color]::FromArgb(84, 231, 255), 3)
             $g.DrawEllipse($anneau, ($cx - 21), ($cy - 21), 42, 42)
-            $anneau.Width = 2; $anneau.Color = [Drawing.Color]::FromArgb(170, 225, 250)
+            $anneau.Width = 2; $anneau.Color = [Drawing.Color]::FromArgb(190, 244, 255)
             $g.DrawEllipse($anneau, ($cx - 13), ($cy - 13), 26, 26)
             for ($a = 0; $a -lt 360; $a += 45) {
                 $rad = $a * [Math]::PI / 180
@@ -222,7 +222,7 @@ function Fenetre-Entete($f, $titre, $sousTitre, $hauteur = 88) {
             $grand = New-Object Drawing.Font('Segoe UI', 16, [Drawing.FontStyle]::Bold)
             $petit = New-Object Drawing.Font('Segoe UI', 9.5)
             $blanc = New-Object Drawing.SolidBrush([Drawing.Color]::White)
-            $doux = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(170, 195, 220))
+            $doux = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(180, 191, 210))
             $lignes = @("$($d.S)" -split "`n").Count
             $haut = [int](($h - 34 - 18 * $lignes) / 2)
             $g.DrawString($d.T, $grand, $blanc, [single]96, [single]$haut)
@@ -230,7 +230,7 @@ function Fenetre-Entete($f, $titre, $sousTitre, $hauteur = 88) {
             $grand.Dispose(); $petit.Dispose(); $blanc.Dispose(); $doux.Dispose()
             # filet lumineux sous le bandeau
             $bas = New-Object Drawing.Rectangle 0, ($h - 2), $l, 2
-            $filet = New-Object Drawing.Drawing2D.LinearGradientBrush($bas, [Drawing.Color]::FromArgb(79, 195, 247), [Drawing.Color]::FromArgb(0, 79, 195, 247), [single]0)
+            $filet = New-Object Drawing.Drawing2D.LinearGradientBrush($bas, [Drawing.Color]::FromArgb(84, 231, 255), [Drawing.Color]::FromArgb(0, 84, 231, 255), [single]0)
             $g.FillRectangle($filet, $bas); $filet.Dispose()
         } catch {}
     })
@@ -242,7 +242,7 @@ function Fenetre-Carte($f, $x, $y, $l, $h) {
     $p = New-Object Windows.Forms.Panel
     $p.Location = New-Object Drawing.Point($x, $y)
     $p.Size = New-Object Drawing.Size($l, $h)
-    $p.BackColor = [Drawing.Color]::FromArgb(22, 40, 60)
+    $p.BackColor = [Drawing.Color]::FromArgb(23, 38, 55)
     Fenetre-Tampon $p
     $p.Add_Paint({
         try {
@@ -254,9 +254,16 @@ function Fenetre-Carte($f, $x, $y, $l, $h) {
             $c.AddArc(0, 0, $k, $k, 180, 90); $c.AddArc(($d - $k), 0, $k, $k, 270, 90)
             $c.AddArc(($d - $k), ($b - $k), $k, $k, 0, 90); $c.AddArc(0, ($b - $k), $k, $k, 90, 90); $c.CloseFigure()
             $fond = New-Object Drawing.SolidBrush($this.BackColor)
-            $bord = New-Object Drawing.Pen([Drawing.Color]::FromArgb(40, 66, 94), 1)
+            $bord = New-Object Drawing.Pen([Drawing.Color]::FromArgb(37, 80, 101), 1)
             $g.FillPath($fond, $c); $g.DrawPath($bord, $c)
             $fond.Dispose(); $bord.Dispose(); $c.Dispose()
+            # Prisme : un trait lumineux en haut à gauche et de petites hachures à droite
+            $zone = New-Object Drawing.Rectangle 20, 0, ([Math]::Max(40, [int]($d * 0.34))), 2
+            $trait = New-Object Drawing.Drawing2D.LinearGradientBrush($zone, [Drawing.Color]::FromArgb(84, 231, 255), [Drawing.Color]::FromArgb(0, 84, 231, 255), [single]0)
+            $g.FillRectangle($trait, $zone); $trait.Dispose()
+            $hachure = New-Object Drawing.Pen([Drawing.Color]::FromArgb(130, 84, 231, 255), 2)
+            foreach ($i in 0..3) { $hx = $d - 38 + 6 * $i; $g.DrawLine($hachure, $hx, 8, ($hx + 3), 3) }
+            $hachure.Dispose()
         } catch {}
     })
     $f.Controls.Add($p)
@@ -286,7 +293,7 @@ function Saisie($f, $x, $y, $l) {
     $cadre = New-Object Windows.Forms.Panel
     $cadre.Location = New-Object Drawing.Point($x, $y)
     $cadre.Size = New-Object Drawing.Size($l, 34)
-    $cadre.BackColor = [Drawing.Color]::FromArgb(10, 21, 34)
+    $cadre.BackColor = [Drawing.Color]::FromArgb(7, 8, 18)
     $cadre.Tag = $false
     Fenetre-Tampon $cadre
     $cadre.Add_Paint({
@@ -299,7 +306,7 @@ function Saisie($f, $x, $y, $l) {
             $c.AddArc(0, 0, $k, $k, 180, 90); $c.AddArc(($d - $k), 0, $k, $k, 270, 90)
             $c.AddArc(($d - $k), ($b - $k), $k, $k, 0, 90); $c.AddArc(0, ($b - $k), $k, $k, 90, 90); $c.CloseFigure()
             $fond = New-Object Drawing.SolidBrush($this.BackColor)
-            $bord = New-Object Drawing.Pen($(if ($this.Tag) { [Drawing.Color]::FromArgb(79, 195, 247) } else { [Drawing.Color]::FromArgb(58, 88, 120) }), $(if ($this.Tag) { 2 } else { 1 }))
+            $bord = New-Object Drawing.Pen($(if ($this.Tag) { [Drawing.Color]::FromArgb(84, 231, 255) } else { [Drawing.Color]::FromArgb(47, 85, 112) }), $(if ($this.Tag) { 2 } else { 1 }))
             $g.FillPath($fond, $c); $g.DrawPath($bord, $c)
             $fond.Dispose(); $bord.Dispose(); $c.Dispose()
         } catch {}
@@ -344,13 +351,13 @@ function Bouton($f, $texte, $x, $y, $l, $principal) {
             $c.AddArc(($d - $k), ($bas - $k), $k, $k, 0, 90); $c.AddArc(0, ($bas - $k), $k, $k, 90, 90); $c.CloseFigure()
             $zone = New-Object Drawing.Rectangle 0, 0, $this.Width, $this.Height
             if ($this.Tag.P) {
-                $haut = $(if ($this.Tag.H) { [Drawing.Color]::FromArgb(150, 222, 252) } else { [Drawing.Color]::FromArgb(96, 204, 250) })
-                $fond = New-Object Drawing.Drawing2D.LinearGradientBrush($zone, $haut, [Drawing.Color]::FromArgb(38, 150, 240), [single]90)
+                $haut = $(if ($this.Tag.H) { [Drawing.Color]::FromArgb(156, 241, 255) } else { [Drawing.Color]::FromArgb(84, 231, 255) })
+                $fond = New-Object Drawing.Drawing2D.LinearGradientBrush($zone, $haut, [Drawing.Color]::FromArgb(80, 150, 255), [single]90)
                 $g.FillPath($fond, $c); $fond.Dispose()
                 $encre = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(6, 18, 32))
             } else {
-                $fond = New-Object Drawing.SolidBrush($(if ($this.Tag.H) { [Drawing.Color]::FromArgb(34, 60, 88) } else { [Drawing.Color]::FromArgb(18, 34, 52) }))
-                $bord = New-Object Drawing.Pen([Drawing.Color]::FromArgb(79, 195, 247), 1)
+                $fond = New-Object Drawing.SolidBrush($(if ($this.Tag.H) { [Drawing.Color]::FromArgb(37, 56, 82) } else { [Drawing.Color]::FromArgb(19, 30, 50) }))
+                $bord = New-Object Drawing.Pen([Drawing.Color]::FromArgb(84, 231, 255), 1)
                 $g.FillPath($fond, $c); $g.DrawPath($bord, $c); $fond.Dispose(); $bord.Dispose()
                 $encre = New-Object Drawing.SolidBrush([Drawing.Color]::White)
             }
@@ -421,7 +428,7 @@ function Fenetre-Questions($gardes) {
     $f = Nouvelle-Fenetre 'Installer Jarvis' 600 560
     Console-Visible $false
     $script:FERMER = $true                      # console cachée : elle se fermera toute seule à la fin
-    $carteFond = [Drawing.Color]::FromArgb(22, 40, 60)
+    $carteFond = [Drawing.Color]::FromArgb(23, 38, 55)
     [void](Fenetre-Entete $f 'Bienvenue dans Jarvis' ("Ton assistant vocal en français. Réponds à ces questions,`n" +
                                                       "puis choisis un bouton en bas : le reste se fait tout seul (10 à 20 min).") 96)
     # 1. Qui es-tu ?
@@ -597,8 +604,8 @@ function Fenetre-Progression($titre, $etapes = 0) {
                 $c.AddArc(0, 0, $h, $h, 90, 180); $c.AddArc(($l - $h), 0, $h, $h, 270, 180); $c.CloseFigure()
                 if ($passe) {
                     $zone = New-Object Drawing.Rectangle 0, 0, ($l + 1), ($h + 1)
-                    $fond = New-Object Drawing.Drawing2D.LinearGradientBrush($zone, [Drawing.Color]::FromArgb(38, 150, 240), [Drawing.Color]::FromArgb(120, 220, 252), [single]0)
-                } else { $fond = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(24, 44, 66)) }
+                    $fond = New-Object Drawing.Drawing2D.LinearGradientBrush($zone, [Drawing.Color]::FromArgb(80, 107, 255), [Drawing.Color]::FromArgb(84, 231, 255), [single]0)
+                } else { $fond = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(41, 44, 68)) }
                 $g.FillPath($fond, $c); $fond.Dispose(); $c.Dispose()
             }
         } catch {}
@@ -635,7 +642,7 @@ function Fenetre-Ligne($texte, $important = $false) {
     $t = "$texte".Trim()
     if (-not $t -or $t -match '^-{5,}$') { return }
     try {
-        $VERT = [Drawing.Color]::FromArgb(90, 235, 125); $GRIS_ = [Drawing.Color]::FromArgb(160, 180, 200)
+        $VERT = [Drawing.Color]::FromArgb(90, 235, 125); $GRIS_ = [Drawing.Color]::FromArgb(180, 191, 210)
         $FEN.Detail.ForeColor = $(if ($important) { $VERT } else { $GRIS_ })
         $FEN.Detail.Text = $t
         $FEN.Texte.SelectionStart = $FEN.Texte.TextLength
@@ -660,7 +667,7 @@ function Fenetre-Fin($titre) {
     try {
         Fenetre-Barre $NB_ETAPES
         $FEN.Etape.Text = $titre
-        $FEN.Etape.ForeColor = [Drawing.Color]::FromArgb(79, 195, 247)       # le vert reste réservé aux consignes « clique sur Oui »
+        $FEN.Etape.ForeColor = [Drawing.Color]::FromArgb(84, 231, 255)       # le vert reste réservé aux consignes « clique sur Oui »
         $FEN.Detail.ForeColor = [Drawing.Color]::White
         $FEN.Detail.Text = $(if ($AUTO) { 'Jarvis redémarre tout seul : cette fenêtre se ferme.' } else { 'Lis « À RETENIR » ci-dessous, puis clique sur Terminer.' })
         $FEN.Bouton.Visible = $true
@@ -676,15 +683,47 @@ function Fenetre-Fin($titre) {
     } catch {}
     $script:FEN = $null
 }
+function Fenetre-Message($proprietaire, $message) {
+    # Les messages de l'installateur dans l'habillage des autres fenêtres. Renvoie $false si la fenêtre ne peut pas
+    # s'ouvrir : l'appelant montre alors la boîte de Windows.
+    try {
+        $f = Nouvelle-Fenetre 'Installer Jarvis' 540 260
+        $police = New-Object Drawing.Font('Segoe UI', 10)
+        $mesure = [Windows.Forms.TextRenderer]::MeasureText($message, $police, (New-Object Drawing.Size(460, 0)), [Windows.Forms.TextFormatFlags]'WordBreak, TextBoxControl')
+        $h = [Math]::Max(60, $mesure.Height + 24)
+        [void](Fenetre-Entete $f 'Installer Jarvis' 'J A R V I S' 84)
+        $carte = Fenetre-Carte $f 24 100 492 ($h + 24)
+        $zone = New-Object Windows.Forms.TextBox
+        $zone.Multiline = $true; $zone.ReadOnly = $true; $zone.BorderStyle = 'None'; $zone.TabStop = $false
+        $zone.Font = $police
+        $zone.BackColor = $carte.BackColor; $zone.ForeColor = [Drawing.Color]::White
+        $zone.Location = New-Object Drawing.Point(16, 14)
+        $zone.Size = New-Object Drawing.Size(460, $h)
+        $zone.Text = $message -replace "`r?`n", "`r`n"
+        $carte.Controls.Add($zone)
+        $yb = $carte.Bottom + 16
+        $ok = Bouton $f 'OK' 386 $yb 130 $true
+        $ok.DialogResult = 'OK'
+        $f.ClientSize = New-Object Drawing.Size(540, ($yb + 38 + 16))
+        $f.AcceptButton = $ok
+        $f.CancelButton = $ok
+        $f.Add_Shown({ try { $this.Activate(); $this.AcceptButton.Focus() } catch {} })
+        Fenetre-Ajuster $f
+        if ($proprietaire) { [void]$f.ShowDialog($proprietaire) } else { [void]$f.ShowDialog() }
+        $f.Dispose()
+        return $true
+    } catch { return $false }
+}
 function Fenetre-Erreur($message) {
     if (-not (Fenetre-Possible)) { return }
     try {
         if ($FEN) { $FEN.Form.Hide() }
         Console-Visible $true                   # la console montre aussi l'erreur, et attend une touche pour se fermer
-        [void][Windows.Forms.MessageBox]::Show(("L'installation s'est arrêtée :`n`n" + $message +
+        $texte = ("L'installation s'est arrêtée :`n`n" + $message +
             "`n`nQue faire :`n  1. Vérifie que le PC est connecté à Internet.`n  2. Relance l'installateur : il reprendra sans rien casser." +
             "`n  3. Si ça recommence, le journal explique ce qui s'est passé :`n     $JOURNAL"),
-            'Installer Jarvis', 'OK', 'Warning')
+            'Installer Jarvis'
+        if (-not (Fenetre-Message $null $texte)) { [void][Windows.Forms.MessageBox]::Show($texte, 'Installer Jarvis', 'OK', 'Warning') }
     } catch {}
     $script:FEN = $null
 }
@@ -1439,11 +1478,12 @@ function Connecter-Claude {
     Dire "  Si le navigateur ne s'ouvre pas, copie dans ton navigateur l'adresse qui va s'afficher."
     $ErrorActionPreference = 'Continue'
     if ($FEN) {
-        [void][Windows.Forms.MessageBox]::Show($FEN.Form, ("Dernière étape : la connexion à ton compte Claude.`n`n" +
+        $consigne = ("Dernière étape : la connexion à ton compte Claude.`n`n" +
             "1. Clique sur OK : ton navigateur s'ouvre sur la page de connexion de Claude (une petite fenêtre noire " +
             "de Claude s'ouvre aussi : laisse-la, elle se fermera toute seule).`n" +
             "2. Connecte-toi au compte de ton abonnement, puis accepte l'autorisation.`n" +
-            "3. Reviens ici : la suite se fait toute seule."), 'Installer Jarvis', 'OK', 'Information')
+            "3. Reviens ici : la suite se fait toute seule.")
+        if (-not (Fenetre-Message $FEN.Form $consigne)) { [void][Windows.Forms.MessageBox]::Show($FEN.Form, $consigne, 'Installer Jarvis', 'OK', 'Information') }
         try { $p = Start-Process -FilePath $CLAUDE_EXE -ArgumentList 'auth','login','--claudeai' -PassThru; Patienter $p }
         catch { Journal "Connexion à Claude : $($_.Exception.Message)" }
     } else {

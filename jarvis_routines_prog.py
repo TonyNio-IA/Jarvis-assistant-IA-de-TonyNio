@@ -62,7 +62,7 @@ def _ecrire(d):
 
 def _cle_profil(profil=None):
     p = R._profil() if profil is None else profil
-    return p or "_"
+    return R._cle_personne(p)
 
 
 def _donnees(profil=None):

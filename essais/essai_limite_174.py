@@ -43,6 +43,7 @@ class Faux:
 def zero():
     j.claude = Faux()
     j._derniers_messages.clear()
+    j._limite_connue.update(message="", quand=0.0)     # 2.17 : la limite est mémorisée 5 minutes, chaque cas repart de zéro
     j._proposition.update(action=None, fin=0.0)
     c._attente = None
     del ouvertures[:]

@@ -85,6 +85,10 @@ def commande_mode_nuit(t):
                         r"sans)\b.*\bmode (?:nuit|silencieux|silence)\b|\bparle normalement\b|\btu peux (?:re)?parler\b(?! (?:un peu )?(?:plus|moins)\b)|"
                         r"\bmode jour\b", t)
     if arreter:
+        if arreter.group(0) == "parle normalement" and not jarvis_voix.mode_nuit():
+            # 2.17 (objectif 15) : rien à désactiver ; on ne l'annonce pas à tort
+            return ("Le mode nuit n'est pas activé : je parle déjà normalement. Pour retrouver mon style habituel, "
+                    "dis « reprends ton style normal ».")
         _garder_nuit()
         jarvis_voix.forcer_nuit(False)
         return "Mode nuit désactivé : je parle de nouveau."
@@ -137,7 +141,10 @@ def _son_du_pc():
 # partait vers l'IA hors mode nuit. Jarvis parle déjà : il regarde le son du PC, comme pour « je ne t'entends pas ».
 _ORAL = re.compile(
     r"\b(?:r[ée]ponds?|r[ée]pondre|r[ée]pondez|parle|parles|parler|parlez)[- ]?(?:moi|nous)?\b.{0,25}"
-    r"\b(?:oralement|[àa] voix haute|[àa] haute voix|avec (?:ta|votre|une) voix|de vive voix|en vocal|"
+    # 2.17 : « parle avec une voix de femme » est un choix de voix (il était pris pour « réponds à voix haute »)
+    r"\b(?:oralement|[àa] voix haute|[àa] haute voix|"
+    r"avec (?:ta|votre|une) voix(?! (?:de |d'|f[ée]minine|masculine|grave|aigu[ëe]?|douce|plus|diff[ée]rente|d'homme))|"
+    r"de vive voix|en vocal|"
     r"vocalement|en parlant|au lieu d'[ée]crire|pas par [ée]crit)\b"
     r"|\b(?:j'aimerais|je voudrais|je veux|il faut) (?:que )?(?:tu|qu'il|que tu) (?:me )?(?:r[ée]ponde?s?|parles?)\b.{0,20}"
     r"\b(?:oralement|[àa] voix haute|avec (?:ta|sa) voix|vocalement)\b", re.I)
@@ -179,10 +186,45 @@ def commande_pourquoi_silence(t):
     return texte
 
 
+# Un prénom dans une phrase ne sélectionne pas une voix. Accepter le choix
+# direct et les demandes de changement, sans avaler une apostrophe ou un récit.
+_CHOIX_VOIX = re.compile(
+    r"^(?:(?:s'il (?:te|vous) pla[iî]t|merci de|est-ce que|tu peux|vous pouvez|peux[- ]tu|pouvez[- ]vous|"
+    r"je (?:veux|voudrais|souhaite|pr[ée]f[èe]re)|j'aimerais|que tu)[, ]+)*"
+    r"(?:(?:re)?pren(?:ds?|dre|ez|nes?)|met(?:s|tre|tez)|passe[rz]?|parle[rz]?|r[ée]pond(?:s|re|ez)|utilise[rz]?|choisi(?:s|r|ssez)|"
+    r"adopte[rz]?|change[rz]?|active[rz]?|cherche[rz]?|bascule[rz]?|reviens?|retourne[rz]?|essaie|remets?|donne[rz]?|veux|voudrais|pr[ée]f[èe]re|je veux|je voudrais|j'aimerais|je pr[ée]f[èe]re)"
+    r"(?:[- ](?:moi|toi))? (?:avec |pour |comme |sur |en |[àa] |de |la |ta |une |d'|un |le |voix |mode |nouvelle |autre )*"
+    r"(?:henri|denise|homme|femme|gar[cç]on|fille|masculine|f[ée]minine|voix|normale|habituelle)"
+    r"(?:[, ]+(?:merci|s'il (?:te|vous) pla[iî]t|maintenant|pour voir))?$")
+
+
 def commande_voix(t):
-    t = _sans_jarvis(t)
+    t = _sans_jarvis(t.lower())
+    # Numéro de liste isolé devant une commande de voix complète uniquement.
+    suite = re.sub(r"^\d{1,2}[.)]?\s+", "", t)
+    if suite != t and "voix" in suite and _CHOIX_VOIX.fullmatch(suite):
+        t = suite
     # « parle » est souvent entendu « par le » ou « par là » (« par le plus vite », « par là, à vitesse normale »)
     t = re.sub(r"^par (?:le|là|la)\b[\s,]*(?:à |a )?(?=plus |moins |vitesse |lentement|normalement)", "parle ", t)
+    # 2.17 (objectif 16) : la voix d'enfant ne se demande pas à la voix ; elle appartient aux profils enfants
+    if re.search(r"(?i)\bvoix (?:d'|de |d'un |d'une |de la |du )?(?:enfants?|gamine?|b[ée]b[ée]|petite fille|petit gar[çc]on|[ée]lo[ïi]se)\b", t) \
+            and re.search(r"\b(?:prends|prendre|mets|mettre|passe|parle|parler|utilise|active|change|avec|veux|voudrais|adopte)\b", t):
+        if jarvis_voix.voix_enfant_active():
+            return "C'est déjà la voix que j'utilise avec ce profil."
+        return ("La voix d'enfant est réservée aux profils enfants : je ne la prends pas avec ce profil. "
+                "Je peux parler avec la voix d'Henri ou de Denise.")
+    # « parle à Henri » ou « mets Denise » peuvent viser une personne.
+    # Sans le mot voix, demander un changement de personnage doit être explicite.
+    if re.search(r"\b(?:henri|denise)\b", t) and not re.search(r"\bvoix\b", t):
+        if not re.fullmatch(r"(?:(?:passe en mode|choisis|reprends|reviens [àa]|passe [àa]) )?(?:henri|denise)", t):
+            return None
+    if re.search(r"\bvoix\b", t) and not (
+            _CHOIX_VOIX.fullmatch(t) or re.fullmatch(
+                r"(?:(?:une |la |ta |autre |ancienne )?voix(?: de | d'| )?)?"
+                r"(?:denise|henri|masculine|f[ée]minine|femme|homme|normale|habituelle)|(?:autre|ancienne) voix|change de voix", t)):
+        # Les réglages de vitesse et les questions sur la voix suivent leur propre chemin.
+        if re.search(r"\b(?:denise|henri|change|changer|autre|ancienne|reprends|normale|voix (?:d'|de )?(?:femme|homme|fille|gar[cç]on|masculine|f[ée]minine))\b", t) and not re.search(r"\bvitesse\b", t):
+            return None
     if re.search(r"\b(?:voix (?:de |d')?(?:femme|féminine|feminine|fille)|voix de denise|denise|"
                  r"(?:change|changer|change de|autre) voix)\b", t) and re.search(r"\b(voix|denise)\b", t) \
             and not re.search(r"\b(henri|homme|masculine)\b", t):
@@ -320,6 +362,13 @@ def regler_luminosite(pour_cent):
 
 def commande_luminosite(t):
     t = _sans_jarvis(t)
+    # 2.17 : le constat plutôt que l'ordre (« l'écran est trop sombre », « ça m'éblouit ») partait à l'IA
+    constat = re.search(r"\b(?:écran|ecran|image)\b.{0,15}\btrop (?P<s>sombre|noir|lumineux|lumineuse|clair|claire|brillant|fort)\b|"
+                        r"\b(?:ça|ca) m'(?P<e>éblouit|eblouit)\b|\bje vois (?:mal|rien) (?:sur|à|a) l'(?:écran|ecran)\b", t)
+    if constat:
+        t = "monte la luminosité" if (constat.group("s") in ("sombre", "noir") or (not constat.group("s")
+                                                                                     and not constat.group("e"))) \
+            else "baisse la luminosité"
     if not re.search(r"\b(?:luminosité|luminosite|lumière de l'écran|lumiere de l'ecran|écran plus clair|"
                      r"écran plus sombre|ecran plus clair|ecran plus sombre)\b", t):
         return None

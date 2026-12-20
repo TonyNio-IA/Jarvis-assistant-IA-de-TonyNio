@@ -48,9 +48,16 @@ rep, err = demander("Raconte-moi l'histoire de la tour Eiffel.")
 verifier(err and j.claude_indisponible(rep) and "limite" in rep, "une vraie question pour Claude : le message de limite reste (avec sa piste)")
 rep, err = demander("Explique-moi la relativité. Et fais court.")
 verifier(err and j.claude_indisponible(rep) and "limite" in rep, "deux phrases dont aucune n'est une commande : rien n'est inventé")
+# La réponse de secours conserve désormais la limite durant un délai borné.
+# Simuler sa fin avant le cas « disponible » et vérifier que le vrai chemin est repris.
+import time
+verifier(bool(j._limite_connue["message"]), "la limite a été mémorisée")
+j._limite_connue["quand"] = time.time() - j.LIMITE_CONNUE_S - 1
 j.claude.demander = lambda message, *a, **k: ("Paris est la capitale de la France.", False)
 rep, err = j.demander_avec_secours("x. Quelle heure est-il ?", "x. Quelle heure est-il ?")
 verifier(rep == "Paris est la capitale de la France.", "Claude disponible : sa réponse passe telle quelle (aucun rattrapage)")
+
+verifier(not j._limite_connue["message"], "la réponse efface la limite expirée")
 
 # « déconnecte-toi » sous toutes les formes entendues
 ouvertures = []

@@ -380,9 +380,12 @@ def _fenetre():
         pass
     racine = tk.Tk()
     racine.title("Jarvis - clé API (facultatif)")
+    import jarvis_theme_fenetre
+    theme = jarvis_theme_fenetre.appliquer(racine)
+    jarvis_theme_fenetre.bandeau(racine, theme, "J A R V I S    /    CLAUDE")
     echelle = max(1.0, racine.winfo_fpixels("1i") / 96)
     largeur = min(int(560 * echelle), racine.winfo_screenwidth() - 40)
-    racine.geometry(f"{largeur}x{min(int(430 * echelle), racine.winfo_screenheight() - 80)}+"
+    racine.geometry(f"{largeur}x{min(int(480 * echelle), racine.winfo_screenheight() - 80)}+"
                     f"{max(0, (racine.winfo_screenwidth() - largeur) // 2)}+{max(0, int(40 * echelle))}")
     racine.minsize(min(320, largeur), 260)
     racine.attributes("-topmost", True)
@@ -423,10 +426,10 @@ def _fenetre():
         cle = saisie.get().strip()
         if not cle_valide(cle):
             etat.config(text="Cette clé n'a pas la bonne forme : elle commence par sk-ant- et ne contient pas "
-                             "d'espace. Copie-la en entier depuis la Console.", fg="#b00020")
+                             "d'espace. Copie-la en entier depuis la Console.", fg="#ff8797")
             return
         bouton.config(state="disabled")
-        etat.config(text="Je teste la clé (quelques secondes)...", fg="#333333")
+        etat.config(text="Je teste la clé (quelques secondes)...", fg=theme["DISCRET"])
 
         def travail():
             file.put((cle, tester(cle)))
@@ -443,19 +446,19 @@ def _fenetre():
             try:
                 ou = enregistrer(cle)
             except Exception:
-                etat.config(text="Je n'ai pas pu écrire le fichier de la clé.", fg="#b00020")
+                etat.config(text="Je n'ai pas pu écrire le fichier de la clé.", fg="#ff8797")
                 bouton.config(state="normal")
                 return
             resultat["code"] = 0
             saisie.set("")
             if ou == "fichier" and _coffre_actif():     # 08/12/2026 (S6) : on le dit, et on laisse le temps de lire
-                etat.config(text="Clé enregistrée : elle fonctionne. " + AVERTISSEMENT_FICHIER, fg="#9a5b00")
+                etat.config(text="Clé enregistrée : elle fonctionne. " + AVERTISSEMENT_FICHIER, fg="#ffc768")
                 racine.after(12000, racine.destroy)
                 return
-            etat.config(text="Clé enregistrée : elle fonctionne. Jarvis l'utilise maintenant.", fg="#0a7d28")
+            etat.config(text="Clé enregistrée : elle fonctionne. Jarvis l'utilise maintenant.", fg="#69edac")
             racine.after(1800, racine.destroy)
         else:
-            etat.config(text=MESSAGES_TEST.get(mot, MESSAGES_TEST["reseau"]), fg="#b00020")
+            etat.config(text=MESSAGES_TEST.get(mot, MESSAGES_TEST["reseau"]), fg="#ff8797")
             bouton.config(state="normal")
 
     bouton = tk.Button(boutons, text="Enregistrer et tester", command=lancer)

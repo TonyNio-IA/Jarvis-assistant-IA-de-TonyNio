@@ -212,7 +212,8 @@ _DEBIT = re.compile(
     r"\b(?:tests?|teste[rsz]?|mesure[rsz]?|verifie[rsz]?|controle[rsz]?|fais|faire|lance[rsz]?|refais)\b.{0,30}"
     r"\b(?:debit|bande passante|vitesse (?:d'internet|de (?:la |ma |notre )?(?:connexion|box|fibre|ligne|wi-?fi)|internet))\b|"
     r"\bspeed ?test\b|\btests? (?:de |du )?debit\b|\b(?:debit|vitesse) (?:de |d')(?:la |ma |notre )?(?:box|boxe|fibre|connexion|internet|ligne)\b|"
-    r"\bquel(?:le)? est (?:mon|le|ma|la|notre) (?:debit|vitesse)\b|\b(?:mon|notre) debit\b|\bcombien de (?:debit|megas?)\b")
+    r"\bquel(?:le)? est (?:mon|le|ma|la|notre) (?:debit|vitesse)\b|\b(?:mon|notre) debit\b|\bcombien de (?:debit|megas?)\b|"
+    r"\b(?:teste[rsz]?|mesure[rsz]?) (?:ma|la|notre) connexion(?: (?:a )?internet)?$")      # 2.17 : « teste ma connexion »
 _BOX = re.compile(r"\b(?:box|boxe|livebox|live box|bbox|b box|freebox|routeur|modem)\b")
 _ACTION_BOX = re.compile(
     r"\b(?:connecte\w*|branche\w*|relie\w*|autorise\w*|associe\w*|redemarre\w*|relance\w*|reinitialise\w*|eteins|allume|pilote\w*|"
@@ -222,10 +223,42 @@ _AUTRE_SUJET = re.compile(r"\b(?:chaine|tele|television|programme tv|replay|netf
                           r"match de boxe|combat de boxe|xbox|dropbox|box office|playbox|beatbox)\b")
 _J_AI = re.compile(r"\b(?:j'ai|on a|nous avons|je suis chez|on est chez|ma box (?:est|c'est)|c'est) (?:une |un |la |chez )?"
                    r"(?P<quoi>livebox|live box|bbox|b box|freebox|box sfr|sfr box|box bouygues|orange|sfr|bouygues(?: telecom)?|free)\b")
-_QUELLE = re.compile(r"\b(?:quelle box|quel operateur|chez quel operateur|quel fournisseur)\b")
+# 2.17 : « quel est mon opérateur », « c'est quoi ma box », « qui est mon fournisseur internet » (partaient à l'IA)
+_QUELLE = re.compile(r"\b(?:quelle box|quel operateur|chez quel operateur|quel fournisseur|"
+                     r"(?:quel|qui) est (?:mon|notre) (?:operateur|fournisseur|fai)|(?:quelle|c'est quoi) (?:est )?(?:ma|notre) box|"
+                     r"c'est quoi (?:mon|notre) (?:operateur|fournisseur))\b")
 _DIT = {"livebox": "orange", "live box": "orange", "orange": "orange", "bbox": "bouygues", "b box": "bouygues",
         "box bouygues": "bouygues", "bouygues": "bouygues", "bouygues telecom": "bouygues", "freebox": "free", "free": "free",
         "box sfr": "sfr", "sfr box": "sfr", "sfr": "sfr"}
+
+
+# 2.17 (objectif 13) : ce que seule la Freebox sait faire aujourd'hui ; avec une autre box, « qui est connecté au wifi » et
+# « active le wifi invité » (sans le mot « box ») s'entendaient répondre « connecte-toi à la Freebox »
+_RESERVE_FREEBOX = re.compile(r"\b(?:combien|quels?)\b.{0,20}\bappareils?\b.{0,25}\b(?:connectes|reseau|wi-?fi|box)\b|"
+                              r"\bqui est connecte\b|\bwi-?fi\b.{0,15}\binvites?\b|\bcode wi-?fi pour\b")
+_PILOTABLE = re.compile(r"\b(?:piloter|commander|controler|pilotables?)\b")
+_BOX_NOMMEE = re.compile(r"\b(?P<quoi>livebox|live box|bbox|b box|box sfr|sfr box|box bouygues|freebox)\b")
+_PANNE = re.compile(r"\b(?:box|boxe|livebox|live box|bbox|freebox|routeur|modem)\b.{0,25}"
+                    r"\b(?:ne (?:marche|fonctionne|repond) (?:plus|pas)|(?:marche|fonctionne|repond) (?:plus|pas)|est en panne|a plante|"
+                    r"est plantee|bugue?|deconne)\b")
+_CHANGE = re.compile(r"\b(?:j'ai|on a|nous avons) change d(?:e (?:box|fournisseur|fai)|'operateur)\b")
+_CAPACITES = re.compile(r"\b(?:qu'est-ce que|que|quoi)\b.{0,12}\b(?:sais|peux|sait|peut)\b.{0,12}\bfaire\b.{0,25}"
+                        r"\b(?:box|boxe|livebox|live box|bbox|freebox|routeur)\b|"
+                        r"\b(?:sais|peux)[- ]tu (?:piloter|commander|controler) (?:la|ma|notre) (?:box|boxe|livebox|live box|bbox|freebox)\b|"
+                        r"\btu (?:sais|peux) (?:piloter|commander|controler) (?:la|ma|notre) (?:box|boxe|livebox|live box|bbox|freebox)\b")
+_DEBIT_TOUJOURS = "Je teste le débit depuis ce PC et je te dis si Internet répond, quelle que soit la box."
+
+
+def capacites(cle):
+    """Ce que Jarvis sait réellement faire avec la box de ce foyer, sans rien promettre d'autre."""
+    if cle == "free":
+        return ("Avec la Freebox, une fois que tu m'y as connecté : les appareils connectés, l'état de la connexion, les "
+                "appels reçus et le Wi-Fi invité. Je ne sais pas la redémarrer. " + _DEBIT_TOUJOURS)
+    if cle in NOMS:
+        return (f"Avec {NOMS[cle]}, je ne sais rien piloter pour l'instant : ni appareils connectés, ni redémarrage, ni "
+                "Wi-Fi invité. " + _DEBIT_TOUJOURS)
+    return (_DEBIT_TOUJOURS + " Pour le reste, dis-moi laquelle tu as, par exemple : j'ai une Livebox. Aujourd'hui je ne "
+            "pilote que la Freebox.")
 
 
 def _noter(cle):
@@ -234,6 +267,66 @@ def _noter(cle):
         jarvis_rapports.noter("appareil_non_gere", quoi={"orange": "livebox", "sfr": "box_sfr", "bouygues": "bbox"}.get(cle, cle))
     except Exception:
         pass
+
+
+def _passerelle_locale():
+    """Lire la route Windows active sans contacter de matériel ni chercher d'autres hôtes."""
+    import ipaddress, subprocess
+    if not _reseau_permis():
+        return None
+    lignes = subprocess.check_output(
+        [os.path.join(os.environ["SystemRoot"], "System32", "route.exe"), "print", "-4"],
+        timeout=3, creationflags=subprocess.CREATE_NO_WINDOW).decode("ascii","ignore")
+    routes = []
+    for ligne in lignes.splitlines():
+        champs = ligne.split()
+        if len(champs)!=5 or champs[:2]!=["0.0.0.0","0.0.0.0"] or not champs[4].isdigit():
+            continue
+        routes.append((int(champs[4]),champs[2]))
+    if not routes:
+        return None
+    meilleure = min(routes)[0]
+    cibles = {ip for cout,ip in routes if cout==meilleure}
+    if len(cibles)!=1:
+        return None
+    adresse = ipaddress.IPv4Address(cibles.pop())
+    if any(adresse in ipaddress.ip_network(plage) for plage in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")):
+        return str(adresse)
+
+
+def acces_local(t, restreint):
+    s = _simple(t).strip(" .!?,")
+    if not re.search(r"\b(?:box|live ?box|light ?box|bbox|freebox|routeur|modem|appareils connectes)\b", s):
+        return None
+    s = re.sub(r"^(?:jarvis[ ,]+)?(?:est-ce que )?(?:peux-tu |tu peux |pourrais-tu )?(?:me |m')?", "", s)
+    page = re.fullmatch(r"(?:ouvre|ouvrir|aller sur|va sur|affiche|afficher|montre|montrer)(?:-moi)? "
+                        r"(?:(?:la |l')?(?:page|interface|console)(?: d'administration)? (?:de |du )?)?"
+                        r"(?:mon |ma |la |le |notre )?(?P<box>live ?box|light ?box|bbox|freebox|box|routeur|modem)",s)
+    liste = re.fullmatch(r"(?:(?:affiche|afficher|donne|donner|montre|montrer|liste|lister)(?:-moi)? |"
+                         r"quels sont |connecte-toi a la box et dis-moi quels sont )?(?:la liste de[s]? |les |tous les )?"
+                         r"appareils connectes(?: (?:sur|a|au|de) (?:la |ma |mon |notre )?(?:box|live ?box|bbox|freebox|routeur|reseau|wi-fi))?",s)
+    if not (page or liste):
+        return None
+    if restreint:
+        return "L'accès aux réglages de la box est réservé au profil adulte."
+    if liste:
+        if operateur() == "free" or "freebox" in s:
+            import jarvis_freebox
+            return jarvis_freebox.commande("quels appareils sont connectés à la freebox") or "Relie d'abord la Freebox à Jarvis."
+        return "Je ne peux pas confirmer la liste depuis ce PC. Dis « ouvre la page du routeur » puis consulte les appareils connectés."
+    cible = page["box"].replace(" ","")
+    attendu = {"lightbox":"orange","livebox":"orange","bbox":"bouygues","freebox":"free"}.get(cible)
+    if attendu and operateur()!=attendu:
+        return "Je ne peux pas identifier cette box avec certitude. Tu peux demander la page du routeur actuel."
+    try:
+        ip = _passerelle_locale()
+        if ip:
+            import jarvis_web
+            jarvis_web.ouvrir_devant("http://"+ip+"/")
+            return "J'ai demandé au navigateur d'ouvrir la passerelle locale. Vérifie que c'est bien ta box."
+    except Exception:
+        return "Je n'ai pas pu ouvrir la page du routeur."
+    return "Je ne trouve pas de passerelle locale unique pour ouvrir la page du routeur."
 
 
 def commande(t, annoncer=None, relancer=None, mesure=None):
@@ -256,7 +349,22 @@ def commande(t, annoncer=None, relancer=None, mesure=None):
         if not cle:
             return "Je n'ai pas réussi à reconnaître ta box. Dis-moi laquelle c'est, par exemple : j'ai une Livebox."
         return f"D'après ta connexion, tu as {NOMS[cle]}."
+    if _CHANGE.search(s):
+        return "Laquelle as-tu maintenant ? Dis-moi par exemple : j'ai une Livebox, ou j'ai une Freebox."
+    if _CAPACITES.search(s):
+        return capacites(operateur())
+    if _PANNE.search(s) and relancer and not _DEBIT.search(s):
+        return relancer("est-ce qu'internet marche")      # ce que le PC peut vérifier lui-même, quelle que soit la box
+    reserve = bool(_RESERVE_FREEBOX.search(s)) and not _PILOTABLE.search(s) and not re.search(r"\bfreebox\b", s)
+    # Ne pas rechercher le fournisseur pour une commande sans rapport avec la box.
+    if not _DEBIT.search(s) and not (_BOX.search(s) and _ACTION_BOX.search(s)) and not reserve:
+        return None
     cle = operateur()
+    reserve = reserve and not (_BOX.search(s) and _ACTION_BOX.search(s)) and not _DEBIT.search(s)
+    if reserve and cle not in ("orange", "sfr", "bouygues"):
+        return None                                       # Freebox ou opérateur inconnu : comme avant
+    nommee = _BOX_NOMMEE.search(s)
+    nommee = _DIT.get(nommee.group("quoi"), "") if nommee else ""
     parle_de_freebox = bool(re.search(r"\bfreebox\b", s))
     if _DEBIT.search(s) and not (cle == "free" and not re.search(r"\btests?\b|\bteste\w*\b|\bmesure\w*\b|\bspeed ?test\b", s)):
         # avec une Freebox, « quel est mon débit » reste la réponse de la Freebox (débit de la ligne) ; « teste » mesure
@@ -271,13 +379,28 @@ def commande(t, annoncer=None, relancer=None, mesure=None):
                 print("Débit :", type(erreur).__name__, erreur)
         threading.Thread(target=en_fond, daemon=True).start()
         return "Je mesure le débit depuis ce PC, j'en ai pour quelques secondes."
-    if not _BOX.search(s) or not _ACTION_BOX.search(s):
+    if (not _BOX.search(s) or not _ACTION_BOX.search(s)) and not reserve:
         return None
+    if nommee and nommee != "free" and not cle:
+        # 2.17 : « redémarre la Livebox » sans opérateur connu (partait à la Freebox) ; rien n'est retenu
+        _noter(nommee)
+        return (f"Je ne sais pas encore piloter {NOMS[nommee]}, pour l'instant je ne pilote que la Freebox. "
+                "Je peux quand même tester le débit : il suffit de me demander « teste le débit ».")
+    if cle == "free" and not nommee and re.search(r"\b(?:redemarre\w*|relance\w*|reinitialise\w*|eteins|rallume)\b", s) \
+            and re.search(r"\b(?:la|ma|notre|le|mon) (?:box|boxe|routeur|modem)\b", s):
+        return "Je ne sais pas redémarrer ni éteindre la Freebox. Je n'ai rien changé."    # partait à l'IA
     if cle == "free" or (not cle and parle_de_freebox):
         if not parle_de_freebox and relancer:            # « connecte-toi à la box » : chez Free, la box est la Freebox
             return relancer(re.sub(r"\b(?:la |ma |notre )?(?:box|boxe|routeur|modem)\b", "la freebox", s, count=1))
         return None
     if not cle:
+        # 2.17 : opérateur inconnu (pas d'Internet, VPN, 4G…) : « redémarre la box » partait à l'IA ; Jarvis demande laquelle.
+        # Seulement pour les actions qu'aucun autre module ne prend : « connecte-toi à la box », les appareils connectés…
+        # restent à la Freebox comme avant (essai_rapports_0412_soir).
+        if re.search(r"\b(?:la|le|ma|mon|notre) (?:box|boxe|routeur|modem)\b", s) \
+                and re.search(r"\b(?:redemarre\w*|relance\w*|reinitialise\w*|eteins|allume)\b", s):
+            return ("Je ne sais pas encore quelle box tu as. Dis-moi laquelle, par exemple : j'ai une Livebox, ou j'ai une "
+                    "Freebox.")
         return None                                       # opérateur inconnu : comme avant
     if parle_de_freebox and cle != "free":
         return (f"D'après ta connexion, tu as {NOMS[cle]}, pas une Freebox. Si je me trompe, dis-moi : j'ai une Freebox.")

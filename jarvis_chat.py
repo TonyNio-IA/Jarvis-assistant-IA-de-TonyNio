@@ -161,7 +161,7 @@ def _poster(donnees, delai=20):
     corps = json.dumps(donnees, ensure_ascii=False).encode("utf-8")
     requete = urllib.request.Request(relais(), data=corps, headers={"Content-Type": "application/json",
                                                                     "User-Agent": "Jarvis"})
-    with urllib.request.urlopen(requete, timeout=delai) as r:
+    with __import__("jarvis_rapports").ouvrir_relais(requete, timeout=delai) as r:
         return json.loads(r.read().decode("utf-8", "replace") or "{}")
 
 

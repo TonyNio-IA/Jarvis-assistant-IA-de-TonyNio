@@ -194,29 +194,31 @@ def fenetre(boucle=True):
     try:
         import jarvis_theme_fenetre
         C = jarvis_theme_fenetre.appliquer(f)
+        jarvis_theme_fenetre.bandeau(f, C, "J A R V I S    /    TELEGRAM")
     except Exception:
         C = {"FOND": "#14121c", "PANNEAU2": "#2a2638", "CREUX": "#0e0c14", "ENCRE": "#ffffff", "ACCENT": "#8b7cf6",
              "TEXTE": "#ece9f5", "DISCRET": "#9a94ad", "SURVOL": "#3a3550"}
+    import jarvis_fenetre_adaptee as A
     f.title(TITRE_FENETRE)
-    larg = min(680, f.winfo_screenwidth() - 60)
-    haut = min(600, f.winfo_screenheight() - 100)
-    f.geometry(f"{larg}x{haut}+{max(0, (f.winfo_screenwidth() - larg) // 2)}+{max(0, (f.winfo_screenheight() - haut) // 3)}")
-    f.minsize(420, 400)
+    A.geometrie(f, 680, 600, (420, 400))
     g = Guide()
     police = ("Segoe UI", 11)
     titre = tk.Label(f, font=("Segoe UI", 14, "bold"), anchor="w", justify="left")
     titre.pack(fill="x", padx=16, pady=(14, 6))
     barre = tk.Frame(f)
-    barre.pack(fill="x", padx=16, pady=14, side="bottom")
-    texte = tk.Label(f, font=police, anchor="nw", justify="left")
-    texte.pack(fill="x", padx=16)
-    zone = tk.Frame(f)
-    zone.pack(fill="both", expand=True, padx=16, pady=6)
-    f.bind("<Configure>", lambda e: texte.config(wraplength=max(300, f.winfo_width() - 40)))
+    barre.pack(fill="x", padx=12, pady=14, side="bottom")
+    defilant = A.Defilant(f, C)
+    defilant.pack(fill="both", expand=True, padx=(16, 4))
+    texte = tk.Label(defilant.contenu, font=police, anchor="nw", justify="left")
+    texte.pack(fill="x")
+    zone = tk.Frame(defilant.contenu)
+    zone.pack(fill="x", pady=6)
+    defilant.suivre(texte)
+    f.bind("<Configure>", lambda e: titre.config(wraplength=max(300, f.winfo_width() - 40)))
     a_faire = queue.Queue()
     arret = threading.Event()
     var_cle = tk.StringVar()
-    etat = {"visible": False, "dernier_presse_papiers": "", "attente_lancee": False}
+    etat = {"visible": False, "dernier_presse_papiers": "", "attente_lancee": False, "page": None}
     widgets = {}
 
     def bouton(parent, nom, action, principal=False, etat_b="normal"):
@@ -239,17 +241,17 @@ def fenetre(boucle=True):
             corps = corps.format(robot=f" (robot @{robot})" if robot else "")
         texte.config(text=corps + (("\n\n" + g.message) if g.message else ""))
         if p == "coller":
-            rang = tk.Frame(zone)
-            rang.pack(anchor="w", pady=8, fill="x")
-            widgets["champ"] = tk.Entry(rang, textvariable=var_cle, font=police, width=34,
+            widgets["champ"] = tk.Entry(zone, textvariable=var_cle, font=police, width=1,
                                         show="" if etat["visible"] else "•", bg=C["CREUX"], fg=C["TEXTE"],
                                         insertbackground=C["TEXTE"], relief="flat")
-            widgets["champ"].pack(side="left", ipady=4, padx=(0, 8))
-            bouton(rang, "Coller la clé", coller, True).pack(side="left", padx=(0, 6))
-            bouton(rang, "Masquer" if etat["visible"] else "Afficher", basculer_vue).pack(side="left")
-            widgets["statut"] = tk.Label(zone, font=("Segoe UI", 10), fg=C["DISCRET"], anchor="w", justify="left",
-                                         wraplength=max(300, f.winfo_width() - 60))
-            widgets["statut"].pack(fill="x")
+            widgets["champ"].pack(fill="x", ipady=4, pady=(2, 8))
+            rang = tk.Frame(zone)
+            rang.pack(fill="x")
+            A.boutons(rang, gauche=(bouton(rang, "Coller la clé", coller, True),
+                                    bouton(rang, "Masquer" if etat["visible"] else "Afficher", basculer_vue)))
+            widgets["statut"] = tk.Label(zone, font=("Segoe UI", 10), fg=C["DISCRET"], anchor="w", justify="left")
+            widgets["statut"].pack(fill="x", pady=(8, 0))
+            defilant.suivre(widgets["statut"])
             majstatut()
         elif p == "relier":
             tk.Label(zone, text=" ".join(g.code), font=("Consolas", 24, "bold"), fg=C["ACCENT"]).pack(anchor="w", pady=(4, 2))
@@ -259,25 +261,29 @@ def fenetre(boucle=True):
                                          text="✔ C'est relié !" if g.relie else
                                          "J'attends ton message… (le code est valable 15 minutes)")
             widgets["statut"].pack(fill="x", pady=(8, 0))
+            defilant.suivre(widgets["statut"])
             if not etat["attente_lancee"]:
                 etat["attente_lancee"] = True
                 threading.Thread(target=attendre_liaison, args=(arret, lambda: a_faire.put(relie),
                                                                 lambda: a_faire.put(expire)), daemon=True).start()
+        if etat["page"] != p:               # nouvelle étape : on la lit depuis le début
+            etat["page"] = p
+            defilant.haut()
         if p == "deja":
-            bouton(barre, "Fermer", fermer, True).pack(side="right", padx=4)
-            bouton(barre, "Relier un autre compte", lambda: (g.recommencer(), dessiner())).pack(side="right", padx=4)
-            bouton(barre, "Déconnecter Telegram", deconnecter).pack(side="left", padx=4)
+            A.boutons(barre, gauche=(bouton(barre, "Déconnecter Telegram", deconnecter),),
+                      droite=(bouton(barre, "Fermer", fermer, True),
+                              bouton(barre, "Relier un autre compte", lambda: (g.recommencer(), dessiner()))))
             return
         if p == "fin":
-            bouton(barre, "Fermer", fermer, True).pack(side="right", padx=4)
+            A.boutons(barre, droite=(bouton(barre, "Fermer", fermer, True),))
             return
         libelle = {"accueil": "Commencer", "coller": "Vérifier"}.get(p, "Suivant")
         b = bouton(barre, libelle, avancer, True, "normal" if g.peut_avancer() else "disabled")
-        b.pack(side="right", padx=4)
         widgets["suivant"] = b
+        droite = [b]
         if g.i > 0 and p not in ("relier",):
-            bouton(barre, "Retour", reculer).pack(side="right", padx=4)
-        bouton(barre, "Plus tard", fermer).pack(side="left", padx=4)
+            droite.append(bouton(barre, "Retour", reculer))
+        A.boutons(barre, gauche=(bouton(barre, "Plus tard", fermer),), droite=droite)
 
     def majstatut():
         s = widgets.get("statut")
@@ -349,6 +355,8 @@ def fenetre(boucle=True):
     def deconnecter():
         try:
             from tkinter import messagebox
+            import jarvis_theme_fenetre
+            messagebox = jarvis_theme_fenetre.dialogue(messagebox)
             if not messagebox.askyesno("Jarvis", "Déconnecter Telegram ?\n\nJarvis ne répondra plus à ton robot, et la clé "
                                                  "sera retirée du coffre de Windows.", parent=f):
                 return

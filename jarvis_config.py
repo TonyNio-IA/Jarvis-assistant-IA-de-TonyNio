@@ -56,17 +56,20 @@ _EXT_DONNEES = (".json", ".jsonl", ".db", ".txt", ".ini", ".csv", ".tmp", ".bak"
 def chemin(*morceaux):
     """Chemin d'un fichier ou d'un dossier de Jarvis (à côté de ses programmes)."""
     vrai = os.path.join(DOSSIER, *morceaux)
+    # Les profils utilisent aussi des chemins construits à la main à partir du dossier.
+    # Leur racine doit suivre celle de la mémoire partagée, sans copier le dossier réel.
+    if _DONNEES_ESSAI and morceaux == ("profils",):
+        return os.path.join(_DONNEES_ESSAI, "profils")
     if _DONNEES_ESSAI and morceaux and os.path.splitext(vrai)[1].lower() in _EXT_DONNEES:
         copie = os.path.join(_DONNEES_ESSAI, *morceaux)
-        try:
-            if not os.path.exists(copie):
-                os.makedirs(os.path.dirname(copie), exist_ok=True)
-                if os.path.isfile(vrai):
-                    import shutil
-                    shutil.copy2(vrai, copie)
-            return copie
-        except OSError:
-            return vrai
+        # Une erreur dans le dossier temporaire doit arrêter l'essai,
+        # jamais le rediriger vers un vrai fichier de la personne.
+        if not os.path.exists(copie):
+            os.makedirs(os.path.dirname(copie), exist_ok=True)
+            if os.environ.get("JARVIS_ESSAI_DONNEES_VIERGES") != "1" and os.path.isfile(vrai):
+                import shutil
+                shutil.copy2(vrai, copie)
+        return copie
     return vrai
 
 

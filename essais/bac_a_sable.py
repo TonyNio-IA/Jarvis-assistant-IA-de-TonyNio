@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """Bac à sable pour essayer des phrases d'ACTION sans rien faire sur le PC.
 
 Copie les programmes de Jarvis dans un dossier temporaire (les fichiers personnels de C:\\Jarvis ne sont jamais
@@ -42,9 +42,25 @@ def _menage():
 atexit.register(_menage)
 for f in glob.glob(os.path.join(SOURCE, "jarvis_*.py")):
     shutil.copy(f, DOSSIER)
-for nom in ("config.json", "ville.txt", "applications.json", "accueil.json", "reglages_voix.json", "rapports.json"):
-    if os.path.exists(os.path.join(SOURCE, nom)):
-        shutil.copy(os.path.join(SOURCE, nom), DOSSIER)
+# SOURCE désigne uniquement le code à éprouver, même après une migration.
+# Les préférences du poste et le profil fictif de migration doivent rester à leur place.
+# Un essai qui utilise des réglages prépare ses propres données dans DOSSIER.
+# 2.17 : bloquer les lancements ne suffit pas. Avant les imports, isoler
+# aussi les chemins consultés par les recherches et les profils de navigateurs.
+# Les services optionnels absents du poste restent absents.
+_profil_bac = os.path.join(DOSSIER, "profil-fictif")
+for _variable, _relatif in (
+        ("USERPROFILE", ""), ("HOME", ""), ("APPDATA", "AppData/Roaming"),
+        ("LOCALAPPDATA", "AppData/Local"), ("OneDrive", "OneDrive"),
+        ("OneDriveCommercial", "OneDrivePro"), ("OneDriveConsumer", "OneDrive")):
+    if _variable.startswith("OneDrive") and not os.environ.get(_variable):
+        continue
+    _chemin = os.path.normpath(os.path.join(_profil_bac, _relatif))
+    os.makedirs(_chemin, exist_ok=True)
+    os.environ[_variable] = _chemin
+if os.name == "nt":
+    os.environ["HOMEDRIVE"], os.environ["HOMEPATH"] = os.path.splitdrive(_profil_bac)
+
 os.chdir(DOSSIER)
 sys.path.insert(0, DOSSIER)
 
@@ -69,8 +85,16 @@ class _Fini:
         pass
 
 
+def _trace_programme(args):
+    # Le chemin temporaire peut dépasser 90 caractères avant même le nom du programme.
+    texte = " ".join(map(str, args)) if isinstance(args, (list, tuple)) else str(args)
+    if len(texte) > 90 and isinstance(args, (list, tuple)) and args:
+        texte = " ".join([os.path.basename(str(args[0])), *map(str, args[1:])])
+    return texte[:90]
+
+
 def _faux_processus(args, *a, **k):
-    noter("programme : " + (" ".join(map(str, args)) if isinstance(args, (list, tuple)) else str(args))[:90])
+    noter("programme : " + _trace_programme(args))
     return _Fini()
 
 
@@ -85,7 +109,7 @@ except Exception:
 
 class _FauxPopen(subprocess.Popen):
     def __init__(self, args, *a, **k):
-        noter("programme : " + (" ".join(map(str, args)) if isinstance(args, (list, tuple)) else str(args))[:90])
+        noter("programme : " + _trace_programme(args))
         self.returncode, self.stdout, self.stderr, self.pid, self.args = 0, None, None, 0, args
         self.stdin = None
 
@@ -112,7 +136,7 @@ subprocess.run = _faux_processus
 subprocess.call = lambda *a, **k: (_faux_processus(*a, **k), 0)[1]
 subprocess.check_call = subprocess.call
 subprocess.check_output = lambda *a, **k: (_faux_processus(*a, **k), b"")[1]
-os.startfile = lambda *a, **k: noter("ouvre : " + str(a[0])[:90])
+os.startfile = lambda *a, **k: noter("ouvre : " + str(a[0]))
 os.system = lambda *a, **k: (noter("commande : " + str(a)[:90]), 0)[1]
 
 
@@ -120,6 +144,35 @@ def _pas_de_reseau(self, *a, **k):
     raise OSError("réseau bloqué (bac à sable)")
 
 
+def _sans_datagramme(*a, **k):
+    # La découverte locale en UDP peut écrire sans appeler connect().
+    noter("réseau : datagramme bloqué")
+    raise OSError("réseau bloqué (bac à sable)")
+
+
+def _garde_ecoute(evenement, arguments):
+    # connect et sendto protègent les sorties. Un serveur peut aussi écouter
+    # sans sortir, y compris via une classe ayant mémorisé socket.bind.
+    if evenement != "socket.bind":
+        return
+    adresse = arguments[1]
+    if isinstance(adresse, tuple) and len(adresse) >= 2:
+        import ipaddress
+        try:
+            ip = ipaddress.ip_address(adresse[0])
+            if ip.is_loopback and (ip.version == 4 or str(ip) == '::1'):
+                return
+        except (ValueError, TypeError):
+            pass
+    noter("réseau : écoute hors boucle locale bloquée")
+    raise PermissionError("écoute réseau interdite (bac à sable)")
+
+
+sys.addaudithook(_garde_ecoute)
+
+
+
+socket.socket.sendto = _sans_datagramme
 socket.socket.connect = _pas_de_reseau
 socket.socket.connect_ex = lambda self, *a, **k: 1
 socket.create_connection = lambda *a, **k: _pas_de_reseau(None)
@@ -174,6 +227,15 @@ class _Dll:
         return self.__getattr__(fonction)
 
     def __getattr__(self, fonction):
+        # Une erreur Windows doit retourner zéro, en particulier pour les lectures
+        # qui ne doivent laisser croire à aucun appelant qu'un pointeur est rempli.
+        if fonction in {"CredReadW", "CredWriteW", "CredDeleteW", "CredEnumerateW",
+                        "CredReadA", "CredWriteA", "CredDeleteA", "CredEnumerateA", "CredFree"}:
+            def coffre_bloque(*a, **k):
+                noter(f"{self._nom}.{fonction}")
+                ctypes.set_last_error(5)  # accès refusé
+                return 0
+            return coffre_bloque
         if fonction in BLOQUEES:
             def bloquee(*a, **k):
                 noter(f"{self._nom}.{fonction}")
@@ -195,6 +257,17 @@ _WinDLL = ctypes.WinDLL
 ctypes.WinDLL = lambda nom, *a, **k: _Dll(nom, _WinDLL(nom, *a, **k))
 
 import winreg
+
+
+def _sans_modification_registre(*a, **k):
+    # La création d'une clé modifie déjà Windows, même sans SetValueEx.
+    noter("registre : opération bloquée")
+    raise PermissionError("registre en lecture seule (bac à sable)")
+
+
+for _operation in ("CreateKey", "CreateKeyEx", "DeleteKey", "DeleteKeyEx", "SetValue", "SaveKey", "LoadKey"):
+    if hasattr(winreg, _operation):
+        setattr(winreg, _operation, _sans_modification_registre)
 winreg.SetValueEx = lambda *a, **k: noter("registre : écriture")
 winreg.DeleteValue = lambda *a, **k: noter("registre : effacement")
 import webbrowser
@@ -244,8 +317,22 @@ except Exception:
     pass
 try:
     import sounddevice
+    # Ne jamais inclure les périphériques physiques dans les réponses des essais.
+    def _peripheriques(device=None, kind=None):
+        fiche = {"name": "Audio fictif", "index": 0, "hostapi": 0, "default_samplerate": 48000,
+                 "max_input_channels": 1, "max_output_channels": 2}
+        return [fiche] if device is None and kind is None else fiche
+
+    sounddevice.query_devices = _peripheriques
+    sounddevice.query_hostapis = lambda index=None: ([{"name": "Audio fictif"}] if index is None else {"name": "Audio fictif"})
     sounddevice.play = lambda *a, **k: noter("son : lecture")
 except Exception:
+    pass
+
+try:
+    import psutil
+    psutil.process_iter = lambda *a, **k: iter(())
+except ImportError:
     pass
 
 # ---------- 3. Jarvis, comme sur un PC sans Claude ----------
@@ -254,7 +341,7 @@ jarvis_claude_reglages.installe = lambda: False
 import jarvis_commandes as c
 import jarvis_assistants
 jarvis_assistants.utilisable_maintenant = lambda: False
-SECOURS = ("Je n'ai pas Claude", "C'est ce que dit Wikipédia", "Je n'ai pas Claude sur ce PC")
+SECOURS = ("Je n'ai pas de réponse locale fiable", "Je n'ai pas Claude", "C'est ce que dit Wikipédia", "Je n'ai pas Claude sur ce PC")
 
 
 def essayer(phrase):

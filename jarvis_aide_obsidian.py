@@ -86,23 +86,27 @@ def fenetre(boucle=True):
     f = tk.Tk()
     import jarvis_theme_fenetre
     T = jarvis_theme_fenetre.appliquer(f)
+    jarvis_theme_fenetre.bandeau(f, T, "J A R V I S    /    MÉMOIRE")
+    import jarvis_fenetre_adaptee as A
     f.title(TITRE_FENETRE)
-    larg = min(720, f.winfo_screenwidth() - 60)
-    haut = min(640, f.winfo_screenheight() - 100)
-    f.geometry(f"{larg}x{haut}+{max(0, (f.winfo_screenwidth() - larg) // 2)}+{max(0, (f.winfo_screenheight() - haut) // 3)}")
-    f.minsize(440, 360)
-    tk.Label(f, text="Comment utiliser Obsidian avec Jarvis", font=("Segoe UI", 14, "bold"), anchor="w").pack(
-        fill="x", padx=16, pady=(14, 6))
+    A.geometrie(f, 720, 640, (440, 360))
+    titre = tk.Label(f, text="Comment utiliser Obsidian avec Jarvis", font=("Segoe UI", 14, "bold"), anchor="w",
+                     justify="left")
+    titre.pack(fill="x", padx=16, pady=(14, 6))
     barre = tk.Frame(f)
-    barre.pack(fill="x", padx=16, pady=12, side="bottom")
+    barre.pack(fill="x", padx=12, pady=12, side="bottom")
     message = tk.Label(f, text="", font=("Segoe UI", 10), fg=T["DISCRET"], anchor="w", justify="left", wraplength=400)
     message.pack(side="bottom", fill="x", padx=16)
-    f.bind("<Configure>", lambda e: message.config(wraplength=max(300, f.winfo_width() - 40)), add="+")
+
+    def ajuster(_evenement):
+        for w in (titre, message):
+            w.config(wraplength=max(300, f.winfo_width() - 40))
+    f.bind("<Configure>", ajuster, add="+")
     cadre = tk.Frame(f)
     cadre.pack(fill="both", expand=True, padx=(16, 4))
-    defil = tk.Scrollbar(cadre, orient="vertical")
+    defil = A.ascenseur(cadre, T, None)
     defil.pack(side="right", fill="y")
-    zone = tk.Text(cadre, wrap="word", bd=0, highlightthickness=0, padx=6, pady=4, cursor="arrow",
+    zone = tk.Text(cadre, wrap="word", width=1, height=1, bd=0, highlightthickness=0, padx=6, pady=4, cursor="arrow",
                    bg=T["FOND"], fg=T["TEXTE"], font=("Segoe UI", 11), yscrollcommand=defil.set, spacing1=2, spacing3=2)
     zone.pack(side="left", fill="both", expand=True)
     defil.config(command=zone.yview)
@@ -151,9 +155,10 @@ def fenetre(boucle=True):
             print("Aide Obsidian :", erreur)
         message.config(text="Tes notes ne sont pas encore reliées : Réglages > Personnes > Comptes.")
 
-    bouton("Fermer", f.destroy, True).pack(side="right", padx=4)
-    bouton("Ouvrir ma mémoire", ouvrir_memoire).pack(side="left", padx=(0, 4))
-    bouton("Ouvrir ma note du jour", ouvrir_jour).pack(side="left", padx=4)
+    A.boutons(barre, gauche=(bouton("Ouvrir ma mémoire", ouvrir_memoire), bouton("Ouvrir ma note du jour", ouvrir_jour)),
+              droite=(bouton("Fermer", f.destroy, True),))
+    f.bind("<Prior>", lambda e: zone.yview_scroll(-1, "pages"))
+    f.bind("<Next>", lambda e: zone.yview_scroll(1, "pages"))
     if not boucle:
         return f, zone
     f.mainloop()

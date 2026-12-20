@@ -119,7 +119,7 @@ INTEGREES = (
     # « ouvre mon dossier, mes films », « mets plus d'humour » entendu « mais plus du morts »
     (r"\bd[ée]place[- ]moi\b", "déplace"),
     # 30/11/2026 (PC 5cb0fc) : « Rouvre mes notes » non compris ; « mes notes » = le Bloc-notes (seulement si c'est tout le nom de l'application)
-    (r"\b(?:r[ée]?)ouv(re|rez|rir)\b", r"ouv\1"),
+    (r"\b(?:r[ée]?)ouv(re|rez|rir)\b(?!(?:[- ]moi)?\s+(?:l'|le dernier |mon dernier |cet )onglet\b)", r"ouv\1"),
     (r"\b(ouvre|ouvrir|lance|lancer|affiche|montre)(?:[- ]moi)? (?:mes|mon|les|le|ma|la) notes?(\W*)$", r"\1 le bloc-notes\2"),
     # « écoute-moi » entendu « récoutez-moi-toi » (rapport du 30/11/2026, après 16 h)
     (r"^(\W*(?:jarvis\W+)?)r[ée]coute[sz]?[- ]moi(?:[- ]toi)?(\W*)$", r"\1écoute-moi\2"),
@@ -243,7 +243,9 @@ INTEGREES = (
     (r"^(\W*(?:jarvis\W+)?(?:cherche|recherche)\s.+?)\s+(?:sur|dans|avec) (?:google chrome|chrome|internet|le navigateur|"
      r"mon navigateur|edge|firefox)(\W*)$", r"\1 sur google\2"),
     # « ouvre le site de X sur Chrome » : le navigateur n'est pas un mot à chercher
-    (r"^(\W*(?:jarvis\W+)?(?:ouvre|va sur|affiche)\s.+?)\s+(?:sur|dans|avec) (?:google chrome|chrome)(\W*)$", r"\1\2"),
+    # (2.17 : sauf « ouvre le profil Léa dans Chrome » : là, Chrome est le navigateur à ouvrir sur ce profil)
+    (r"^(?!.*\b(?:profil|profile|compte|session)s?\b)(\W*(?:jarvis\W+)?(?:ouvre|va sur|affiche)\s.+?)\s+(?:sur|dans|avec) "
+     r"(?:google chrome|chrome)(\W*)$", r"\1\2"),
     # « appelle-moi Paul » écrit « appel moi », « je m'appelle Paul », « mon prénom est Paul »
     (r"^(\W*(?:jarvis\W+)?)(?:appel|appele|appell|apelle)[- ]moi\s+(?=\w)(?!dans\b|demain\b|à\b|a\b|ce\b|quand\b|pour\b)", r"\1appelle-moi "),
     (r"^(\W*(?:jarvis\W+)?)(?:je m'appelle|je mappelle|je m'appel|je mappel|mon prénom est|mon prénom c'est|mon prenom est)\s+"
@@ -284,37 +286,89 @@ _cache = {"date": None, "liste": []}
 _ENSEIGNER = re.compile(r"^\W*(?:jarvis\W+)?(?:quand|si|lorsque) tu (?:entends|comprends|as entendu|écoutes) "
                         r"(?P<a>.+?)[, ]+(?:c'est|ça veut dire|ça signifie|je dis|je voulais dire|je veux dire|cela veut dire) "
                         r"(?P<b>.+?)\W*$")
-_OUBLIER = re.compile(r"^\W*(?:jarvis\W+)?(?:oublie|supprime|retire|enlève|enleve) la correction (?:de |pour |sur )?(?P<a>.+?)\W*$")
-_LISTER = re.compile(r"\b(?:quel(?:le)?s?|quelques|combien de|liste (?:des|de))\b.{0,25}\bcorrections?\b|\bcorrections? (?:que )?(?:tu )?(?:connais|retenues|apprises)\b")
+# 2.17 (objectif 4) : d'autres façons naturelles d'apprendre ou de modifier une prononciation
+_ENSEIGNER_AUTRES = (
+    # « quand je dis kérodi, c'est Kéroudi », « quand je prononce …, je veux dire … »
+    re.compile(r"^\W*(?:jarvis\W+)?(?:quand|si|lorsque) je (?:dis|prononce) (?P<a>.+?)[, ]+(?:c'est|ça veut dire|"
+               r"ça signifie|je veux dire|je voulais dire|cela veut dire|tu dois comprendre|comprends) (?P<b>.+?)\W*$"),
+    # « tu as compris kérodi mais j'ai dit Kéroudi », « tu as entendu …, j'ai dit … »
+    re.compile(r"^\W*(?:jarvis\W+)?(?:tu as|t'as) (?:compris|entendu) (?P<a>.+?)(?:,? mais|,? alors que|,) "
+               r"(?:j'ai dit|je disais|je voulais dire|moi j'ai dit) (?P<b>.+?)\W*$"),
+    # « change la correction de kérodi en Kéroudi », « remplace la correction kérodi par Kéroudi »
+    re.compile(r"^\W*(?:jarvis\W+)?(?:change|modifie|remplace|corrige) la (?:correction|prononciation) (?:de |pour |sur )?"
+               r"(?P<a>.+?) (?:en|par|pour mettre) (?P<b>.+?)\W*$"),
+)
+_OUBLIER = re.compile(r"^\W*(?:jarvis\W+)?(?:oublie|supprime|retire|enlève|enleve|efface) la (?:correction|prononciation) "
+                      r"(?:de |pour |sur )?(?P<a>.+?)\W*$")
+_LISTER = re.compile(r"\b(?:quel(?:le)?s?|quelques|combien de|liste (?:des|de))\b.{0,25}\b(?:corrections?|prononciations?)\b|"
+                     r"\b(?:corrections?|prononciations?) (?:que )?(?:tu )?(?:connais|retenues|apprises|as apprises)\b|"
+                     r"\b(?:montre|lis|dis)(?:-moi)? (?:mes|les|tes) (?:corrections|prononciations)\b")
+
+
+def _enseigne(t):
+    """La demande d'apprentissage (correspondance avec les groupes a et b), ou None."""
+    for motif in (_ENSEIGNER,) + _ENSEIGNER_AUTRES:
+        m = motif.match(t)
+        if m:
+            return m
+    return None
 
 
 def _norm(texte):
     return " ".join(texte.lower().replace("’", "'").strip(" .!?,;").split())
 
 
-def _lire():
-    """Corrections personnelles : liste de [entendu, voulu]. Relue seulement si le fichier a changé."""
+_caches = {}         # 2.17 : un cache par fichier (celui du foyer et celui du profil en cours)
+
+
+def _fichier_profil():
+    """2.17 (objectif 4) : les prononciations apprises par un profil secondaire vont dans profils/<id>/corrections.json
+    (comme sa mémoire et sa voix) ; celles du profil principal restent dans corrections.json, pour tout le foyer, comme
+    avant. None pour le profil principal (ou si les profils ne répondent pas)."""
     try:
-        date = os.path.getmtime(FICHIER)
-    except OSError:
-        _cache.update(date=None, liste=[])
+        import jarvis_profils
+        ident = jarvis_profils.actif()
+    except Exception:
+        return None
+    if not ident or not re.fullmatch(r"[\w-]{1,64}", str(ident)):
+        return None
+    return jarvis_config.chemin("profils", str(ident), "corrections.json")
+
+
+def _lire_fichier(chemin):
+    """Corrections d'un fichier : liste de (entendu, voulu). Relue seulement si le fichier a changé."""
+    if not chemin:
         return []
-    if date != _cache["date"]:
+    cache = _caches.setdefault(chemin, {"date": None, "liste": []})
+    try:
+        date = os.path.getmtime(chemin)
+    except OSError:
+        cache.update(date=None, liste=[])
+        return []
+    if date != cache["date"]:
         try:
-            with open(FICHIER, encoding="utf-8-sig") as f:
+            with open(chemin, encoding="utf-8-sig") as f:
                 donnees = json.load(f)
-            liste = [(_norm(a), _norm(b)) for a, b in donnees if isinstance(a, str) and isinstance(b, str)]
+            liste = [(_norm(x[0]), _norm(x[1])) for x in donnees
+                     if isinstance(x, (list, tuple)) and len(x) >= 2 and isinstance(x[0], str) and isinstance(x[1], str)]
         except (OSError, ValueError, TypeError):
             liste = []
-        _cache.update(date=date, liste=liste)
-    return _cache["liste"]
+        cache.update(date=date, liste=liste)
+    return cache["liste"]
 
 
-def _ecrire(liste):
+def _lire():
+    """Corrections personnelles en vigueur : celles du profil en cours d'abord, puis celles du foyer."""
+    return _lire_fichier(_fichier_profil()) + _lire_fichier(FICHIER)
+
+
+def _ecrire(liste, chemin=None):
+    chemin = chemin or FICHIER
     try:
-        jarvis_donnees.ecrire_json_ou_erreur(FICHIER, [list(x) for x in liste], indent=1)
+        os.makedirs(os.path.dirname(chemin), exist_ok=True)
+        jarvis_donnees.ecrire_json_ou_erreur(chemin, [list(x) for x in liste], indent=1)
         # mémoire à jour tout de suite : deux écritures rapprochées peuvent garder la même date de fichier
-        _cache.update(date=os.path.getmtime(FICHIER), liste=[(_norm(a), _norm(b)) for a, b in liste])
+        _caches[chemin] = {"date": os.path.getmtime(chemin), "liste": [(_norm(a), _norm(b)) for a, b in liste]}
         return True
     except OSError as erreur:
         print("Corrections :", erreur)
@@ -338,7 +392,7 @@ def corriger(texte):
     if not ACTIVE or not texte:
         return texte
     try:
-        if _ENSEIGNER.match(texte) or _OUBLIER.match(texte):
+        if _enseigne(texte.replace("’", "'")) or _OUBLIER.match(texte.replace("’", "'")):
             return texte
         t = texte
         # les corrections personnelles d'abord : le mot corrigé profite ensuite des corrections intégrées
@@ -371,33 +425,36 @@ def apprendre(entendu, voulu):
         return "Ce mot est trop courant pour que je le remplace : je risquerais de me tromper ailleurs."
     if len(a) > 60 or len(b) > 80 or re.search(r"\bjarvis\b", a):
         return "Cette correction est trop longue ou touche à mon nom, je préfère ne pas la retenir."
+    cible = _fichier_profil() or FICHIER        # 2.17 : le fichier du profil qui parle
     with _verrou:
-        liste = [(x, y) for x, y in _lire() if x != a]
+        liste = [(x, y) for x, y in _lire_fichier(cible) if x != a]
         if len(liste) >= MAX_PERSONNELLES:
             return "J'ai déjà retenu cent corrections. Supprime-en une avant d'en ajouter."
         liste.append((a, b))
-        if not _ecrire(liste):
+        if not _ecrire(liste, cible):
             return "Je n'ai pas pu enregistrer cette correction."
-        _lire()
     return f"C'est noté : quand j'entends {a}, je comprendrai {b}."
 
 
 def oublier(entendu):
     a = _norm(entendu)
     with _verrou:
-        liste = _lire()
-        if liste and a not in [x for x, _ in liste]:
-            # le mot lui-même peut être mal entendu (« chamoire » pour « chat noir ») : le plus ressemblant
+        # 2.17 : le fichier du profil en cours, puis celui du foyer ; le mot exact d'abord partout, sinon le plus
+        # ressemblant (le mot lui-même peut être mal entendu : « chamoire » pour « chat noir »)
+        fichiers = [c for c in (_fichier_profil(), FICHIER) if c]
+        tous = [(chemin, x) for chemin in fichiers for x, _ in _lire_fichier(chemin)]
+        trouve = next(((chemin, x) for chemin, x in tous if x == a), None)
+        if trouve is None and tous:
             import difflib
-            proche = max(liste, key=lambda c: difflib.SequenceMatcher(None, a, c[0]).ratio())
-            if difflib.SequenceMatcher(None, a, proche[0]).ratio() >= 0.6:
-                a = proche[0]
-        reste = [(x, y) for x, y in liste if x != a]
-        if len(reste) == len(liste):
+            proche = max(tous, key=lambda c: difflib.SequenceMatcher(None, a, c[1]).ratio())
+            if difflib.SequenceMatcher(None, a, proche[1]).ratio() >= 0.6:
+                trouve = proche
+        if trouve is None:
             return f"Je n'ai pas de correction pour {a}."
-        _ecrire(reste)
-        _lire()
-    return f"J'ai oublié la correction de {a}."
+        chemin, cle = trouve
+        if not _ecrire([(x, y) for x, y in _lire_fichier(chemin) if x != cle], chemin):
+            return "Je n'ai pas pu effacer cette correction."
+    return f"J'ai oublié la correction de {cle}."
 
 
 def nombre():
@@ -406,7 +463,7 @@ def nombre():
 
 def commande(t):
     """« Quand tu entends X, c'est Y », « oublie la correction X », « quelles corrections connais-tu »."""
-    m = _ENSEIGNER.match(t.replace("’", "'"))
+    m = _enseigne(t.replace("’", "'"))
     if m:
         return apprendre(m.group("a"), m.group("b"))
     m = _OUBLIER.match(t.replace("’", "'"))

@@ -220,6 +220,10 @@ def commande(t):
     """« y a-t-il une alerte météo ? », « quelle est la vigilance météo ? »"""
     if not _DEMANDE.search(t.replace("’", "'").lower()):
         return None
+    # 2.17 (corpus E) : « ouvre le site de Météo-France » donnait la vigilance (et demandait la ville) : c'est le site
+    if re.search(r"\b(?:ouvre|ouvrir|va sur|aller sur|site|appli|application|page)\b", t.lower()) \
+            and not re.search(r"\b(?:alertes?|vigilances?)\b", t.lower()):
+        return None
     try:
         alertes = lire()
     except Exception as erreur:

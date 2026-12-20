@@ -77,17 +77,27 @@ def _ecrire(d):
     os.replace(tmp, FICHIER)
 
 
+def _cle_personne(profil):
+    """Les anciennes clés sont des prénoms. Un prénom réattribué reçoit une clé distincte."""
+    if not profil or profil == "_" or ":" in profil:
+        return profil or "_"
+    import jarvis_profils as P
+    ident = P._simple(profil)
+    auteur = P.auteur_memoire(ident)
+    return auteur if auteur and auteur != ident else profil
+
+
 def routines(profil=None):
     """{nom_normalise: {"nom": ..., "actions": [...]}} du profil."""
     profil = _profil() if profil is None else profil
-    r = _lire().get(profil or "_", {})
+    r = _lire().get(_cle_personne(profil), {})
     return r if isinstance(r, dict) else {}
 
 
 def _garder(profil, nom, actions):
     with _verrou:
         d = _lire()
-        r = d.setdefault(profil or "_", {})
+        r = d.setdefault(_cle_personne(profil), {})
         r[_n(nom)] = {"nom": nom, "actions": list(actions)}
         _ecrire(d)
 
@@ -95,13 +105,13 @@ def _garder(profil, nom, actions):
 def _retirer(profil, cle=None):
     with _verrou:
         d = _lire()
-        r = d.get(profil or "_", {})
+        r = d.get(_cle_personne(profil), {})
         cles = list(r) if cle is None else [cle]
         if cle is None:
             r.clear()
         else:
             r.pop(cle, None)
-        d[profil or "_"] = r
+        d[_cle_personne(profil)] = r
         _ecrire(d)
     try:                        # Jarvis 2 : sa programmation part avec elle (avant, elle restait orpheline)
         import jarvis_routines_prog

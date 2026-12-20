@@ -67,6 +67,20 @@ def normaliser(t):
     return re.sub(r" (?:s'il te plait|stp|jarvis|merci)$", "", t).strip()
 
 
+_REFUS_INVITE = "En mode invité, je ne lis ni ne modifie les phrases apprises."
+
+
+def _invite():
+    import jarvis_extras
+    return jarvis_extras.invite()
+
+
+def invalider_echange():
+    """Une reformulation ne peut pas traverser une frontière entre deux personnes."""
+    _dernier.update(phrase="", echec=False, echec_local=False, local=True, quand=0.0, propose="")
+    _applique.update(phrase="", quand=0.0)
+
+
 def _profil():
     """Identifiant du profil en cours (None = profil principal)."""
     try:
@@ -126,17 +140,53 @@ def _mots(t):
     return {m for m in re.split(r"[\s']+", t) if len(m) > 2 and m not in _VIDES}
 
 
+_GENERIQUE = set("ouvre ouvrir lance lancer demarre ferme eteins allume montre donne active desactive cherche trouve regle baisse monte augmente diminue change utilise joue voudrais aimerais faire aller mettre marche arret mode".split())
+_SENS = (("ouvre ouvrir allume active demarre", "ferme eteins desactive arrete"),
+         ("plus monte augmente", "moins baisse diminue"))
+_PIECES = set("salon cuisine chambre terrasse bureau garage jardin couloir".split())
+
+
+def _objets(t):
+    return {("musique" if mot == "zique" else mot)[:5] for mot in _mots(t) - _GENERIQUE}
+
+
+_ENVOI = re.compile(r"\b(?:envoyer|envoie[sz]?|envoyez|transmettre|transmets?|transferer|transfere[sz]?)\b")
+
+
+def _envoi_compatible(a, b):
+    # Une reformulation ne doit jamais substituer le contenu ou le destinataire.
+    x, y = _ENVOI.search(a), _ENVOI.search(b)
+    if not x or not y:
+        return not x and not y
+    return (a[x.end():].strip() == b[y.end():].strip()
+            and a[:x.start()].endswith("m'") == b[:y.start()].endswith("m'"))
+
+
 def ressemble(a, b):
     """Deux phrases qui parlent visiblement de la même chose (un mot important en commun, ou très proches)."""
-    racines_a = {m[:5] for m in _mots(a)}
-    if racines_a & {m[:5] for m in _mots(b)}:
+    gauche, droite = set(a.split()), set(b.split())
+    # Ne pas apprendre qu'une demande portant sur une autre quantité est équivalente.
+    if re.findall(r"[0-9]+", a) != re.findall(r"[0-9]+", b):
+        return False
+    if bool(gauche & {"code", "passe", "identifiant", "cle"}) != bool(droite & {"code", "passe", "identifiant", "cle"}):
+        return False
+    for up, down in _SENS:
+        hauts, bas = set(up.split()), set(down.split())
+        if (gauche & hauts and droite & bas) or (gauche & bas and droite & hauts):
+            return False
+    if gauche & _PIECES and droite & _PIECES and gauche & _PIECES != droite & _PIECES:
+        return False
+    objets_a, objets_b = _objets(a), _objets(b)
+    if (objets_a & objets_b) - {m[:5] for m in _PIECES}:
         return True
+    if not objets_a or not objets_b:
+        return False
     # 0,8 et pas moins : « c'est nul » et « c'est Zoé » (0,67) ne parlent pas de la même chose (vu dans un essai)
-    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
+    return difflib.SequenceMatcher(None, " ".join(sorted(objets_a)), " ".join(sorted(objets_b))).ratio() >= 0.8
 
 
 def _apprenable(a, b):
-    return (a and b and a != b and not _RIEN.match(a) and not _RIEN.match(b) and 2 <= len(a.split()) <= 12
+    return (a and b and a != b and _envoi_compatible(a, b) and not _RIEN.match(a) and not _RIEN.match(b) and 2 <= len(a.split()) <= 12
             and len(a) >= 4 and not _NEGATION.match(a))
 
 
@@ -144,12 +194,14 @@ def _apprenable(a, b):
 
 def reecrire(textes):
     """Si la phrase a été apprise, la phrase comprise passe en premier (les retranscriptions d'origine restent après)."""
+    if _invite():
+        return textes
     if not textes:
         return textes
     n = normaliser(next((x for x in textes if x), ""))
     with _verrou:
         voulu = _lire()["appris"].get(n)
-    if not voulu:
+    if not voulu or not _envoi_compatible(n, voulu):
         return textes
     _applique.update(phrase=n, quand=time.time(), profil=_profil())
     print(f"(Appris : « {n} » -> « {voulu} »)")
@@ -164,10 +216,30 @@ _PROPOSITION = re.compile(r"(?:tu voulais|vous vouliez) dire\s*:?\s*[«\"]\s*(.+
 _OUI = re.compile(r"^(?:oui|ouais|ok|okay|d'accord|vas y|c'est ca|exactement|oui c'est ca)$")
 
 
+def refus_immediat(texte):
+    """Consommer le tour appris avant une réponse anticipée ou lors du bilan normal."""
+    phrase = _applique["phrase"]
+    if not phrase:
+        return ""
+    n = normaliser(texte)
+    if n == phrase:  # bilan du tour qui vient d'appliquer cette association
+        return ""
+    quand, profil = _applique["quand"], _applique.get("profil")
+    _applique.update(phrase="", quand=0.0)
+    if (_NEGATION.fullmatch(n) and not _invite() and profil == _profil()
+            and _dernier.get("phrase") == phrase
+            and 0 <= time.time() - quand < DELAI_DESAPPRENDRE_S
+            and oublier_phrase(phrase)):
+        return f" Et je ne confondrai plus « {phrase} »."
+    return ""
+
+
 def noter(textes, reponse, demander_confirmation=None, confirmation_en_attente=False):
     """Après chaque demande, avec la réponse de Jarvis (None : il n'a pas su, la demande part vers l'IA).
     Renvoie une phrase à ajouter à la réponse (la question « tu voulais dire… ? ») ou ''."""
     n = normaliser(next((x for x in textes if x), ""))
+    if _invite():
+        return ""
     maintenant = time.time()
     suite = ""
     profil = _profil()
@@ -177,11 +249,7 @@ def noter(textes, reponse, demander_confirmation=None, confirmation_en_attente=F
         _applique.update(phrase="", quand=0.0)
     incompris = bool(reponse) and bool(_INCOMPRIS.search(normaliser(reponse)))
     comprise = bool(reponse) and not incompris
-    # « non, pas ça » juste après une phrase apprise : on l'oublie
-    if _applique["phrase"] and maintenant - _applique["quand"] < DELAI_DESAPPRENDRE_S and _NEGATION.match(n):
-        if oublier_phrase(_applique["phrase"]):
-            suite = f" Et je ne confondrai plus « {_applique['phrase']} »."
-        _applique.update(phrase="", quand=0.0)
+    suite = refus_immediat(n)
     precedent = dict(_dernier)
     propose = _PROPOSITION.search(str(reponse or ""))
     # échec franc : Jarvis a dit qu'il ne comprenait pas ; une demande partie vers l'IA ne l'est que si l'IA échoue aussi
@@ -194,7 +262,7 @@ def noter(textes, reponse, demander_confirmation=None, confirmation_en_attente=F
         n = precedent["propose"]
     elif not comprise or not a or maintenant - precedent["quand"] > DELAI_S or precedent["local"]:
         return suite
-    elif not _apprenable(a, n) or not (depuis_ia.actif or precedent["echec"] or ressemble(a, n)):
+    elif not _apprenable(a, n) or not (depuis_ia.actif or n == precedent.get("propose") or ressemble(a, n)):
         return suite
     confirme = n == precedent.get("propose")
     with _verrou:
@@ -214,7 +282,9 @@ def noter(textes, reponse, demander_confirmation=None, confirmation_en_attente=F
         elif (precedent["echec"] and (precedent.get("echec_local") or ressemble(a, n))
               and demander_confirmation and not confirmation_en_attente):
             # une seule question, et seulement si c'est clairement une reformulation (sinon : compté en silence)
-            demander_confirmation(lambda a=a, n=n: retenir(a, n))
+            # 2.17 : la question est posée à UNE personne ; si le profil a changé avant le « oui », rien n'est retenu
+            demander_confirmation(lambda a=a, n=n, qui=profil: retenir(a, n) if _profil() == qui
+                                  else "Je ne retiens rien : la question était posée à quelqu'un d'autre.")
             suite = f" Au fait, quand tu dis « {a} », tu veux dire « {n} » ? Dis oui pour que je le retienne."
         _ecrire(d)
     return suite
@@ -222,11 +292,15 @@ def noter(textes, reponse, demander_confirmation=None, confirmation_en_attente=F
 
 def noter_reponse_ia(reponse):
     """L'IA a répondu à la dernière demande : si elle n'a pas su (« je n'ai pas compris »...), c'est un vrai échec."""
+    if _invite():
+        return None
     if _ECHEC_IA.search(normaliser(reponse)):
         _dernier["echec"] = True
 
 
 def retenir(a, b):
+    if _invite():
+        return _REFUS_INVITE
     a, b = normaliser(a), normaliser(b)
     if not _apprenable(a, b):
         return "Je préfère ne pas retenir cette phrase-là."
@@ -238,7 +312,29 @@ def retenir(a, b):
     return f"C'est retenu : quand tu dis « {a} », je comprendrai « {b} »."
 
 
+def retirer_profil(ident):
+    """2.17 : un profil est supprimé : ce qu'il avait appris est retiré du fichier et rendu (pour être mis de côté avec
+    ses autres fichiers). Sans cela, un nouveau profil du même prénom héritait des tournures de l'ancien. Ne touche ni
+    au profil principal ni aux autres profils. Renvoie {} s'il n'y avait rien."""
+    if not ident:
+        return {}
+    with _verrou:
+        brut = jarvis_donnees.lire_json(FICHIER, {}, signaler=False)
+        profils = brut.get("profils") if isinstance(brut, dict) else None
+        if not isinstance(profils, dict) or ident not in profils:
+            return {}
+        retire = profils.pop(ident)
+        jarvis_donnees.ecrire_json(FICHIER, brut)
+    if _dernier.get("profil") == ident:
+        _dernier.update(phrase="", echec=False, echec_local=False, local=True, quand=0.0, propose="")
+    if _applique.get("profil") == ident:
+        _applique.update(phrase="", quand=0.0)
+    return retire if isinstance(retire, dict) else {}
+
+
 def oublier_phrase(a):
+    if _invite():
+        return False
     with _verrou:
         d = _lire()
         if d["appris"].pop(normaliser(a), None) is not None:
@@ -249,6 +345,8 @@ def oublier_phrase(a):
 
 
 def appris():
+    if _invite():
+        return {}
     return dict(_lire()["appris"])
 
 
@@ -261,11 +359,16 @@ _TOUT_OUBLIER = re.compile(r"\b(?:oublie|efface|supprime)\w* (?:tout )?ce que tu
 def commande(t, demander_confirmation=None):
     """« Qu'est-ce que tu as appris ? », « oublie ce que tu as appris »."""
     n = normaliser(t)
+    if _invite():
+        return _REFUS_INVITE if _TOUT_OUBLIER.search(n) or _LISTE.search(n) else None
     if _TOUT_OUBLIER.search(n):
         if not appris():
             return "Je n'ai rien appris tout seul pour l'instant."
 
+        profil = _profil()
         def faire():
+            if _invite() or profil != _profil():
+                return "Le profil a changé. Je ne supprime rien."
             with _verrou:
                 d = _lire()
                 d["appris"], d["candidats"] = {}, {}

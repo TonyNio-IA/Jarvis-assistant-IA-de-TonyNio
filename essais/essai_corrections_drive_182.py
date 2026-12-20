@@ -77,20 +77,43 @@ for neutre in ("je confirme", "le lit de la rivière", "ouvre mon dossier, s'il 
 import threading
 appels = []
 import jarvis_chat
-jarvis_chat.synchroniser = lambda: appels.append(1)
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest.mock import patch
 
+# Exercer le vrai transport d'essai, y compris le refus des adresses extérieures.
+lus = []
+relu = threading.Event()
+def synchroniser():
+    appels.append(1)
+    relu.set()
 
-class Rep:
-    def __init__(self, d): self.d = json.dumps(d).encode()
-    def read(self): return self.d
-    def __enter__(self): return self
-    def __exit__(self, *a): return False
-R.urllib.request.urlopen = lambda *a, **k: Rep({"ok": True, "chat": True})
-verif("signal avec message du créateur : envoyé", R._envoyer({"genre": "signal", "id": "x"}))
-import time; time.sleep(0.3)
-verif("… et le tchat est relu", appels == [1], appels)
-R.urllib.request.urlopen = lambda *a, **k: Rep({"ok": True, "chat": False})
-R._envoyer({"genre": "signal", "id": "x"}); time.sleep(0.3)
-verif("sans message : rien de plus", appels == [1], appels)
+class Relais(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+    def do_POST(self):
+        lus.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        corps = json.dumps({"ok": True, "chat": len(lus) == 1}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(corps)))
+        self.end_headers()
+        self.wfile.write(corps)
+
+with HTTPServer(("127.0.0.1", 0), Relais) as serveur, patch.object(jarvis_chat, "synchroniser", synchroniser), \
+        patch.object(R, "DEPOT", f"http://127.0.0.1:{serveur.server_port}/essai"):
+    fil = threading.Thread(target=serveur.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    fil.start()
+    try:
+        signal = {"genre": "signal", "id": "x"}
+        verif("signal avec message du créateur : envoyé", R._envoyer(signal))
+        relu.wait(2)
+        verif("… et le tchat est relu", appels == [1], appels)
+        relu.clear()
+        verif("signal sans message reçu", R._envoyer(signal))
+        relu.wait(0.3)
+        verif("sans message : rien de plus", appels == [1], appels)
+        verif("deux signaux fictifs reçus sur la boucle locale", lus == [signal, signal])
+    finally:
+        serveur.shutdown()
+        fil.join(2)
 print(f"{ok} / {ok + ko} essais réussis.")
 sys.exit(1 if ko else 0)

@@ -53,6 +53,11 @@ except Exception:
 
 VOIXS = {"henri": "fr-FR-HenriNeural", "denise": "fr-FR-DeniseNeural"}   # voix d'homme, voix de femme
 VITESSE_NORMALE = 12   # en pour cent : 0 = vitesse d'origine du service, 10 = un peu plus rapide
+# 2.17 (objectif 15) : Denise a son propre débit, plus posé que celui d'Henri. Seulement tant qu'AUCUNE vitesse n'est
+# enregistrée : toute vitesse déjà dans reglages_voix.json (même +12 %, la valeur d'origine) ou réglée depuis (à la voix,
+# dans les réglages) est celle de la personne et ne change plus jamais avec la voix.
+VITESSES_PAR_VOIX = {"henri": VITESSE_NORMALE, "denise": 6}
+_vitesse_enregistree = False       # True : une vitesse a été enregistrée ou réglée ; elle est gardée telle quelle
 VOIX = VOIXS["henri"]
 MOTEUR = "edge"          # toujours la voix en ligne (Henri, Denise) ; la voix locale Piper a été retirée le 28/11/2026 (licence GPL)
 VITESSE = f"+{VITESSE_NORMALE}%"
@@ -61,7 +66,10 @@ try:
     with open(FICHIER_REGLAGES, encoding="utf-8-sig") as _f:
         _r = json.load(_f)
     VOIX = VOIXS.get(_r.get("voix"), VOIX)
-    VITESSE = f"{int(_r.get('vitesse', VITESSE_NORMALE)):+d}%"
+    # fichier d'avant la 2.17 (pas de « vitesse_choisie ») : sa vitesse compte comme enregistrée par la personne
+    _vitesse_enregistree = bool(_r.get("vitesse_choisie", "vitesse" in _r))
+    _defaut_voix = VITESSES_PAR_VOIX.get(_r.get("voix") if _r.get("voix") in VOIXS else "henri", VITESSE_NORMALE)
+    VITESSE = f"{int(_r.get('vitesse', _defaut_voix) if _vitesse_enregistree else _defaut_voix):+d}%"
     _nuit_lue = _r.get("nuit")
 except (OSError, ValueError, TypeError, AttributeError):
     _nuit_lue = None
@@ -72,21 +80,29 @@ def _enregistrer_reglages():
     try:
         nom = next(n for n, v in VOIXS.items() if v == VOIX)
         with open(FICHIER_REGLAGES, "w", encoding="utf-8") as f:
-            json.dump({"voix": nom, "vitesse": int(VITESSE.rstrip("%")), "nuit": _nuit_forcee}, f)
+            json.dump({"voix": nom, "vitesse": int(VITESSE.rstrip("%")), "nuit": _nuit_forcee,
+                       "vitesse_choisie": _vitesse_enregistree}, f)
     except OSError as erreur:
         print("Réglages de la voix non enregistrés :", erreur)
 
 
+_verrou_cache = threading.Lock()
+
+
 def regler_voix(voix=None, vitesse=None, moteur=None):   # moteur : ignoré (ancienne voix Piper)
     """Change la voix (« henri » ou « denise ») et/ou la vitesse (en pour cent), et les garde pour la prochaine fois."""
-    global VOIX, VITESSE
-    if voix == "piper_f":                 # ancien réglage de la voix Piper, retirée : sa voix de secours
-        voix = "denise"
-    if voix:
-        VOIX = VOIXS[voix]
-    if vitesse is not None:
-        VITESSE = f"{max(-30, min(50, int(vitesse))):+d}%"
-    _cache.clear()                      # les phrases déjà prêtes avaient l'ancienne voix
+    with _verrou_cache:
+        global VOIX, VITESSE, _vitesse_enregistree
+        if voix == "piper_f":                 # ancien réglage de la voix Piper, retirée : sa voix de secours
+            voix = "denise"
+        if voix:
+            VOIX = VOIXS[voix]
+            if vitesse is None and not _vitesse_enregistree:      # aucune vitesse enregistrée : le débit propre à cette voix
+                VITESSE = f"{VITESSES_PAR_VOIX.get(voix, VITESSE_NORMALE):+d}%"
+        if vitesse is not None:
+            _vitesse_enregistree = True
+            VITESSE = f"{max(-30, min(50, int(vitesse))):+d}%"
+        _cache.clear()                      # les phrases déjà prêtes avaient l'ancienne voix
     _enregistrer_reglages()
 
 
@@ -181,12 +197,13 @@ VOIX_ENFANT_ACTIVE = True       # False : le mode enfant garde la voix habituell
 
 
 def voix_enfant_active():
-    """Vrai quand le mode enfant est en marche sur le PC (et que la voix d'enfant n'a pas été coupée)."""
+    """Le filtre de contenu seul ne donne jamais accès à la voix enfant."""
     if not VOIX_ENFANT_ACTIVE:
         return False
     try:
         import jarvis_enfant
-        return jarvis_enfant.actif()
+        import jarvis_extras
+        return jarvis_enfant.profil_enfant() and not jarvis_extras.invite()
     except Exception:
         return False
 
@@ -267,6 +284,61 @@ def _jouer_sd(echantillons, freq, quoi="voix"):
     sd.play(echantillons, freq)
 
 
+class ReferenceParole:
+    """Référence du haut-parleur en RAM, sans enregistrement du microphone."""
+    def __init__(self):
+        from collections import deque
+        self.blocs = deque(maxlen=256)
+        self.confirme = False
+        self.indice = None
+        self.total = 0
+
+    def ajouter(self, bloc):
+        if len(bloc):
+            self.total += len(bloc)
+            self.blocs.append((time.monotonic(), bloc.copy(), self.total))
+
+    def filtrer(self, data):
+        # Hors du rappel audio. Chercher le décalage sur les dernières sorties.
+        if not self.blocs or len(data) < 800:
+            return data
+        limite = time.monotonic() - 1.6
+        capture = self.blocs.copy()
+        blocs = [b for t,b,_ in capture if t >= limite]
+        if not blocs:
+            return data
+        ref = np.concatenate(blocs)[-36000:].astype(float)
+        x = np.frombuffer(data, np.int16).astype(float)
+        n = len(x)
+        if len(ref) < 1.5*n:
+            return data
+        # 24 kHz vers 16 kHz, en conservant la phase entre les blocs.
+        r = np.interp(np.arange(0,len(ref)-1,1.5), np.arange(len(ref)), ref)
+        if len(r) < n:
+            return data
+        taille = 1 << (len(r)-1).bit_length()
+        corr = np.fft.irfft(np.fft.rfft(r,taille)*np.fft.rfft(x,taille).conj(),taille)[:len(r)-n+1]
+        cumul = np.r_[0.,np.cumsum(r*r)]
+        puissance = cumul[n:] - cumul[:-n]
+        scores = np.abs(corr)/np.sqrt(np.maximum(puissance,1)*max(x@x,1))
+        i = int(scores.argmax())
+        if scores[i] < .32 or puissance[i] < 100*n:
+            return data
+        if scores[i] > .72:
+            position = (capture[-1][2]-len(ref))/1.5 + i
+            if self.indice is not None and abs(position-self.indice-n) < 12:
+                self.confirme = True
+            self.indice = position
+        if not self.confirme:
+            return data
+        gain = corr[i]/puissance[i]
+        if abs(gain) > 4:
+            return data
+        return np.clip(x-gain*r[i:i+n],-32768,32767).astype(np.int16).tobytes()
+
+
+_reference = ReferenceParole()
+
 def _jouer_echantillons(echantillons, freq=FREQ, interruption=None):
     """Joue le son. Si « interruption() » devient vraie, coupe et renvoie True."""
     global niveau, spectre
@@ -296,9 +368,18 @@ def _jouer_echantillons(echantillons, freq=FREQ, interruption=None):
         except Exception:
             raise erreur
     debut = time.time()
+    lu = 0
+    _reference.blocs.clear()
+    _reference.confirme = False
+    _reference.indice = None
     try:
         while True:
             ecoule = time.time() - debut
+            if interruption is not None and freq == FREQ:
+                fin = min(len(echantillons), int((ecoule + .04)*freq))
+                if fin > lu:
+                    _reference.ajouter(echantillons[lu:fin])
+                    lu = fin
             if ecoule >= duree:
                 break
             instant = int(ecoule / 0.03)
@@ -362,7 +443,13 @@ def _dire_en_direct(texte, voix=None, interruption=None):
         import jarvis_audio_choix
         return jarvis_audio_choix.index_voix()
 
+    _reference.blocs.clear()
+    _reference.confirme = False
+    _reference.indice = None
+
     def noter_niveau(valeur, bloc):
+        if interruption is not None:
+            _reference.ajouter(bloc)
         global niveau, spectre
         niveau = valeur
         historique_niveau.append((time.time(), valeur))
@@ -380,23 +467,64 @@ def _dire_en_direct(texte, voix=None, interruption=None):
         historique_niveau.append((time.time(), 0.0))
 
 
-def preparer(phrases):
-    """Prépare à l'avance les phrases fréquentes. Elles sont gardées sur le disque
-    (dossier cache_voix) : aux démarrages suivants, plus besoin d'Internet pour elles."""
-    if av is None or MOTEUR != "edge":      # le cache du disque est celui de la voix en ligne
+def _fichier_phrase(texte, voix, vitesse):
+    # Les anciens fichiers pouvaient contenir la voix enfant sous une clé adulte.
+    cle = hashlib.md5(f"{voix}|{vitesse}|{texte}".encode("utf-8")).hexdigest()[:16]
+    return os.path.join(DOSSIER_CACHE, "adulte-" + cle + ".npy")
+
+
+def _stocker_phrase(fichier, son):
+    with tempfile.NamedTemporaryFile(dir=DOSSIER_CACHE, delete=False) as sortie:
+        provisoire = sortie.name
+    try:
+        with open(provisoire, "wb") as sortie:
+            np.save(sortie, son, allow_pickle=False)
+        os.replace(provisoire, fichier)
+    finally:
+        if os.path.exists(provisoire):
+            os.remove(provisoire)
+
+
+def preparee_sur_disque(texte):
+    return os.path.isfile(_fichier_phrase(texte, VOIX, VITESSE))
+
+
+def preparer(phrases, *, lecture_seule=False):
+    """Le cache réutilisable reste attaché à la voix habituelle, même pendant un changement de profil."""
+    if av is None or MOTEUR != "edge":
         return
-    os.makedirs(DOSSIER_CACHE, exist_ok=True)
+    if not lecture_seule:
+        os.makedirs(DOSSIER_CACHE, exist_ok=True)
+    manquantes = []
     for texte in phrases:
-        cle = hashlib.md5(f"{VOIX}|{VITESSE}|{texte}".encode("utf-8")).hexdigest()[:16]
-        fichier = os.path.join(DOSSIER_CACHE, cle + ".npy")
+        with _verrou_cache:
+            voix, vitesse = VOIX, VITESSE
+        fichier = _fichier_phrase(texte, voix, vitesse)
         try:
-            if os.path.exists(fichier):
-                _cache[texte] = np.load(fichier)
-            else:
-                _cache[texte] = _son_pour(texte)
-                np.save(fichier, _cache[texte])
+            son = None
+            if os.path.isfile(fichier):
+                try:
+                    son = np.load(fichier, allow_pickle=False)
+                except (OSError, ValueError, EOFError):
+                    pass
+            fabriquer = son is None or not isinstance(son, np.ndarray) or not son.size or son.dtype.kind not in "fi"
+            if fabriquer and lecture_seule:
+                manquantes.append(texte)
+                continue
+            if fabriquer:
+                son = _son_pour(texte, voix=voix)
+            with _verrou_cache:
+                if (voix, vitesse) != (VOIX, VITESSE):
+                    continue
+                _cache[texte] = son
+            if fabriquer:
+                _stocker_phrase(fichier, son)
         except Exception as erreur:
+            if lecture_seule:
+                manquantes.append(texte)
             print("Phrase non préparée :", texte, erreur)
+    if lecture_seule:
+        return manquantes
 
 
 NOTES_BIP = ((880, 0.09), (1320, 0.13))    # les deux notes du bip : (fréquence, durée)
@@ -516,10 +644,11 @@ def speak(texte, interruption=None, toujours=False):
     if av is None or sd is None:
         voix_windows(texte)
         return False
-    if texte in _cache and not voix_enfant_active() and MOTEUR == "edge":   # les phrases préparées sont dans la voix habituelle
+    son_pret = _cache.get(texte)
+    if son_pret is not None and not voix_enfant_active() and MOTEUR == "edge":   # les phrases préparées sont dans la voix habituelle
         try:
             _morceau(texte)
-            return _jouer_echantillons(_cache[texte], interruption=interruption)
+            return _jouer_echantillons(son_pret, interruption=interruption)
         except Exception as erreur:
             print("Lecture directe impossible :", erreur)
 

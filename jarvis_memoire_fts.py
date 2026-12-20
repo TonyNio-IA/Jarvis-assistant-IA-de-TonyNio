@@ -63,11 +63,29 @@ def _terme(m):
     return f'"{_racine(m)}"*' if len(m) >= 4 else f'"{m}"'
 
 
+_index_essai = None
+
+
 def chemin():
+    global _index_essai
     if _base_forcee:
-        return _base_forcee
-    import jarvis_memoire
-    return os.path.join(os.path.dirname(jarvis_memoire.FICHIER), NOM_BASE)
+        cible = _base_forcee
+    else:
+        import jarvis_memoire
+        cible = os.path.join(os.path.dirname(jarvis_memoire.FICHIER), NOM_BASE)
+    if not (os.environ.get("JARVIS_JOURNAL_ESSAI") or os.environ.get("JARVIS_DONNEES_ESSAI")):
+        return cible
+    # Certains essais n'isolent que le journal. Ne jamais ouvrir l'index du projet dans ce cas.
+    racine = os.path.normcase(os.path.realpath(os.path.dirname(__file__)))
+    chemin_reel = os.path.normcase(os.path.realpath(cible))
+    if not chemin_reel.startswith(racine + os.sep):
+        return cible
+    import tempfile
+    with _verrou:
+        if _index_essai is None:
+            _index_essai = tempfile.TemporaryDirectory(prefix="jarvis-index-essai-")
+        identifiant = hashlib.sha256(os.fsencode(chemin_reel)).hexdigest()
+        return os.path.join(_index_essai.name, identifiant + ".db")
 
 
 _TOKEN = "tokenize='unicode61 remove_diacritics 2'"

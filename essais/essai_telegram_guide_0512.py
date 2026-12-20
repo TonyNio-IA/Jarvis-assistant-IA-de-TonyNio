@@ -76,8 +76,15 @@ verifie("rien trouvé dans un texte ordinaire", U.cle_dans("bonjour, 12:30 rende
 f, g, var_cle, dessiner = U.fenetre(boucle=False)
 
 
+def etiquettes(parent):
+    for w in parent.winfo_children():
+        if w.winfo_class() == "Label":
+            yield w
+        yield from etiquettes(w)
+
+
 def titre():
-    return [w for w in f.winfo_children() if w.winfo_class() == "Label"][0].cget("text")
+    return next(w.cget("text") for w in etiquettes(f) if w.cget("text"))
 
 
 def boutons():
@@ -135,7 +142,7 @@ f.clipboard_clear(); f.clipboard_append(" ")
 var_cle.set("7712345678:AAHmauvaiseCleMauvaiseCleMauvaise12"); pomper()
 boutons()["Vérifier"].invoke()
 verifie("clé refusée par Telegram : on reste, avec l'explication",
-        attendre(lambda: "refuse cette clé" in [w for w in f.winfo_children() if w.winfo_class() == "Label"][1].cget("text"))
+        attendre(lambda: any("refuse cette clé" in w.cget("text") for w in etiquettes(f)))
         and "donne la clé" in titre() and not coffre["cle"])
 var_cle.set(CLE); pomper()
 boutons()["Vérifier"].invoke()

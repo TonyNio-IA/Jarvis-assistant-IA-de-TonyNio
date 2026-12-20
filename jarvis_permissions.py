@@ -131,6 +131,13 @@ def classer(commande):
     return [c for c, v in CATEGORIES.items() if v["motif"].search(commande)]
 
 
+def refus_documents_windows():
+    """Les dossiers et historiques de Windows ne distinguent pas les profils Jarvis."""
+    if _restreint():
+        return "Je ne peux pas consulter les documents personnels de Windows dans ce profil."
+    return None
+
+
 def _restreint():
     """Mode enfant ou invité : personne ne peut autoriser une action protégée ni assouplir une permission.
     08/12/2026 (sécurité S1) : si la vérification plante, on fait comme si le mode était actif. Cela ne bloque que les
@@ -210,11 +217,53 @@ _SECRET = re.compile(r"(?i)\b(password|passwd|pwd|token|secret|apikey|api_key|ke
 
 def _propre(texte, longueur=160):
     texte = _SECRET.sub(lambda m: m.group(1) + "=***", re.sub(r"\s+", " ", str(texte or "")).strip())
+    texte = re.sub(r"\S+@\S+|\b[\w.+-]+\s+(?:arobase|arobas|arrobase)\s+\S+(?:\s+point\s+\w+)*", "[mail]", texte, flags=re.I)
     return texte[:longueur]
 
 
-def _base():
-    c = sqlite3.connect(BASE, timeout=5)
+def _titulaire():
+    """Même identité que les souvenirs. Aucune reprise si le profil est incertain."""
+    try:
+        import jarvis_profils
+        if _restreint():
+            return None
+        ident = jarvis_profils.actif()
+        if ident is None:
+            return ("", "", BASE)
+        if not isinstance(ident, str) or not re.fullmatch(r"[\w'-]+(?: [\w'-]+)*", ident) or ident.startswith("_"):
+            return None
+        racine = os.path.realpath(jarvis_profils.DOSSIER)
+        dossier = os.path.join(racine, ident)
+        chemin = os.path.join(dossier, "historique_actions.db")
+        if not os.path.isdir(dossier) or os.path.realpath(chemin) != chemin:
+            return None
+        auteur = jarvis_profils.auteur_memoire(ident)
+        if auteur and jarvis_profils.actif() == ident:
+            return ident, auteur, chemin
+    except Exception:
+        pass
+    return None
+
+
+def session_historique():
+    """Un échange ne peut traverser ni un changement de personne ni le mode invité."""
+    session = _session
+    titulaire = _titulaire()
+    if titulaire and session is _session:
+        return session, titulaire[:2]
+    return None
+
+
+def repere_echange(session, numero):
+    """Repère différent à chaque tour, sans inscrire le nom du profil dans le journal."""
+    import hashlib
+    if not session:
+        return ""
+    return hashlib.sha256((numero + repr(session[1])).encode("utf-8")).hexdigest()
+
+
+def _base(chemin):
+    c = sqlite3.connect(chemin, timeout=5)
     c.execute("CREATE TABLE IF NOT EXISTS actions (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, source TEXT, categorie TEXT, "
               "resume TEXT, resultat TEXT)")
     return c
@@ -235,7 +284,13 @@ def noter(source, categorie, resume, resultat="fait"):
     if source == "local" and not _historique_local:
         return
     try:
-        c = _base()
+        titulaire = _titulaire()
+        if titulaire is None:
+            # Conserver la trace des refus du garde-fou, sans le texte privé de la session.
+            if source != "claude" or resultat != "bloque":
+                return
+            resume = "action protégée refusée"
+        c = _base(titulaire[2] if titulaire else BASE)
         with c:
             c.execute("INSERT INTO actions (ts, source, categorie, resume, resultat) VALUES (?,?,?,?,?)",
                       (time.time(), source, categorie or "", _propre(resume), resultat))
@@ -247,21 +302,28 @@ def noter(source, categorie, resume, resultat="fait"):
 
 def dernieres(n=5):
     try:
-        c = _base()
+        titulaire = _titulaire()
+        if not titulaire:
+            return []
+        c = _base(titulaire[2])
         lignes = c.execute("SELECT ts, source, categorie, resume, resultat FROM actions ORDER BY id DESC LIMIT ?", (int(n),)).fetchall()
         c.close()
-        return lignes
+        return [(ts, source, categorie, _propre(resume), resultat) for ts, source, categorie, resume, resultat in lignes]
     except Exception as erreur:
         print("Historique :", erreur)
         return []
 
 
-def effacer_historique():
+def effacer_historique(attendu=None):
     try:
-        c = _base()
+        titulaire = _titulaire()
+        if not titulaire or (attendu is not None and titulaire != attendu):
+            return False
+        c = _base(titulaire[2])
         with c:
             c.execute("DELETE FROM actions")
         c.close()
+        return True
     except Exception as erreur:
         print("Historique :", erreur)
 
@@ -301,27 +363,58 @@ def resume_historique(n=5):
 
 # ---------- retour en arrière ----------
 
+_session = object()
+
+
+def changer_session():
+    global _session
+    _session = object()
+    _annulations.clear()
+
+
+_proprietaire_annulations = None
 _annulations = []          # [(heure, description, fonction, accord_demande)]
 
 
 def enregistrer_annulation(description, fonction, confirmer=False):
     """Garde de quoi défaire une action locale (volume, luminosité, réglage, fichier déplacé). Dix au plus, une heure.
     confirmer=True : Jarvis demande ton accord avant de remettre en place (toujours le cas pour un fichier)."""
+    global _proprietaire_annulations
+    titulaire = _titulaire()
+    if titulaire != _proprietaire_annulations:
+        _annulations.clear()
+        _proprietaire_annulations = titulaire
+    if not titulaire:
+        return
     _annulations.append((time.time(), description, fonction, bool(confirmer)))
     del _annulations[:-10]
 
 
+def annulable():
+    """2.17 : vrai si une action de Jarvis peut encore être défaite pour ce profil. Ne défait rien."""
+    titulaire = _titulaire()
+    if not titulaire or titulaire != _proprietaire_annulations:
+        return False
+    return any(time.time() - heure <= ANNULATION_S for heure, _, _, _ in _annulations)
+
+
 def annuler_derniere(demander_confirmation=None):
     """Défait la dernière action locale encore annulable. Renvoie la phrase à dire."""
+    titulaire = _titulaire()
+    if not titulaire or titulaire != _proprietaire_annulations:
+        return "Je n'ai rien à défaire pour ce profil."
     while _annulations:
         heure, description, fonction, confirmer = _annulations[-1]
         if time.time() - heure > ANNULATION_S:
             _annulations.clear()
             break
 
+        session = _session
         def defaire(_entree=(heure, description, fonction, confirmer)):
-            if _entree in _annulations:
-                _annulations.remove(_entree)
+            if (session is not _session or titulaire != _titulaire() or titulaire != _proprietaire_annulations
+                    or not 0 <= time.time() - heure <= ANNULATION_S or _entree not in _annulations):
+                return "Cette demande n'est plus valable. Je n'ai rien modifié."
+            _annulations.remove(_entree)
             try:
                 fonction()
             except Exception as erreur:
@@ -339,7 +432,7 @@ def annuler_derniere(demander_confirmation=None):
     return "Je n'ai rien à défaire : je ne garde que ce que je viens de changer (son, luminosité, réglages, fichiers déplacés), pendant une heure."
 
 
-def deplacer_annulable(source, destination):
+def deplacer_annulable(source, destination, description=None):
     """Déplace un fichier ou un dossier et garde de quoi le remettre (avec ton accord). Ne remplace jamais rien."""
     import shutil
     if os.path.exists(destination):
@@ -352,7 +445,7 @@ def deplacer_annulable(source, destination):
         if not os.path.exists(destination):
             raise FileNotFoundError("le fichier n'est plus là : " + destination)
         shutil.move(destination, source)
-    enregistrer_annulation(f"{os.path.basename(destination)} est remis dans {os.path.dirname(source) or 'son dossier'}",
+    enregistrer_annulation(description or f"{os.path.basename(destination)} est remis dans {os.path.dirname(source) or 'son dossier'}",
                            remettre, confirmer=True)
     return destination
 
@@ -360,8 +453,8 @@ def deplacer_annulable(source, destination):
 def renommer_annulable(chemin, nouveau_nom):
     """Renomme un fichier ou un dossier (même dossier) et garde de quoi remettre l'ancien nom (avec ton accord)."""
     destination = os.path.join(os.path.dirname(chemin), nouveau_nom)
-    deplacer_annulable(chemin, destination)
-    _annulations[-1] = _annulations[-1][:1] + (f"{nouveau_nom} reprend son nom d'avant, {os.path.basename(chemin)}",) + _annulations[-1][2:]
+    description = f"{nouveau_nom} reprend son nom d'avant, {os.path.basename(chemin)}"
+    deplacer_annulable(chemin, destination, description)
     return destination
 
 
@@ -462,7 +555,19 @@ def commande(t, demander_confirmation=None):
     if re.search(r"\b(?:efface|supprime|vide|oublie)\b.{0,15}\b(?:ton historique|l'historique de tes actions|le journal de tes actions)\b", s):
         if demander_confirmation is None:
             return None
-        demander_confirmation(lambda: (effacer_historique(), "C'est effacé : mon historique d'actions est vide.")[1])
+        titulaire = _titulaire()
+        if not titulaire:
+            return "Je ne peux pas effacer l'historique dans cette session."
+        session = _session
+        accord = [True]
+
+        def confirmer_effacement():
+            if not accord or not accord.pop() or session is not _session:
+                return "Cette demande n'est plus valable."
+            if effacer_historique(titulaire):
+                return "C'est effacé : mon historique d'actions est vide."
+            return "Je n'ai pas pu effacer cet historique."
+        demander_confirmation(confirmer_effacement)
         return _tv("Tu veux vraiment effacer tout mon historique d'actions ? Dis oui pour confirmer.",
                    "Vous voulez vraiment effacer tout mon historique d'actions ? Dites oui pour confirmer.")
     if re.search(r"\b(?:quelles? sont|montre|liste|dis[- ]moi|rappelle[- ]moi)\b.{0,25}\b(?:permissions?|autorisations?|droits?)\b", s) \

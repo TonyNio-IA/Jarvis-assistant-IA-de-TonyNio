@@ -227,6 +227,7 @@ def fenetre(demo=False):
     f = tk.Tk()
     import jarvis_theme_fenetre
     T = jarvis_theme_fenetre.appliquer(f)
+    jarvis_theme_fenetre.bandeau(f, T, "J A R V I S    /    IA LOCALE")
     try:
         style = ttk.Style(f)
         style.theme_use("clam")
@@ -240,26 +241,32 @@ def fenetre(demo=False):
     f.geometry(f"{larg}x{haut}+{max(0, (f.winfo_screenwidth() - larg) // 2)}+{max(0, (f.winfo_screenheight() - haut) // 3)}")
     f.minsize(420, 360)
     police = ("Segoe UI", 11)
-    titre = tk.Label(f, font=("Segoe UI", 14, "bold"), anchor="w", justify="left")
-    titre.pack(fill="x", padx=16, pady=(14, 6))
-    texte = tk.Label(f, font=police, anchor="nw", justify="left")
-    texte.pack(fill="both", expand=True, padx=16)
-    f.bind("<Configure>", lambda e: texte.config(wraplength=max(300, f.winfo_width() - 40)))
+    boutons = tk.Frame(f)
+    boutons.pack(fill="x", padx=12, pady=10, side="bottom")
+    defilement = jarvis_theme_fenetre.corps_guide(f, T)
+    page, vue = defilement.contenu, defilement.toile
+    titre = tk.Label(page, font=("Segoe UI", 14, "bold"), anchor="w", justify="left")
+    titre.pack(fill="x", pady=(14, 6))
+    texte = tk.Label(page, font=police, anchor="nw", justify="left")
+    texte.pack(fill="x")
+    defilement.suivre(titre, 10)
+    defilement.suivre(texte, 10)
     barre = ttk.Progressbar(f, maximum=1000)
     detail = tk.Label(f, font=("Segoe UI", 10), anchor="w", fg=T["DISCRET"])
-    boutons = tk.Frame(f)
-    boutons.pack(fill="x", padx=16, pady=14, side="bottom", before=texte)
     etat = {"annule": False}
 
     def montrer(t, corps, actions=()):
+        vue.yview_moveto(0)
         titre.config(text=t)
         texte.config(text=corps)
         for b in boutons.winfo_children():
             b.destroy()
+        from jarvis_fenetre_adaptee import boutons as aligner
         for nom, fonction, principal in actions:
             tk.Button(boutons, text=nom, font=police, command=fonction, padx=12, relief="flat", cursor="hand2",
                       bg=T["ACCENT"] if principal else T["PANNEAU2"], fg=T["ENCRE"] if principal else T["TEXTE"],
-                      activebackground=T["SURVOL"], activeforeground=T["TEXTE"]).pack(side="right", padx=4)
+                      activebackground=T["SURVOL"], activeforeground=T["TEXTE"])
+        aligner(boutons, droite=boutons.winfo_children())
 
     def progression(visible):
         if visible:
@@ -288,8 +295,13 @@ def fenetre(demo=False):
             pass
         except tk.TclError:
             return
-        f.after(100, vider)
-    f.after(100, vider)
+        etat["rappel"] = f.after(100, vider)
+    etat["rappel"] = f.after(100, vider)
+    def annuler_rappel(e):
+        if e.widget is f and etat.get("rappel"):
+            f.after_cancel(etat.pop("rappel"))
+    f.bind("<Destroy>", annuler_rappel, add="+")
+
 
     # --- étape 1 : vérification
     v = verifier_pc()
@@ -313,7 +325,7 @@ def fenetre(demo=False):
     else:
         lignes.append("Ollama est déjà sur ton PC : je passe directement au modèle.")
     lignes.append(f"{'3' if not v.get('deja') else '1'}. Je télécharge le modèle d'IA : {MODELES[modele][1]} "
-                  f"({MODELES[modele][0]:.1f} Go).".replace(".", ",", 1))
+                  + f"({MODELES[modele][0]:.1f} Go).".replace(".", ",", 1))
     lignes.append(f"{'4' if not v.get('deja') else '2'}. Je le branche tout seul dans Jarvis et je fais un essai.")
     lignes += ["", f"À télécharger en tout : environ {total:.1f} Go. Place nécessaire : {v['besoin_go']:.0f} Go "
                    f"(il t'en reste {v['libre_go']:.0f}).".replace(".", ",", 1),

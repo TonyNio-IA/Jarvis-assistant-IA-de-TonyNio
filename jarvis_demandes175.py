@@ -117,18 +117,46 @@ _INSTALL = re.compile(r"\b(?:installe|installer|telecharge|telecharger|mets|met|
 _QUESTION_INSTALL = re.compile(r"\b(?:comment|ou|est[- ]ce que|tu es|es[- ]tu|existe|disponible)\b")
 
 
+def _qr_installation(demande):
+    """Le QR est un moyen d'installer Jarvis sur mobile. Reconnaître la cible
+    même si la dictée a abîmé le premier verbe, sans accepter le QR d'un tiers."""
+    if demande.count(" qr ") != 1:
+        return False
+    avant, suite = demande.split(" qr ")
+    if not re.fullmatch(r"(?:(?:peux tu|tu peux|pourrais tu) )?(?:(?:[a-z]+ moi|donne|redonne|affiche|montre|remontre|donner|montrer|afficher) )?(?:le|ce|un|ton)", avant):
+        return False
+    return bool(re.fullmatch(
+        r"(?:que tu m'as (?:donne|montre|affiche|envoye) )?"
+        r"pour (?:pouvoir )?(?:(?:t'|te )(?:installer|mettre|avoir)|(?:installer|mettre|avoir) jarvis) "
+        r"sur (?:un |une |mon |ma |le |la )?(?:telephone|smartphone|tablette|portable|mobile|android)"
+        r"(?: portable)?(?: android)?(?: s'il te plait)?", suite))
+
+
 def android(s):
     if re.search(r"\b(?:telecommande|tele|television|chaine|netflix|youtube)\b", s):
         return None
-    if _QR.search(s) and re.search(r"\b(?:redonne|remontre|affiche|donne|montre|refais|reaffiche|ou est|ou sont|le|ce|un)\b", s):
+    if _QR.search(s):
+        # Un QR sans cible peut désigner Jarvis. Ne jamais substituer celui de la
+        # tablette à un autre objet, ni transformer une mention en autorisation.
+        demande = _QR.sub(" qr ", s)
+        demande = " ".join(demande.replace("-", " ").split())
+        installation = _qr_installation(demande)
+        if installation and not re.search(r"\b(?:donne|redonne|montre|remontre|affiche|donner|montrer|afficher)\b", demande.split(" qr ")[0]):
+            return "Pour obtenir le QR code de Jarvis sur mobile, il suffit de demander « montre le QR code de la tablette »."
+        if not installation and not re.fullmatch(
+                r"(?:(?:peux tu|tu peux|pourrais tu) )?(?:redonne|remontre|affiche|donne|montre|refais|reaffiche|"
+                r"redonner|remontrer|afficher|donner|montrer|refaire|reafficher|ou est|ou sont)"
+                r"(?: moi)?(?: le| ce| un| ton| les)? qr"
+                r"(?: (?:de |pour |a |sur )?(?:(?:la|ma|mon|le) )?(?:tablette|telephone|smartphone|android|jarvis))?"
+                r"(?: s'il te plait| s'il vous plait)?", demande):
+            return None
         try:
-            import jarvis_tablette
-            r = jarvis_tablette.commande("montre le qr code de la tablette")
-            if r:
-                return r
+            import jarvis_tablette, jarvis_enfant, jarvis_extras
+            return jarvis_tablette.commande("montre le qr code de la tablette",
+                                            enfant=jarvis_enfant.actif(), invite=jarvis_extras.invite())
         except Exception as erreur:
             print("QR (1.75) :", erreur)
-        return None
+            return "Je ne peux pas vérifier l'accès à la tablette."
     if _INSTALL.search(s) and (_QUESTION_INSTALL.search(s) or re.search(r"\b(?:appli|application|jarvis (?:sur|pour))\b", s)):
         return _tv("Sur un téléphone ou une tablette, Jarvis n'est pas dans le Play Store : on l'ouvre dans le navigateur, "
                    "depuis ton PC. Dis-moi « active la tablette » : j'affiche un QR code, tu le vises avec l'appareil photo "
@@ -348,11 +376,38 @@ _WINDOWS = re.compile(r"\b(?:ouvre|ouvrir|affiche|montre|va dans|vas dans|acces 
                       r"l'ordi|ordinateur|pc|systeme|mon pc|mon ordinateur)\b")
 
 
+# Seules les destinations locales connues sont transmises à Windows.
+_PAGES_PC = {
+    "bluetooth": "bluetooth", "blue tooth": "bluetooth",
+    "son": "sound", "audio": "sound", "volume": "sound",
+    "imprimantes": "printers", "imprimante": "printers",
+    "stockage": "storagesense", "applications par defaut": "defaultapps",
+    "date et heure": "dateandtime", "date et de l'heure": "dateandtime",
+    "mode avion": "network-airplanemode", "windows update": "windowsupdate",
+}
+_RUBRIQUE_PC = re.compile(
+    r"\b(?:ouvre|ouvrir|lance|montre|affiche|vas? dans|acces a)(?:[- ]moi)? "
+    r"(?:(?:le|les|aux) )?(?:parametrage|parametres|reglages?|options) "
+    r"(?:(?:de )?windows (?!update\b))?(?:de la |de l'|du |des |de |d')?"
+    r"(?P<rubrique>.+?)(?: (?:de |sous |sur )?windows)?(?: (?:stp|s'il te plait))?$")
+
+
 def reglages(s):
-    if _WINDOWS.search(s):
+    if re.search(r"\b(?:n'|ne |sans )(?:ouvre|ouvrir|lance|montre|affiche|vas?)\b"
+                 r"|\b(?:ouvre|lance|montre|affiche|vas?)(?:[- ]moi)? (?:pas|plus|jamais)\b", s):
+        return None
+    page = None
+    m = _RUBRIQUE_PC.search(s)
+    if m:
+        rubrique = m["rubrique"]
+        page = _PAGES_PC.get(rubrique)
+        if not page and any(rubrique.startswith(n + " ") for n in _PAGES_PC):
+            # Par exemple le son d'une application ou le Bluetooth d'une TV.
+            return "Pour quel appareil ou quelle application faut-il ouvrir ces réglages ?"
+    if page or _WINDOWS.search(s):
         import os
         try:
-            os.startfile("ms-settings:")
+            os.startfile("ms-settings:" + (page or ""))
             return "J'ouvre les paramètres de Windows."
         except Exception as erreur:
             print("Paramètres de Windows :", erreur)
@@ -461,8 +516,17 @@ def veille_et_souhaits(s):
 
 # ---------- ouvrir un dossier / fichier par son nom (vraie recherche sur le disque) ----------
 _OUVRIR_NOM = re.compile(r"^\W*(?:jarvis\W+)?(?:ouvre|ouvrir|affiche|montre|trouve|cherche|lance|va chercher|sors)(?:-moi| moi)?\s+"
-                         r"(?:(?:le|la|les|l'|mon|ma|mes|un|une)\s*)?(dossier|repertoire|fichier|document|doc|pdf|photo|image|video|facture|"
-                         r"devis|contrat|cv|courrier|lettre|tableau|musique)?\s*(?:qui s'appelle|nomme|intitule|de|du|des|d')?\s*(.+?)\W*$")
+                         r"(?:(?:le|la|les|l'|mon|ma|mes|un|une)\s*)?"
+                         # 2.17 (corpus D) : le pluriel fait partie du mot (« mes documents » donnait le type « document » et
+                         # le NOM « s » : Jarvis cherchait des fichiers « s »)
+                         r"(?:(dossier|repertoire|fichier|document|doc|pdf|photo|image|video|facture|"
+                         r"devis|contrat|cv|courrier|lettre|tableau|musique)(?:s|x)?\b)?\s*(?:qui s'appelle|nomme|intitule|de|du|des|d')?"
+                         r"\s*(.*?)\W*$")
+# 2.17 (corpus D) : « ouvre mes documents », « affiche mes fichiers », « montre mes photos » : le dossier de Windows
+_DOSSIER_DU_GENRE = {"document": ("shell:Personal", "Documents"), "doc": ("shell:Personal", "Documents"),
+                     "fichier": ("shell:Personal", "Documents"), "image": ("shell:My Pictures", "Images"),
+                     "photo": ("shell:My Pictures", "Images"), "video": ("shell:My Video", "Vidéos"),
+                     "musique": ("shell:My Music", "Musique")}
 _PAS_NOMS = {"chrome", "google", "youtube", "netflix", "spotify", "outlook", "gmail", "word", "excel", "paint", "calculatrice", "bloc notes",
              "explorateur", "parametres", "navigateur", "internet", "edge", "firefox", "steam", "discord", "teams", "zoom", "whatsapp",
              "la television", "la tele", "tele", "ecran", "volume", "jarvis", "mes mails", "mes mail", "ma boite mail", "l'agenda"}
@@ -487,8 +551,19 @@ def _racines():
     return sortie
 
 
-def chercher_par_nom(mots, genre=None, limite_s=8.0, profondeur=5):
-    """Cherche dans les dossiers habituels. Renvoie [(score, chemin, est_dossier)] triés (meilleur en premier)."""
+_LIEU_DIT = re.compile(r"[\s,]+(?:sur|dans|du|de) (?:mon |le |mes |les |ma |la )?(bureau|documents?|t[ée]l[ée]chargements?|"
+                       r"images|photos|vid[ée]os|musiques?|pc|ordinateur|ordi)\s*$", re.I)
+# l'endroit dit -> les noms que ce dossier porte sous Windows (français ou anglais)
+_DOSSIERS_DU_LIEU = {"bureau": ("desktop", "bureau"), "documents": ("documents",), "document": ("documents",),
+                     "telechargements": ("downloads", "téléchargements", "telechargements"),
+                     "telechargement": ("downloads", "téléchargements", "telechargements"),
+                     "images": ("pictures", "images"), "photos": ("pictures", "images"),
+                     "videos": ("videos", "vidéos"), "musique": ("music", "musique"), "musiques": ("music", "musique")}
+
+
+def chercher_par_nom(mots, genre=None, limite_s=8.0, profondeur=5, dans=None):
+    """Cherche dans les dossiers habituels. Renvoie [(score, chemin, est_dossier)] triés (meilleur en premier).
+    dans (2.17) : l'endroit dit (« documents », « bureau »…) ; seuls ces dossiers sont alors parcourus."""
     import os
     import time
     import difflib
@@ -498,7 +573,10 @@ def chercher_par_nom(mots, genre=None, limite_s=8.0, profondeur=5):
     if not morceaux:
         return []
     trouves = []
-    for racine in _racines():
+    racines = _racines()
+    if dans in _DOSSIERS_DU_LIEU:
+        racines = [r for r in racines if os.path.basename(r.rstrip("\\/")).lower() in _DOSSIERS_DU_LIEU[dans]]
+    for racine in racines:
         niveau0 = racine.rstrip("\\/").count(os.sep)
         for dossier, sous, fichiers in os.walk(racine):
             if time.time() - debut > limite_s:
@@ -513,7 +591,11 @@ def chercher_par_nom(mots, genre=None, limite_s=8.0, profondeur=5):
                 n = _norm_nom(os.path.splitext(nom)[0] if not est_dossier else nom)
                 if not n:
                     continue
-                present = sum(1 for m in morceaux if m in n)
+                # 2.17 : un mot de 1 ou 2 lettres doit commencer ou finir un mot (« ea » trouvait « README », « r3_beau » ;
+                # « cv » trouve toujours « MonCV »)
+                mots_n = n.split()
+                present = sum(1 for m in morceaux if (any(w.startswith(m) or w.endswith(m) for w in mots_n)
+                                                       if len(m) <= 2 else m in n))
                 if present == len(morceaux):
                     score = 2.0 + (0.2 if cible == n else 0) - 0.001 * len(n)
                 else:
@@ -563,7 +645,9 @@ def _proposer(nom, candidats, exact):
     """Mémorise les candidats (60 s) et pose la question, sans rien ouvrir."""
     import os
     import time
-    _choix_fichier.update(liste=[c[1] for c in candidats], nom=nom, quand=time.time())
+    import jarvis_profils
+    _choix_fichier.update(liste=[c[1] for c in candidats], nom=nom, quand=time.time(),
+                          profil=jarvis_profils.actif())
     if len(candidats) == 1:
         c = candidats[0][1]
         base = os.path.basename(c)
@@ -587,7 +671,14 @@ def choix_fichier(s):
     liste = _choix_fichier["liste"]
     if not liste:
         return None
-    if time.time() - _choix_fichier["quand"] > _DELAI_CHOIX:
+    from jarvis_permissions import refus_documents_windows
+    refus = refus_documents_windows()
+    if refus:
+        _choix_fichier['liste'] = []
+        return refus
+    import jarvis_profils
+    if (_choix_fichier.get("profil") != jarvis_profils.actif()
+            or not 0 <= time.time() - _choix_fichier["quand"] <= _DELAI_CHOIX):
         _choix_fichier["liste"] = []
         return None
     if _NON_CHOIX.match(s):
@@ -617,12 +708,35 @@ def ouvrir_par_nom(s):
     if not m:
         return None
     genre, nom = m.group(1), (m.group(2) or "").strip()
+    # 2.17 (test vocal) : « ouvre un CV dans mes documents » cherchait un fichier nommé « dans mes documents ». L'endroit
+    # dit à la fin n'est jamais le nom : il est retiré d'abord, et la recherche commence par cet endroit-là.
+    ou = None
+    if genre and nom:
+        seul = _LIEU_DIT.fullmatch(" " + nom)
+        if seul:
+            ou, nom = _norm_nom(seul.group(1)), ""
+    if genre and not nom:
+        # « ouvre mes documents » (rien après le genre) : le dossier de Windows ; « ouvre le dossier » seul : question (plus bas)
+        if re.search(r"\b" + genre + r"(?:s|x)\W*$", s) and genre in _DOSSIER_DU_GENRE:     # le mot est au pluriel
+            from jarvis_permissions import refus_documents_windows
+            refus = refus_documents_windows()
+            if refus:
+                return refus
+            lien, nom_aff = _DOSSIER_DU_GENRE[genre]
+            import os
+            try:
+                os.startfile(lien)
+                return f"J'ouvre le dossier {nom_aff}." if genre != "fichier" else "J'ouvre tes documents."
+            except Exception:
+                return None
+        nom = genre                                # (« ouvre le dossier » : traité comme avant, plus bas)
+        genre = None
     # 07/12/2026 (essai à la voix) : « ouvre le dossier topless sur mon bureau » cherchait un dossier nommé
     # « topless sur mon bureau ». L'endroit dit à la fin n'est pas dans le nom (la recherche regarde déjà le Bureau,
     # les Documents, les Téléchargements...).
-    lieu = re.search(r"[\s,]+(?:sur|dans|du|de) (?:mon |le |mes |les |ma |la )?(?:bureau|documents?|t[ée]l[ée]chargements?|"
-                     r"images|photos|vid[ée]os|musiques?|pc|ordinateur|ordi)\s*$", nom, re.I)
+    lieu = _LIEU_DIT.search(nom)
     if lieu and lieu.start() > 0:
+        ou = _norm_nom(lieu.group(1))
         nom = nom[:lieu.start()].strip()
     # 1.81 : « ouvre mon dossier » tout court : on demande lequel (avant, Jarvis cherchait une application « dossier »)
     if _norm_nom(nom) in ("dossier", "dossiers", "repertoire", "un dossier", "mon dossier", "le dossier", "fichier", "un fichier",
@@ -643,7 +757,11 @@ def ouvrir_par_nom(s):
                 "mes photos": ("shell:My Pictures", "Images"), "photo": ("shell:My Pictures", "Images"),
                 "videos": ("shell:My Video", "Vidéos"), "video": ("shell:My Video", "Vidéos"),
                 "mes videos": ("shell:My Video", "Vidéos")}
-    if genre in ("dossier", "repertoire") and _norm_nom(nom) in speciaux:
+    if ou not in _DOSSIERS_DU_LIEU and genre in ("dossier", "repertoire") and _norm_nom(nom) in speciaux:
+        from jarvis_permissions import refus_documents_windows
+        refus = refus_documents_windows()
+        if refus:
+            return refus
         lien, nom_aff = speciaux[_norm_nom(nom)]
         import os
         try:
@@ -661,17 +779,29 @@ def ouvrir_par_nom(s):
     if genre is None and nom in _PAS_NOMS:
         return None
     import os
+    from jarvis_permissions import refus_documents_windows
+    refus = refus_documents_windows()
+    if refus:
+        return refus
     recherche = nom
     if genre in _GENRES_NOMS and genre not in nom.split():
         recherche = f"{genre} {nom}"          # « facture Coralie » : le mot « facture » fait partie du nom du fichier
-    res = chercher_par_nom(recherche, genre)
+    # Hors du dossier demandé, proposer le résultat sans jamais l'ouvrir d'office.
+    _choix_fichier["liste"] = []
+    res = chercher_par_nom(recherche, genre, dans=ou)
+    ailleurs = not res and ou in _DOSSIERS_DU_LIEU
+    if ailleurs:
+        res = chercher_par_nom(recherche, genre)
+        if not res:
+            return f"Je n'ai pas trouvé « {nom} » dans le dossier demandé ni dans tes dossiers habituels."
     if not res and genre == "musique":
         return None           # « lance la musique du générique de X » : pas un fichier du PC, c'est YouTube qui la trouvera
     if not res:
         return f"Je n'ai rien trouvé qui ressemble à « {nom} » dans tes dossiers habituels (Bureau, Documents, Téléchargements, Images, Musique, Vidéos)."
-    _choix_fichier["liste"] = []
     exact = res[0][0] >= 1.5
     candidats = [r for r in res if r[0] >= 1.5][:3] if exact else res[:3]
+    if ailleurs:
+        return "Rien dans le dossier demandé. " + _proposer(nom, candidats, exact)
     # un seul résultat au nom identique et pas personnel : on ouvre tout de suite (comportement d'avant)
     parfait = exact and res[0][0] >= 2.19 and (len(res) == 1 or res[1][0] < 2.19)
     if (parfait or (exact and len(candidats) == 1)) and not _sensible(res[0][1]):
@@ -732,7 +862,9 @@ _PLACE = re.compile(r"\b(?:libere|liberer|faire de la place|fais de la place|net
                     r"\b(?:disque|stockage)\b.{0,25}\b(?:plein|sature|presque plein)\b|\bplus de place\b.{0,20}\b(?:disque|pc|ordinateur)\b|"
                     # 13/12/2026 (Drive) : « fais de la place » tout seul, « nettoie mon ordinateur »
                     r"^\W*(?:jarvis\W+)?(?:fai[st]|faire|fais[- ]moi) de la place\W*$|"
-                    r"\b(?:nettoie[rsz]?|nettoyer|nettoyage)\b.{0,12}\b(?:mon|le|ce|l'|du|de mon|de l') ?(?:pc|ordinateur|ordi)\b")
+                    r"\b(?:nettoie[rsz]?|nettoyer|nettoyage)\b.{0,12}\b(?:mon|ma|le|la|ce|cette|l'|du|de|de mon|de ma|de la|de l') ?"
+                    # 2.17 (audit, point 9) : la même demande en disant « le système », « Windows », « ma machine »
+                    r"(?:pc|ordinateur|ordi|systeme|windows|machine|portable)\b")
                     # (2.16, rapport 2.15 : « fais-moi un nettoyage du pc » partait vers l'assistant)
 
 
@@ -771,8 +903,8 @@ def _lettres_dites(nom):
     return nom
 
 
-_INSTALLER = re.compile(r"^\W*(?:jarvis\W+)?(?:peux[- ]tu |tu peux )?(?:installe|installer|installes|install|telecharge|telecharger)(?:-moi| moi)?\s+"
-                        r"(?:le logiciel |le programme |l'application |l'appli |le |la |les |l')?(.{2,40}?)(?: sur (?:mon )?(?:pc|ordinateur|ordi))?\W*$")
+_INSTALLER = re.compile(r"^\W*(?:jarvis\W+)?(?:non[, ]+)?(?:(?:est-ce que )?(?:peux[- ]tu |tu peux |pourrais-tu |tu pourrais )(?:m'|me )?|je (?:veux|voudrais) que tu )?(?:installe|installer|installes|install|telecharge|telecharger)(?:-moi| moi)?\s+"
+                        r"(?:(?:le logiciel |le programme |l'application |l'appli )(?:de |d')?|le |la |les |l')?(.{2,40}?)(?: sur (?:mon )?(?:pc|ordinateur|ordi))?\W*$")
 _PAS_INSTALLER = re.compile(r"\b(?:ia|ollama|claude|assistant|mise a jour|jarvis|gratuite|windows|pilote|pilotes|"
                             r"imprimante|imprimantes|scanner)\b")       # 1.82 : « installe l'imprimante » -> réglages Windows
 _OUI = re.compile(r"^\W*(?:jarvis\W+)?(?:oui|ok|d'accord|vas-y|vas y|go|confirme|c'est bon|oui vas-y|oui vas y|oui installe)\W*$")
@@ -826,6 +958,41 @@ def _ressemble(demande, trouve):
             or difflib.SequenceMatcher(None, voulu, nom).ratio() >= 0.8)
 
 
+_AIDE_INSTALLER = re.compile(
+    r"^(?:comment (?:faire pour |puis[- ]je |je (?:peux |dois )?)?|(?:explique|montre)[- ]moi comment )"
+    r"(?:installer|telecharger) (.+?)\W*$")
+
+
+def aide_installation(s):
+    """Explication locale, sans recherche de paquet ni lancement d'installation."""
+    m = _AIDE_INSTALLER.fullmatch(s)
+    if not m or _PAS_INSTALLER.search(s):
+        return None
+    objet = m[1]
+    if re.search(r"\b(?:sur (?!mon pc|mon ordinateur|pc)|android|iphone|tablette|telephone|mac|linux|box|tele|sans|gratuit|depuis|avec|pour)\b", objet):
+        return None
+    logiciel = re.search(r"\b(?:programme|logiciel|application|appli|jeu|navigateur|pc|ordinateur)\b", objet)
+    if not logiciel:
+        import jarvis_actions_ia
+        import jarvis_commandes
+        if objet not in jarvis_commandes._CLIENT_DIT and not jarvis_actions_ia._CONNUS.fullmatch(objet):
+            return None
+    return ("" if logiciel else "S'il s'agit d'un logiciel Windows, voici la marche à suivre. ") + (
+        "Dans le Microsoft Store, rechercher son nom et vérifier l'éditeur avant de choisir Installer. "
+        "S'il est absent du Store, passer par le site officiel de l'éditeur. Je n'ai lancé aucune installation.")
+
+
+# 2.17 (objectif 10) : « télécharge le jeu X sur Steam » : c'est le lanceur qui installe, avec le compte de la personne.
+# On ne cherche pas « X sur steam » dans le catalogue de Windows.
+_LANCEURS_JEU = {"steam": "Steam", "epic games": "Epic Games", "epic": "Epic Games", "gog galaxy": "GOG Galaxy", "gog": "GOG Galaxy",
+                 "battle net": "Battle.net", "battle.net": "Battle.net", "battlenet": "Battle.net", "ubisoft connect": "Ubisoft Connect",
+                 "ubisoft": "Ubisoft Connect", "uplay": "Ubisoft Connect", "ea app": "EA App", "origin": "EA App",
+                 "rockstar": "Rockstar Games", "riot": "Riot Client"}
+_JEU_SUR_LANCEUR = re.compile(r"^\W*(?:jarvis\W+)?(?:non[, ]+)?(?:(?:est-ce que )?(?:peux[- ]tu |tu peux |pourrais-tu |tu pourrais )(?:m'|me )?|je (?:veux|voudrais) que tu )?(?:installe|installer|installes|install|telecharge|telecharger)"
+                              r"(?:-moi| moi)?\s+.{2,60}?\s+(?:sur|dans|depuis|via|avec|par)\s+(?:le lanceur |le launcher |mon compte |"
+                              r"ma bibliotheque )?(" + "|".join(sorted(map(re.escape, _LANCEURS_JEU), key=len, reverse=True)) + r")\W*$")
+
+
 def installer_programme(s):
     import time
     import threading
@@ -852,6 +1019,16 @@ def installer_programme(s):
         if _NON.match(s):
             _installation["id"] = None
             return "D'accord, je n'installe rien."
+    lanceur = _JEU_SUR_LANCEUR.match(s)
+    if lanceur and not (_installation["id"] and time.time() - _installation["quand"] < 90):
+        nom = _LANCEURS_JEU[lanceur.group(1)]
+        return _tv(f"Je n'installe pas un jeu depuis {nom} moi-même : c'est {nom} qui le télécharge, avec ton compte. "
+                   f"Je peux l'ouvrir pour que tu le lances toi-même : dis « ouvre {nom} ».",
+                   f"Je n'installe pas un jeu depuis {nom} moi-même : c'est {nom} qui le télécharge, avec votre compte. "
+                   f"Je peux l'ouvrir pour que vous le lanciez vous-même : dites « ouvre {nom} ».")
+    if re.fullmatch(r"quels? (?:logiciels?|programmes?|applications?) (?:peux-tu|tu peux) installer",s):
+        return "Je peux chercher un logiciel par son nom dans le catalogue Windows et demander confirmation avant de l'installer. Quel logiciel veux-tu ?"
+    s = re.sub(r"[, ]+s'il (?:te|vous) plait$", "", s)
     m = _INSTALLER.match(s)
     if not m or _PAS_INSTALLER.search(s):
         return None
@@ -888,7 +1065,7 @@ def acquittements(s):
     return None
 
 
-_ORDRE = (choix_fichier, installer_programme, secrets, android, messagerie, webcam, nouveautes, windows_a_jour, configuration_suffisante, reglages, acces,
+_ORDRE = (choix_fichier, aide_installation, installer_programme, secrets, android, messagerie, webcam, nouveautes, windows_a_jour, configuration_suffisante, reglages, acces,
           plein_ecran, google_doc, veille_et_souhaits, ouvrir_par_nom, blague_et_lenteur, silence_claude, liberer_place, acquittements)
 
 

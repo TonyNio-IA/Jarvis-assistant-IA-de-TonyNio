@@ -48,7 +48,78 @@ def _json(url, delai=10):
 
 # ---------- L'heure ailleurs dans le monde ----------
 
-_HEURE_AILLEURS = re.compile(r"\bquelle heure\b(?: est[- ]il| il est| fait[- ]il)?\s+(?:à|a|au|aux|en)\s+(?P<lieu>[^?!.]+)")
+# 2.17 : « l'heure à Londres », « il est quelle heure à Tokyo », « quelle heure sera-t-il à New York » (formes nouvelles)
+_HEURE_AILLEURS = re.compile(r"(?:\bquelle heure\b(?: est[- ]il| il est| fait[- ]il| sera[- ]t[- ]il| il sera)?|\bil est quelle heure\b|"
+                             r"^\W*(?:jarvis\W+)?(?:et )?l'heure|\bdonne[- ]moi l'heure|\bdis[- ]moi l'heure)"
+                             r"\s+(?:à|a|au|aux|en)\s+(?P<lieu>[^?!.]+)")
+
+# 2.17 (objectif 17) : sans Internet (ou plus vite), l'heure des grandes villes est calculée sur le PC : décalage normal et
+# règle d'heure d'été (EU : dernier dimanche de mars → dernier dimanche d'octobre à 1 h UTC ; US : 2e dimanche de mars →
+# 1er dimanche de novembre à 2 h locales ; AU : 1er dimanche d'octobre → 1er dimanche d'avril ; NZ : dernier dimanche de
+# septembre → 1er dimanche d'avril). Les autres villes passent par Internet comme avant.
+_VILLES_HORAIRE = {
+    "new york": ("New York", -5, "US"), "washington": ("Washington", -5, "US"), "miami": ("Miami", -5, "US"),
+    "boston": ("Boston", -5, "US"), "montreal": ("Montréal", -5, "US"), "toronto": ("Toronto", -5, "US"),
+    "quebec": ("Québec", -5, "US"), "chicago": ("Chicago", -6, "US"), "denver": ("Denver", -7, "US"),
+    "los angeles": ("Los Angeles", -8, "US"), "san francisco": ("San Francisco", -8, "US"), "vancouver": ("Vancouver", -8, "US"),
+    "las vegas": ("Las Vegas", -8, "US"), "londres": ("Londres", 0, "EU"), "lisbonne": ("Lisbonne", 0, "EU"),
+    "dublin": ("Dublin", 0, "EU"), "paris": ("Paris", 1, "EU"), "berlin": ("Berlin", 1, "EU"), "madrid": ("Madrid", 1, "EU"),
+    "rome": ("Rome", 1, "EU"), "bruxelles": ("Bruxelles", 1, "EU"), "geneve": ("Genève", 1, "EU"),
+    "amsterdam": ("Amsterdam", 1, "EU"), "athenes": ("Athènes", 2, "EU"), "helsinki": ("Helsinki", 2, "EU"),
+    "moscou": ("Moscou", 3, ""), "istanbul": ("Istanbul", 3, ""), "dubai": ("Dubaï", 4, ""), "la reunion": ("La Réunion", 4, ""),
+    "reunion": ("La Réunion", 4, ""), "mayotte": ("Mayotte", 3, ""), "new delhi": ("New Delhi", 5.5, ""),
+    "bombay": ("Bombay", 5.5, ""), "inde": ("l'Inde", 5.5, ""), "bangkok": ("Bangkok", 7, ""), "pekin": ("Pékin", 8, ""),
+    "shanghai": ("Shanghai", 8, ""), "hong kong": ("Hong Kong", 8, ""), "singapour": ("Singapour", 8, ""),
+    "chine": ("la Chine", 8, ""), "tokyo": ("Tokyo", 9, ""), "japon": ("le Japon", 9, ""), "seoul": ("Séoul", 9, ""),
+    "sydney": ("Sydney", 10, "AU"), "melbourne": ("Melbourne", 10, "AU"), "nouvelle caledonie": ("la Nouvelle-Calédonie", 11, ""),
+    "noumea": ("Nouméa", 11, ""), "auckland": ("Auckland", 12, "NZ"), "tahiti": ("Tahiti", -10, ""),
+    "papeete": ("Papeete", -10, ""), "martinique": ("la Martinique", -4, ""), "guadeloupe": ("la Guadeloupe", -4, ""),
+    "guyane": ("la Guyane", -3, ""), "cayenne": ("Cayenne", -3, ""), "rio": ("Rio", -3, ""), "rio de janeiro": ("Rio", -3, ""),
+    "sao paulo": ("São Paulo", -3, ""), "buenos aires": ("Buenos Aires", -3, ""), "mexico": ("Mexico", -6, ""),
+    "dakar": ("Dakar", 0, ""), "abidjan": ("Abidjan", 0, ""), "alger": ("Alger", 1, ""), "tunis": ("Tunis", 1, ""),
+}
+
+
+def _dimanche(annee, mois, rang):
+    """Le jour du mois du rang-ième dimanche (rang -1 : le dernier)."""
+    import calendar
+    dimanches = [j for j in range(1, calendar.monthrange(annee, mois)[1] + 1) if calendar.weekday(annee, mois, j) == 6]
+    return dimanches[rang if rang < 0 else rang - 1]
+
+
+def _ete(regle, base_h, maintenant_utc):
+    """Vrai si l'heure d'été s'applique (maintenant_utc : time.struct_time ou datetime en UTC)."""
+    import datetime
+    t = datetime.datetime(*maintenant_utc[:6]) if not isinstance(maintenant_utc, datetime.datetime) else maintenant_utc
+    a = t.year
+    if regle == "EU":
+        debut = datetime.datetime(a, 3, _dimanche(a, 3, -1), 1)
+        fin = datetime.datetime(a, 10, _dimanche(a, 10, -1), 1)
+        return debut <= t < fin
+    if regle == "US":                                   # 2 h locales = 2 h - décalage normal en UTC
+        debut = datetime.datetime(a, 3, _dimanche(a, 3, 2), 2) - datetime.timedelta(hours=base_h)
+        fin = datetime.datetime(a, 11, _dimanche(a, 11, 1), 1) - datetime.timedelta(hours=base_h)
+        return debut <= t < fin
+    if regle in ("AU", "NZ"):                           # hémisphère sud : l'été est à cheval sur deux années
+        debut = datetime.datetime(a, 10, _dimanche(a, 10, 1), 2) if regle == "AU" else \
+            datetime.datetime(a, 9, _dimanche(a, 9, -1), 2)
+        fin = datetime.datetime(a, 4, _dimanche(a, 4, 1), 3)
+        local = t + datetime.timedelta(hours=base_h)
+        return local >= debut or local < fin
+    return False
+
+
+def decalage_local(lieu, maintenant=None):
+    """(nom, décalage en secondes) pour une ville connue sans Internet, sinon None."""
+    cle = " ".join(re.sub(r"[^a-z ]+", " ", "".join(c for c in __import__("unicodedata").normalize("NFD", lieu.lower())
+                                                    if __import__("unicodedata").category(c) != "Mn")).split())
+    cle = re.sub(r"^(?:la |le |les |l )", "", cle) if cle not in _VILLES_HORAIRE else cle
+    infos = _VILLES_HORAIRE.get(cle)
+    if not infos:
+        return None
+    nom, base, regle = infos
+    utc = time.gmtime(maintenant if maintenant is not None else time.time())
+    return nom, int((base + (1 if _ete(regle, base, utc) else 0)) * 3600)
 
 
 def commande_heure_ailleurs(t):
@@ -58,18 +129,22 @@ def commande_heure_ailleurs(t):
     lieu = re.sub(r"\b(maintenant|en ce moment|actuellement|là[- ]bas|s'il te pla[iî]t|jarvis)\b", "", m.group("lieu")).strip()
     if not lieu:
         return None
-    try:
-        trouves = _json("https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&format=json&name="
-                        + urllib.parse.quote(lieu)).get("results") or []
-        if not trouves:
-            return f"Je ne trouve pas de ville qui s'appelle {lieu}."
-        ville = trouves[0]
-        prevision = _json("https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&current=temperature_2m"
-                          "&timezone=auto".format(ville["latitude"], ville["longitude"]))
-        decalage = int(prevision["utc_offset_seconds"])
-    except Exception as erreur:
-        print("Heure ailleurs :", erreur)
-        return "Je n'arrive pas à trouver l'heure de cette ville pour le moment."
+    connu = decalage_local(lieu)
+    if connu:                                      # 2.17 : grande ville connue → calcul sur le PC, sans Internet
+        ville, decalage = {"name": connu[0]}, connu[1]
+    else:
+        try:
+            trouves = _json("https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&format=json&name="
+                            + urllib.parse.quote(lieu)).get("results") or []
+            if not trouves:
+                return f"Je ne trouve pas de ville qui s'appelle {lieu}."
+            ville = trouves[0]
+            prevision = _json("https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&current=temperature_2m"
+                              "&timezone=auto".format(ville["latitude"], ville["longitude"]))
+            decalage = int(prevision["utc_offset_seconds"])
+        except Exception as erreur:
+            print("Heure ailleurs :", erreur)
+            return "Je n'arrive pas à trouver l'heure de cette ville pour le moment."
     la_bas = time.gmtime(time.time() + decalage)
     ici = time.localtime()
     h, mn = la_bas.tm_hour, la_bas.tm_min
@@ -106,6 +181,10 @@ def commande_dernier_telechargement(t):
     if not re.search(r"\b(dernier|derni[eè]re|plus r[ée]cent)\b.*\bt[ée]l[ée]charg|\bt[ée]l[ée]charg\w*\b.*\b(dernier|plus r[ée]cent)\b"
                      r"|\bce que je viens de t[ée]l[ée]charger\b", t):
         return None
+    from jarvis_permissions import refus_documents_windows
+    refus = refus_documents_windows()
+    if refus:
+        return refus
     dossier = _telechargements()
     try:
         fichiers = [os.path.join(dossier, nom) for nom in os.listdir(dossier)
@@ -463,18 +542,31 @@ def invite():
     return _invite["actif"]
 
 
+def concerne_invite(t):
+    return bool(re.search(r"\bmode (?:invit[ée]s?|visiteurs?)\b", t, re.I))
+
+
 def commande_invite(t):
     global redemarrer_claude
-    if not re.search(r"\bmode (?:invit[ée]s?|visiteurs?)\b", t):
+    if not concerne_invite(t):
         return None
     if re.search(r"\b(d[ée]sactive|enl[eè]ve|arr[eê]te|coupe|quitte|sors|stop|fin du)\b", t):
         if not _invite["actif"]:
             return "Le mode invité n'est pas activé."
+        import jarvis_contexte
+        jarvis_contexte.invalider_choix()
+        import jarvis_apprentissage
+        jarvis_apprentissage.invalider_echange()
         _invite["actif"] = False
         redemarrer_claude = True
         return "Mode invité désactivé. Je retrouve ta mémoire, tes notes et tes mails."
     if re.search(r"\b(est-ce que|es-tu|tu es)\b", t) and not re.search(r"\bactive\b", t):
         return "Le mode invité est activé." if _invite["actif"] else "Le mode invité n'est pas activé."
+    if not _invite["actif"]:
+        import jarvis_contexte
+        jarvis_contexte.invalider_choix()
+        import jarvis_apprentissage
+        jarvis_apprentissage.invalider_echange()
     _invite["actif"] = True
     redemarrer_claude = True
     try:
@@ -482,7 +574,7 @@ def commande_invite(t):
         jarvis_permissions.retirer_autorisations()     # le garde-fou de Claude est un autre processus : aucune autorisation ne doit rester
     except Exception as erreur:
         print("Mode invité (autorisations) :", erreur)
-    return ("Mode invité activé : je ne donne accès ni aux mails, ni aux notes, ni à ma mémoire, "
+    return ("Mode invité activé : je ne donne accès ni aux mails, ni aux notes, ni à ma mémoire, ni aux rappels, ni à l'agenda, "
             "et je n'enregistre rien de nos échanges. Dis désactive le mode invité pour revenir.")
 
 
@@ -490,9 +582,22 @@ _PRIVE = re.compile(r"\b(mails?|e-mails?|courriels?|messages?|notes?|pense-b[eê
                     r"liste de courses|ma liste|mes listes?|rappelle-toi)\b")
 
 
+# 2.17 (objectif 16) : les rappels, l'agenda et le résumé du jour sont privés aussi. Chaque commande qui les lit ou les
+# change renvoie cette phrase AVANT d'ouvrir le fichier : la réponse ne dit jamais si quelque chose existe.
+REFUS_FOYER = ("En mode invité, les rappels, l'agenda et le résumé de la journée sont privés. "
+               "Je peux quand même lancer un minuteur.")
+
+_MES_RAPPELS = re.compile(r"\b(?:cherche|trouve|retrouve|mes|mon)\b.*\brappels?\b")
+
+
 def refus_invite(t):
-    if _invite["actif"] and _PRIVE.search(t):
+    if not _invite["actif"]:
+        return None
+    if _PRIVE.search(t):
         return "En mode invité, je ne donne pas accès aux mails, aux notes ni à ma mémoire."
+    import jarvis_famille
+    if jarvis_famille.resume_demande(t) or _MES_RAPPELS.search(t):
+        return REFUS_FOYER
     return None
 
 

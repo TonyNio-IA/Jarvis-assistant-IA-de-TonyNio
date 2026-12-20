@@ -85,6 +85,7 @@ DUREE_ALERTE = 5.0       # secondes d'animation quand un minuteur ou un rappel s
 DUREE_FERMETURE = 0.7    # secondes qu'il met à se refermer à l'arrêt
 RELIEF = True            # effet de relief : biseau sur le disque et les panneaux (False = aplat, un peu plus rapide)
 TRANSPARENCE_DOUCE = True  # vraie transparence pixel par pixel : lueurs sur le bureau, verre translucide (False : ancienne)
+ASTRA = False           # Horizon par défaut, indépendant du mode léger
 HOLO = True             # Mode Holo : le réacteur se tient sur une table holographique en 3D, des anneaux gravitent autour
 VERRE_HOLO = 52          # Mode Holo : opacité du verre sombre (disque du réacteur, panneaux) ; 255 = opaque
 HOLO_LARGEUR = 60        # largeur ajoutée de chaque côté pour la table (Mode Holo)
@@ -334,6 +335,190 @@ class _Cam:
         z2 = y * self.s1 + z1 * self.c1
         q = self.f / max(1.0, self.f + z2)
         return (self.cx + x1 * q, self.cy + y2 * q, z2, q)
+
+
+def _projection_astra():
+    # Géométrie immuable et tampons créés uniquement à la sélection du modèle.
+    import pygame as g
+    import numpy as np
+    from math import sin, cos, pi
+    import random
+    rnd = random.Random(217)
+    W,H=546,524
+    scr=g.Surface((W,H))
+    rng=random.Random(16)
+    def line(c,a,b):g.draw.aaline(scr,c,a,b)
+    def poly(c,points):g.draw.aalines(scr,c,False,points)
+    def glow(w,h,c):
+        X,Y=np.ogrid[-1:1:complex(w),-1:1:complex(h)]
+        z=X*X+Y*Y
+        return g.surfarray.make_surface((np.exp(-5*z)[...,None]*np.array(c)).astype('uint8'))
+    def add(im,x,y):scr.blit(im,im.get_rect(center=(x,y)),special_flags=g.BLEND_RGB_ADD)
+    bg=g.Surface((W,H));bg.fill((3,8,15))
+    cx,cy=273,289
+    # Le relief est une carte de luminosité. Une seule composante suffit.
+    x = np.arange(W, dtype=np.float32)[:, None]
+    pixels = g.surfarray.pixels_red(bg)
+    for debut in range(90, 524, 32):
+        fin = min(debut + 32, 524)
+        y = np.arange(debut, fin, dtype=np.float32)[None, :]
+        r = np.hypot(x-cx, y-cy)
+        a = np.arctan2(y-cy, x-cx)
+        b = 3 + 46*np.exp(-(r/209)**2)
+        for rayon, largeur, force in ((145,23,52),(143,2.7,76),(118,15,20),(0,50,135)):
+            b += force*np.exp(-((r-rayon)/largeur)**2)
+        for i in (68,113,132,151):
+            b += 130*np.exp(-((r-i)/1.5)**2)*(.6+.4*np.sin(a*7+i))
+        b += 76*np.exp(-((x-210)**2+(y-204)**2)/1500)
+        b[:,(-debut)%3::3] *= .86
+        pixels[:,debut:fin] = np.minimum(b,255)
+    del pixels
+    for i in range(600):
+        u=rnd.randrange(10,W-10);v=rnd.randrange(89,510)
+        g.draw.circle(bg,(rnd.randrange(35,90),40,23),(u,v),1)
+    for j in range(240):
+        th=j*pi/120
+        if abs(sin(th))>.91 or abs(cos(th))>.96:continue
+        p=lambda r:(cx+r*cos(th),cy+r*sin(th))
+        g.draw.aaline(bg,(165,103,43) if j%5==0 else (82,55,34),p(178),p(190 if j%5==0 else 183))
+    for j in range(-10,11):
+        g.draw.aaline(bg,(46,51,53),(cx+j*6,441),(cx+j*29,544))
+    for j in range(8):
+        g.draw.line(bg,(53,53,44),(15,450+j*j*2),(530,450+j*j*2))
+    N=2100
+    u=np.array([rng.uniform(-1,1) for _ in range(N)])
+    th=np.array([rng.uniform(0,2*pi) for _ in range(N)])
+    radius=np.array(rng.choices([.42,.66,.91,1.],weights=[8,14,24,54],k=N))+np.array([rng.gauss(0,.012) for _ in range(N)])
+    P=np.stack([np.sqrt(1-u*u)*np.cos(th),u,np.sqrt(1-u*u)*np.sin(th)],1)*radius[:,None]
+    az=np.array([rng.uniform(-pi,pi) for _ in range(N)])
+    lat=np.array([rng.randint(-8,8)*.16+rng.gauss(0,.026) for _ in az])+.035*np.sin(az*6)
+    P=np.vstack((P,np.stack((np.cos(az)*np.cos(lat),np.sin(lat),np.sin(az)*np.cos(lat)),1)*.98))
+    N=len(P)
+    th=np.r_[th,az]
+    T=np.linspace(0,2*pi,81)
+    loops=[]
+    for j in range(16):
+        v=T+2*pi*j/16
+        h=.19*np.sin(4*T+2*j)
+        ring=np.stack([np.cos(v),h,np.sin(v)],1)*(.81+.2*cos(j*2.7))
+        alpha=pi*j/16
+        ring[:,0],ring[:,1] = (ring[:,0]*cos(alpha)-ring[:,1]*sin(alpha),
+                               ring[:,0]*sin(alpha)+ring[:,1]*cos(alpha))
+        loops.append(ring)
+    threads=np.array(loops).reshape(-1,3)
+    gold=(252,171,66);ice=(107,222,244);white=(255,241,208);dim=(140,106,65)
+    core=glow(175,175,(121,66,8));star=glow(57,57,(255,193,78));flare=glow(350,12,(151,88,16));beam=glow(115,210,(47,35,13));base=glow(416,51,(132,71,7));dot=glow(27,27,(176,86,8))
+    gem=glow(44,44,(246,123,14))
+    sky=glow(36,36,(17,100,147));torch=glow(192,24,(255,145,35))
+    for i in range(6):
+        g.draw.arc(bg,(112-i*13,69-i*7,30),(72,460+i*4,402,54),pi,2*pi,2)
+    for i in range(60):
+        a0=i*pi/60
+        for r0 in (182,201):
+            g.draw.aaline(bg,(157,95,28),(cx+r0*cos(a0),487+.135*r0*sin(a0)),(cx+r0*cos(a0),493+.135*r0*sin(a0)))
+
+    couche=g.Surface((W,434),depth=8)
+    cadre=scr.subsurface((0,90,W,434))
+    fond = g.Surface((W,H),depth=8)
+    fond.set_palette([(v,0,0) for v in range(256)])
+    g.surfarray.blit_array(fond,g.surfarray.pixels_red(bg))
+    del bg
+
+    def tracer(t,gx,gy,amplitude,tons,eclat):
+        scr.blit(fond,(0,0))
+        mx,my=cx+gx*4,cy+gy*4
+        rx=.24*sin(t*.71)+.13*(my-cy)/650
+        ry=t*.32+mx/W*.35
+        R=np.array([[cos(ry),-sin(ry)*sin(rx),sin(ry)*cos(rx)],
+                    [0,cos(rx),sin(rx)],
+                    [-sin(ry),-cos(ry)*sin(rx),cos(ry)*cos(rx)]])
+        def project(Q):
+            p=np.einsum('ij,jk->ik',Q,R)
+            z=p[:,2]
+            return p[:,:2]*((138+amplitude*18)/(1+.18*z))[:,None]+(cx,cy),z
+        pts,z=project(P)
+        data=g.surfarray.pixels3d(scr)
+        lum=np.clip(.68-z*.47,.11,1.0)*(.8+.2*np.sin(th*4+t*2))
+        col=np.array(gold)[None,:]*lum[:,None]
+        ij=pts.astype(int)
+        data[ij[:,0],ij[:,1]]=np.maximum(data[ij[:,0],ij[:,1]],col.astype('uint8'))
+        del data
+        paths,depth=project(threads)
+        paths=paths.reshape(16,-1,2).tolist()
+        for j,path in enumerate(paths):
+            poly([(141,72,16),(237,131,32),(95,61,23),(195,113,26)][j%4],path)
+        for ring in range(3):
+            u=T+(.31 if ring==0 else -.24)*t
+            tilt=.34+.14*sin(t*.71+ring)
+            h=(-.38,.54,.25)[ring]+.19*sin(t*.41+ring)
+            X=(176+ring*7)*np.cos(u)
+            Z=(176+ring*7)*np.sin(u)
+            Y=-Z*tilt
+            persp=1/(1+Z/920)
+            xx=cx+(X*cos(h)-Y*sin(h))*persp
+            yy=cy+(X*sin(h)+Y*cos(h))*persp
+            points=np.stack((xx,yy),1).tolist()
+            for j in range(0,80,4):
+                if Z[j+1]>0 and (xx[j+1]-cx)**2+(yy[j+1]-cy)**2<144**2:continue
+                col=(255,190,69) if ring==0 else ((111,209,222) if ring==2 else (252,128,26))
+                if Z[j+1]>0:col=(113,84,48)
+                if ring==0:g.draw.lines(scr,(117,61,14),False,points[j:j+5],3)
+                poly(col,points[j:j+4 if ring==2 else j+5])
+                if j%20==0 and Z[j]<0:
+                    add(sky if ring==2 else gem,xx[j],yy[j])
+                    g.draw.circle(scr,white,points[j],2)
+        for i in range(18):
+            y=(i/18-.5)*2
+            rad=145*math.sqrt(1-y*y)
+            g.draw.arc(scr,(132,78,21),(cx-rad,cy+y*143-rad*.19,2*rad,rad*.38),pi+.22,2*pi-.22)
+        for i in range(26):
+            k=(i*107)%N
+            if z[k]<0:
+                p=pts[k];add(gem if i%4==0 else dot,*p);g.draw.circle(scr,white,p,2)
+                for q in (k+7,k+41):
+                    if np.linalg.norm(pts[q]-p)<99:line(gold,p,pts[q])
+        for i in range(3):
+            radius=158+i*8
+            for j in range(6):
+                a=t*(.22 if i!=1 else -.27)+j*pi/3+i*.42
+                g.draw.arc(scr,[gold,dim,ice][i],(cx-radius,cy-radius,2*radius,2*radius),a,a+(.72 if i<2 else .16),1 if i else 2)
+        for j in range(6):
+            az=t*.48+j*pi/3
+            p=[(cx+cos(az+q*.044)*q*2.35,cy+sin(az+q*.044)*q*2.35*.77) for q in range(7,44)]
+            poly((188,83,12),p)
+            q=8+int((t*15+j*6)%26)
+            add(dot,*p[q]);poly(white,p[q:q+3])
+        add(core,cx,cy);add(flare,cx,cy);add(star,cx,cy)
+        for i in range(3):
+            rr=25+i*10+4*sin(2*t+i)
+            p=[(cx+rr*cos(a)*cos(t+i)-rr*.39*sin(a)*sin(t+i),cy+rr*cos(a)*sin(t+i)+rr*.39*sin(a)*cos(t+i)) for a in T]
+            poly(white if not i else gold,p)
+        add(beam,cx,427);add(base,cx,487);add(torch,cx,487)
+        for n in range(32):
+            phase=(n*.342+t*.46)%1
+            xx=cx+sin(n*2.4)*(34+phase*37)
+            yy=484-phase*108
+            col=(int(249*(1-phase)),int(181*(1-phase)),65)
+            line(col,(xx,yy),(xx,yy-5))
+        for n in range(40):
+            u=n*pi/20+t*.33
+            if sin(u)>0:
+                p=[(cx+rr*cos(a),487+rr*.135*sin(a)) for a,rr in [(u,170),(u+.12,170),(u+.12,200),(u,200)]]
+                g.draw.polygon(scr,(148,76,15) if n%4 else gold,p)
+                poly(white,p[2:])
+        for n in range(-4,5):line((127,86,39),(cx+n*7,488),(cx+n*15,cy+100+8*sin(n+t)))
+        for j in range(6):
+            rr=80+22*j
+            g.draw.ellipse(scr,dim if j%2 else gold,(cx-rr,487-rr*.135,2*rr,rr*.27),1)
+        points = np.array([(0,0,0),(0,0,0),np.array(tons[2])*.23,np.array(tons[0])*.72,*tons,(255,251,235)])
+        intensite = np.arange(256)
+        niveaux = [0,12,39,119,175,219,248,255]
+        palette = np.stack([np.interp(intensite,niveaux,v) for v in points.T],1)
+        couche.set_palette((palette*min(1,max(0,eclat))).astype(int).tolist())
+        g.surfarray.blit_array(couche,g.surfarray.pixels_red(scr)[:,90:524])
+        cadre.blit(couche,(0,0))
+        return cadre
+    return tracer
 
 
 class Affichage:
@@ -1139,7 +1324,7 @@ class Affichage:
         if actif:
             self._dernier_eveil = maintenant
         deploye = (not MODE_DISCRET or DELAI_DISCRET <= 0 or actif
-                   or maintenant - getattr(self, "_dernier_eveil", maintenant) < DELAI_DISCRET
+                   or maintenant - getattr(self, "_dernier_eveil", self.t0 if ASTRA and self._holo_actif() else maintenant) < DELAI_DISCRET
                    or self._survol())
         self._forme += ((1.0 if deploye else 0.0) - self._forme) * (1 - math.exp(-dt * (9 if deploye else 4)))
         k = TAILLE_DISCRETE + (1 - TAILLE_DISCRETE) * self._forme
@@ -1181,189 +1366,217 @@ class Affichage:
         # son halo, qui efface tout ce qui dépasse de son contour)
         holo_fond = None
         self._holo_doux = self._holo_actif() and self._douce
-        if self._holo_doux:
+        if ASTRA and self._holo_actif():
+            if getattr(self, '_astra', None) is None:
+                for cle in ('_holo_fixe','_holo_tampon','_holo_ombre','_holo_globe_gris','_holo_globe_tampon'):
+                    self.__dict__.pop(cle, None)
+                self._astra = _projection_astra()
+            self._temps_astra = getattr(self, '_temps_astra', 0.) + dt * (
+                .62 if e == 'veille' else 1.36 if e == 'reponse' else 1.08)
+            tons = [_rgb(v) for v in (getattr(src,'COULEURS_VEILLE',None) or ())[:3]]
+            if len(tons) < 3 or e != 'veille':
+                tons = [teinte(1), teinte(1,blanc), teinte(.86)]
+            image = self._astra(self._temps_astra, gx, gy, amplitude, tons, eclat * naissance)
             taille = surf.get_size()
-            if getattr(self, "_lum", None) is None or self._lum.get_size() != taille:
-                self._lum, self._verre = pygame.Surface(taille), pygame.Surface(taille)
-            self._lum.fill((0, 0, 0))
-            self._verre.fill((0, 0, 0))
-            self._holo(self._lum, teinte, blanc, eclat, t, cx, cy, Rext, "arriere")
-        elif self._holo_actif():
-            holo_fond = getattr(self, "_holo_surface", None)
-            if holo_fond is None or holo_fond.get_size() != surf.get_size():
-                holo_fond = self._holo_surface = pygame.Surface(surf.get_size())
-                holo_fond.set_colorkey(CLE)
-            holo_fond.fill(CLE)
-            self._holo(holo_fond, teinte, blanc, eclat, t, cx, cy, Rext, "arriere")
-
-        # Fond : le contour du disque ondule lui aussi (il n'est plus un cercle fixe),
-        # puis dégradé sombre, plus lumineux au centre
-        ondulation = 0.022 + amplitude * 0.12
-        contour = self._filament(cx, cy, R * 0.975, ondulation,
-                                 [(4, 0.6, ph * 0.7), (7, 0.4, -ph * 1.1)])
-        c_fond, c_bord = couche(0.12, 0.4), couche(0.3, 0.55)
-        c_fil, c_coeur = couche(0.45, 0.75), couche(0.68, 0.95)
-        pygame.draw.polygon(surf, teinte(0.03 * c_fond), contour)
-        aaligne(surf, teinte(0.22 * eclat * c_fond), True, contour)
-        for k in range(1, 7):
-            pygame.draw.circle(surf, teinte((0.03 + k * 0.022 * eclat) * c_fond), (cx, cy), R * (7 - k) / 7)
-
-        if RELIEF and c_fond > 0.05:
-            # Relief : le disque est une lentille de verre bombée. Le bord suit le vrai contour (qui ondule) :
-            # clair en haut à gauche, sombre en bas à droite, et un reflet de verre en croissant près du haut.
-            n_c = len(contour)
-            # le dôme : des disques de plus en plus petits et clairs, décalés vers la lumière (haut à gauche)
-            for i in range(1, 6):
-                f = i / 5
-                rr = R * (0.97 - 0.80 * f)
-                dec = R * 0.30 * f
-                pygame.draw.circle(surf, _melange_ent(teinte(0.05 + 0.18 * f * eclat), blanc, 0.07 * f * eclat * c_fond),
-                                   (cx - dec * 0.72, cy - dec * 0.82), rr)
-
-        # Anneau extérieur : fins filaments qui ondulent au bord du cercle
-        for f in range(src.NB_FILAMENTS_BORD if c_bord > 0 else 0):
-            phi = f * 2.2
-            pts = self._filament(cx, cy, R * (0.925 - 0.014 * f), ondulation,
-                                 [(4, 0.6, ph * 0.7 + phi), (7, 0.4, -ph * 1.1 + 2 * phi)])
-            ligne(surf, teinte(0.12 * eclat * c_bord), True, pts[::fin], max(2, int(3 * s)))
-            aaligne(surf, teinte((0.35 + 0.2 * math.sin(t * 0.8 + phi)) * eclat * c_bord), True, pts[::fin])
-
-        # Filaments intérieurs, qui tournent en sens inverse
-        for f in range(src.NB_FILAMENTS_INT if c_fil > 0 else 0):
-            phi = f * 1.9
-            pts = self._filament(cx + gx * 0.5, cy + gy * 0.5, R0 * (0.50 + 0.03 * f), amplitude * 0.8,
-                                 [(2, 0.6, -ph * 0.8 + phi), (4, 0.4, ph * 0.5 + 2 * phi)])
-            force = (0.35 + 0.15 * math.sin(t * 0.9 + phi)) * eclat * c_fil
-            ligne(surf, teinte(0.3 * force), True, pts[::fin], max(2, int(3 * s)))
-            aaligne(surf, teinte(force), True, pts[::fin])
-
-        # Poussière lumineuse à l'intérieur de l'anneau
-        for q in self.poussiere:
-            if e == "ecoute":
-                q["r"] -= 0.12 * q["v"] * dt
-                q["a"] += 0.4 * q["v"] * dt
-                if q["r"] < 0.12:
-                    q["r"], q["a"] = 0.52, random.uniform(0, 6.3)
-            elif e == "reponse":
-                q["r"] += (0.06 + 0.3 * voix) * q["v"] * dt
-                q["a"] += 0.3 * q["v"] * dt
-                if q["r"] > 0.52:
-                    q["r"], q["a"] = 0.14, random.uniform(0, 6.3)
-            elif e == "traitement":
-                q["a"] += 2.2 * q["v"] * dt
-            else:
-                q["a"] += 0.15 * q["v"] * dt
-            scint = 0.5 + 0.5 * math.sin(t * 3 * q["v"] + q["p"])
-            bord = min(1.0, (0.55 - q["r"]) / 0.1, (q["r"] - 0.1) / 0.06)
-            force = max(0.0, scint * bord) * eclat * c_coeur
-            if force > 0.1:
-                r = q["r"] * R0
-                cercle(surf, teinte(force * 0.9, blanc),
-                       (cx + gx * 0.4 + r * math.cos(q["a"]), cy + gy * 0.4 + r * math.sin(q["a"])),
-                       (0.7 + 0.7 * scint) * s)
-
-        # Cœur lumineux
-        rc = R * (0.10 + 0.05 * voix) if e == "reponse" else R * (0.10 + 0.01 * math.sin(t * 3))
-        rc *= 1 + 0.45 * self._musique                     # il bat au rythme de la musique
-        rc *= 0.3 + 0.7 * c_coeur                          # au lancement, le cœur grossit en s'allumant
-        xc, yc = cx + gx, cy + gy
-        for k, force in ((1.6, 0.10), (1.25, 0.2), (1.0, 0.32)):
-            cercle(surf, teinte(force * eclat * c_coeur), (xc, yc), rc * k)
-        cercle(surf, teinte(0.8 * eclat * c_coeur), (xc, yc), rc, max(1, int(1.2 * s)))
-        if e == "traitement":
-            r = rc * 0.65
-            for i in range(3):
-                debut = ph * 6 + i * (2 * math.pi / 3)
-                pygame.draw.arc(surf, teinte(1.0, blanc), (xc - r, yc - r, 2 * r, 2 * r),
-                                debut, debut + math.pi / 3, max(2, int(2 * s)))
+            if self._holo_doux:
+                if getattr(self, '_lum', None) is None or self._lum.get_size() != taille:
+                    self._lum, self._verre = pygame.Surface(taille), pygame.Surface(taille)
+                self._lum.fill((0,0,0))
+                self._verre.fill((0,0,0))
+            facteur = Rext / 177
+            dimensions = (max(1,round(546*facteur)),max(1,round(434*facteur)))
+            dest = self._lum if self._holo_doux else surf
+            if getattr(self, '_astra_image', None) is None or self._astra_image.get_size()!=dimensions:
+                self._astra_image = pygame.Surface(dimensions)
+            pygame.transform.scale(image, dimensions, self._astra_image)
+            self._astra_image.set_colorkey(None if self._holo_doux else (0,0,0))
+            dest.blit(self._astra_image,(int(cx-273*facteur),int(cy-199*facteur)))
         else:
-            cercle(surf, teinte(0.9 * eclat * c_coeur, blanc), (xc, yc), rc * 0.28)
+            if getattr(self, '_astra', None) is not None:
+                self._astra = self._astra_image = None
+            if self._holo_doux:
+                taille = surf.get_size()
+                if getattr(self, "_lum", None) is None or self._lum.get_size() != taille:
+                    self._lum, self._verre = pygame.Surface(taille), pygame.Surface(taille)
+                self._lum.fill((0, 0, 0))
+                self._verre.fill((0, 0, 0))
+                self._holo(self._lum, teinte, blanc, eclat, t, cx, cy, Rext, "arriere")
+            elif self._holo_actif():
+                holo_fond = getattr(self, "_holo_surface", None)
+                if holo_fond is None or holo_fond.get_size() != surf.get_size():
+                    holo_fond = self._holo_surface = pygame.Surface(surf.get_size())
+                    holo_fond.set_colorkey(CLE)
+                holo_fond.fill(CLE)
+                self._holo(holo_fond, teinte, blanc, eclat, t, cx, cy, Rext, "arriere")
 
-        # Anneau principal de filaments, avec ses particules (au lancement, ils apparaissent l'un après l'autre)
-        for f in range(src.NB_FILAMENTS if c_fil > 0 else 0):
-            phi = f * 2.399
-            un_par_un = 1.0 if c_fil >= 1 else max(0.0, min(1.0, c_fil * src.NB_FILAMENTS - f))
-            force = (0.6 + 0.4 * (0.5 + 0.5 * math.sin(t * 0.7 + phi))) * eclat * un_par_un
-            amp_f = amplitude * (0.6 + 0.8 * ((f * 0.37) % 1))
-            decal = 0.05 * math.sin(phi * 1.7 + t * 0.5)
-            pts = self._filament(cx, cy, R0 * (1 + decal), amp_f,
-                                 [(3, 0.55, ph * 1.3 + phi), (5, 0.30, -ph * 0.9 + 2 * phi),
-                                  (2, 0.15, ph * 0.6 + 3 * phi)])
-            ligne(surf, teinte(0.3 * force), True, pts[::fin], max(2, int(4 * s)))
-            aaligne(surf, teinte(force), True, pts[::fin])
-            idx = self.idx_points[f]
-            scints = 0.5 + 0.5 * np.sin(t * 4 + idx * 0.7 + phi)
-            for i, scint in zip(idx.tolist(), scints.tolist()):
-                if scint >= 0.35:
-                    cercle(surf, teinte(force * scint, blanc), pts[i], (0.9 + 0.9 * scint) * s)
+            # Fond : le contour du disque ondule lui aussi (il n'est plus un cercle fixe),
+            # puis dégradé sombre, plus lumineux au centre
+            ondulation = 0.022 + amplitude * 0.12
+            contour = self._filament(cx, cy, R * 0.975, ondulation,
+                                     [(4, 0.6, ph * 0.7), (7, 0.4, -ph * 1.1)])
+            c_fond, c_bord = couche(0.12, 0.4), couche(0.3, 0.55)
+            c_fil, c_coeur = couche(0.45, 0.75), couche(0.68, 0.95)
+            pygame.draw.polygon(surf, teinte(0.03 * c_fond), contour)
+            aaligne(surf, teinte(0.22 * eclat * c_fond), True, contour)
+            for k in range(1, 7):
+                pygame.draw.circle(surf, teinte((0.03 + k * 0.022 * eclat) * c_fond), (cx, cy), R * (7 - k) / 7)
 
-        # Rappel : des ondes partent du cœur l'une après l'autre, comme un sonar
-        if self._en_alerte:
-            fondu = min(1.0, (DUREE_ALERTE - alerte) / 0.8) if alerte < DUREE_ALERTE else 1.0
-            for i in range(3):
-                p = ((alerte if alerte < DUREE_ALERTE else t) / 1.2 + i / 3) % 1
-                cercle(surf, teinte((1 - p) ** 1.3 * fondu, blanc), (cx, cy), R * (0.12 + 0.86 * p),
-                       max(1, int((3 - 2 * p) * s)))
+            if RELIEF and c_fond > 0.05:
+                # Relief : le disque est une lentille de verre bombée. Le bord suit le vrai contour (qui ondule) :
+                # clair en haut à gauche, sombre en bas à droite, et un reflet de verre en croissant près du haut.
+                n_c = len(contour)
+                # le dôme : des disques de plus en plus petits et clairs, décalés vers la lumière (haut à gauche)
+                for i in range(1, 6):
+                    f = i / 5
+                    rr = R * (0.97 - 0.80 * f)
+                    dec = R * 0.30 * f
+                    pygame.draw.circle(surf, _melange_ent(teinte(0.05 + 0.18 * f * eclat), blanc, 0.07 * f * eclat * c_fond),
+                                       (cx - dec * 0.72, cy - dec * 0.82), rr)
 
-        # Onde de réveil : un cercle part du cœur et s'efface en atteignant le bord
-        age = maintenant - self._onde
-        if 0 <= age < 0.8:
-            p = age / 0.8
-            cercle(surf, teinte((1 - p) ** 1.5, blanc), (cx, cy), R * (0.12 + 0.8 * (1 - (1 - p) ** 2)),
-                   max(1, int(2 * s)))
+            # Anneau extérieur : fins filaments qui ondulent au bord du cercle
+            for f in range(src.NB_FILAMENTS_BORD if c_bord > 0 else 0):
+                phi = f * 2.2
+                pts = self._filament(cx, cy, R * (0.925 - 0.014 * f), ondulation,
+                                     [(4, 0.6, ph * 0.7 + phi), (7, 0.4, -ph * 1.1 + 2 * phi)])
+                ligne(surf, teinte(0.12 * eclat * c_bord), True, pts[::fin], max(2, int(3 * s)))
+                aaligne(surf, teinte((0.35 + 0.2 * math.sin(t * 0.8 + phi)) * eclat * c_bord), True, pts[::fin])
 
-        # Minuit, anniversaire : des anneaux de toutes les couleurs et des étincelles tout autour
-        if self._fete is not None and maintenant - self._fete[0] < DUREE_FETE:
-            age = maintenant - self._fete[0]
-            fondu = min(1.0, age / 0.4, (DUREE_FETE - age) / 1.5)
-            for i, couleur in enumerate(COULEURS_FETE):
-                p = (age * 0.55 + i / len(COULEURS_FETE)) % 1
-                cercle(surf, teinte((1 - p) ** 1.2 * fondu, couleur), (cx, cy), R * (0.14 + 0.84 * p),
-                       max(1, int(2.2 * s)))
-            for j in range(28):
-                a = j * (2 * math.pi / 28) + age * (1.4 if j % 2 else -1.1)
-                rr = R * (0.99 + 0.06 * math.sin(age * 5 + j))
-                eclair = fondu * (0.55 + 0.45 * math.sin(age * 9 + j * 1.7))
-                cercle(surf, teinte(eclair, COULEURS_FETE[j % len(COULEURS_FETE)]),
-                       (cx + rr * math.cos(a), cy + rr * math.sin(a)), (1.2 + 1.2 * eclair) * s)
+            # Filaments intérieurs, qui tournent en sens inverse
+            for f in range(src.NB_FILAMENTS_INT if c_fil > 0 else 0):
+                phi = f * 1.9
+                pts = self._filament(cx + gx * 0.5, cy + gy * 0.5, R0 * (0.50 + 0.03 * f), amplitude * 0.8,
+                                     [(2, 0.6, -ph * 0.8 + phi), (4, 0.4, ph * 0.5 + 2 * phi)])
+                force = (0.35 + 0.15 * math.sin(t * 0.9 + phi)) * eclat * c_fil
+                ligne(surf, teinte(0.3 * force), True, pts[::fin], max(2, int(3 * s)))
+                aaligne(surf, teinte(force), True, pts[::fin])
 
-        # Alerte météo : des ondes à la couleur de la vigilance et le symbole du phénomène au centre
-        if self._vigilance is not None:
-            age = maintenant - self._vigilance[0]
-            fondu = min(1.0, age / 0.4, (DUREE_VIGILANCE - age) / 1.5)
-            couleur = COULEURS_VIGILANCE.get(self._vigilance[1], (255, 214, 0))
-            for i in range(3):
-                p = (age / 1.6 + i / 3) % 1
-                cercle(surf, teinte((1 - p) ** 1.3 * fondu, couleur), (cx, cy), R * (0.2 + 0.8 * p),
-                       max(1, int((3 - 2 * p) * s)))
-            battement = 0.75 + 0.25 * math.sin(age * 5)
-            self._symbole_meteo(surf, self._vigilance[2][0], cx, cy, R * 0.34,
-                                teinte(fondu * battement, _melange(couleur, (255, 255, 255), 0.25)), s)
+            # Poussière lumineuse à l'intérieur de l'anneau
+            for q in self.poussiere:
+                if e == "ecoute":
+                    q["r"] -= 0.12 * q["v"] * dt
+                    q["a"] += 0.4 * q["v"] * dt
+                    if q["r"] < 0.12:
+                        q["r"], q["a"] = 0.52, random.uniform(0, 6.3)
+                elif e == "reponse":
+                    q["r"] += (0.06 + 0.3 * voix) * q["v"] * dt
+                    q["a"] += 0.3 * q["v"] * dt
+                    if q["r"] > 0.52:
+                        q["r"], q["a"] = 0.14, random.uniform(0, 6.3)
+                elif e == "traitement":
+                    q["a"] += 2.2 * q["v"] * dt
+                else:
+                    q["a"] += 0.15 * q["v"] * dt
+                scint = 0.5 + 0.5 * math.sin(t * 3 * q["v"] + q["p"])
+                bord = min(1.0, (0.55 - q["r"]) / 0.1, (q["r"] - 0.1) / 0.06)
+                force = max(0.0, scint * bord) * eclat * c_coeur
+                if force > 0.1:
+                    r = q["r"] * R0
+                    cercle(surf, teinte(force * 0.9, blanc),
+                           (cx + gx * 0.4 + r * math.cos(q["a"]), cy + gy * 0.4 + r * math.sin(q["a"])),
+                           (0.7 + 0.7 * scint) * s)
 
-        # Halo : le dessin est réduit puis agrandi (ce qui le rend flou) et ajouté par-dessus
-        if HALO:
-            zone = self._zone
-            petit = pygame.transform.smoothscale(surf.subsurface(zone), self._halo_petit)
-            petit.fill((150, 150, 150), special_flags=pygame.BLEND_MULT)      # halo adouci
-            surf.blit(pygame.transform.smoothscale(petit, zone.size), zone, special_flags=pygame.BLEND_ADD)
-            # ... puis tout ce qui dépasse du contour redevient transparent
-            self._masque.fill(CLE)
-            pygame.draw.polygon(self._masque, (255, 0, 255), contour - (zone.x, zone.y))
-            surf.blit(self._masque, zone)
-            aaligne(surf, teinte(0.22 * eclat), True, contour)
-        if holo_fond is not None:
-            pygame.draw.polygon(holo_fond, CLE, contour)
-            surf.blit(holo_fond, (0, 0))
-        if self._holo_actif() and c_fond > 0.05 and self._fermeture is None:
-            self._holo_bord(surf, teinte, blanc, eclat * c_fond, t, contour, cx, cy)
-        elif RELIEF and c_fond > 0.05:
-            self._biseau_disque(surf, contour, cx, cy, R, fond, blanc, eclat, c_fond, s)
-        if REFLET_REACTEUR and naissance >= 1:           # le reflet fait aussi le tour du cercle du réacteur
-            self._reflet(surf, teinte, blanc, contour, time.time(), tour_fixe=TOUR_REFLET_REACTEUR)
+            # Cœur lumineux
+            rc = R * (0.10 + 0.05 * voix) if e == "reponse" else R * (0.10 + 0.01 * math.sin(t * 3))
+            rc *= 1 + 0.45 * self._musique                     # il bat au rythme de la musique
+            rc *= 0.3 + 0.7 * c_coeur                          # au lancement, le cœur grossit en s'allumant
+            xc, yc = cx + gx, cy + gy
+            for k, force in ((1.6, 0.10), (1.25, 0.2), (1.0, 0.32)):
+                cercle(surf, teinte(force * eclat * c_coeur), (xc, yc), rc * k)
+            cercle(surf, teinte(0.8 * eclat * c_coeur), (xc, yc), rc, max(1, int(1.2 * s)))
+            if e == "traitement":
+                r = rc * 0.65
+                for i in range(3):
+                    debut = ph * 6 + i * (2 * math.pi / 3)
+                    pygame.draw.arc(surf, teinte(1.0, blanc), (xc - r, yc - r, 2 * r, 2 * r),
+                                    debut, debut + math.pi / 3, max(2, int(2 * s)))
+            else:
+                cercle(surf, teinte(0.9 * eclat * c_coeur, blanc), (xc, yc), rc * 0.28)
 
-        self._couronne(surf, teinte, blanc, eclat, e, t, dt, cx, cy, Rext)
-        self._holo(surf, teinte, blanc, eclat, t, cx, cy, Rext, "avant")
-        self._holo_reacteur(surf, teinte, blanc, eclat, t, cx, cy, Rext)
+            # Anneau principal de filaments, avec ses particules (au lancement, ils apparaissent l'un après l'autre)
+            for f in range(src.NB_FILAMENTS if c_fil > 0 else 0):
+                phi = f * 2.399
+                un_par_un = 1.0 if c_fil >= 1 else max(0.0, min(1.0, c_fil * src.NB_FILAMENTS - f))
+                force = (0.6 + 0.4 * (0.5 + 0.5 * math.sin(t * 0.7 + phi))) * eclat * un_par_un
+                amp_f = amplitude * (0.6 + 0.8 * ((f * 0.37) % 1))
+                decal = 0.05 * math.sin(phi * 1.7 + t * 0.5)
+                pts = self._filament(cx, cy, R0 * (1 + decal), amp_f,
+                                     [(3, 0.55, ph * 1.3 + phi), (5, 0.30, -ph * 0.9 + 2 * phi),
+                                      (2, 0.15, ph * 0.6 + 3 * phi)])
+                ligne(surf, teinte(0.3 * force), True, pts[::fin], max(2, int(4 * s)))
+                aaligne(surf, teinte(force), True, pts[::fin])
+                idx = self.idx_points[f]
+                scints = 0.5 + 0.5 * np.sin(t * 4 + idx * 0.7 + phi)
+                for i, scint in zip(idx.tolist(), scints.tolist()):
+                    if scint >= 0.35:
+                        cercle(surf, teinte(force * scint, blanc), pts[i], (0.9 + 0.9 * scint) * s)
+
+            # Rappel : des ondes partent du cœur l'une après l'autre, comme un sonar
+            if self._en_alerte:
+                fondu = min(1.0, (DUREE_ALERTE - alerte) / 0.8) if alerte < DUREE_ALERTE else 1.0
+                for i in range(3):
+                    p = ((alerte if alerte < DUREE_ALERTE else t) / 1.2 + i / 3) % 1
+                    cercle(surf, teinte((1 - p) ** 1.3 * fondu, blanc), (cx, cy), R * (0.12 + 0.86 * p),
+                           max(1, int((3 - 2 * p) * s)))
+
+            # Onde de réveil : un cercle part du cœur et s'efface en atteignant le bord
+            age = maintenant - self._onde
+            if 0 <= age < 0.8:
+                p = age / 0.8
+                cercle(surf, teinte((1 - p) ** 1.5, blanc), (cx, cy), R * (0.12 + 0.8 * (1 - (1 - p) ** 2)),
+                       max(1, int(2 * s)))
+
+            # Minuit, anniversaire : des anneaux de toutes les couleurs et des étincelles tout autour
+            if self._fete is not None and maintenant - self._fete[0] < DUREE_FETE:
+                age = maintenant - self._fete[0]
+                fondu = min(1.0, age / 0.4, (DUREE_FETE - age) / 1.5)
+                for i, couleur in enumerate(COULEURS_FETE):
+                    p = (age * 0.55 + i / len(COULEURS_FETE)) % 1
+                    cercle(surf, teinte((1 - p) ** 1.2 * fondu, couleur), (cx, cy), R * (0.14 + 0.84 * p),
+                           max(1, int(2.2 * s)))
+                for j in range(28):
+                    a = j * (2 * math.pi / 28) + age * (1.4 if j % 2 else -1.1)
+                    rr = R * (0.99 + 0.06 * math.sin(age * 5 + j))
+                    eclair = fondu * (0.55 + 0.45 * math.sin(age * 9 + j * 1.7))
+                    cercle(surf, teinte(eclair, COULEURS_FETE[j % len(COULEURS_FETE)]),
+                           (cx + rr * math.cos(a), cy + rr * math.sin(a)), (1.2 + 1.2 * eclair) * s)
+
+            # Alerte météo : des ondes à la couleur de la vigilance et le symbole du phénomène au centre
+            if self._vigilance is not None:
+                age = maintenant - self._vigilance[0]
+                fondu = min(1.0, age / 0.4, (DUREE_VIGILANCE - age) / 1.5)
+                couleur = COULEURS_VIGILANCE.get(self._vigilance[1], (255, 214, 0))
+                for i in range(3):
+                    p = (age / 1.6 + i / 3) % 1
+                    cercle(surf, teinte((1 - p) ** 1.3 * fondu, couleur), (cx, cy), R * (0.2 + 0.8 * p),
+                           max(1, int((3 - 2 * p) * s)))
+                battement = 0.75 + 0.25 * math.sin(age * 5)
+                self._symbole_meteo(surf, self._vigilance[2][0], cx, cy, R * 0.34,
+                                    teinte(fondu * battement, _melange(couleur, (255, 255, 255), 0.25)), s)
+
+            # Halo : le dessin est réduit puis agrandi (ce qui le rend flou) et ajouté par-dessus
+            if HALO:
+                zone = self._zone
+                petit = pygame.transform.smoothscale(surf.subsurface(zone), self._halo_petit)
+                petit.fill((150, 150, 150), special_flags=pygame.BLEND_MULT)      # halo adouci
+                surf.blit(pygame.transform.smoothscale(petit, zone.size), zone, special_flags=pygame.BLEND_ADD)
+                # ... puis tout ce qui dépasse du contour redevient transparent
+                self._masque.fill(CLE)
+                pygame.draw.polygon(self._masque, (255, 0, 255), contour - (zone.x, zone.y))
+                surf.blit(self._masque, zone)
+                aaligne(surf, teinte(0.22 * eclat), True, contour)
+            if holo_fond is not None:
+                pygame.draw.polygon(holo_fond, CLE, contour)
+                surf.blit(holo_fond, (0, 0))
+            if self._holo_actif() and c_fond > 0.05 and self._fermeture is None:
+                self._holo_bord(surf, teinte, blanc, eclat * c_fond, t, contour, cx, cy)
+            elif RELIEF and c_fond > 0.05:
+                self._biseau_disque(surf, contour, cx, cy, R, fond, blanc, eclat, c_fond, s)
+            if REFLET_REACTEUR and naissance >= 1:           # le reflet fait aussi le tour du cercle du réacteur
+                self._reflet(surf, teinte, blanc, contour, time.time(), tour_fixe=TOUR_REFLET_REACTEUR)
+
+            self._couronne(surf, teinte, blanc, eclat, e, t, dt, cx, cy, Rext)
+            self._holo_reacteur(surf, teinte, blanc, eclat, t, cx, cy, Rext)
+            self._holo(surf, teinte, blanc, eclat, t, cx, cy, Rext, "avant")
         if getattr(self, "_micro_coupe", False) and naissance >= 1:
             self._badge_micro(surf, teinte, blanc, cx + R * 0.62, cy + R * 0.62, max(7.0, R * 0.16))
         if self._en_alerte and naissance >= 1 and self._k > 0.6:
@@ -1492,12 +1705,25 @@ class Affichage:
         pygame.draw.circle(surf, teinte(0.05), (x, y), r)                     # verre sombre (translucide)
         self._cercle(surf, teinte(0.5 * eclat), (x, y), r, max(1, int(1 * s)))
         self._cercle(surf, teinte(0.22 * eclat), (x, y), r * 0.84, max(1, int(1 * s)))
-        for i in range(60):                                                   # graduations
-            a = -math.pi / 2 + 2 * math.pi * i / 60
-            grand = i % 5 == 0
-            r1 = r * (0.9 if grand else 0.94)
-            pygame.draw.aaline(surf, teinte((0.75 if grand else 0.3) * eclat),
-                               (x + r1 * math.cos(a), y + r1 * math.sin(a)), (x + r * 0.98 * math.cos(a), y + r * 0.98 * math.sin(a)))
+        # Demi-lune biseautée.
+        for i in range(3):
+            rayon = r+(i+2)*s
+            pygame.draw.arc(surf,teinte((.86-i*.23)*eclat),(x-rayon,y-rayon,2*rayon,2*rayon),.62,2.52,max(1,int(s)))
+        # Fixations en suspension de part et d'autre des cadrans.
+        for cote in (-1,1):
+            p=x+cote*r
+            pygame.draw.aalines(surf,teinte(.8*eclat),False,[(p,y-r*.42),(p+cote*s*4,y-r*.27),
+                                    (p+cote*s*4,y+r*.27),(p,y+r*.42)])
+        # Indicateur réel des secondes ou de la température, dessiné sur un secteur de 270°.
+        for i in range(13):
+            a=math.radians(135+22.5*i)
+            dx,dy=math.cos(a),math.sin(a)
+            pygame.draw.aaline(surf,teinte((.8 if i%3==0 else .45)*eclat),
+                               (x+r*.86*dx,y+r*.86*dy),(x+r*.95*dx,y+r*.95*dy))
+        angle=math.radians(225-270*max(0.,min(1.,progression)))
+        if progression>0:
+            pygame.draw.arc(surf,couleur_arc,(x-r,y-r,2*r,2*r),angle,math.radians(225),max(1,int(s*2)))
+        pygame.draw.circle(surf,couleur_arc,(x+r*math.cos(angle),y-r*math.sin(angle)),max(1,int(2*s)))
 
     def _icone_meteo_hud(self, surf, code, x, y, r, couleur):
         """Icône météo en traits fins (soleil, nuage, pluie, neige, orage), style tableau de bord."""
@@ -1535,7 +1761,7 @@ class Affichage:
         réacteur : l'arc de l'heure suit les secondes, celui de la météo la température (bleu froid, orange chaud)."""
         s = self.s
         r = 30 * s
-        y = cy - 0.78 * Rext
+        y = max(self.haut+49*s,cy - .74*Rext)
         clair = teinte(1.0, blanc)
         doux = getattr(self, "_holo_doux", False)
         chiffres = self._police_hud(19 * s)
@@ -1597,60 +1823,57 @@ class Affichage:
         zone = getattr(self, "_zone_discussion", None)
         if zone is not None:
             cadres.append((zone.left, zone.top, zone.right, zone.bottom))
-        pas = max(3, int(3 * s))
-        for n, (x0, y0, x1, y1) in enumerate(cadres):
-            x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
-            interieur = pygame.Rect(int(x0 + k), int(y0 + 2), int(x1 - x0 - 2 * k), int(y1 - y0 - 4))
-            if interieur.width < 4 or interieur.height < 4:
-                continue
-            # lignes de balayage : une ligne sur trois un peu plus sombre (donc un peu plus transparente)
-            bandes = self.__dict__.setdefault("_holo_bandes", {})
-            cle = (interieur.size, pas)
-            img = bandes.get(cle)
-            if img is None:
-                img = pygame.Surface(interieur.size)
-                img.fill((255, 255, 255))
-                for y in range(0, interieur.height, pas):
-                    pygame.draw.line(img, (175, 175, 175), (0, y), (interieur.width, y))
-                bandes[cle] = img
-            # (les lignes de balayage sont maintenant posées sur toute l'image, au moment de l'affichage)
-            # verre : un reflet doux sur le haut de la fenêtre, et un liseré brillant sur le bord intérieur
-            reflets = self.__dict__.setdefault("_holo_reflets_verre", {})
-            img = reflets.get(interieur.size)
-            if img is None:
-                lw, lh = interieur.size
-                haut = max(2, int(lh * 0.42))
-                xs = np.arange(lw) / max(1, lw - 1)
-                bords = np.clip(np.minimum(xs, 1 - xs) / 0.18, 0, 1)          # s'efface vers les côtés
-                bords = bords * bords * (3 - 2 * bords)
-                ys = np.arange(lh)
-                vert = np.clip(1 - ys / haut, 0, 1) ** 1.8
-                v = (40 * bords[:, None] * vert[None, :]).astype(np.uint8)
-                img = pygame.surfarray.make_surface(np.repeat(v[:, :, None], 3, axis=2))
-                reflets[interieur.size] = img
-            surf.blit(img, interieur, special_flags=pygame.BLEND_ADD)
-            # liseré brillant en haut : il suit le coin coupé et s'efface vers la droite
-            n_l = 24
-            for i in range(n_l):
-                xa = x0 + k + 1 + (x1 - 4 - x0 - k) * i / n_l
-                xb = x0 + k + 1 + (x1 - 4 - x0 - k) * (i + 1) / n_l
-                pygame.draw.aaline(surf, teinte(0.75 * eclat * (1 - 0.8 * i / n_l), blanc), (xa, y0 + 2), (xb, y0 + 2))
-            # bords qui rayonnent : une lueur juste autour du cadre, dans la lumière (translucide sur le bureau)
-            contour = [(x0 + k, y0), (x1, y0), (x1, y1 - k), (x1 - k, y1), (x0, y1), (x0, y0 + k)]
-            dehors = [(x0 + k - 2, y0 - 2), (x1 + 2, y0 - 2), (x1 + 2, y1 - k), (x1 - k, y1 + 2), (x0 - 2, y1 + 2), (x0 - 2, y0 + k - 2)]
-            vibre = 0.85 + 0.15 * math.sin(t * 3.1 + n)
-            pygame.draw.lines(self._lum, teinte(0.35 * eclat * vibre), True, dehors, max(3, int(5 * s)))
-            # contour irisé : les couleurs de l'arc-en-ciel glissent le long du bord, comme sur un film holographique
-            irise = ((90, 255, 200), (90, 170, 255), (190, 110, 255), (255, 110, 210), (255, 200, 110))
-            total = len(dehors)
-            for i in range(total):
-                a, b = dehors[i], dehors[(i + 1) % total]
-                for j in range(6):
-                    u0, u1 = j / 6, (j + 1) / 6
-                    pa = (a[0] + (b[0] - a[0]) * u0, a[1] + (b[1] - a[1]) * u0)
-                    pb = (a[0] + (b[0] - a[0]) * u1, a[1] + (b[1] - a[1]) * u1)
-                    c = _degrade(list(irise), (i + u0) / total * len(irise) * 2 + t * 0.35)
-                    pygame.draw.aaline(self._lum, teinte(0.9 * eclat * vibre, _melange_ent(c, self.couleur, 0.35)), pa, pb)
+        # Coques à double paroi. Garder la zone centrale libre pour les textes et les jauges.
+        for n,(x0,y0,x1,y1) in enumerate(cadres):
+            self._lum.fill((0,0,0),pygame.Rect(x0,y0,x1-x0,y1-y0))
+            xc=(x0+x1)/2
+            rail=y1 if n else y0
+            sens=1 if n else -1
+            froid=teinte(.58*eclat)
+            net=teinte(.95*eclat,blanc)
+            ombre=teinte(.14*eclat)
+            for signe in (-1,1):
+                def pt(u,v):
+                    return xc+signe*u*s,rail+sens*v*s
+                bout=(x1-x0)/(2*s)-12
+                # Rail suspendu, en retrait du verre. Le centre porte le témoin vocal.
+                pol=[pt(0,0),pt(bout,0),pt(bout-9,4),pt(66,4),pt(57,10),pt(0,10)]
+                pygame.draw.polygon(self._lum,ombre,pol)
+                pygame.draw.aalines(self._lum,froid,False,pol[1:])
+                pygame.draw.aaline(self._lum,net,pt(63,5),pt(57,10))
+                for i in range(5):
+                    a=bout-18-i*7
+                    pygame.draw.aaline(self._lum,teinte(eclat*(.92-i*.13)),pt(a,1),pt(a-4,4))
+                # Guides latéraux en perspective, hors de la zone de lecture.
+                x=x0 if signe<0 else x1
+                ligne=[(x,y0+12*s),(x+signe*3*s,y0+17*s),(x+signe*3*s,y1-17*s),(x,y1-12*s)]
+                pygame.draw.lines(self._lum,froid,False,ligne,max(1,int(s*2)))
+                pygame.draw.aaline(self._lum,net,ligne[1],ligne[2])
+                pygame.draw.line(surf,net,pt(76,-2),pt(bout-18,-2))
+            energie=max(.04,min(1.,max(self._voix,self._micro)))
+            for i in range(-10,11):
+                x=xc+i*4*s
+                h=1.5+(.7+energie*3.3)*(.5+.5*math.cos(4*t+i*.93))
+                pygame.draw.line(self._lum,net,(x,rail+sens*(5-h)*s),(x,rail+sens*(5+h)*s),max(1,int(2*s)))
+            if n==0:
+                # Diodes de projection sous les indicateurs.
+                for signe in (-1,1):
+                    for j in range(6):
+                        x=xc+signe*(94+5*j)*s
+                        h=(1.8+1.6*math.sin(3*t+j*.51))*s
+                        pygame.draw.line(self._lum,teinte(.75*eclat),(x,rail-5*s),(x,rail-5*s-h),max(1,int(s*2)))
+            # Guidage optique : un faisceau rejoint chacune des extrémités du verre.
+            for signe in (-1,1):
+                pied=xc+signe*.36*(x1-x0)
+                angle=pied-signe*14*s
+                pygame.draw.aalines(self._lum,froid,False,[(pied,rail+sens*s*4),(angle,rail+sens*14*s),
+                    (xc+signe*77*s,rail+sens*14*s),(xc+signe*68*s,rail+sens*9*s)])
+                for i in range(3):
+                    x=angle-signe*(5+6*i)*s
+                    pygame.draw.aaline(self._lum,net,(x,rail+sens*12*s),(x-signe*4*s,rail+sens*8*s))
+            # Reflet spéculaire mobile sur le rail seul.
+            x=xc+math.sin(t*1.1+n)*.33*(x1-x0)
+            self._lueur_holo(self._lum,x,rail,26*s,3*s,teinte(.87*eclat,blanc))
 
     def _holo_fixe_dessiner(self, cam, Y, zc, Rp, Rext, c0, demi_l, demi_h, taille):
         """La partie fixe de la plateforme, en gris (sa couleur est donnée à chaque image) : lueur, grille circulaire,
@@ -1795,64 +2018,48 @@ class Affichage:
                            teinte(0.55 * f))
         self._poser_sprite(calque, "doux", lambda u: (1 - u) ** 2, ox, oy + 0.72 * R, 0.62 * R, 0.17 * R,
                            teinte(0.45 * f))
-        # 1 bis) grande sphère de verre en fils très fins, sur tout le disque : les lignes se courbent vers le bord
-        cam_g = _Cam(ox, oy, 3.0 * R, 0.4 - gy / R * 0.5, gx / R * 0.6)
-        rg = 0.9 * R
-        tour_g = t * 0.12
-        def morceaux(pts, rayon, base_v, plage_v, arriere_v=None):
-            """Trace une courbe par morceaux de même luminosité (face avant ; face arrière si arriere_v)."""
-            courant, niveau = [], None
-            for q in pts:
-                devant = q[2] < 0
-                if devant:
-                    nv = int(min(1.0, -q[2] / rayon) * 3)
-                    v = base_v + plage_v * nv / 3
-                elif arriere_v is not None:
-                    nv, v = -1, arriere_v
-                else:
-                    nv, v = None, None
-                if nv != niveau and courant:
-                    courant.append(q[:2])
-                    if niveau is not None and len(courant) >= 2:
-                        pygame.draw.aalines(calque, teinte(vcourant * f), False, courant)
-                    courant = []
-                if nv is not None:
-                    courant.append(q[:2])
-                niveau, vcourant = nv, v
-            if niveau is not None and len(courant) >= 2:
-                pygame.draw.aalines(calque, teinte(vcourant * f), False, courant)
+        # 1 bis) Modulation de la grille du noyau en fonction de la profondeur
 
-        for m in range(10):
-            a0 = tour_g + m * math.pi / 10
-            ca, sa = math.cos(a0), math.sin(a0)
-            morceaux([cam_g.p(rg * math.sin(2 * math.pi * i / 36) * ca, rg * math.cos(2 * math.pi * i / 36),
-                              rg * math.sin(2 * math.pi * i / 36) * sa) for i in range(37)], rg, 0.05, 0.16)
-        for j in range(1, 7):
-            h = rg * math.cos(math.pi * j / 7)
-            rr = rg * math.sin(math.pi * j / 7)
-            morceaux([cam_g.p(rr * math.cos(2 * math.pi * i / 40 + tour_g), h, rr * math.sin(2 * math.pi * i / 40 + tour_g))
-                      for i in range(41)], rg, 0.05, 0.16)
-        # 2) sphère en fils de lumière, en 3D, qui tourne autour du cœur (l'arrière plus faible que l'avant)
-        rs = 0.36 * R
-        cam = _Cam(ox + gx * 0.6, oy + gy * 0.6, 3.2 * R, 0.35 - gy / R * 0.9, gx / R * 1.1)
-        tour = t * 0.45
-        for m in range(8):                                   # méridiens
-            a0 = tour + m * math.pi / 8
-            ca, sa = math.cos(a0), math.sin(a0)
-            morceaux([cam.p(rs * math.sin(2 * math.pi * i / 32) * ca, rs * math.cos(2 * math.pi * i / 32),
-                            rs * math.sin(2 * math.pi * i / 32) * sa) for i in range(33)], rs, 0.3, 0.15, 0.14)
-        for j in range(1, 6):                                # parallèles
-            h = rs * math.cos(math.pi * j / 6)
-            rr = rs * math.sin(math.pi * j / 6)
-            pts = [cam.p(rr * math.cos(2 * math.pi * i / 32 + tour), h, rr * math.sin(2 * math.pi * i / 32 + tour))
-                   for i in range(33)]
-            morceaux(pts, rs, 0.36, 0.0, 0.12)
-            for i in range(j % 8, 32, 8):                    # nœuds qui brillent
-                if pts[i][2] < 0:
-                    self._poser_sprite(calque, "doux", lambda u: (1 - u) ** 2, pts[i][0], pts[i][1], 4 * s, 4 * s,
-                                       teinte(0.8 * f, blanc))
+        # Balayage sur la sphère, couleur et rayon selon la perspective.
+        hauteur=math.sin(t*1.62)*.78
+        rr=R*math.sqrt(.79-hauteur*hauteur)
+        pygame.draw.ellipse(calque,teinte(.69*f),(ox-rr,oy+hauteur*R-.15*rr,2*rr,.3*rr),max(1,int(s)))
+        # Faisceau de projection et niveaux de coupe du globe.
+        for j in range(1,8):
+            h = (j/8.-.5)*1.6
+            rayon = R*math.sqrt(.78-h*h)
+            pygame.draw.ellipse(calque,teinte(.14*f),
+                                (ox-rayon,oy+h*R-.14*rayon,2*rayon,.28*rayon),1)
+        # Turbine volumétrique. Couronnes, bobines biseautées et iris sont dans le même repère.
+        cam = _Cam(ox+gx*.72, oy+gy*.72+R*.025*math.sin(1.7*t), 3.2*R,
+                   .25+.24*math.sin(t*.85)-gy/R, gx/R+.38*math.sin(.73*t))
+        etain = teinte(.86*f,blanc)
+        palette = getattr(self.src,"COULEURS_VEILLE",())
+        accent = _rgb(palette[1]) if self.src.etat_actuel=="veille" and len(palette)>1 else blanc
+        def vertex(a,r,z):
+            return cam.p(R*r*math.cos(a),R*r*math.sin(a),z*R)[:2]
+        for j in range(12):
+            a=t*.22+j*math.pi/6
+            b=a+.408
+            facade = [vertex(a,.38,-.16),vertex(b,.38,-.16),vertex(b,.56,-.16),vertex(a,.56,-.16)]
+            flanc = [vertex(a,.56,.05),vertex(b,.56,.05)]
+            pygame.draw.polygon(calque,teinte(.32*f),[facade[3],facade[2]]+flanc[::-1])
+            pygame.draw.polygon(calque,teinte((.42+.2*math.cos(a))*f),facade)
+            pygame.draw.aalines(calque,etain,True,facade)
+            for i in (1,2,3):
+                u=a+.098*i
+                aa(calque,teinte(.86*f,accent),vertex(u,.415,-.16),vertex(u,.524,-.16))
+        for r,z,v in ((.6,-.12,.87),(.58,.04,.5),(.34,-.16,.83),(.25,-.2,1.)):
+            pygame.draw.aalines(calque,teinte(v*f,blanc),True,[vertex(j*math.pi/20,r,z) for j in range(40)])
+        for k in range(3):
+            a=-t*.39+2*math.pi*k/3
+            pts=[vertex(a+.12*j,.7,-.02) for j in range(13)]
+            pygame.draw.lines(calque,teinte(.38*f,accent),False,pts,max(2,int(3*s)))
+            pygame.draw.aalines(calque,teinte(.96*f,accent),False,pts)
+        centre=cam.p(0,0,-.22)
+        self._poser_sprite(calque,"doux",lambda u:(1-u)**2,centre[0],centre[1],R*.31,R*.31,teinte(f,blanc))
         # 3) anneau incliné autour du cœur, avec son satellite
-        ra, incl = 0.5 * R, 1.15 + 0.1 * math.sin(t * 0.5)
+        ra, incl = 0.54 * R, .81 + 0.1 * math.sin(t * 0.5)
         ci, si = math.cos(incl), math.sin(incl)
         pts = []
         for i in range(49):
@@ -1910,7 +2117,7 @@ class Affichage:
             lx, ly, lz = lx / ln, ly / ln, lz / ln
             diffus = np.clip(nx * lx + ny * ly + nz * lz, 0.0, 1.0)
             bord = np.clip(rn2, 0, 1) ** 2.5                      # le verre s'assombrit franchement vers son bord
-            v = 255 * (0.50 + 0.50 * diffus) * (1 - 0.30 * bord)
+            v = 255 * (0.47 + 0.53 * diffus) * (1 - 0.37 * bord)
             v = np.where(dedans, np.clip(v, 70, 255), 255).astype(np.uint8)
             ombre = self._holo_ombre = pygame.surfarray.make_surface(np.repeat(v[:, :, None], 3, axis=2))
             # la lumière du globe (ajoutée) : reflet spéculaire net, croissant de reflet en haut à gauche,
@@ -1921,7 +2128,18 @@ class Affichage:
             rn = np.sqrt(rn2)
             croissant = np.clip(1 - np.abs(rn - 0.86) / 0.06, 0, 1) * np.clip(-(nx * 0.6 + ny * 0.8) - 0.15, 0, 1)
             contre = np.clip(1 - np.abs(rn - 0.95) / 0.04, 0, 1) * np.clip((nx * 0.6 + ny * 0.8) - 0.2, 0, 1)
-            lum = 255 * np.clip(0.45 * croissant ** 1.5 + 0.40 * contre, 0, 1)      # (sans reflet brillant, 30/11/2026)
+            # Optique gravée dans le calque existant, une seule fois par taille.
+            angle = np.arctan2(ny, nx)
+            bord_fin = np.clip(1-np.abs(rn-.931)*150,0,1)
+            graduations = (np.cos(96*angle)>.65) & (rn>.875) & (rn<.91)
+            facettes = (np.cos(12*angle)>.15) & (rn>.949) & (rn<.966)
+            iris = np.clip(1-np.abs(rn-.359)*80,0,1) * (.5+.5*np.cos(8*angle))
+            reflets = .68*croissant**1.5 + .55*contre + .22*spec
+            # Fines caustiques du verre et contre-jour. Réutiliser les deux calques existants.
+            reflets += .18*np.clip(1-np.abs(rn-.786)*24,0,1)*np.maximum(0,-ny)
+            reflets += .23*np.clip(1-np.abs(rn-.818)*130,0,1)
+            reflets += .19*np.clip(1-np.abs(rn-.60)*64,0,1)*np.maximum(0,ny)
+            lum = 255*np.clip(reflets+.78*bord_fin+.45*graduations+.54*facettes+.72*iris,0,1)
             lum = np.where(dedans, lum, 0).astype(np.uint8)
             self._holo_globe_gris = pygame.surfarray.make_surface(np.repeat(lum[:, :, None], 3, axis=2))
             self._holo_globe_tampon = pygame.Surface(zone.size)
@@ -1947,8 +2165,10 @@ class Affichage:
         aa, aas, lines = pygame.draw.aaline, pygame.draw.aalines, pygame.draw.lines
         epais = max(2, int(3 * s))
         gx, gy = getattr(self, "_regard", (0.0, 0.0))
-        cam = _Cam(cx, cy, 2.6 * Rext, 0.5 - gy / Rext * 0.8, gx / Rext * 1.2)
+        cam = _Cam(cx, cy, 7.0 * Rext, 0.24 - gy / Rext * 0.42, gx / Rext * 1.2)
         pal = [_rgb(c) for c in (getattr(self.src, "COULEURS_VEILLE", None) or ())] or [blanc]
+        if self.src.etat_actuel != "veille":
+            pal = [teinte(1.),teinte(.9,blanc)]
         f = force * eclat
         doux = getattr(self, "_holo_doux", False)
         parle = min(1.0, getattr(self, "_voix", 0.0) + getattr(self, "_micro", 0.0) + getattr(self, "_musique", 0.0))
@@ -1959,8 +2179,8 @@ class Affichage:
                 aas(surf, couleur, ferme, points)
 
         if couche == "arriere":
-            Y, zc = 1.02 * Rext, 0.0                         # plan de la plateforme, sous le réacteur
-            Rp = 1.3 * Rext                                   # rayon de la plateforme
+            Y, zc = 1.04 * Rext, 0.0                         # plan de la plateforme, sous le réacteur
+            Rp = 1.16 * Rext                                   # rayon de la plateforme
 
             def cercle_plat(r, n=64, debut=0.0, arc=2 * math.pi):
                 return [cam.p(r * math.cos(debut + arc * i / n), Y, zc + r * math.sin(debut + arc * i / n))[:2]
@@ -1986,13 +2206,39 @@ class Affichage:
             tampon.fill(couleur, special_flags=pygame.BLEND_MULT)
             surf.blit(tampon, (0, 0), special_flags=pygame.BLEND_ADD)
             self._lueur_holo(surf, c0[0], c0[1], demi_l * 0.55, demi_h * 0.55, teinte(0.7 * f, blanc))
+            for i in (-2,-1,0,1,2):
+                start=(c0[0]+i*.08*Rext,c0[1])
+                end=(cx+i*.27*Rext,cy+.28*Rext)
+                lines(surf,teinte(.12*f),False,[start,end],max(1,int(5*s)))
+                aa(surf,teinte(.57*f),start,end)
+            # Tuiles lumineuses disposées en perspective sur la couronne du socle.
+            for j in range(24):
+                a=t*.17+j*math.pi/12
+                if math.sin(a)>0:
+                    continue
+                pts=[cam.p(Rext*r*math.cos(th),Y,zc+Rext*r*math.sin(th))[:2]
+                     for r,th in ((1.12,a),(1.24,a),(1.24,a+.19),(1.12,a+.19))]
+                pygame.draw.polygon(surf,teinte(f*(.82 if j%4==0 else .35)),pts)
+            # Colonnes de lumière montant du socle, parallaxées avec le regard.
+            for signe in (-1,1):
+                for i in range(6):
+                    x=c0[0]+signe*(.76+.05*i)*Rext
+                    hauteur=(.16+.1*math.sin(2*t+i*.78)+.24*parle)*Rext
+                    y=c0[1]+demi_h*(.72-i*.05)
+                    aa(surf,teinte(.48*f),(x,y),(x,y-hauteur))
+                    pygame.draw.circle(surf,teinte(.86*f,blanc),(x,y-hauteur),max(1,int(s)))
+            # Trois étages de projection avec un bord avant plus lumineux.
+            for i, rayon in enumerate((.76,.92,1.04)):
+                x,y=c0[0],c0[1]+(3-i)*s*2
+                a,b=demi_l*rayon,demi_h*rayon
+                pygame.draw.arc(surf,teinte((.32+i*.22)*f),(x-a,y-b,2*a,2*b),math.pi,2*math.pi,max(1,int(s)))
             # anneaux segmentés qui tournent en sens contraires (couleurs du thème)
             for n, (r, v, arcs) in enumerate(((1.1, 0.35, ((0.0, 1.4), (2.1, 0.6), (3.6, 1.9))),
                                               (0.86, -0.55, ((0.4, 2.2), (3.3, 2.4))),
                                               (0.55, 0.9, ((0.0, 0.8), (1.6, 0.8), (3.2, 0.8), (4.8, 0.8))))):
                 coul = pal[n % len(pal)] if n != 1 else None
                 for debut_a, longueur in arcs:
-                    trait(cercle_plat(r * Rext, 24, debut_a + t * v, longueur), teinte(0.3 * f, coul), teinte(f, coul))
+                    trait(cercle_plat(r * Rext, 16, debut_a + t * v, longueur), teinte(0.3 * f, coul), teinte(f, coul))
             # ondes qui partent du centre (plus vives et plus rapides quand Jarvis parle ou écoute)
             periode = 2.6 - 1.4 * parle
             for k in range(2):
@@ -2022,64 +2268,69 @@ class Affichage:
                 if q[3] > 0.85:
                     self._lueur_holo(surf, a[0], a[1], 7 * s, 7 * s, teinte(0.6 * v, blanc))
 
-        # deux anneaux qui gravitent autour du réacteur : la moitié de derrière avant lui, celle de devant après
-        for n, (r, incl, v) in enumerate(((1.12, 1.25, 0.22), (1.22, 1.38, -0.16))):
-            ax = incl + 0.12 * math.sin(t * 0.3 + n)
-            ay = t * v + n * 1.7
-            ca, sa, cb, sb = math.cos(ax), math.sin(ax), math.cos(ay), math.sin(ay)
-            pts = []
-            for i in range(65):
-                th = 2 * math.pi * i / 64
-                x, y = r * Rext * math.cos(th), r * Rext * math.sin(th)
-                y, z = y * ca, y * sa
-                x, z = x * cb + z * sb, -x * sb + z * cb
-                pts.append(cam.p(x, y, z))
-            coul = pal[(n + 1) % len(pal)] if n else None
-            v2 = (0.45 if couche == "arriere" else 1.0) * f
-            lueur, net = teinte(0.25 * v2, coul), teinte(v2, coul)
-            if couche == "avant" and getattr(self, "_holo_doux", False):
-                rayon_disque = 0.8 * Rext
-                courant, genre_c = [], None              # morceaux : 0 = sur le réacteur (net), 1 = autour (lumière)
-                for i in range(65):
-                    genre = None
-                    if i < 64:
-                        a, b = pts[i], pts[i + 1]
-                        if a[2] <= 0 and b[2] <= 0 and not (n == 1 and (i // 2) % 2):
-                            genre = 0 if math.hypot(a[0] - cx, a[1] - cy) < rayon_disque else 1
-                    if genre != genre_c and courant:
-                        courant.append(pts[i][:2])
-                        if genre_c == 0:
-                            pygame.draw.aalines(surf, net, False, courant)
-                        else:
-                            pygame.draw.lines(self._lum, lueur, False, courant, epais)
-                            pygame.draw.aalines(self._lum, net, False, courant)
-                        courant = []
-                    if genre is not None and not courant:
-                        courant.append(pts[i][:2])
-                    elif genre is not None:
-                        courant.append(pts[i][:2])
-                    genre_c = genre
-                sat = pts[int((t * (8 + 4 * n)) % 64)]
-                if sat[2] <= 0:
-                    cible = surf if math.hypot(sat[0] - cx, sat[1] - cy) < rayon_disque else self._lum
-                    pygame.draw.circle(cible, teinte(0.35 * v2, coul), sat[:2], 6 * s * sat[3])
-                    pygame.draw.circle(cible, teinte(v2, blanc), sat[:2], 2.6 * s * sat[3])
-                continue
-            morceau = []
-            for i in range(65):                                     # morceaux continus du bon côté (et tirets pour le 2e)
-                garde = (pts[i][2] > 0) == (couche == "arriere") and not (n == 1 and (i // 2) % 2)
-                if garde:
-                    morceau.append(pts[i][:2])
-                else:
-                    if len(morceau) >= 2:
-                        morceau.append(pts[i][:2])
-                        trait(morceau, lueur, net)
-                    morceau = []
-            trait(morceau, lueur, net)
-            sat = pts[int((t * (8 + 4 * n)) % 64)]                  # un satellite lumineux sur chaque anneau
-            if (couche == "arriere") == (sat[2] > 0):
-                self._cercle(surf, teinte(0.35 * v2, coul), sat[:2], 6 * s * sat[3])
-                self._cercle(surf, teinte(v2, blanc), sat[:2], 2.6 * s * sat[3])
+        if couche == "avant" and doux and self._forme>.9:
+            # Deux lignes de mire latérales avec une impulsion qui remonte vers les cadrans.
+            for signe in (-1,1):
+                x=cx+signe*(self.w/2-23*s)
+                y=cy+Rext*.25
+                dx=-signe*12*s
+                aa(surf,teinte(.58*f),(x,y-.45*Rext),(x,y+.32*Rext))
+                aa(surf,teinte(.62*f),(x,y+.32*Rext),(x+dx,y+.32*Rext+12*s))
+                for i in range(9):
+                    v=.5+.5*math.cos(t*3+i*.68)
+                    yy=y+(.27-i*.075)*Rext
+                    aa(surf,teinte((.38+.58*v)*f,blanc),(x+dx*.22,yy),(x+dx*(.4+v*.45),yy))
+                pygame.draw.circle(surf,teinte(.94*f,blanc),(x,y-.45*Rext),max(1,2*s))
+        # Repères de télémétrie latéraux, sur le plan de la projection.
+        if couche=="avant" and doux and self._forme>.9 and Rext>85*s:
+            for sign in (-1,1):
+                x=cx+sign*(self.w/2-49*s)
+                y=cy+Rext*.78
+                val=max(0.,min(1.,self._voix if sign==1 else self._micro))
+                cl=pal[1%len(pal)]
+                pts=[(x-sign*u*s,y+v*s) for u,v in ((-13,-15),(15,-15),(23,-7),(23,19),(-13,19))]
+                pygame.draw.aalines(surf,teinte(.68*f,cl),True,pts)
+                for j in range(5):
+                    xx=x+sign*(8-j*6)*s
+                    aa(surf,teinte((.32+val*.6)*f,cl),(xx,y+13*s),(xx,y+(9-j*1.6-val*4)*s))
+                texte=self._texte(self._police_hud(10*s),"MIC" if sign<0 else "VOX",teinte(.95*f,blanc))
+                surf.blit(texte,texte.get_rect(center=(x-sign*4*s,y-7*s)))
+                pygame.draw.aalines(surf,teinte(.56*f,cl),False,[(x-sign*23*s,y),(x-sign*33*s,y),
+                        (x-sign*54*s,y-21*s),(x-sign*72*s,y-21*s)])
+        # Gyroscope. Deux couronnes en vraie perspective, flanc extrudé et arêtes lumineuses.
+        avant = couche == "avant"
+        for n in range(2):
+            angle = (.48 if n else -.48) + .29*math.sin(t*.69+n*3)
+            ca,sa=math.cos(angle),math.sin(angle)
+            incl=.32+.22*math.sin(t*.94+n*2)
+            ci,si=math.cos(incl),math.sin(incl)
+            rayon=Rext*(1.17 if n else 1.26)
+            debut=t*(-.44 if n else .53)
+            couleur=pal[n%len(pal)] if n else None
+            for piece in range(12):
+                a=debut+piece*math.pi/6
+                if (math.sin(a+.23)<0)!=avant:
+                    continue
+                haut,bas=[],[]
+                for j in range(6):
+                    u=a+.091*j
+                    x,z=math.cos(u)*rayon,math.sin(u)*rayon
+                    prof=1/(1+z*ci/(Rext*5))
+                    for pts,y in ((haut,-z*si),(bas,-z*si+(3 if n else 7)*s)):
+                        pts.append((cx+(x*ca-y*sa)*prof,cy+(x*sa+y*ca)*prof))
+                v=f*(.96 if avant else .36)*(.52+.48*abs(math.sin(a)))
+                cible=surf
+                if avant and doux:
+                    cible=self.ecran
+                if not n:
+                    pygame.draw.polygon(cible,teinte(.32*v,couleur),haut+bas[::-1])
+                    aas(cible,teinte(.71*v,couleur),False,bas)
+                    aa(cible,teinte(v,blanc),haut[0],bas[0])
+                lines(cible,teinte(.55*v,couleur),False,haut,max(1,int(s*(2 if n else 3))))
+                aas(cible,teinte(v,blanc if piece%3==0 else couleur),False,haut)
+                if piece%4==0:
+                    pygame.draw.circle(cible,teinte(.42*v,couleur),haut[2],max(2,4*s))
+                    self._cercle(cible,teinte(v,blanc),haut[2],max(1,2*s))
 
     def _badge_micro(self, surf, teinte, blanc, x, y, r):
         """Micro coupé : une petite pastille avec un micro barré, posée sur le bord du réacteur.
@@ -2211,8 +2462,12 @@ class Affichage:
 
     def _prochain_rappel(self):
         """Le prochain minuteur ou rappel, relu une fois par seconde."""
-        maintenant = time.time()
-        if maintenant - self._rappel_lu > 1:
+        import jarvis_extras, jarvis_profils
+        ident = jarvis_profils.actif()
+        cle = (jarvis_extras.invite(), ident, jarvis_profils.auteur_memoire(ident))
+        maintenant = time.monotonic()
+        if cle != getattr(self, "_rappel_profil", None) or maintenant - self._rappel_lu > 1:
+            self._rappel_profil = cle
             self._rappel_lu = maintenant
             try:
                 self._rappel = jarvis_claude.jarvis_commandes.prochain_rappel()
@@ -2332,6 +2587,42 @@ class Affichage:
             return
         s = self.s
         fond = self.fond
+        if self._holo_actif():
+            # Verre bleu nuit biseauté et rainure lumineuse, sans surfaces supplémentaires.
+            d=max(1,int(s))
+            for i in range(8):
+                haut=y0+(y1-y0)*i/8
+                bas=y0+(y1-y0)*(i+1)/8
+                couleur=_melange_ent((4,12,25),self.couleur,(.13-.012*i)*eclat)
+                pygame.draw.polygon(surf,couleur,[(x0+max(0,k-haut+y0),haut),
+                    (x1-max(0,k+haut-y1),haut),(x1-max(0,k+bas-y1),bas),(x0+max(0,k-bas+y0),bas)])
+            # Capsules latérales, sous le premier plan de lecture.
+            for xx,dx in ((x0,1),(x1,-1)):
+                ym=(y1+y0)/2
+                points=[(xx+u*s*dx,ym+v*s) for u,v in ((1,-16),(7,-11),(7,11),(1,16))]
+                pygame.draw.polygon(surf,_melange_ent(fond,self.couleur,.5*eclat),points)
+                pygame.draw.aalines(surf,blanc,False,points)
+                for k0 in (-1,0,1):
+                    pygame.draw.line(surf,self.fond,(xx+dx*2*s,ym+k0*5*s),(xx+dx*5*s,ym+k0*5*s),max(1,int(s*2)))
+            # Tresses d'alimentation sur la lèvre du verre.
+            for j in range(13):
+                x=(x0+x1)/2+(j-6)*6*s
+                pygame.draw.line(surf,_melange_ent(fond,blanc,.64*eclat),(x,y0+2*s),(x+2*s,y0+4*s),max(1,int(2*s)))
+            # Des chanfreins à trois tons matérialisent l'épaisseur des plaques.
+            face=_melange_ent(fond,self.couleur,.46*eclat)
+            edge=_melange_ent(fond,blanc,.86*eclat)
+            for x,y,dx,dy in ((x0,y0,1,1),(x1,y1,-1,-1)):
+                def coin(u,v):
+                    return (x+dx*u*s,y+dy*v*s)
+                pygame.draw.polygon(surf,face,[coin(0,10),coin(10,0),coin(78,0),coin(71,4),coin(13,4),coin(4,13),coin(4,32),coin(0,37)])
+                pygame.draw.aalines(surf,edge,False,[coin(2,31),coin(2,11),coin(11,2),coin(67,2)])
+                for i in range(3):
+                    a=81+i*7
+                    pygame.draw.aaline(surf,edge,coin(a,1),coin(a-4,4))
+            for xa,ya,xb,yb in ((x0+k,y0+2*d,x1-2*d,y0+2*d),(x0+2*d,y0+k,x0+2*d,y1-2*d)):
+                pygame.draw.aaline(surf,_melange_ent(fond,blanc,.27*eclat),(xa,ya),(xb,yb))
+            pygame.draw.line(surf,(2,7,16),(x0+d,y1-2*d),(x1-k,y1-2*d),d)
+            return
         if degrade:
             haut = y1 - y0
             bande = max(2.0, 7 * s)
@@ -2525,6 +2816,13 @@ class Affichage:
                 if plein >= 2:
                     pygame.draw.rect(surf, couleur, (xa, ya, plein, haut), border_radius=rayon)
                     pygame.draw.circle(surf, _melange_ent(couleur, (255, 255, 255), 0.6), (xa + plein - rayon, ya + haut / 2), rayon)
+                if self._holo_actif():
+                    for j in range(1,10):
+                        x=xa+large*j/10
+                        pygame.draw.line(surf,(8,20,33),(x,ya),(x,ya+haut-1))
+                    if i:
+                        x=xc-colonne/2
+                        pygame.draw.line(surf,teinte(.23),(x,yb+30*s),(x,yb+56*s))
                 # ... et dessous, la courbe des dernières minutes
                 histo = self._historique.setdefault(nom, [])
                 if garder:
@@ -2637,7 +2935,7 @@ class Affichage:
         pygame.draw.polygon(surf, self.fond, contour)
         # Un léger dégradé, plus clair en haut, aux couleurs du moment (une ligne sur deux suffit, l'œil lisse le reste)
         haut_fenetre = y1 - y0
-        for yy in range(int(y0) + 1, int(y1), 2):
+        for yy in (() if self._holo_actif() and RELIEF else range(int(y0) + 1, int(y1), 2)):
             p = (yy - y0) / haut_fenetre
             xg = x0 + max(0.0, k - (yy - y0)) + 1
             xd = x1 - max(0.0, (yy - y0) - (haut_fenetre - k)) - 1
@@ -2708,6 +3006,8 @@ class Affichage:
                                (-ecart, -ecart), (ecart, -ecart), (-ecart, ecart), (ecart, ecart)):
                     surf.blit(halo, zone_halo.move(dx, dy))
                 couleur = teinte(0.55 + 0.45 * niveau, blanc)
+            if self._holo_actif() and not scintille and (src.texte_actuel or ecrit):
+                couleur = _melange_ent(couleur, (233,249,255), .67)
             image = self._texte(self.police_discussion, ligne, couleur)
             surf.blit(image, image.get_rect(center=(cx, y)))
             plus_large = max(plus_large, image.get_width())

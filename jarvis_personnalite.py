@@ -15,6 +15,7 @@ Les réglages restent sur ce PC, dans personnalite.json (jamais publié).
 
 import json
 import re
+import unicodedata
 import threading
 
 import jarvis_config
@@ -31,10 +32,30 @@ _LONG = re.compile(r"\b(?:r[ée]ponds?(?:-moi)?|r[ée]ponses?|explique(?:-moi)?|
 _PLUS_HUMOUR = re.compile(r"\b(?:plus d'humour|sois (?:plus )?(?:dr[ôo]le|marrant|rigolo)|fais(?:-moi)? (?:plus )?rire|"
                           r"mets (?:plus )?d'humour|avec (?:plus )?d'humour)\b")
 _MOINS_HUMOUR = re.compile(r"\b(?:moins d'humour|sans humour|pas d'humour|arr[êe]te (?:les blagues|l'humour|de blaguer)|"
-                           r"sois (?:plus )?s[ée]rieux(?:se)?)\b")
+                           r"sois (?:plus )?s[ée]rieux(?:se)?|"
+                           # 2.17 (objectif 15) : « sois moins sarcastique », « arrête l'ironie »
+                           r"sois moins (?:sarcastique|ironique|moqueur|moqueuse|piquant|insolent|impertinent|taquin)|"
+                           r"arr[êe]te (?:le sarcasme|l'ironie|d'[êe]tre (?:sarcastique|ironique|moqueur|insolent)))")
+# 2.17 (objectif 15) : le style (majordome ou naturel), jusqu'ici seulement dans les Réglages
+_STYLE_NATUREL = re.compile(r"\b(?:arr[êe]te (?:d'[êe]tre|de faire|de jouer) (?:un |le |mon )?majordome|"
+                            r"(?:passe|mets[- ]toi|repasse) (?:en |au )?(?:style|mode|ton) naturel|"
+                            r"(?:prends|adopte) (?:le|un) (?:style|ton) naturel|sois (?:plus )?naturel)\b")
+_STYLE_MAJORDOME = re.compile(r"\b(?:redeviens (?:un |le |mon )?majordome|sois (?:de nouveau |à nouveau )?(?:un |le |mon )?majordome|"
+                              r"(?:passe|mets[- ]toi|repasse) (?:en |au )?(?:style|mode|ton) majordome|"
+                              r"(?:reprends|joue) (?:ton r[ôo]le de |le )majordome)\b")
+_CHANGER = re.compile(r"\b(?:change (?:ta|de|ta propre) personnalit[ée]|une autre personnalit[ée]|"
+                      r"change (?:ton|de) caract[èe]re|change (?:ton|de) style|"
+                      # 2.17 (objectif 15) : « quels styles tu connais », « quelles façons de parler tu as »
+                      r"quels? (?:sont (?:tes|les) )?styles?(?: (?:tu connais|connais[- ]tu|tu as|as[- ]tu|tu sais faire|tu proposes|"
+                      r"tu peux prendre|sont disponibles?|disponibles?))?$|"
+                      r"quelles? (?:sont (?:tes|les) )?(?:personnalit[ée]s|fa[çc]ons de parler)(?: (?:tu connais|tu as|as[- ]tu|tu proposes|"
+                      r"sont disponibles?|disponibles?))?$)")
 _VOUS = re.compile(r"\b(?:vouvoie[- ]moi|tu peux me vouvoyer|vouvoyez[- ]moi)\b")
 _TU = re.compile(r"\b(?:tutoie[- ]moi|tu peux me tutoyer|tutoyez[- ]moi|on peut se tutoyer)\b")
-_ETAT = re.compile(r"\b(?:comment tu me parles|quel est ton style|ton style avec moi|comment tu me r[ée]ponds)\b")
+_ETAT = re.compile(r"\b(?:comment tu me parles|quel est ton style|ton style avec moi|comment tu me r[ée]ponds|"
+                   # 2.17 (objectif 15)
+                   r"quelle est ta personnalit[ée]|c'est quoi ta personnalit[ée]|d[ée]cris ta personnalit[ée]|"
+                   r"quel est ton caract[èe]re)\b")
 _SANS_HUMOUR = re.compile(r"\b(?:sans humour|pas d'humour|arr[êe]te (?:les blagues|l'humour|de blaguer)|"
                           r"sois (?:plus )?s[ée]rieux(?:se)?|humour (?:z[ée]ro|sobre|coup[ée]))\b")
 _NIVEAU_DISCRET = re.compile(r"\bhumour (?:tr[èe]s )?discret\b")
@@ -56,7 +77,7 @@ def _stop_titre(tm, actuel):
     """Vrai si la phrase demande d'arrêter le titre (« Monsieur » ou celui choisi), sous toutes ses formes vues ou
     imaginées : « arrête de m'appeler monsieur », « ne m'appelle pas monsieur », « tu dis trop monsieur »,
     « plus de monsieur », « je ne suis pas un monsieur », « pourquoi tu continues à m'appeler monsieur »…"""
-    t = r"(?:" + _TITRES + (r"|" + re.escape(actuel.lower()) if actuel else "") + r"|comme [çc]a)"
+    t = r"(?:" + _TITRES + (r"|" + re.escape(actuel.lower()) if actuel else "") + r"|comme [çc]a|mon (?:nom|pr[ée]nom))"
     return bool(re.search(
         r"\b(?:arr[eê]te[sz]?|arr[eê]ter|cesse[sz]?|stop)\b.{0,25}\b(?:m'appeler|m'appelles?|dire|me dire|r[ée]p[ée]ter|"
         r"avec (?:les|tes|vos|ces|tous? (?:les|tes|ces)))\b.{0,20}\b" + t + r"\b"
@@ -97,7 +118,7 @@ def commande_titre(t):
     """Jarvis 2 : tout ce qui touche au titre (« Monsieur »), tôt dans la cascade. None si la phrase n'en parle pas."""
     import jarvis_caractere
     tm = re.sub(r"^\W*(?:jarvis\W+)?", "", str(t or "").replace("’", "'").lower()).strip(" .!?,")
-    if not tm or len(tm.split()) > 30 or not re.search(r"m'appel|monsieur|madame|sir|titre|femme|fille|dame|pr[ée]nom|"
+    if not tm or len(tm.split()) > 30 or not re.search(r"m'appel|mon nom|monsieur|madame|sir|titre|femme|fille|dame|pr[ée]nom|"
                                                        r"comme [çc]a|chef|patron|boss|ma[iî]tre", tm):
         return None
     actuel = jarvis_caractere.titre()
@@ -227,7 +248,10 @@ def _etat():
         if jarvis_caractere.actif():
             niv = jarvis_caractere.NIVEAUX[jarvis_caractere.niveau()]
             ti = jarvis_caractere.titre()
-            return (f"Je suis votre majordome, avec un humour {niv}, et "
+            if jarvis_caractere.personnage() == "denise":     # 2.17 : Denise se présente avec son propre ton
+                niv = ("absent", "très discret", "tendre", "taquin")[jarvis_caractere.niveau()]
+            return (("Je vous parle avec chaleur" if jarvis_caractere.personnage() == "denise" else "Je suis votre majordome")
+                    + f", avec un humour {niv}, et "
                     + (f"je vous appelle « {ti} »." if ti else "je ne vous donne aucun titre.")
                     + (" " + "Avec vous, j'utilise " + ", ".join(morceaux) + "." if morceaux else "")
                     + " Vous pouvez me demander plus ou moins d'humour, ou de vous appeler autrement.")
@@ -241,6 +265,11 @@ def _etat():
 
 def commande(t):
     t = re.sub(r"^\W*(?:jarvis\W+)?", "", t.replace("’", "'")).strip(" .!?")
+    if any(mot in t for mot in ("motiv", "encourag")):
+        import jarvis_caractere
+        soutien = jarvis_caractere.encouragement(t)
+        if soutien:
+            return soutien
     if _ETAT.search(t):
         return _etat()
     tm = t.lower()
@@ -270,13 +299,24 @@ def commande(t):
     if _NORMAL.search(t):
         _regler(longueur=None, humour=None, vous=None, niveau=None, titre=None)
         return "D'accord, je reprends mon style habituel."
+    # 2.17 (objectif 15) : changer de style à la voix (avant : seulement dans les Réglages)
+    if _STYLE_NATUREL.search(tm):
+        _regler(style="naturel")
+        return "D'accord, je te parle de façon naturelle, sans jouer le majordome."
+    if _STYLE_MAJORDOME.search(tm):
+        _regler(style="majordome")
+        return "Très bien. Je reprends mon rôle de majordome."
+    if _CHANGER.search(tm):
+        return ("Je peux être un majordome ou parler de façon naturelle, avec plus ou moins d'humour, et changer de "
+                "voix : Henri ou Denise. Dis par exemple : passe en style naturel, sois plus drôle, ou prends la voix "
+                "de Denise.")
     if _VOUS.search(t):
         _regler(vous=True)
         return "Entendu, je vous vouvoierai désormais."
     if _TU.search(t):
         _regler(vous=False)
         return "Parfait, on se tutoie."
-    if _COURT.search(t):
+    if _COURT.search(t) or re.fullmatch(r"(?:(?:peux-tu|tu peux|pourrais-tu) )?r[ée]pond(?:s|re)(?:-moi)? (?:par |avec )?(?:des )?r[ée]ponses? plus simples?", tm):
         _regler(longueur="court")
         return "D'accord, je serai plus bref."
     if _LONG.search(t):
@@ -287,6 +327,42 @@ def commande(t):
         n = jarvis_caractere.niveau() + (1 if _PLUS_HUMOUR.search(t) else -1)
         n = max(0, min(3, n))
         _regler(niveau=n, humour="plus" if n == 3 else "moins" if n == 0 else None)
+        if n == 1 and _PLUS_HUMOUR.search(t) and not _MOINS_HUMOUR.search(t):
+            return "D'accord, un peu d'humour, très discret pour commencer."   # 2.17 : on monte, on ne devient pas « plus discret »
         return {0: "D'accord, je reste sérieux.", 1: "D'accord, je serai plus discret.",
                 2: "Entendu, un humour mesuré.", 3: "Avec plaisir, je m'autorise un peu plus de fantaisie."}[n]
     return None
+
+
+# 2.17 (objectif 15) : sans assistant, un style que Jarvis n'a pas (« parle comme un pirate », « réponds-moi en vers »)
+# n'est ni joué ni envoyé ailleurs : la limite est dite, avec les styles qui existent hors ligne
+_QUI = r"(?P<qui>[a-z0-9' -]{2,40})"
+_IMITER = re.compile(r"^(?:est[- ]ce que tu peux |tu peux |peux[- ]tu |tu sais |sais[- ]tu )?(?:"
+                     r"(?:parler?|parles|reponds|repondre|exprime[- ]toi|cause|ecris)(?:[- ]moi)? (?:comme|a la maniere (?:de |d')|a la facon (?:de |d')|facon) ?" + _QUI + "|"
+                     r"(?:parler?|parles|reponds|repondre)(?:[- ]moi)? en (?:vers|rimes?|alexandrins?|verlan|chantant|chanson|rap|poemes?|poesie|argot|langage soutenu|vieux francais)|"
+                     r"(?:imiter?|imites) " + _QUI.replace("qui", "qui2") + "|"
+                     r"(?:prends|prendre|fais|faire)(?:[- ]moi)? (?:l'accent|la voix|le ton|le style) (?:de |d'|du |des )" + _QUI.replace("qui", "qui3") + ")$")
+_PAS_UN_STYLE = re.compile(r"^(?:avant|d'habitude|ca|cela|il faut|tu veux|tu le sens|moi|nous|toi|tout le monde|un humain|une personne|quelqu'un de normal|"
+                           r"henri|denise|un majordome|le majordome|d'hab)\b")
+
+
+def style_hors_ligne(t):
+    """Réponse quand aucun assistant n'est disponible et que le style demandé n'existe pas hors ligne, sinon None."""
+    s = unicodedata.normalize("NFD", str(t or "").lower().replace("’", "'"))
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    s = re.sub(r"^\W*jarvis\W+", "", s)
+    s = " ".join(re.sub(r"[\s,]*(?:s'il (?:te|vous) plait|stp|svp)\W*$", "", s).split()).strip(" .!?,")
+    m = _IMITER.fullmatch(s)
+    if not m or len(s.split()) > 10:
+        return None
+    qui = m.group("qui") or m.group("qui2") or m.group("qui3") or ""
+    if qui and _PAS_UN_STYLE.search(qui):
+        return None
+    try:
+        import jarvis_caractere
+        vous = jarvis_caractere.vouvoie()
+    except Exception:
+        vous = False
+    return ("Sans assistant branché, je ne sais pas prendre ce style : je n'invente pas une façon de parler. Hors ligne, je peux être "
+            "un majordome ou parler de façon naturelle, avec plus ou moins d'humour, des réponses courtes ou détaillées, et la voix "
+            "d'Henri ou de Denise. " + ("Dites par exemple : passe en style naturel." if vous else "Dis par exemple : passe en style naturel."))

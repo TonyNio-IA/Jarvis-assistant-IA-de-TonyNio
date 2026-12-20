@@ -1484,6 +1484,7 @@ def nouveautes_de(version, notes=None, maximum=3):
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
 # Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
+    "2.17": "Ma mise à jour est terminée. J’ai été entièrement repensé pour mieux te comprendre, m’adapter à tes habitudes et t’aider à piloter ton ordinateur. Découvre ma nouvelle interface et mes deux nouveaux réacteurs. Mes voix ont désormais chacune leur personnalité. Henri conserve son humour pince-sans-rire, tandis que Denise apporte douceur et complicité. Pour découvrir toutes mes nouveautés, demande-moi simplement : « Quoi de neuf ? »",
     # 2.16 (18/12/2026, choix de TonyNio : « le texte de l'annonce, c'est les nouveautés ») : les nouveautés de la 2.16 ;
     # la forme « vous » est dans phrase_de_version
     "2.16": ("Mes réglages s'ouvrent maintenant sans erreur, je comprends mieux quand tu veux soutenir Jarvis, et je "
@@ -1576,6 +1577,8 @@ def phrase_de_version(depuis, actuelle):
     version = max(franchies, key=_nombres)
     if version in ("2.02", "2.06", "2.07", "2.08") and "2.0" in franchies:
         version = "2.0"               # qui arrive d'avant Jarvis 2 entend d'abord la grande nouvelle (Jarvis 2)
+    if version == "2.17":
+        return "Ma mise à jour est terminée. J’ai été entièrement repensé pour mieux vous comprendre, m’adapter à vos habitudes et vous aider à piloter votre ordinateur. Découvrez ma nouvelle interface et mes deux nouveaux réacteurs. Mes voix ont désormais chacune leur personnalité. Henri conserve son humour pince-sans-rire, tandis que Denise apporte douceur et complicité. Pour découvrir toutes mes nouveautés, demandez-moi simplement : « Quoi de neuf ? »" if _vous() else PHRASES_DE_VERSION["2.17"]
     if version == "2.16":
         return ("Mes réglages s'ouvrent maintenant sans erreur, je comprends mieux quand vous voulez soutenir Jarvis, et "
                 "je respecte mieux ce que vous m'avez appris. Si Windows bloque votre micro, je vous dis pourquoi. Pour le "
@@ -1753,6 +1756,12 @@ _MAJ_SEULE = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:la|une|ta|nouvelle)\s+)?"
 _CHERCHE_SIMPLE = re.compile(r"\b(?:cherche|recherche|verifie|regarde|controle)\w*\b.*\bmises? a jour\b|"
                              r"\b(?:y a-t-il|il y a|est-ce qu'il y a|y a|existe-t-il)\b.*\b(?:mises? a jour|nouvelle version)\b|"
                              r"\b(?:es-tu|tu es|t'es) a jour\b|"
+                             # 2.17 (objectif 17) : « est-ce que tu as une mise à jour ? », « une mise à jour est
+                             # disponible ? » : la même question que « y a-t-il une mise à jour ? »
+                             r"\b(?:tu as|as-tu|t'as|tu aurais|aurais-tu|tu n'as pas)\s+(?:re[cç]u\s+)?(?:une|des|de)\s+"
+                             r"(?:nouvelles?\s+)?(?:mises? a jour|nouvelle version)\b|"
+                             r"\b(?:mises? a jour|nouvelle version)\s+(?:(?:est|sont)(?:[- ]elles?)?\s+)?"
+                             r"(?:dispo\w*|en attente|a faire|a installer)\b|"
                              # 05/12/2026 (rapport du PC ef2a20) : « où en est la mise à jour ? » partait vers l'IA
                              r"\b(?:ou en (?:est|es|sont|suis)|ou (?:tu )?en es|a quel (?:niveau|stade|point)|avancement de)\b.*"
                              r"\b(?:mises? a jour|nouvelle version)\b|"

@@ -73,12 +73,39 @@ _NEGATION = re.compile(r"^(?:ne\s+|n')|\b(?:ne|n')\s*\w+\s+(?:pas|jamais|plus)\b
 _SEP = re.compile(r"\s*(,|;|\bet puis\b|\bet ensuite\b|\bet après\b|\bpuis\b|\bensuite\b|\bmais\b|\bet\b)\s*")
 _MARQ = "(?:enfin\\s+non|ou\\s+plutôt|non\\s+plutôt|non\\s+pardon|non\\s+finalement|je\\s+veux\\s+dire|je\\s+voulais\\s+dire|non|pardon|plutôt|finalement|oups|attends)"
 _CORRECTION = re.compile(r"(?:^|[\s,;.:!])" + _MARQ + r"(?:[\s,;.:!]+" + _MARQ + r")*(?=[\s,;.:!]|$)")
+# Un substitut doit commencer par une action. Préserver les destinations et les titres.
+_SUBSTITUTION = re.compile(r"(?<!\w)[àa] la place[ ,;:]+(?=" + _AVANT + r"(?:" + _V_ACTION + r")\b)")
+_RETRAIT = re.compile(r"(?:^|[\s,;.:!])(?:non|attends)(?:[ ,;.:!]+(?:merci(?: beaucoup)?|je (?:te|vous) remercie))?[ ,;.:!]*$")
 _ABANDON = re.compile(r"^(?:laisse tomber|laisse|annule(?: tout)?|oublie(?: ça| ca)?|rien|pas la peine|c'est bon|stop|ça ira|ca ira|"
                       r"tant pis|ne fais rien|n'en parlons plus)\b")
 _QUOTES = re.compile(r"[«»\"“”]")
-_CONDITION = re.compile(r"(?:^|[\s,;])(?:si|sinon|à condition que|seulement si|uniquement si|dès que|lorsque|tant que|au cas où)\s+"
-                        r"(?!tu peux\b|tu veux\b|possible\b|jamais\b|c'est\b|ça ne te|ça te\b|tu me\b|vous pouvez\b|tu pouvais\b|"
-                        r"te pla[iî]t|vous pla[iî]t|tu pla[iî]s)")
+_CONDITION = re.compile(r"(?:^|[\s,;])(?:si|sinon|à condition que|seulement si|uniquement si|dès que|lorsque|tant que|au cas où)\s+")
+# Une politesse ne couvre pas une proposition supplémentaire (« si tu peux détecter ... »).
+_POLITESSE_CONDITION = re.compile(r"(?:(?:tu (?:peux|veux|pouvais)|vous (?:pouvez|voulez|pouviez))(?: bien)?|"
+                                   r"possible|(?:te|vous) pla[iî]t|tu pla[iî]s|[çc]a (?:ne te d[ée]range pas|te va))$")
+
+
+def _condition_reelle(t, question):
+    # Même sans virgule dans la transcription vocale, rechercher une
+    # proposition temporelle suivie d'un ordre, jamais un simple « quand ? ».
+    if re.match(r"^(?:quand |d[eè]s que |lorsque )(?:je |tu |il |elle |on |nous |vous |le |la |les |mon |ma |mes |j'|l')", t):
+        import jarvis_nature as nature
+        if nature._ACTION_DANS_ENONCE.search(t):
+            return True
+    for liaison in _CONDITION.finditer(t):
+        suite = t[liaison.end():].strip(" ,;.!?")
+        if _POLITESSE_CONDITION.fullmatch(suite):
+            continue
+        if not question:
+            return True
+        # Une interrogation indirecte reste une question. Le point d'interrogation
+        # d'un ordre poli n'autorise jamais à oublier une contrainte.
+        import jarvis_nature as nature
+        if nature._CADRE_ORDRE.match(t) or (not t[:liaison.start()].strip() and nature._ACTION_DANS_ENONCE.search(suite)):
+            return True
+    return False
+
+
 _ANAPHORE = re.compile(r"^(?:celle|celui|ceux|celles)(?:-ci|-là)?\b|^(?:un|une) autre\b|^l'autre\b|^pareil\b|^aussi\b")
 _DISTRIBUABLES = re.compile(r"^(?:ouvre|ouvrir|rouvre|lance|lancer|ferme|fermer|quitte|démarre|demarre|redémarre|allume|éteins|eteins)\b")
 _PREPOSITION = re.compile(r"^(?:de|du|des|d'|à|au|aux|avec|sur|pour|dans|la|le|les|l'|un|une|mon|ma|mes|ce|cette|ces)\b")
@@ -93,8 +120,8 @@ _HDMI = re.compile(r"^(?:passe|mets|bascule|change)\b.*\bhdmi\s*\d\b")
 _RECHERCHE_SITE = re.compile(r"^(?:ouvre|lance|ouvrir)\s+(?:youtube|google|spotify|deezer|netflix|wikipedia|amazon)\b.*"
                              r"(?:\bet\b|\bpuis\b|,)\s*(?:cherche|recherche|trouve|mets|joue|lance|fais une recherche)\b"
                              r"(?!\s+(?:le |la |l'|un |une )?(?:volume|son|luminosité|minuteur|alarme|réveil|rappel)\b)")
-_DECLENCHEURS = re.compile(r"[,;]|\bet\b|\bpuis\b|\bensuite\b|\bmais\b|\bnon\b|pardon|plutôt|finalement|enfin|\bsi\b|\bsinon\b|"
-                           r"laisse tomber|\bne\b|\bn'")
+_DECLENCHEURS = re.compile(r"^(?:quand |d[eè]s que |lorsque )|[,;]|\bet\b|\bpuis\b|\bensuite\b|\bmais\b|\bnon\b|pardon|plutôt|finalement|enfin|\bsi\b|\bsinon\b|"
+                           r"\battends\b|\b[àa] la place\b|laisse tomber|\bne\b|\bn'")
 
 
 def declencheur_possible(t):
@@ -273,10 +300,17 @@ def _analyser(brut, propre):
         return {"type": "libre"}
     if _DEBUT_LIBRE.match(t):
         return {"type": "libre"}
+    # Une rétractation terminale retire le plan entier, même une recherche composée.
+    # Les citations et le contenu libre (dictée, message...) ont déjà été écartés.
+    if _DEBUT_VERBE.match(t) and _RETRAIT.search(t):
+        return {"type": "reponse", "texte": "D'accord, j'annule : je ne fais rien."}
     if _RECHERCHE_SITE.match(t):
         return None                                  # « ouvre YouTube et mets de la musique » : une demande (1.80)
-    if _CONDITION.search(t) and "?" not in (brut or ""):
+    if _condition_reelle(t, "?" in (brut or "")):
         return {"type": "ia"}
+    # Traiter une substitution comme une rectification dans le plan, jamais une étape en plus.
+    if "la place" in t:
+        t = _SUBSTITUTION.sub("plutôt ", t)
     # corrections : le texte de base puis chaque rectification
     morceaux, fin, bases = [], 0, None
     for m in _CORRECTION.finditer(t):

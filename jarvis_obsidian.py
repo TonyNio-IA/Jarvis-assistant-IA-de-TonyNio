@@ -377,7 +377,8 @@ def _fichier_notes():
 
 
 def _ajouter_note_jarvis(texte):
-    with open(_fichier_notes(), "a", encoding="utf-8") as f:
+    import jarvis_notes
+    with jarvis_notes.VERROU, open(_fichier_notes(), "a", encoding="utf-8") as f:
         f.write(time.strftime("%d/%m/%Y %H:%M") + " : " + texte.strip() + "\n")
     return "C'est noté."
 
@@ -403,7 +404,7 @@ def _chercher_notes_jarvis(requete):
 
 _J = r"^\W*(?:jarvis\W+)?"
 _OU_OBS = r"(?:obsidian|mon coffre(?: obsidian)?|le coffre(?: obsidian)?|mes notes obsidian|ma note du jour|la note du jour|ma note d'aujourd'hui)"
-_OU = r"(?:mes notes|" + _OU_OBS[3:]
+_OU = r"(?:mes notes obsidian|mes notes|" + _OU_OBS[3:]     # 2.17 : le plus long d'abord (« mes notes obsidian le mot X »)
 _VERBE_AJOUT = r"(?:note|notes|prends note|ajoute|rajoute|[ée]cris|[ée]crit|[ée]crire|[ée]crivez|mets|inscris|enregistre|garde)"
 _AJOUT = (re.compile(_J + _VERBE_AJOUT + r"(?: [çc]a| cela)?\s+(?:dans|à|a|sur|en)\s+(?P<ou>" + _OU + r")\s*[:,]?\s*(?:que |qu')?(?P<x>.+)$"),
           re.compile(_J + r"(?:dans|sur) (?P<ou>" + _OU + r")\s*[:,]?\s*" + _VERBE_AJOUT + r"\s*[:,]?\s*(?:que |qu')?(?P<x>.+)$"),

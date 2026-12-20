@@ -31,6 +31,7 @@ PRINCIPAL = {"prenom": jarvis_config.PRENOM, "nom": jarvis_config.NOM, "salut": 
 
 _choix_manuel = 0.0       # moment où quelqu'un a dit lui-même qui il est (« Jarvis, c'est Marie »)
 DUREE_CHOIX_MANUEL = 15 * 60
+_auteur_actif = None             # identifiant historique ou identité de mémoire après recréation
 _actif = None                    # identifiant du profil en cours (None = profil principal)
 _enfant_avant = None             # état du mode enfant avant d'entrer dans un profil enfant
 _origine = {}                    # chemins des fichiers du profil principal
@@ -67,6 +68,20 @@ def _ecrire(profils):
 def actif():
     """Identifiant du profil en cours, ou None pour le profil principal."""
     return _actif
+
+
+def auteur_memoire(ident):
+    """Le dossier est réutilisable, l'identité des souvenirs est propre à une personne."""
+    if not ident:
+        return ""
+    if ident == _actif:
+        return _auteur_actif or ident
+    return _lire().get(ident, {}).get("auteur_memoire", ident)
+
+
+def profil_enfant_actif():
+    """Seul activer() positionne cette sauvegarde, à l'entrée sur un profil enfant."""
+    return _actif is not None and _enfant_avant is not None
 
 
 def prenom_actif():
@@ -120,7 +135,7 @@ def _trouver(nom):
 
 def activer(ident):
     """Passe sur un profil (None ou "" = profil principal). Renvoie le prénom."""
-    global _actif, _enfant_avant
+    global _actif, _enfant_avant, _auteur_actif
     import jarvis_commandes
     import jarvis_enfant
     import jarvis_extras
@@ -158,7 +173,11 @@ def activer(ident):
         jarvis_enfant._regler(_enfant_avant)
         _enfant_avant = None
     changement = ident != _actif
+    if changement:
+        import jarvis_contexte
+        jarvis_contexte.invalider_choix()
     _actif = ident
+    _auteur_actif = profils[ident].get("auteur_memoire", ident) if ident else None
     try:                                             # heures calmes : propres a chaque profil
         import jarvis_reglages_ui
         jarvis_reglages_ui.appliquer_nuit_profil()
@@ -187,24 +206,76 @@ def activer(ident):
 
 
 def _creer(prenom, enfant):
+    if _refus_gestion():
+        return None
     profils = _lire()
     ident = _simple(prenom)
     if not ident:
         return None
     if ident not in profils:
         profils[ident] = {"prenom": prenom, "enfant": bool(enfant), "cree": time.strftime("%Y-%m-%d")}
+        archives = os.path.join(DOSSIER, "_supprimes")
+        if os.path.isdir(archives) and any(
+                re.fullmatch(re.escape(ident) + r"-\d{8}-\d{6}(?:-\d+)?", item)
+                for item in os.listdir(archives)):
+            import uuid
+            profils[ident]["auteur_memoire"] = ident + ":" + uuid.uuid4().hex
         _ecrire(profils)
         os.makedirs(os.path.join(DOSSIER, ident), exist_ok=True)
     return ident
 
 
+def _refus_gestion():
+    # Vérifier aussi au moment d'exécuter une confirmation différée.
+    if profil_enfant_actif():
+        return "Un profil enfant ne peut pas ajouter ni supprimer de profils."
+    import jarvis_extras
+    if jarvis_extras.invite():
+        return "Les profils du foyer sont privés en mode invité."
+    return None
+
+
 def _supprimer(ident):
+    refus = _refus_gestion()
+    if refus:
+        return refus
     profils = _lire()
     prenom = profils.get(ident, {}).get("prenom", "")
-    if _actif == ident:
-        activer(None)
-    profils.pop(ident, None)
-    _ecrire(profils)
+    if not prenom or ident != _simple(prenom):
+        return "Je ne retrouve pas ce profil. Je n’ai rien supprimé."
+    # Les anciens rappels identifient le destinataire par son prénom.
+    # Les conserver avec le profil retiré, jamais avec un futur homonyme.
+    import jarvis_commandes as commandes
+    try:
+        if _actif == ident:
+            activer(None)
+        with commandes._verrou_rappels:
+            avant = commandes._lire_rappels(strict=True)
+            prives, restants = [], []
+            for rappel in avant:
+                if not isinstance(rappel, dict):
+                    raise ValueError("rappel illisible")
+                (prives if rappel.get("pour") == prenom and not rappel.get("foyer")
+                 else restants).append(rappel)
+            if prives:
+                import uuid
+                dossier = os.path.join(DOSSIER, ident)
+                os.makedirs(dossier, exist_ok=True)
+                archive = os.path.join(dossier, "rappels_prives_" + uuid.uuid4().hex + ".json")
+                with open(archive, "x", encoding="utf-8") as sortie:
+                    json.dump(prives, sortie, ensure_ascii=False, indent=1)
+                    sortie.flush()
+                    os.fsync(sortie.fileno())
+                commandes._ecrire_rappels(restants)
+            profils.pop(ident)
+            try:
+                _ecrire(profils)
+            except Exception:
+                if prives:
+                    commandes._ecrire_rappels(avant)
+                raise
+    except (OSError, ValueError):
+        return "Je n’ai pas pu terminer la suppression du profil. Vérifie ses rappels avant de réessayer."
     try:                                            # sa boîte mail et son agenda ne restent pas dans le coffre de Windows
         import jarvis_agenda
         import jarvis_coffre
@@ -215,10 +286,24 @@ def _supprimer(ident):
     except Exception as erreur:
         print("Profils (comptes du profil supprimé) :", erreur)
     dossier = os.path.join(DOSSIER, ident)
+    try:                                            # 2.17 : ses tournures apprises partent avec ses fichiers (sinon un
+        import jarvis_apprentissage                 # nouveau profil du même prénom en héritait)
+        appris = jarvis_apprentissage.retirer_profil(ident)
+        if appris.get("appris") or appris.get("candidats"):
+            os.makedirs(dossier, exist_ok=True)
+            with open(os.path.join(dossier, "apprentissage_du_profil.json"), "w", encoding="utf-8") as f:
+                json.dump(appris, f, ensure_ascii=False, indent=1)
+    except Exception as erreur:
+        print("Profils (apprentissage du profil supprimé) :", erreur)
     if os.path.isdir(dossier):                      # les fichiers sont mis de côté, jamais effacés
         cote = os.path.join(DOSSIER, "_supprimes")
         os.makedirs(cote, exist_ok=True)
-        shutil.move(dossier, os.path.join(cote, ident + "-" + time.strftime("%Y%m%d-%H%M%S")))
+        destination = os.path.join(cote, ident + "-" + time.strftime("%Y%m%d-%H%M%S"))
+        chemin, numero = destination, 0
+        while os.path.exists(chemin):
+            numero += 1
+            chemin = f"{destination}-{numero}"
+        shutil.move(dossier, chemin)
     return f"Le profil de {prenom} est supprimé."
 
 
@@ -258,8 +343,22 @@ def commande(t, demander_confirmation):
     t = t.replace("’", "'").lower()
     # 1.78 : « pas sur le profil de Paul » = « passe sur le profil de Paul » mal entendu (seulement en début de phrase)
     t = re.sub(r"^(\W*(?:jarvis\W+)?)(?:pas|pass|passes|pace|paces)(?=\s+sur\s+(?:le|mon|ton)\s+profil)", r"\1passe", t)
+    import jarvis_extras
+    identite = re.search(r"^\W*(?:jarvis\W+)?(?:qui suis[- ]je|tu sais qui je suis|à qui (?:tu parles|parles[- ]tu)|"
+                 r"tu parles à qui|c'est qui qui te parle)\W*$", t)
+    if jarvis_extras.invite():
+        if identite:
+            return "Le mode invité est actif. Je ne peux pas identifier la personne qui me parle."
+        # Ne pas chercher les prénoms du foyer, même pour une présentation spontanée.
+        if re.search(r"\bprofils?\b", t):
+            return "Les profils du foyer sont privés en mode invité."
+        return None
     parle_de_profil = re.search(r"\bprofils?\b", t)
     if parle_de_profil:
+        if _SUPPRIMER.search(t) or _CREER.search(t):
+            refus = _refus_gestion()
+            if refus:
+                return refus
         m = _SUPPRIMER.search(t)
         if m:
             ident = _trouver(m.group("nom"))
@@ -314,8 +413,7 @@ def commande(t, demander_confirmation):
                 return f"Je ne connais pas de profil au nom de {_prenom_propre(nom)}."
             return _passer(ident)
         return None
-    if re.search(r"^\W*(?:jarvis\W+)?(?:qui suis[- ]je|tu sais qui je suis|à qui (?:tu parles|parles[- ]tu)|"
-                 r"tu parles à qui|c'est qui qui te parle)\W*$", t):
+    if identite:
         return _qui()
     m = _CEST.match(t) or _CEST_ENTOURE.match(t)
     if m:                                            # « c'est Marie » : seulement pour un prénom connu

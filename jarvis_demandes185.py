@@ -261,9 +261,16 @@ def _reecrire3(t):
             "quelques secondes : tu peux enchaîner sans redire mon nom, comme dans une vraie conversation.",
             "Parlez-moi simplement à voix haute : dites « Jarvis », puis votre phrase. Après chaque réponse, je vous écoute "
             "encore quelques secondes : vous pouvez enchaîner sans redire mon nom, comme dans une vraie conversation."))
-    if _AGENDA.search(s) and _AGENDA_DEMANDE.search(s) and len(s.split()) <= 14 and not re.search(
+    # « programme » est aussi un verbe. Une cible explicite n'est pas
+    # une consultation du planning, même avec une date dans la demande.
+    if (_AGENDA.search(s) and not re.search(
+            r"\bprogramme[rz]?(?:[- ]moi)? (?:un |une |le |la |mon |ma |mes |les |l')?"
+            r"(?:reveils?|alarmes?|rappels?|minuteurs?|rendez-vous|rdv)\b", s)
+            and _AGENDA_DEMANDE.search(s) and len(s.split()) <= 14
+            and not re.search(r"\b(?:cpu|processeur|ram|memoire vive|carte graphique|gpu|logiciels?)\b", s)
+            and not re.search(
             r"\b(?:ajoute\w*|cree\w*|note\w*|mets?|programme[rz]?|supprime\w*|efface\w*|annule\w*|deplace\w*|relie\w*|"
-            r"connecte\w*|rappelle\w*)\b", s.replace("programme", "")):
+            r"connecte\w*|rappelle\w*)\b", s.replace("programme", ""))):
         if re.search(r"\bapres[- ]demain\b", s):
             return ("relancer", "qu'est-ce que j'ai après-demain")
         if re.search(r"\bdemain\b", s):

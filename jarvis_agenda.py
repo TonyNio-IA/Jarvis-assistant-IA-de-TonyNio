@@ -306,6 +306,9 @@ def commande(t):
     cherche = _sans_accents(re.sub(r"^(?:prochain|prochaine)\s+", "", quoi)).strip()
     if len(cherche) < 3 or re.match(r"(?:prochaines? vacances|vacances|rentr|f[ée]ri|poubelle|verre|anniversaire)", cherche):
         return None
+    import jarvis_extras
+    if jarvis_extras.invite():                          # l'agenda relié n'est pas lu, même pour dire « rien trouvé »
+        return jarvis_extras.REFUS_FOYER if re.search(r"rendez[- ]vous|\brdv\b", cherche) else None
     liste = evenements(maintenant, maintenant + datetime.timedelta(days=60))
     if liste is None:
         return None

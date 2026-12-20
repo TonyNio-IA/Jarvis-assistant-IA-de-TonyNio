@@ -92,7 +92,11 @@ def essai():
         r.update()
         verifier("ouvert par l'ancien nom « Réacteur » : on arrive sur Apparence", etiquette("Couleurs et reflets") is not None
                  or etiquette("▾  Couleurs et reflets") is not None)
-        verifier("3 thèmes de Jarvis + la tuile « Mon thème »", len(tuiles()) == 4, len(tuiles()))
+        def noms_visibles():
+            return {c.itemcget(k, "text") for c in tuiles() for k in c.find_all() if c.type(k) == "text"}
+        attendus = {"Bleu", "Vert", "Violet", "Iron Man", "Vice City", "Galaxie", "Forêt"}
+        verifier("les sept palettes restent accessibles", attendus <= noms_visibles(), noms_visibles())
+        verifier("7 thèmes de Jarvis + la tuile « Mon thème »", len(tuiles()) == 8, len(tuiles()))
         cliquer(tuiles()[-1])
         verifier("l'éditeur s'ouvre", any(isinstance(w, tkinter.Entry) and not w.get().startswith("Rechercher") for w in tous()))
         cliquer(etiquette("Enregistrer"))
@@ -112,7 +116,8 @@ def essai():
         p = jarvis_extras.themes_perso()
         verifier("thème enregistré, en minuscules, avec sa couleur", "mon test" in p and p["mon test"][0] == "#112233", p)
         verifier("et choisi", jarvis_extras.theme_actuel() == "mon test", jarvis_extras.theme_actuel())
-        verifier("sa tuile est là (3 + 1 + la tuile « Mon thème »)", len(tuiles()) == 5, len(tuiles()))
+        verifier("palettes après changement de thème", attendus <= noms_visibles(), noms_visibles())
+        verifier("sa tuile est là (7 + 1 + la tuile « Mon thème »)", len(tuiles()) == 9, len(tuiles()))
         verifier("Modifier / Supprimer proposés", etiquette("Modifier ce thème") is not None and etiquette("Supprimer ce thème") is not None)
         cliquer(etiquette("Modifier ce thème"))
         saisie = next(w for w in tous() if isinstance(w, tkinter.Entry) and not w.get().startswith("Rechercher"))

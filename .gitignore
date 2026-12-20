@@ -183,3 +183,7 @@ retour_en_cours.json.tmp
 retour_ancien/
 retour_nouveau/
 version_recuperee/
+
+# 20/12/2026 : fichiers propres a chaque PC, ajoutes par la preparation de la 2.17 (jamais publies)
+portables_connus.json
+portables_connus.json.tmp

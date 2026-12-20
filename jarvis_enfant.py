@@ -67,7 +67,17 @@ def _ecrire(donnees):
         print("Mode enfant non enregistré :", erreur)
 
 
+def profil_enfant():
+    # Le profil en cours est déjà chargé. Aucun accès disque pendant la parole.
+    import sys
+    profils = sys.modules.get("jarvis_profils")
+    enfant = getattr(profils, "profil_enfant_actif", None)
+    return bool(enfant and enfant())
+
+
 def actif():
+    if profil_enfant():
+        return True
     with _verrou:
         return bool(_lire().get("actif"))
 
@@ -75,6 +85,9 @@ def actif():
 def _regler(valeur):
     with _verrou:
         donnees = _lire()
+        if bool(donnees.get("actif")) != bool(valeur):
+            import jarvis_contexte
+            jarvis_contexte.invalider_choix()
         donnees["actif"] = bool(valeur)
         _ecrire(donnees)
 
@@ -197,10 +210,19 @@ def commande(t):
                 and not re.search(r"\b(?:peux|pourrais|veux|voudrais|faut)\b", t)):
         return "Le mode enfant est activé." if actif() else "Le mode enfant n'est pas activé."
     if re.search(r"\b(?:désactive|desactive|enlève|enleve|retire|arrête|arrete|coupe|quitte|sors du|stop|fin du)\b", t):
+        if profil_enfant():
+            return "Les protections restent actives sur un profil enfant."
+        import jarvis_extras
+        if jarvis_extras.invite():
+            return "Je ne peux pas retirer ces protections en mode invité."
         _regler(False)
+        if actif():
+            return "Je n'ai pas pu désactiver le mode enfant."
         return "Mode enfant désactivé."
     if re.search(r"\b(?:active|mets|passe|lance|démarre|demarre)\b|\ben mode\b", t):
         _regler(True)
+        if not actif():
+            return "Je n'ai pas pu activer le mode enfant."
         return ("Mode enfant activé. Les vidéos passent par YouTube Kids, les recherches sont filtrées, "
                 "et je réponds comme à un enfant. Je peux aussi faire un quiz, des devinettes "
                 "ou raconter une longue histoire.")
@@ -212,15 +234,19 @@ def commande(t):
 def commande_web(t):
     """En mode enfant, remplace YouTube par YouTube Kids, filtre Google et refuse les sites d'achat.
     Renvoie la réponse à dire, ou None si la demande ne concerne pas le web."""
-    if not actif():
-        return None
     t = re.sub(r"^\W*(?:jarvis\W+)?", "", t.replace("’", "'")).strip(" .!?")
     t = t.replace(",", " ")
+    enfant = actif()
+    if not enfant and not t.endswith("youtube kids"):
+        return None
     # « mets-moi » est souvent entendu « mes mots », « mes mois », « mais moi » ; « mets » : « mais », « may »
     t = re.sub(r"^(?:mets|mes|mais|mai|may|met|m'est)[- ](?:mots?|mois|moi)\b", "mets-moi", t)
     t = re.sub(r"^(?:mais|mes|mai|may|m'est)\b(?=.*\b(?:vidéos?|video|youtube|dessins? animés?|musiques?|chansons?)\b)", "mets", t)
     t = re.sub(r"\byoutube (?:quittes?|kit|kits|kid|quid|qui)\b", "youtube kids", t)
     t = " ".join(t.split())
+    accueil_video = re.fullmatch(r"(?:ouvre|lance|va sur|mets)(?:-moi)? (?:le site )?youtube(?: kids)?", t)
+    if not enfant and not accueil_video:
+        return None
     if re.search(r"\b(?:" + SITES_INTERDITS + r")\b", t):
         return "En mode enfant, je n'ouvre pas les sites d'achat."
     # « retourne à l'accueil » (souvent entendu « à la cueille ») : la page d'accueil de YouTube Kids
@@ -228,7 +254,7 @@ def commande_web(t):
         _ouvrir(YOUTUBE_KIDS)
         return "Je retourne à l'accueil de YouTube Kids."
     # « ouvre YouTube »
-    if re.fullmatch(r"(?:ouvre|lance|va sur|mets)(?:-moi)? (?:le site )?youtube(?: kids)?", t):
+    if accueil_video:
         _ouvrir(YOUTUBE_KIDS)
         return "J'ouvre YouTube Kids."
     # « cherche des dinosaures sur Google », « cherche des images de chats »

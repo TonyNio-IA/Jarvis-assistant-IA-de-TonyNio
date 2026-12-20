@@ -35,7 +35,8 @@ def _tv(tu, vous):
 
 
 _NOTIF = re.compile(r"\bnotifications?\b")
-_AUTRE = re.compile(r"\b(?:desactive|desactiver|active|activer|coupe|couper|bloque|bloquer|autorise|autoriser|parametre|"
+_AUTRE = re.compile(r"\b(?:desactive|desactiver|active|activer|reactive|reactiver|remets|remettre|rallume|retablis|"  # 2.17
+                    r"debloque|coupe|couper|bloque|bloquer|autorise|autoriser|parametre|"
                     r"reglage|reglages|mode|ne pas deranger|silencieux|windows|chrome|telephone|tablette|youtube|whatsapp|"
                     r"mail|mails|messages?|sms|facebook|instagram|discord|steam|ps5|bluetooth)\b")
 _EFFACER = re.compile(r"\b(?:efface|effacer|supprime|supprimer|vide|vider|nettoie|nettoyer|enleve|enlever|retire|retirer|"

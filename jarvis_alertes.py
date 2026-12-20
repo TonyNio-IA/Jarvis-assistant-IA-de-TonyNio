@@ -567,6 +567,9 @@ def commande(t, enfant=False, invite=False):
     # le centre de notifications
     if invite or enfant:
         return None
+    if re.search(r"\b(?:desactive|active|reactive|coupe|bloque|debloque|remets|rallume|retablis)\w*\b", s) \
+            and not re.search(r"\bmes notifications\b", s):
+        return None          # 2.17 : « réactive les notifications » parle de Windows (jarvis_pilotage_windows)
     A = _lues()
     if A and re.search(r"\b(?:mes notifications|les notifications|des notifications)\b", s):
         if re.search(r"\b(?:marque|mets|passe)\b.*\blues?\b|\btout est lu\b", s):

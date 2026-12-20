@@ -232,7 +232,7 @@ def _fenetre_agenda(fermer_apres=None):
         for cle, libelle, page, lignes in SERVICES:
             bouton = courant["boutons"][cle]
             actif = cle == nom
-            bouton.configure(bg=accent if actif else "#1b2838", fg="#0b0f14" if actif else ui.TEXTE,
+            bouton.configure(bg=accent if actif else ui.BORD, fg="#0b0f14" if actif else ui.TEXTE,
                              text=libelle + ("  ✓" if cle == deja else ""))      # la coche : l'agenda déjà relié
             if actif:
                 etapes.configure(text="\n".join((f"{i}. {l}" if nom != "autre" else l) for i, l in enumerate(lignes, 1)))
@@ -244,7 +244,7 @@ def _fenetre_agenda(fermer_apres=None):
                        lambda: webbrowser.open(courant["page"])).pack(side="left")
 
     for cle, libelle, page, lignes in SERVICES:
-        b = tk.Label(choix, text=libelle, bg="#1b2838", fg=ui.TEXTE, font=("Segoe UI Semibold", 10), padx=12, pady=7,
+        b = tk.Label(choix, text=libelle, bg=ui.BORD, fg=ui.TEXTE, font=("Segoe UI Semibold", 10), padx=12, pady=7,
                      cursor="hand2")
         b.bind("<Button-1>", lambda e, n=cle: choisir(n))
         b.pack(side="left", padx=(0, 8))
@@ -255,7 +255,7 @@ def _fenetre_agenda(fermer_apres=None):
     ligne = tk.Frame(r, bg=ui.FOND)
     ligne.pack(fill="x", padx=24)
     case = tk.Entry(ligne, bg=ui.PANNEAU2, fg=ui.TEXTE, insertbackground=ui.TEXTE, relief="flat",
-                    font=("Segoe UI", 11), highlightthickness=1, highlightbackground="#1b2838", highlightcolor=accent)
+                    font=("Segoe UI", 11), highlightthickness=1, highlightbackground=ui.BORD, highlightcolor=accent)
 
     def coller():
         try:

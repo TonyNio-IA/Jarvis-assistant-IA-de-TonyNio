@@ -28,7 +28,8 @@ _DEBUT = (r"^\W*(?:(?:jarvis|surtout|non|attends?|attention|stop|h[ée]|eh|euh|a
           r"s'il te pla[iî]t|s'il vous pla[iî]t|par contre)\b[\s,!.]*)*")
 
 # verbes d'action à l'impératif (tu / vous) et à l'infinitif ; seulement des ordres que Jarvis peut exécuter
-_RACINES = (r"[ée]tei(?:ns|gnez|ndre)|allum(?:e|ez|er)|r?ouvr(?:e|ez|ir)|ferm(?:e|ez|er)|lanc(?:e|ez|er)|"
+_RACINES = (r"agrandi(?:s|r|ssez)|r[ée]dui(?:s|re|sez)|minimis(?:e|ez|er)|maximis(?:e|ez|er)|"
+            r"[ée]tei(?:ns|gnez|ndre)|allum(?:e|ez|er)|r?ouvr(?:e|ez|ir)|ferm(?:e|ez|er)|lanc(?:e|ez|er)|"
             r"relanc(?:e|ez|er)|mont(?:e|ez|er)|baiss(?:e|ez|er)|coup(?:e|ez|er)|met(?:s|tez|tre)|"
             r"red[ée]marr(?:e|ez|er)|d[ée]marr(?:e|ez|er)|verrouill(?:e|ez|er)|vid(?:e|ez|er)|"
             r"supprim(?:e|ez|er)|effac(?:e|ez|er)|envoi(?:e|ez)|envoyer|imprim(?:e|ez|er)|arr[êe]t(?:e|ez|er)|"
@@ -56,7 +57,7 @@ _SUBJ = (r"(?:[ée]teign|allum|r?ouvr|ferm|r?elanc|lanc|mont|baiss|coup|mett|red
          r"supprim|effac|envoi|imprim|arr[êe]t|jou|chang|r[èée]gl|augment|diminu|activ|d[ée]sactiv|connect|"
          r"d[ée]connect|enregistr|t[ée]l[ée]charg|install|d[ée]sinstall|d[ée]plac|copi|renomm|quitt|"
          r"rallum|[ée]criv|r[ée]pond|publi|partag|touch|mut)(?:es|iez|e)\b")
-_VEUT_PAS = (r"(?:je |j')(?:ne )?(?:veux|voudrais|souhaite|pr[ée]f[èe]re|pr[ée]f[ée]rerais) (?:pas|plus)"
+_VEUT_PAS = (r"(?:je |j')(?:ne )?(?:veux|voudrais|souhaite|pr[ée]f[èe]re|pr[ée]f[ée]rerais) (?:(?:surtout|vraiment|absolument) )?(?:pas|plus|jamais)"
              r"|(?:je |j')(?:n')?ai pas envie")
 _VOLONTE = re.compile(_DEBUT + r"(?:(?:" + _VEUT_PAS + r") que (?:tu|vous|jarvis) (?:ne )?" + _PRONOM + _SUBJ
                       + r"|(?:" + _VEUT_PAS + r") (?:qu'on |d[e'] ?)?" + _PRONOM + r"(?:" + _RACINES + r")\b"
@@ -160,7 +161,7 @@ INTERDICTION, REGLAGE, REGLE, REPONSE, ANNULATION, CONVERSATION = (
 _CIBLE = re.compile(r"\b(?:t[ée]l[ée]\w*|apple tv|ps5|playstation|ordinateur|ordi|pc|[ée]cran|son|volume|corbeille|"
                     r"chrome|firefox|edge|navigateur|dossiers?|documents?|fichiers?|mails?|e-mails?|courriels?|"
                     r"messages?|minuteurs?|alarmes?|musique|chansons?|playlist|youtube|vid[ée]os?|imprim\w*|"
-                    r"wi-?fi|bluetooth|mode avion|veille|lumi[èe]res?)\b")
+                    r"luminosit[ée]|fen[êe]tres?|wi-?fi|bluetooth|mode avion|veille|lumi[èe]res?)\b")
 _OUVRIR = re.compile(r"\b(?:r?ouvr\w*|ferm\w*|lanc\w*|relanc\w*|quitt\w*)\b")     # ouvrir / fermer : toute application
 _CONDITION = re.compile(r"\b(?:quand|lorsque|si|s'il|s'ils|le matin|le soir|la nuit|le week-end|[àa] chaque|chaque fois|"
                         r"sans me demander|sans mon accord|avant de|apr[èe]s|pendant que|tant que)\b")
@@ -179,6 +180,197 @@ def _objet(t):
     pronom = re.search(r"(?:^|\W)(?:ne |n')\s*(?:(?:me |m')\s*)?(?:le |la |les |l')|-(?:le|la|les)\s+pas\b"
                        r"|\s(?:le|la|les)\s+pas\b", t)
     return bool(_CIBLE.search(t) or pronom or (_OUVRIR.search(t) and re.search(r"\b(?:pas|jamais|plus)\s+\S", t)))
+
+
+_PREDICATS_AVIS = frozenset(("avis", "opinion", "sentiment", "penses", "pensez"))
+
+
+# Qui accomplit l'action ? Examiner le début de l'énoncé avant de chercher
+# une commande au milieu de ce que la personne raconte.
+# La négation porte sur le verbe de parole, même si la transcription
+# confond « ne t'ai » et « n'étais ». Ne jamais exécuter son complément.
+_CONTESTE = re.compile(_DEBUT +
+    r"(?:(?:je (?:ne )?(?:t'|vous )?|je n'|j'(?:t'|vous )?)(?:ai|avais|[ée]tais)"
+    r"|(?:nous (?:ne )?(?:vous |t')?|nous n')(?:avons|avions)) "
+    r"(?:(?:absolument|vraiment|pourtant|certainement) )?(?:pas|jamais|rien) "
+    r"(?:(?:du tout|express[ée]ment) )?(?:dit|demand[ée]|ordonn[ée])\b")
+_RAPPORTE = re.compile(_DEBUT + r"(?:(?:il|elle|on|tu|vous|ils|elles|nous|je|(?:mon|ma|le|la) [\w-]+) "
+                       r"(?:(?:m'|t'|l'|nous |vous |lui )?(?:a|as|ai|ont|avons|avez) (?:dit|demand[ée]|[ée]crit)|"
+                       r"(?:vient|viens|viennent) de (?:dire|demander))|j'ai (?:dit|entendu|lu))\b")
+_ACTION_DANS_ENONCE = re.compile(r"\b(?:" + _RACINES + r")\b")
+_PERSONNE = re.compile(_DEBUT + r"(?:je (?:vais |suis en train de )?|j'(?:ai d[ée]cid[ée] d')?)(?:" + _RACINES + r")\b")
+_PANNE = re.compile(_DEBUT + r"(?:[\w'-]+ ){1,6}ne s(?:e |')(?:" + _RACINES + r") (?:plus|pas|jamais)\b")
+_COMMENTAIRE = re.compile(_DEBUT + r"(?:ouvrir|fermer|lancer|installer|d[ée]marrer) [^,;!?]+? "
+                          r"(?:est|semble|reste) (?:parfois |trop |tr[èe]s |vraiment )?"
+                          r"(?:lent|long|compliqu[ée]|impossible|difficile|facile|rapide)\b")
+
+
+_HYPOTHESE = re.compile(_DEBUT + r"(?:si |dans le cas o[uù] )(?:j'|je |on |tu |il |elle |nous |vous )"
+                         r"(?:ne |n')?(?:" + _RACINES + r")s?\b")
+_REFUS_COLLECTIF = re.compile(_DEBUT + r"(?:on |nous |tu |vous )(?:ne |n')(?:" + _RACINES + r") (?:pas|plus|jamais)\b")
+
+
+# La portée d'une condition ou d'un délai appartient à la demande entière.
+# L'établir avant la séparation en sous-commandes, sans analyser le contenu
+# d'une note, d'une recherche, d'un message, d'un rappel ou d'un titre cité.
+_CADRE_ORDRE = re.compile(_DEBUT + r"(?:(?:peux-tu|pouvez-vous|pourrais-tu|pourriez-vous|tu peux|vous pouvez|"
+                          r"j'aimerais|je voudrais|je veux|est-ce que tu peux|est-ce que vous pouvez)\s+)?"
+                          r"(?P<verbe>" + _RACINES + r")\b")
+_DELAI_ORDRE = (r"(?:dans|d'ici)\s+(?:(?:\d+|[\w-]+(?: [\w-]+){0,4})\s*(?:secondes?|minutes?|heures?|min|h)|"
+                r"(?:un )?quart d'heure|(?:une )?demi[- ]heure)\b|"
+                r"(?:demain|ce soir|plus tard|tout [àa] l'heure)(?: matin| midi| soir| apr[eè]s[- ]midi)?\b|"
+                r"[àa] (?:[01]?\d|2[0-3])(?:\s*h(?:eures?)?(?:\s*[0-5]?\d)?|:[0-5]\d)\b")
+_PREFIXE_DIFFERE = re.compile(_DEBUT + r"(?:" + _DELAI_ORDRE + r")[\s,]+")
+_ECHEANCE = re.compile(r"\b(?:" + _DELAI_ORDRE + r"|pas (?:tout de suite|maintenant|encore)|pas avant\b.*)$"
+                       r"|\b(?:dans|d'ici)\s+(?:\d+|[\w-]+(?: et [\w-]+)?)\s*(?:secondes?|minutes?|heures?|min|h)\b")
+_SUBORDONNEE = re.compile(r"\b(?:(?:d[eè]s|une fois|[àa] condition|seulement|tant|apr[eè]s|avant) qu(?:e |')|"
+                          r"lorsqu(?:e |')|quand (?:j'|tu |je |nous |il |elle |on |vous |le |la |les |ma |mon |mes |l'))")
+_PROGRAMMABLE = re.compile(r"\b(?:rappels?|minuteurs?|r[ée]veils?|alarmes?|compte [àa] rebours|agenda|rendez-vous)\b")
+_INTRO_RAPPORT = re.compile(_DEBUT + r"(?:je (?:te |vous )?(?:dirai|demanderai|pr[ée]viendrai)|"
+                            r"comment (?:(?:est-ce que )?je (?:peux|dois|pourrais) |(?:puis|dois)-je )?(?:dire|demander|formuler))\b")
+_RETOUR_CITATION = re.compile(r"\bc'est ce (?:que |qu')(?:(?:je |tu |il |elle |on |vous |nous |j')"
+                              r"(?:t'|m'|lui |vous |nous )?(?:ai|a|as|avez|avons) (?:dit|demand[ée]|[ée]crit))\b")
+_RETRAIT_FINAL = re.compile(r"\b(?:ou|mais) (?:alors )?(?:laisse(?:z)? tomber|annule(?:z)?(?: tout)?|ne (?:fais|faites) rien)$")
+
+
+def _portee_action(t):
+    intro = _INTRO_RAPPORT.match(t)
+    if intro and _ACTION_DANS_ENONCE.search(t, intro.end()):
+        return "Je comprends qu'on parle d'une commande. Je ne l'exécute pas."
+    prefixe = _PREFIXE_DIFFERE.match(t)
+    if prefixe:
+        t = t[prefixe.end():]
+    debut = _CADRE_ORDRE.match(t)
+    if not debut or re.match(r"^(?:envoi|enregistr|cherch|[ée]cri|r[ée]pond|publi|partag|programm)", debut["verbe"]):
+        return None
+    suite = re.sub(r"[«“\"]([^»”\"]*)[»”\"]", " ", t[debut.end():]).strip(" ,;.")
+    if _RETRAIT_FINAL.search(suite) or _RETOUR_CITATION.search(suite):
+        return "D'accord, je ne lance aucune action."
+    suite = re.sub(r"[\s,]+s'il (?:te|vous) pla[iî]t$", "", suite)
+    # Un horaire complète un réveil. Un réveil dans une subordonnée
+    # (« quand mon réveil sonne ») ne transforme pas l'ordre en réveil.
+    objet = _SUBORDONNEE.split(suite, maxsplit=1)[0]
+    if not prefixe and _PROGRAMMABLE.search(objet) and not re.search(r"\b(?:et|puis|ensuite)\s+(?:" + _RACINES + r")\b", suite):
+        return None
+    if prefixe or _SUBORDONNEE.search(suite) or _ECHEANCE.search(suite):
+        return "Je ne sais pas programmer cette action avec ce délai ou cette condition. Je n'ai rien changé."
+    return None
+
+
+# La modalité porte sur le groupe verbal, indépendamment de la cible.
+_DISPENSE = re.compile(_DEBUT + r"(?:(?:c'est |il est )?inutile|(?:(?:ce |ça )?n?'?est )?pas (?:la peine|n[ée]cessaire|utile)"
+                       r"|(?:tu (?:n')?as|vous (?:n')?avez|on (?:n')?a) pas besoin)"
+                       r" (?:de |d')" + _PRONOM + r"(?:" + _RACINES + r")\b")
+_RECIT = re.compile(_DEBUT + r"(?:(?:hier|avant|tout [àa] l'heure)[, ]+)?"
+                    r"(?:(?:j'allais|j'aurais (?:d[ûu]|pu|voulu)) "
+                    + _PRONOM + r"(?:" + _RACINES + r")\b|"
+                    r"(?:(?:il|elle|ils|elles|(?:mon|ma|le|la) [\w-]+) (?:souvent |toujours |parfois )?(?!(?:passe|vide)\b)(?:" + _RACINES + r")\b"
+                    r"|(?:j'ai|on a|(?:il|elle|(?:mon|ma|le|la) [\w-]+) a|nous avons) (?:d[ée]j[àa] |bien |juste )?"
+                    r"(?:mis|ouvert|ferm[ée]|lanc[ée]|coup[ée]|allum[ée]|[ée]teint|baiss[ée]|mont[ée]|r[ée]gl[ée]|supprim[ée]|ajout[ée])\b))")
+_CONSTAT_ETAT = re.compile(_DEBUT + r"(?:le|la|les|mon|ma|mes|l')\s*[\w-]+(?: [\w-]+){0,3} "
+                            r"(?:est|sont) (?:d[ée]j[àa] |toujours |encore )(?:au |[àa] |en )?"
+                            r"(?:maximum|minimum|pause|marche|arr[êe]t|ouvert\w*|ferm[ée]\w*|allum[ée]\w*|[ée]teint\w*|\d+ ?%)\W*$")
+_OPINION = re.compile(_DEBUT + r"(?:(?:j'(?:aime|adore)|je (?:pr[ée]f[èe]re|d[ée]teste)) quand\b"
+                       r"|(?:la|le|les|l')\s*[^,;!?]+[,;] *(?:tu es|t'es|vous [êe]tes) d'accord\W*$)")
+
+
+# L'infinitif dépend ici d'un projet nié, d'un jugement ou d'un oubli.
+# Il ne commande rien, même si sa cible et sa valeur sont complètes.
+_PROJET_NIE = re.compile(_DEBUT +
+    r"(?:(?:je |tu |on |nous |vous |il |elle |ils |elles )?(?:ne )?"
+    r"(?:vais|vas|va|allons|allez|vont|veut|voulons|veulent|doit|devons|devez|doivent) "
+    r"(?:(?:surtout|vraiment|certainement) )?(?:pas|plus|jamais) "
+    r"|(?:ce |ça |cela )(?:serait|sera|[ée]tait) (?:une (?:grave )?erreur|une mauvaise id[ée]e|inutile|dangereux) (?:de |d'))"
+    + _PRONOM + r"(?:" + _RACINES + r")\b")
+_INITIATIVE = re.compile(_DEBUT +
+    r"(?:je vais moi[- ]m[êe]me |tu vas toi[- ]m[êe]me |nous allons nous[- ]m[êe]mes )"
+    + _PRONOM + r"(?:" + _RACINES + r")\b")
+_OUBLI = re.compile(_DEBUT +
+    r"(?:j'ai|j'avais|on a|nous avons) (?:oubli[ée]|omis) (?:de |d')" + _PRONOM + r"(?:" + _RACINES + r")\b")
+
+
+def enonce_sans_ordre(texte):
+    t = _propre(texte)
+    if _OUBLI.match(t):
+        return "Souhaites-tu que je le fasse ? Précise la commande, je n'ai encore rien fait."
+    if _DISPENSE.match(t) or _PROJET_NIE.match(t):
+        return "D'accord, je ne le fais pas."
+    if _RECIT.match(t) or _CONSTAT_ETAT.match(t):
+        return "Je comprends, je laisse les choses comme elles sont."
+    if _OPINION.match(t):
+        return "Qu'est-ce qui te fait dire ça ?"
+    portee = _portee_action(t)
+    if portee:
+        return portee
+    if _HYPOTHESE.match(t):
+        return "Je comprends que c'est une hypothèse. Je ne lance aucune action."
+    if _REFUS_COLLECTIF.match(t):
+        return "D'accord, je ne fais rien."
+    if _CONTESTE.match(t):
+        return "D'accord, je ne lance aucune action. Quelle était la demande ?"
+    # Dictée de lecture multimédia déjà comprise en 1.82. Une déclaration
+    # d'autonomie, un refus ou un second ordre ne sont jamais réinterprétés.
+    if (re.match(r"^(?:jarvis[ ,]+)?je (?:lance|mets|joue) (?:la musique|le g[ée]n[ée]rique|la chanson|le morceau)\b", t)
+            and re.search(r"\b(?:g[ée]n[ée]rique|chanson|morceau|musique) (?:de |du |des |d').+", t)
+            and not re.search(r"\b(?:moi|seul|seule|pas|sans|jamais|non|demain|hier|souvent|quand|pendant|puis|ensuite|mais|si|ne|et)\b|[;?!]", t)):
+        return None
+    if _PERSONNE.match(t) or _INITIATIVE.match(t):
+        return "D'accord, je laisse la main."
+    m = _RAPPORTE.match(t)
+    if m and _ACTION_DANS_ENONCE.search(t, m.end()):
+        return "J'ai compris qu'il s'agit de paroles rapportées. Je ne fais rien."
+    if _COMMENTAIRE.match(t) or (_PANNE.match(t) and not re.match(r"^(?:cherche|rappelle|note|[ée]cris|envoie)\b",t)):
+        return "Quel message s'affiche quand le problème se produit ?"
+    return None
+
+
+_HUMOUR_CIBLE = re.compile(_DEBUT +
+    r"(?:(?:tu peux|peux[- ]tu|pourrais[- ]tu|vous pouvez|pouvez[- ]vous) )?"
+    r"(?:(?:raconte[rz]?|dis|dites|fais|faites|faire|invente[rz]?)(?:[- ]moi)? )?"
+    r"(?:une |la )?(?:petite |autre |bonne )?(?:blague|histoire dr[oô]le|vanne|plaisanterie) "
+    r"(?:sur|concernant|au sujet (?:de|des|du)|[àa] propos (?:de|des|du))\s+\S")
+
+
+def humour_cible(texte):
+    """Le sujet d'une blague fait partie du texte, même s'il cite un ordre."""
+    return bool(_HUMOUR_CIBLE.match(_propre(texte)))
+
+
+def demande_avis(texte):
+    """Identifie la relation entre le locuteur, le destinataire et un sujet de discussion.
+
+    Seule la tête de la demande est analysée. Un sujet cité, même à l'impératif,
+    n'autorise jamais un outil. « Tu penses que ... ? » reste une question factuelle.
+    """
+    if not texte:
+        return False
+    debut = texte[:160].lower()
+    if not any(m in debut for m in _PREDICATS_AVIS):
+        return False
+    t = _sans_accents(_propre(texte)).replace("-", " ")
+    mots = re.findall(r"[a-z0-9]+", t)
+    if mots[:1] == ["jarvis"]:
+        mots = mots[1:]
+    if len(mots) < 3:
+        return False
+    # Le complément est opaque : son contenu ne peut pas changer la nature de la demande.
+    lien = next((i for i, mot in enumerate(mots[:10])
+                 if mot in {"sur", "concernant", "de", "des", "du", "d"}), None)
+    if not lien or lien == len(mots) - 1:
+        return False
+    tete = mots[:lien]
+    # Les mots grammaticaux d'interrogation et de politesse ne portent pas le sujet.
+    noyau = [m for m in tete if m not in {
+        "qu", "que", "quel", "quelle", "est", "ce", "c", "quoi", "alors", "et",
+        "moi", "dis", "dites", "donne", "donnez", "peux", "pouvez", "donner"}]
+    if len(noyau) != 2:
+        return False
+    personne, predicat = noyau
+    if personne in {"ton", "ta", "votre"}:
+        return predicat in {"avis", "opinion", "sentiment"}
+    if personne in {"penses", "pensez"}:
+        personne, predicat = predicat, personne
+    return (personne, predicat) in {("tu", "penses"), ("vous", "pensez")}
 
 
 def classer(texte, en_attente=False):

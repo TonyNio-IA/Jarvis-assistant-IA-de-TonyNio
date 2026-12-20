@@ -9,7 +9,7 @@ import re
 _NOM = re.compile(r"\b(?:change|changer|modifie|modifier|corrige|corriger)\b.{0,10}\b(?:mon|le) (?:pr[ée]nom|nom)\b"
                   r"|\bcomment (?:tu )?(?:changer|modifier|corriger) (?:mon|le) (?:pr[ée]nom|nom)\b"
                   r"|\btu (?:m'appelles|dis) (?:mal|pas bien) mon (?:pr[ée]nom|nom)\b")
-_DESINSTALLER = re.compile(r"\b(?:d[ée]sinstall\w*|supprimer jarvis|enlever jarvis|retirer jarvis)\b"
+_DESINSTALLER = re.compile(r"\b(?:(?:te\s+d[ée]sinstaller|d[ée]sinstall\w*\s+(?:l['’]application\s+|le logiciel\s+)?jarvis|d[ée]sinstalle[- ]toi|ta d[ée]sinstallation)|supprimer jarvis|enlever jarvis|retirer jarvis)\b"
                            r"|\b(?:te|t') (?:supprimer|enlever|retirer|effacer) (?:de|du) (?:mon |l')?(?:pc|ordi\w*)\b")
 _HORS_LIGNE = re.compile(r"\b(?:hors[- ]ligne|sans (?:internet|connexion|r[ée]seau|wi-?fi)|offline)\b")
 _MODELE = re.compile(r"\b(?:quel|quelle)\b.{0,6}\b(?:mod[èe]le|ia|intelligence artificielle|cerveau)\b.{0,12}"
@@ -29,6 +29,9 @@ def commande(t):
                                              r"o[uù]|explique)\b|^\W*(?:jarvis\W+)?d[ée]sinstall", t):
         return ("Pour me désinstaller : ouvre mes réglages, onglet « À propos », puis le bouton « Désinstaller Jarvis ». "
                 "Je ne me désinstalle pas tout seul à la voix.")
+    if re.match(r"^\W*(?:jarvis\W+)?(?:(?:comment|je veux|je voudrais|peux[- ]tu|tu peux|explique[- ]moi comment)\s+)?d[ée]sinstall(?:e|ez|er)\b", t):
+        return ("Pour retirer une application, ouvre les paramètres de Windows, rubrique Applications, "
+                "puis sélectionne le programme concerné. Je n'ai rien désinstallé.")
     if _HORS_LIGNE.search(t) and re.search(r"\?|\b(?:tu|est-ce|peux|marches?|fonctionnes?)\b", t):
         return ("En partie. Sans Internet, je t'entends et je fais les commandes de l'ordinateur : l'heure, les minuteurs, "
                 "les rappels, le volume, ouvrir et fermer des applications. La météo, les actualités, les recherches et les "

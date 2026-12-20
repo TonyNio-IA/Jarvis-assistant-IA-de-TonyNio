@@ -30,6 +30,19 @@ _VERBES_QUE_TU = {"ouvre": "ouvre", "ouvres": "ouvre", "lance": "lance", "lances
                   "baisse": "baisse", "coupe": "coupe", "dise": "dis", "dises": "dis", "donne": "donne", "donnes": "donne",
                   "fasse": "fais", "fasses": "fais", "éteigne": "éteins", "éteignes": "éteins", "allume": "allume"}
 
+_GARDE_LA = {"est", "es", "suis", "sont", "êtes", "sommes", "était", "c'est", "pas", "plus", "par", "de", "jusque", "ici", "et", "ou", "y",
+             "ça", "ca", "cela", "ce", "celui", "celle", "ceux", "celles", "le", "la", "les", "mets", "met", "pose", "va", "reste",
+             "viens", "passe", "range", "laisse", "là", "oh", "ah", "eh", "hé", "ho"}
+
+
+def _sans_la(m):
+    """Le « là » final est retiré, sauf quand il veut dire « ici » ou « présent » (« tu es là », « mets-le là », « par là »)."""
+    mots = re.findall(r"[\w']+", m.group(1))
+    if len(mots) < 2 or mots[-1] in _GARDE_LA or m.group(1).rstrip().endswith("-"):
+        return m.group(0)
+    return m.group(1) + m.group(2)
+
+
 _REGLES = [
     # salutations : « bon soir », « bon jour » -> bonsoir, bonjour ; « allo », « alo », « hello », « coucou » -> salut
     (re.compile(r"^(\W*(?:jarvis\W+)?)bon[\s-]+(soir|jour)((?:\W+jarvis)?\W*)$"), r"\1bon\2\3"),
@@ -101,7 +114,19 @@ _REGLES = [
     # « ouvre les dossiers », « ouvre mes dossiers » : l'explorateur ; « les dossiers du bureau » : le bureau
     (re.compile(r"^(\W*(?:jarvis\W+)?(?:ouvre|lance|affiche))\s+(?:les |mes |le |un )?(?:dossiers?|fichiers?)\s*(?:v?du|de mon|sur le|sur mon)\s+bureau\W*$"),
      r"\1 le bureau"),
-    (re.compile(r"^(\W*(?:jarvis\W+)?(?:ouvre|lance|affiche))\s+(?:les |mes )(?:dossiers|fichiers)\W*$"), r"\1 l'explorateur"),
+    (re.compile(r"^(\W*(?:jarvis\W+)?(?:ouvre|lance))\s+(?:les |mes )(?:dossiers|fichiers)\W*$"), r"\1 l'explorateur"),
+    # 2.17 (corpus D) : « affiche / montre mes fichiers » devenait « affiche l'explorateur », que personne ne comprenait
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:affiche|montre)(?:-moi| moi)?\s+(?:les |mes )(?:dossiers|fichiers)\W*$"),
+     r"\1ouvre l'explorateur"),
+    # 2.17 (corpus E) : « j'aimerais aller sur YouTube », « j'ai besoin de la calculette » partaient à l'IA (sites et outils
+    # connus seulement : « je voudrais aller sur Mars » reste une conversation)
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:(?:j'aimerais|je voudrais|je veux|je souhaite)(?: bien)? |j'ai envie d')(?:aller|passer) sur "
+                r"((?:youtube|google|netflix|facebook|instagram|tiktok|twitter|amazon|leboncoin|gmail|outlook|wikipédia|wikipedia|"
+                r"twitch|spotify|deezer|discord|whatsapp|linkedin|internet)(?:\.\w{2,3})?)(?:\s+(?:stp|s'il te plaît))?\W*$"),
+     r"\1ouvre \2"),
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:j'ai besoin|il me faut|il me faudrait)(?: de| d')?\s*(?:la |le |l'|du )?"
+                r"(calculatrice|calculette|bloc-notes|bloc notes|explorateur(?: de fichiers)?|paint|gestionnaire des tâches)"
+                r"(?:\s+(?:stp|s'il te plaît))?\W*$"), r"\1ouvre \2"),
     # « chante la chanson X » : Jarvis ne chante pas, il la met
     (re.compile(r"^\W*(?:jarvis\W+)?(?:tu peux |peux-tu |est-ce que tu peux )?chante[rsz]?(?:-moi| moi)?\s+(?:la chanson |le morceau |le titre )"
                 r"(?!$)(.+?)\W*$"), r"mets la chanson \1"),
@@ -115,6 +140,34 @@ _REGLES = [
     # « est-ce que la mise à jour est terminée » (de Jarvis, pas de Windows)
     (re.compile(r"^(?!.*\bwindows\b).*\b(?:la|ta|ma) mise à jour (?:est|a|s'est|elle)\b.*\b(?:termin\w*|fini\w*|faite|passée?|install\w*)\b.*$"),
      "est-ce que tu es à jour"),
+    # ---- 2.17 (jeu G) : façons de parler ramenées à la forme que les commandes connaissent déjà ----
+    # « c'est trop fort là », « il est quelle heure là » : le « là » de fin de phrase ne dit rien (sauf « tu es là », « mets-le là »…)
+    (re.compile(r"^(.*[^\s,]),?\s+là(\W*)$"), lambda m: _sans_la(m)),
+    # « j'entends rien », « j'entends rien, monte » : le « ne » avalé à l'oral
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:j'entends|on entend|on n'entend|je n'entends) (?:plus rien|rien du tout|rien|pas bien|pas)"
+                r"(?:\W+(?:monte[sz]?|augmente[sz]?|mets? plus fort)(?: un peu)?(?: le son| le volume)?)?(\W*)$"), r"\1je n'entends rien\2"),
+    # « passe à la suivante », « mets la précédente » : la chanson, pas une recherche du mot « suivante »
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:(?:(?:re)?passe[rz]? à|reviens à|(?:re)?mets?|(?:re)?met|(?:re)?joue[rz]?|envoie|(?:re)?lance) )?la (suivante|pr[ée]c[ée]dente)(\W*)$"),
+     lambda m: m.group(1) + "chanson " + ("suivante" if m.group(2) == "suivante" else "précédente") + m.group(3)),
+    # « la fenêtre d'avant », « l'onglet d'après », « la chanson d'après » : précédent / suivant
+    (re.compile(r"\b(la (?:chanson|musique|piste|fen[êe]tre|page|vid[ée]o)) d'(avant|apr[èe]s)\b(?! (?:toi|moi|lui|elle|nous|vous|eux|elles|ce|cette|ces|les?|la|l'|mon|ma|mes|ton|ta|tes|son|sa|ses)\b)"),
+     lambda m: m.group(1) + (" précédente" if m.group(2) == "avant" else " suivante")),
+    (re.compile(r"\b(l'onglet|le (?:morceau|titre|[ée]pisode)) d'(avant|apr[èe]s)\b(?! (?:toi|moi|lui|elle|nous|vous|eux|elles|ce|cette|ces|les?|la|l'|mon|ma|mes|ton|ta|tes|son|sa|ses)\b)"),
+     lambda m: m.group(1) + (" précédent" if m.group(2) == "avant" else " suivant")),
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:passe[rz]?|va|retourne[rz]?) (?:à|a|sur) (la fen[êe]tre (?:précédente|suivante))(\W*)$"),
+     lambda m: m.group(1) + ("reviens à " if "préc" in m.group(2) else "passe à ") + m.group(2) + m.group(3)),
+    # « tu me dis quand ça fait un quart d'heure » : un minuteur
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:tu me dis|dis(?:[- ]moi)?|tu me pr[ée]viens|pr[ée]viens(?:[- ]moi)?|tu m'avertis|avertis(?:[- ]moi)?|tu me signales?|signale(?:[- ]moi)?) "
+                r"(?:quand|lorsque|d[èe]s que) (?:ça|ca|cela) (?:fait|fera) (?=\d|(?:un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|quinze|vingt|trente|"
+                r"quarante|cinquante|soixante)\b)"), r"\1préviens-moi dans "),
+    # « fais-moi penser à appeler le dentiste demain matin » : un rappel
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:fais[- ]moi|tu me fais|faudra me faire|il faut me faire|pense à me faire|tu peux me faire) penser "
+                r"(?:à |a |de |d')(?=\w+(?:er|ir|re|oir)\b)"),
+     lambda m: m.group(1) + "rappelle-moi d" + ("'" if m.string[m.end():m.end() + 1] in "aeiouyhéèêàâîôû" else "e ")),
+    # « trouve-moi le site des impôts » : l'ouvrir
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:trouve|montre)(?:[- ]moi)? le site (?=(?:de |des |du |d'|de la |de l'))"), r"\1ouvre le site "),
+    # « arrête de m'écouter » : couper le micro (avec une durée, rien : la coupure existante ne sait pas se rallumer seule)
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:arr[êe]te|cesse) de (?:m'|nous )[ée]couter(\W*)$"), r"\1arrête d'écouter\2"),
 ]
 
 
@@ -131,7 +184,24 @@ _ET = re.compile(r"^(\W*(?:jarvis\W+)?(?:combien (?:font|fait|ça fait|ca fait)|
 _CARRE = re.compile(r"^\W*(?:jarvis\W+)?((?:" + _NOMBRES_MOTS + r")\s+au\s+(?:carré|carre|cube))\W*$")
 
 
+_MARQUE_CORRECTION = re.compile(r"^(\W*(?:jarvis\W+)?(?:(?:ah|euh|mais|oh)\s+)?(?:non(?:\W+non)?|en fait(?:\W+non)?|finalement)\W+)(\S.*)$")
+
+
 def normaliser(t):
+    """Comme _normaliser. 2.17 : si la phrase entière ne change pas et commence par une marque de correction
+    (« non, la précédente », « en fait la suivante »), c'est ce qui suit la marque qui est ramené à une forme connue."""
+    resultat = _normaliser(t)
+    if resultat != t:
+        return resultat
+    m = _MARQUE_CORRECTION.match(t)
+    if m:
+        reste = _normaliser(m.group(2))
+        if reste != m.group(2):
+            return m.group(1) + reste
+    return resultat
+
+
+def _normaliser(t):
     """La phrase (déjà en minuscules) ramenée à une forme connue. Inchangée si aucune règle ne s'applique,
     ou s'il ne resterait rien."""
     avant = t
@@ -270,6 +340,10 @@ def _age(jour, mois, annee):
 
 def _naissance(t, avec_aide):
     m = _NAISSANCE.match(t)
+    if m or _QUAND_NE.match(t):
+        import jarvis_extras
+        if jarvis_extras.invite():
+            return "En mode invité, je ne consulte ni ne retiens les dates de naissance."
     if m:
         import jarvis_memoire
         jour = 1 if m.group(1) in ("premier", "1er") else int(m.group(1))
@@ -317,7 +391,9 @@ _DORS = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:je voulais dire|non|bon|ok|alors)\W
                    r"(?:met(?:s|tez)?[- ](?:toi|vous) en (?:mode )?(?:veille|pause|stand[- ]?by|sommeil)|mets? tout en (?:veille|stand[- ]?by))"
                    + _DORS_RAISON + r"$")
 _REVEIL = re.compile(r"^\W*(?:(?:jarvis\W*){1,3}|(?:jarvis\W+)?(?:réveille-toi|tu es là|t'es là|es-tu là|tu dors|tu m'entends|tu m'écoutes)(?:\W+jarvis)?\W*\??)$")   # 1.84 : « Jarvis, Jarvis. » (le nom seul, une à trois fois)
-_VERBE_SEUL = re.compile(r"^\W*(?:jarvis\W+)?(ferme|ouvre|lance|mets|cherche|monte|baisse|coupe|joue|affiche)\W*$")
+# 2.17 : « baisse ça », « monte un peu », « baisse-moi ça un peu » sans rien avant : la même question que pour le verbe seul
+_VERBE_SEUL = re.compile(r"^\W*(?:jarvis\W+)?(ferme|ouvre|lance|mets|cherche|monte|baisse|coupe|joue|affiche)"
+                         r"(?:[- ]moi)?(?:[- ](?:le|la|les)| (?:ça|ca|cela))?(?: un (?:petit |tout petit )?peu| encore)?\W*$")
 _PERROQUET = re.compile(r"^\W*(?:jarvis\W+)?(?:répète|repete|répètes|réplique|redis|dis)\s+(?:après moi|comme moi|"
                         r"ce que je (?:vais dire|vais te dire|dis|te dis|viens de dire)|la phrase que je vais dire)\W*$")
 _VOIX = re.compile(r"\b(?:copie\w*|copier|imite\w*|imiter|clone\w*|cloner|reproduis\w*|reproduire|prends|prendre)\s+(?:ma|mon)\s+(?:voix|timbre)\b|"
@@ -339,7 +415,9 @@ _PLUS_MALIN = (" Sans Claude, je comprends surtout les demandes simples : dis «
                " Sans Claude, je comprends surtout les demandes simples : dites « qu'est-ce que tu sais faire » pour la liste, "
                "ou « ouvre les assistants » pour brancher une IA gratuite qui me rendra plus malin.")
 _CAUSETTE = [
-    (re.compile(r"^\W*(?:jarvis\W+)?(?:c'est quoi ton nom|quel est ton nom|tu t'appelles comment|comment t'appelles-tu|ton nom)\W*$"),
+    # (2.17, corpus E : « tu t'appelles comment déjà », « au fait, c'est quoi ton nom »)
+    (re.compile(r"^\W*(?:jarvis\W+)?(?:au fait\W+)?(?:c'est quoi ton nom|quel est ton nom|tu t'appelles comment|comment t'appelles-tu|"
+                r"comment tu t'appelles|ton nom)(?:\s+(?:déjà|deja|au fait|encore|toi))*\W*$"),
      "Je m'appelle Jarvis, ton assistant vocal.", "Je m'appelle Jarvis, votre assistant vocal."),
     (re.compile(r"^\W*(?:jarvis\W+)?(?:t'es|tu es|t'es vraiment|tu es vraiment|t'es trop|tu es trop) (?:nul|nulle|bête|bete|idiot|stupide|con|débile|"
                 r"naze|pas doué|pas malin|lent)\b|^\W*(?:jarvis\W+)?tu (?:ne )?(?:comprends|captes|piges) (?:rien|que dalle|jamais)\b|"
@@ -418,7 +496,34 @@ def _ouvrir_assistants():
 # Le dernier sujet traité par Jarvis lui-même (date, météo), quelques minutes : « et demain ? » s'y rapporte.
 # Rien n'est écrit sur le disque.
 DUREE_SUIVI = 180
-_sujet = {"nom": None, "quand": 0.0, "profil": ""}
+_sujet = {"nom": None, "quand": 0.0, "profil": "", "ville": "", "jour": ""}
+# 2.17 (test vocal) : la météo garde SA ville et SON jour pour la suite : « et à Lyon ? » après « demain à Paris » reste
+# sur demain, « et demain ? » après « à Lyon » reste à Lyon (avant, l'un effaçait l'autre)
+_VILLE_METEO = re.compile(r"\b(?:à|(?<!\by )a|au|aux|sur)\s+", re.I)
+_FIN_LIEU = re.compile(
+    r"(?:^|\s+)(?:demain|apr[èe]s[- ]demain|aujourd'hui|hier|maintenant|actuellement|"
+    r"en ce moment|en ce jour|ce|cet|cette|ces|matin|soir|midi|minuit|dehors|"
+    r"lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|"
+    r"à|a|pour|s'il|stp|merci|vers|entre|pendant|quelle heure|partir de)\b", re.I)
+_JOUR_METEO = re.compile(r"\b(apr[èe]s[- ]demain|demain)\b", re.I)
+
+
+def _contexte_meteo(t):
+    """(ville, jour) dits dans une demande de météo ; « » quand ils ne sont pas dits (chez soi, aujourd'hui)."""
+    jour = _JOUR_METEO.search(t)
+    # Même extraction dans la météo du jour, les prévisions détaillées et le suivi.
+    # Une transcription vocale peut être entièrement en minuscules.
+    t = t.replace("’", "'")
+    ville = ""
+    for m in _VILLE_METEO.finditer(t):
+        bloc = re.match(r"[a-zà-ÿœ' \-]+", t[m.end():], re.I)
+        if not bloc:
+            continue
+        lieu = _FIN_LIEU.split(bloc.group(), maxsplit=1)[0].strip(" -'")
+        if lieu and lieu.lower() not in ("du", "de", "de la", "la", "le", "des", "un", "une"):
+            ville = lieu
+            break
+    return ville, (jour.group(1).lower().replace("apres", "après").replace("après demain", "après-demain") if jour else "")
 
 
 def _profil_en_cours():
@@ -437,10 +542,13 @@ def noter_sujet(textes, reponse, propre):
     """Appelé après une réponse de Jarvis lui-même : retient le sujet (date ou météo) pour un « et demain ? »."""
     if not reponse:
         return
-    t = " ".join(propre(x) for x in textes if x)
+    # Les transcriptions sont des variantes de la même phrase, pas une suite de mots.
+    t = next((p for p in (propre(x) for x in textes if x)
+              if _SUJET_METEO.search(p) or _SUJET_DATE.search(p) or _SUIVI.match(p)), "")
     nom = "meteo" if _SUJET_METEO.search(t) else "date" if _SUJET_DATE.search(t) else None
     if nom:
-        _sujet.update(nom=nom, quand=time.time(), profil=_profil_en_cours())
+        ville, jour = _contexte_meteo(t) if nom == "meteo" else ("", "")
+        _sujet.update(nom=nom, quand=time.time(), profil=_profil_en_cours(), ville=ville, jour=jour)
     elif not _SUIVI.match(t):
         _sujet.update(nom=None)              # on a parlé d'autre chose : « et demain ? » ne s'y rapporte plus
 
@@ -454,7 +562,10 @@ def suivi(textes, propre):
         if m:
             jour = m.group(1).lower().replace("après demain", "après-demain").replace("apres", "après")
             if _sujet["nom"] == "meteo":
-                return ["quel temps fait-il " + ("" if jour == "aujourd'hui" else jour)] if jour != "hier" else None
+                if jour == "hier":
+                    return None
+                ou = (" à " + _sujet["ville"]) if _sujet.get("ville") else ""
+                return [("quel temps fait-il " + ("" if jour == "aujourd'hui" else jour)).strip() + ou]
             return ["quelle est la date " + ("d'aujourd'hui" if jour == "aujourd'hui" else
                                              "d'hier" if jour == "hier" else "de " + jour)]
     return None

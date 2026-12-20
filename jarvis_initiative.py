@@ -52,7 +52,9 @@ HABITUDES = {
 _COMPILEES = {k: re.compile(v[0]) for k, v in HABITUDES.items()}
 _COUPER = re.compile(r"\b(?:arrete|cesse|stop)\w*\b.{0,20}\b(?:propositions?|suggestions?|initiatives?)\b"
                      r"|\bne me propose plus\b|\bdesactive\w*\b.{0,15}\b(?:propositions?|suggestions?|initiatives?)\b"
-                     r"|\bplus de (?:propositions?|suggestions?)\b")
+                     r"|\bplus de (?:propositions?|suggestions?)\b"
+                     # 2.17 (objectif 14) : « arrête de me proposer des routines », « cesse de me proposer des choses »
+                     r"|\b(?:arrete|cesse)\w* de (?:me |nous )?proposer\b")
 _REMETTRE = re.compile(r"\b(?:tu peux (?:de nouveau|a nouveau|encore) me proposer|reactive\w*\b.{0,15}\b(?:propositions?|"
                        r"suggestions?|initiatives?)|remets? (?:tes|les) (?:propositions?|suggestions?)|active\w*\b.{0,15}\b"
                        r"(?:propositions?|suggestions?|initiatives?))\b")
@@ -85,6 +87,7 @@ def _lire():
 def _ecrire(d):
     try:
         jarvis_donnees.ecrire_json_ou_erreur(_chemin(), d, indent=1)
+        return True
     except OSError as e:
         print("Initiative :", e)
 
@@ -92,9 +95,9 @@ def _ecrire(d):
 def _profil():
     try:
         import jarvis_profils
-        return jarvis_profils.actif() or "_"
+        return jarvis_profils.auteur_memoire(jarvis_profils.actif()) or "_"
     except Exception:
-        return "_"
+        return None
 
 
 def actif():
@@ -104,6 +107,8 @@ def actif():
 def categorie(phrase):
     """L'habitude dont parle la phrase (« meteo », « meteo_demain », « infos », « agenda ») ou None."""
     t = _n(phrase)
+    if re.search(r"\btaquin\w*",t):
+        return None  # Une préférence de ton ne constitue pas une demande météo.
     if not t or len(t.split()) > 12 or re.search(r"\b(?:a|en|au|aux)\s+[a-z]{3,}", t) and "meteo" in t \
             and not re.search(r"\b(?:a la maison|chez moi|ici|dehors)\b", t):
         return None                           # « la météo à Paris » : une autre ville, pas l'habitude d'ici
@@ -183,6 +188,53 @@ def _empeche(enfant=False, invite=False):
         return False
 
 
+# Réutiliser uniquement les habitudes déjà autorisées. Aucun historique de navigation.
+_CLINS = {
+    "meteo": (" Je garde le parapluie à portée de main, par principe.", " Un petit rayon de soleil en prime, si je pouvais !"),
+    "infos": (" Je vais finir par demander une carte de presse.", " On va finir par ouvrir notre propre rédaction !"),
+}
+def _clin(p, cat, vus, ts, reponse):
+    import jarvis_caractere as c
+    sujet = "meteo" if cat == "meteo_demain" else cat
+    if (sujet not in _CLINS or not p.get("humour_habitudes") or sujet in p.get("sans_humour", [])
+            or ts - p.get("dernier_clin", 0) < 86400 or len(vus) < 3
+            or len({datetime.date.fromtimestamp(x) for x in vus if x <= ts}) < 3
+            or not c.actif() or c.niveau() < 2
+            or re.search(r"\?|alerte|danger|mort|décès|guerre|accident|inondation|impossible|désolé|erreur|indisponible|je ne",reponse,re.I)):
+        return ""
+    p.update(dernier_clin=ts, sujet_clin=sujet)
+    return _CLINS[sujet][int(c.personnage()=="denise")]
+
+
+def _humour(n):
+    m = re.fullmatch(r"(tu peux me taquiner|arrete de me taquiner|ne me taquine plus|cesse de me taquiner) (?:sur (?:mes habitudes|la meteo|les (?:infos|actualites))|la dessus)",n)
+    if not m:
+        return None
+    profil = _profil()
+    if not profil or profil == "_" or _empeche():
+        return "Je ne peux pas régler ces plaisanteries avec ce profil."
+    oui = m[1].startswith("tu peux")
+    with _verrou:
+        d = _lire()
+        p = d.setdefault("profils",{}).setdefault(profil,{})
+        if n.endswith("habitudes"):
+            p["humour_habitudes"] = oui
+            msg = "D'accord pour quelques plaisanteries sur les habitudes." if oui else "Je ne plaisanterai plus sur les habitudes."
+        else:
+            dernier = n.endswith("dessus")
+            sujet = p.get("sujet_clin") if dernier else ("meteo" if n.endswith("meteo") else "infos")
+            if sujet not in _CLINS or (dernier and not 0 <= _now() - p.get("dernier_clin",0) <= 120):
+                return "Sur quel sujet ? La météo ou les actualités ?"
+            exclus = set(p.get("sans_humour",[]))
+            (exclus.discard if oui else exclus.add)(sujet)
+            p["sans_humour"] = sorted(exclus)
+            nom = "ce sujet" if dernier else HABITUDES[sujet][1][0]
+            msg = ("Je peux de nouveau plaisanter sur " if oui else "Je ne plaisanterai plus sur ") + nom + "."
+        if _profil() != profil or not _ecrire(d):
+            return "Je n'ai pas pu enregistrer ce réglage."
+        return msg
+
+
 def apres(phrase, reponse, demander_confirmation, enfant=False, invite=False):
     """Après une réponse locale de Jarvis : note la demande si c'est une habitude possible, et renvoie la phrase de
     proposition à ajouter (en préparant le « oui »), ou « »."""
@@ -193,9 +245,13 @@ def apres(phrase, reponse, demander_confirmation, enfant=False, invite=False):
         return ""
     ts = _now()
     profil = _profil()
+    if not profil:
+        return ""
     with _verrou:
         d = _lire()
         p = d.setdefault("profils", {}).setdefault(profil, {})
+        if p.get("observer") is False:        # 2.17 (objectif 14) : ce profil a demandé qu'on ne note plus ses habitudes
+            return ""
         vus = [x for x in p.get("vus", {}).get(cat, []) if ts - x < GARDE_JOURS * 86400] + [ts]
         p.setdefault("vus", {})[cat] = vus[-120:]
         p.setdefault("phrases", {})[cat] = str(phrase).strip()[:120]
@@ -210,9 +266,12 @@ def apres(phrase, reponse, demander_confirmation, enfant=False, invite=False):
                 if proposition:
                     p.setdefault("proposes", {})[cat] = ts
                     d["dites"] = [x for x in d.get("dites", []) if x >= aujourd_hui] + [aujourd_hui]
-        _ecrire(d)
+        clin = ""
+        if not proposition and d.get("actif", True) and profil != "_" and _profil() == profil:
+            clin = _clin(p, cat, vus, ts, reponse)
+        ecrit = _ecrire(d)
     if not proposition:
-        return ""
+        return clin if ecrit else ""
     heure, jours, moment = proposition
     nom = _nom_routine(cat, moment)
     texte = _texte(cat, heure, jours, moment)
@@ -265,7 +324,10 @@ def accepter(cat, heure, jours, nom, profil):
     import jarvis_routines as R
     import jarvis_routines_prog as RP
     d = _lire()
-    phrase = d.get("profils", {}).get(profil, {}).get("phrases", {}).get(cat) or "quelle est la météo"
+    p = d.get("profils", {}).get(profil, {})
+    phrase = p.get("phrases", {}).get(cat)
+    if not profil or profil != _profil() or _empeche() or not phrase or p.get("observer") is False:
+        return "Je n’ai rien programmé."
     prof = None if profil == "_" else profil
     R._garder(prof, nom, [phrase])
     RP.programmer(prof, R._n(nom), heure=heure, jours=jours)
@@ -277,9 +339,121 @@ def accepter(cat, heure, jours, nom, profil):
     return f"C'est fait : {quand}, je lance la routine « {nom} ». Pour l'arrêter, dis : supprime la routine {nom}."
 
 
+# 2.17 (objectif 14) : l'apprentissage des habitudes se règle par profil, à la voix, et se consulte
+_NOTER = r"(?:apprendre|retenir|noter|observer|surveiller|remarquer|enregistrer|memoriser)"
+_NOTE = r"(?:apprends|retiens|note|observe|surveille|remarque|enregistre|memorise)"
+_NE_PLUS_OBSERVER = re.compile(r"\b(?:arrete|cesse|stop)\w* (?:d'|de )" + _NOTER + r" (?:mes|nos) habitudes\b"
+                               r"|\b(?:ne |n')?" + _NOTE + r" (?:plus|pas) (?:mes|nos) habitudes\b"
+                               r"|\bje (?:ne )?veux (?:plus|pas) que tu " + _NOTE + r"s? (?:mes|nos) habitudes\b")
+_OBSERVER = re.compile(r"^(?:tu peux |tu as le droit d'|tu as le droit de |je veux bien que tu |je t'autorise a |recommence a |remets toi a |oui )?"
+                       r"(?:" + _NOTER + "|" + _NOTE + r"s?) (?:de nouveau |a nouveau |encore )?(?:mes|nos) habitudes(?: de nouveau| a nouveau)?$")
+_LIRE_HABITUDES = re.compile(r"^(?:dis moi )?(?:qu'est ce que je te demande le plus(?: souvent)?|(?:quelles|quelle) habitudes? (?:tu as|as tu|avez vous|vous avez) "
+                             r"(?:remarquee?s?|observee?s?|notee?s?|apprise?s?|retenue?s?)(?: chez moi| sur moi)?|qu'est ce que tu as (?:remarque|observe|note) "
+                             r"(?:de|sur|dans|comme) (?:mes )?habitudes|est ce que tu (?:apprends|notes|observes|retiens) mes habitudes)$")
+_PROPOSER_ROUTINE = re.compile(r"^(?:propose moi|suggere moi|tu as|as tu|tu aurais|aurais tu) une routine(?: a me proposer| pour moi)?$")
+_HEURE_HABITUDE = re.compile(r"^(?:d'habitude |en general |habituellement )?(?:a quelle heure|vers quelle heure|quand) (?:est ce que )?(?:je |j')(?P<quoi>.+?)"
+                             r"(?: d'habitude| habituellement| en general| le plus souvent| d'ordinaire)?$")
+_NOMS = {"meteo": "la météo", "meteo_demain": "la météo du lendemain", "infos": "les actualités", "agenda": "l'agenda"}
+CE_QUE_JE_NOTE = "je note seulement les moments où {tu} me {demandes} la météo, les actualités ou l'agenda"
+
+
+def _note(vous):
+    return CE_QUE_JE_NOTE.format(tu="vous" if vous else "tu", demandes="demandez" if vous else "demandes")
+
+
+def _notees(profil, ts):
+    """Pour ce profil : [(habitude, nombre de fois sur 14 jours, moment le plus fréquent, heure médiane)]."""
+    p = _lire().get("profils", {}).get(profil, {})
+    resume = []
+    for cat, moments in p.get("vus", {}).items():
+        recents = [x for x in moments if ts - FENETRE_JOURS * 86400 <= x <= ts]
+        if not recents or cat not in _NOMS:
+            continue
+        heures = [datetime.datetime.fromtimestamp(x).hour for x in recents]
+        parts = [_moment(h) for h in heures]
+        resume.append((cat, len(recents), max(set(parts), key=parts.count), int(statistics.median(heures))))
+    return sorted(resume, key=lambda x: -x[1])
+
+
+def oublier(profil=None):
+    """Efface ce qui a été noté pour ce profil (les moments et les phrases), pas les routines déjà créées. Rend le
+    nombre de moments effacés."""
+    profil = profil or _profil()
+    if not profil:
+        return 0
+    with _verrou:
+        d = _lire()
+        p = d.get("profils", {}).get(profil)
+        if not p:
+            return 0
+        n = sum(len(v) for v in p.get("vus", {}).values())
+        if n or p.get("phrases") or p.get("sujet_clin"):
+            p.pop("sujet_clin", None)
+            p.pop("dernier_clin", None)
+            p["vus"], p["phrases"] = {}, {}
+            _ecrire(d)
+        return n
+
+
+def _habitudes(n):
+    vous = _vous()
+    regler = _NE_PLUS_OBSERVER.search(n) or _OBSERVER.fullmatch(n)
+    lire = _LIRE_HABITUDES.fullmatch(n) or _PROPOSER_ROUTINE.fullmatch(n)
+    heure = None if (regler or lire) else _HEURE_HABITUDE.fullmatch(n)
+    if heure and not (re.search(r"\b(?:d'habitude|habituellement|en general|le plus souvent|d'ordinaire)\b", n)
+                      and re.search(r"\b(?:demande|lance|ouvre|ecoute|regarde|mets|joue|utilise|consulte)\w*\b", heure.group("quoi"))):
+        heure = None
+    if not (regler or lire or heure):
+        return None
+    if _empeche():
+        return "Je ne note aucune habitude en mode invité, enfant ou jeu."
+    profil, ts = _profil(), _now()
+    if not profil:
+        return "Profil indisponible."
+    if regler:
+        observer = not _NE_PLUS_OBSERVER.search(n)
+        with _verrou:
+            d = _lire()
+            d.setdefault("profils", {}).setdefault(profil, {})["observer"] = observer
+            _ecrire(d)
+        if not observer:
+            return ("Entendu, je ne note plus vos habitudes sur ce profil. Ce que j'avais déjà noté reste sur ce PC : dites « oublie mes "
+                    "habitudes » pour l'effacer." if vous else
+                    "D'accord, je ne note plus tes habitudes sur ce profil. Ce que j'avais déjà noté reste sur ce PC : dis « oublie mes "
+                    "habitudes » pour l'effacer.")
+        return (("Entendu. Sur ce profil, " if vous else "D'accord. Sur ce profil, ") + _note(vous) + ", pour " +
+                ("vous" if vous else "te") + " proposer de m'en occuper. Ça reste sur ce PC, et rien n'est programmé sans " +
+                ("votre" if vous else "ton") + " accord.")
+    if _lire().get("profils", {}).get(profil, {}).get("observer") is False:
+        return ("Je ne note pas vos habitudes sur ce profil : vous me l'avez demandé. Dites « tu peux apprendre mes habitudes » pour "
+                "que je recommence." if vous else
+                "Je ne note pas tes habitudes sur ce profil : tu me l'as demandé. Dis « tu peux apprendre mes habitudes » pour que je "
+                "recommence.")
+    notees = _notees(profil, ts)
+    if heure:
+        cat = categorie(heure.group("quoi"))
+        trouve = next((x for x in notees if x[0] == cat), None) if cat else None
+        if trouve:
+            return (f"D'habitude, {'vous me demandez' if vous else 'tu me demandes'} {_NOMS[cat]} plutôt le {trouve[2]}, vers {trouve[3]} "
+                    f"heure{'s' if trouve[3] > 1 else ''} : {trouve[1]} fois sur les {FENETRE_JOURS} derniers jours.").replace("le après-midi", "l'après-midi").replace("le nuit", "la nuit")
+        return "Je ne retiens pas ça : sur ce profil, " + _note(vous) + "."
+    fin = ""
+    if _PROPOSER_ROUTINE.fullmatch(n):
+        fin = (f" Quand une demande revient au moins {JOURS_MINI} jours à la même heure, je propose de la programmer. "
+               + ("Vous pouvez aussi dire « crée une routine »." if vous else "Tu peux aussi dire « crée une routine »."))
+    if not notees:
+        return "Je n'ai encore noté aucune habitude sur ce profil : " + _note(vous) + ", quand c'est souvent à la même heure." + fin
+    detail = " ; ".join(f"{_NOMS[c]} {k} fois, plutôt {'l' + chr(39) if m == 'après-midi' else 'la ' if m == 'nuit' else 'le '}{m}" for c, k, m, _h in notees)
+    return f"Sur ce profil, j'ai noté sur les {FENETRE_JOURS} derniers jours : {detail}. Ça reste sur ce PC." + fin
+
+
 def commande(t):
-    """« arrête tes propositions », « tu peux de nouveau me proposer des choses »."""
+    """« arrête tes propositions », « tu peux de nouveau me proposer des choses » ; 2.17 : « arrête d'apprendre mes
+    habitudes », « qu'est-ce que je te demande le plus souvent »."""
     n = _n(t)
+    reponse = _humour(n) or _habitudes(n)
+    if reponse:
+        return reponse
     if _COUPER.search(n):
         with _verrou:
             d = _lire()

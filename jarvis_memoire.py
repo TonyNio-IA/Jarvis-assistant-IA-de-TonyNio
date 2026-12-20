@@ -19,6 +19,7 @@ Ces informations sont données à Claude au début de chaque conversation.
 
 import contextlib
 import datetime
+import time
 import difflib
 import json
 import os
@@ -205,6 +206,8 @@ def _racines(texte):
 
 def tous():
     """Tous les faits, pour les réglages : [{texte, date, categorie, source, perime}], du plus récent au plus ancien."""
+    if _invite():
+        return []
     with _verrou:
         bruts = list(_charger()["faits"])
         rang = {id(f): nom for nom, groupe in ranger(bruts) for f in groupe}
@@ -216,6 +219,8 @@ def tous():
 def changer_theme(texte, theme):
     """Range ce souvenir dans ce thème (choisi dans Obsidian). Le thème de ses mots ou « Autre » : plus de choix.
     Renvoie True si c'est enregistré."""
+    if _invite():
+        return False
     theme = " ".join(str(theme or "").split())[:60]
     with _verrou:
         donnees = _charger()
@@ -241,6 +246,8 @@ def changer_theme(texte, theme):
 
 def sur(sujet):
     """Les faits retenus qui parlent de ce sujet (ou de sa catégorie : « ma famille », « mon travail »)."""
+    if _invite():
+        return []
     cherche = _racines(sujet)
     if not cherche:
         return []
@@ -315,7 +322,7 @@ def _sans_secret(texte):
 def _auteur():
     try:
         import jarvis_profils
-        return jarvis_profils.actif() or ""
+        return jarvis_profils.auteur_memoire(jarvis_profils.actif())
     except Exception:
         return ""
 
@@ -325,7 +332,10 @@ def _prenom_de(ident):
         import jarvis_profils
         if not ident:
             return jarvis_profils.PRINCIPAL.get("prenom") or ""
-        return (jarvis_profils._lire().get(ident) or {}).get("prenom") or ""
+        fiche = jarvis_profils._lire().get(ident.split(":", 1)[0]) or {}
+        if fiche.get("auteur_memoire", ident) != ident or (":" in ident and not fiche):
+            return "Un ancien membre du foyer"
+        return fiche.get("prenom") or ""
     except Exception:
         return ""
 
@@ -605,6 +615,8 @@ def _maintenant():
 
 def faits(miens=False):
     """Les souvenirs (textes). miens=True : seulement ceux de la personne qui parle (« ma date de naissance »)."""
+    if _invite():
+        return []
     with _verrou:
         return [f["texte"] for f in _charger()["faits"] if not _perime(f) and (not miens or _a_moi(f))]
 
@@ -616,6 +628,9 @@ def sur_la_personne(ident, prenom, maximum=12):
     ident : l'identifiant de son profil ("" = la personne qui a installé Jarvis)."""
     if _invite():
         return []
+    if ident:
+        import jarvis_profils
+        ident = jarvis_profils.auteur_memoire(ident)
     prenom = str(prenom or "").strip()
     nom = _simple(_sans_accents(prenom)) if prenom else ""
     with _verrou:
@@ -641,6 +656,8 @@ def _sans_accents(texte):
 
 def faits_dits():
     """Les souvenirs tels qu'on les dit, avec le prénom de qui les a appris quand c'est une autre personne du foyer."""
+    if _invite():
+        return []
     with _verrou:
         return [dit_par(f) for f in _charger()["faits"] if not _perime(f)]
 
@@ -649,6 +666,8 @@ def retenir(texte, source="toi", prive=None):
     """Ajoute un fait. Renvoie True s'il est enregistré, False s'il était déjà retenu, None si l'écriture a échoué
     (le fait n'est alors pas gardé). source : « toi » (tu l'as demandé) ou « jarvis » (retenu pendant une conversation).
     04/12/2026 : il va dans la mémoire du foyer, sauf « en secret » / « rien que pour moi » (prive=True)."""
+    if _invite():
+        return None
     texte, secret = _sans_secret(" ".join(str(texte).split()))
     if prive is None:
         prive = secret
@@ -674,11 +693,36 @@ def retenir(texte, source="toi", prive=None):
             donnees["faits"][:] = avant          # pas écrit sur le disque : pas gardé non plus en mémoire vive
             return None
         _non_transmis.append(texte)
+        _dernier_retenu.update(texte=texte, quand=time.time(), auteur=_auteur())
     return True
+
+
+# 2.17 : « non, docteur Bernard » juste après « retiens que mon dentiste s'appelle docteur Martin » : la fin du souvenir
+# qu'on vient de retenir est remplacée. Seulement dans la minute, par la même personne, et si la correction reprend
+# le premier mot de la fin remplacée (« docteur … », « le … », « à … ») : jamais sur une réaction quelconque.
+_dernier_retenu = {"texte": "", "quand": 0.0, "auteur": None}
+DUREE_CORRECTION_COURTE = 60
+_CORRECTION_COURTE = re.compile(r"^\W*(?:non|ah non|en fait|pardon|plut[ôo]t)\b[\s,]+(?:non[\s,]+)?(?:c'est\s+|plut[ôo]t\s+)?(\S.*)$", re.I | re.S)
+
+
+def _fin_remplacee(fragment):
+    """Le souvenir tout juste retenu, sa fin remplacée par « fragment » ; None si ce n'est pas une correction de cette fin."""
+    ancien = _dernier_retenu["texte"]
+    if not ancien or time.time() - _dernier_retenu["quand"] > DUREE_CORRECTION_COURTE or _dernier_retenu["auteur"] != _auteur():
+        return None
+    mots, nouveaux = ancien.split(), fragment.strip(" .,;:!?«»\"").split()
+    n = len(nouveaux)
+    if not 2 <= n <= 4 or n > len(mots) - 2:
+        return None
+    if _simple(mots[-n]) != _simple(nouveaux[0]) or _simple(" ".join(mots[-n:])) == _simple(" ".join(nouveaux)):
+        return None
+    return " ".join(mots[:-n] + nouveaux)
 
 
 def oublier(texte):
     """Retire le fait qui ressemble le plus à « texte ». Renvoie le fait retiré, ou None."""
+    if _invite():
+        return None
     cible = _simple(texte)
     mots_cible = set(cible.split()) - _MOTS_VIDES
     with _verrou:
@@ -748,6 +792,8 @@ def corriger(nouveau):
     """Remplace le souvenir le plus proche de « nouveau » (même sujet, autre valeur) : « je préfère le format
     24 heures » -> « je préfère le format 12 heures ». Renvoie l'ancien texte, None si rien d'assez proche,
     ou False si l'écriture a échoué."""
+    if _invite():
+        return False
     nouveau = " ".join(nouveau.split()).strip(" .,;:!?«»\"")
     cible = _simple(nouveau).split()
     if len(cible) < 3:
@@ -781,6 +827,8 @@ def corriger(nouveau):
 
 def oublier_exact(texte):
     """Retire exactement ce fait (bouton des réglages). Renvoie True s'il y était."""
+    if _invite():
+        return False
     with _verrou:
         donnees = _charger()
         avant = len(donnees["faits"])
@@ -792,6 +840,8 @@ def oublier_exact(texte):
 
 def tout_effacer():
     """Efface tous les faits et le fil des échanges. Renvoie True si c'est fait sur le disque."""
+    if _invite():
+        return False
     with _verrou:
         donnees = _charger()
         avant = (list(donnees["faits"]), list(donnees["echanges"]))
@@ -815,6 +865,8 @@ def tout_effacer():
 
 def effacer_conversations():
     """Efface le fil des échanges et l'archive des conversations ; les faits retenus restent. True si c'est fait."""
+    if _invite():
+        return False
     with _verrou:
         donnees = _charger()
         avant = list(donnees["echanges"])
@@ -847,7 +899,9 @@ def _invite():
 def noter_echange(demande, reponse, par="", autre=""):
     if not demande or not reponse or _invite():         # mode invité : rien n'est enregistré
         return
-    if _OUBLIER.match(demande.replace("’", "'").strip()) or _TOUT_EFFACER.search(demande):
+    if _OUBLIER.match(demande.replace("’", "'").strip()) or _TOUT_EFFACER.search(demande) \
+            or _OUBLIER_SUJET.match(demande.replace("’", "'").strip()) \
+            or _OUBLIER_OU.match(demande.replace("’", "'").strip()):           # 2.17 : « oublie le nom de mon chien »
         return                        # une demande d'oubli ne garde pas dans le fil ce qu'elle vient d'effacer
     e = {"demande": demande, "reponse": reponse}
     if any(_parle_de(e, ancien) for ancien in _retires_recents):
@@ -1026,9 +1080,29 @@ def _retenir_demande():
         return True
 
 
+def _variante_connue(texte):
+    """Ce souvenir dit-il presque la même chose qu'un souvenir déjà retenu (mêmes mots utiles, à un ou deux près) ?"""
+    nouveaux = _racines(texte)
+    if len(nouveaux) < 2:
+        return False
+    for fait in faits():
+        anciens = _racines(fait)
+        if anciens and len(nouveaux & anciens) / len(nouveaux | anciens) >= 0.6:
+            return True
+    return False
+
+
+# 2.17 (défaut du parc) : « rappelle-toi de lancer la machine à 10 heures », « n'oublie pas de sortir le plat dans
+# 20 minutes » : « de » + infinitif est une chose À FAIRE, pas un fait à savoir ; elle va aux rappels, pas dans la mémoire
+_A_FAIRE = re.compile(r"^(?:de |d')(?:ne (?:pas|plus|jamais) )?(?:(?:me|te|se|nous|vous|le|la|les|lui|leur|en|y) |[mtsl]')?"
+                      r"[a-zàâçéèêëîïôûùü-]{2,}(?:er|ir|re)\b", re.I)
+
+
 def appliquer_balises(reponse):
     """Claude peut finir sa réponse par « RETENIR: ... » ou « OUBLIER: ... » :
     la mémoire est mise à jour et ces lignes sont retirées de ce que Jarvis dit."""
+    if _invite():
+        return _BALISE.sub("", reponse).strip()
     try:                       # la demande portait sur un contenu venu d'Internet ou suspect : rien n'est mémorisé
         import jarvis_contenu_externe
         if _BALISE.search(reponse) and jarvis_contenu_externe.risque_recent():
@@ -1045,14 +1119,21 @@ def appliquer_balises(reponse):
     except Exception as erreur:
         print("Contenu externe :", erreur)
     avertissements = []
+    # 2.17 (défaut du parc) : quand personne n'a demandé de retenir, l'assistant ne retient qu'UNE chose par réponse et
+    # jamais une variante d'un souvenir déjà là (une même phrase mal transcrite plusieurs fois écrivait plusieurs souvenirs)
+    spontane, deja = not _retenir_demande(), 0
     for action, texte in _BALISE.findall(reponse):
         if action.upper() == "RETENIR":
+            if spontane and (deja or _variante_connue(texte)):
+                print("Mémoire : rien retenu de plus (personne ne l'a demandé : une seule chose nouvelle par réponse).")
+                continue
             if retenir(texte, source="jarvis"):
-                print("Mémoire : retenu :", texte)
+                deja += 1
+                print("Mémoire : retenu : une information.")      # 2.17 : le souvenir lui-même ne va plus dans le journal
                 avertissements.append(_avertir_contradiction(texte))
         else:
             retire = oublier(texte)
-            print("Mémoire : oublié :", retire or "(rien ne correspondait)")
+            print("Mémoire : oublié :", "une information." if retire else "(rien ne correspondait)")
     with _verrou:
         _non_transmis.clear()          # Claude vient de les écrire lui-même : il les connaît
     return (_BALISE.sub("", reponse).strip() + "".join(avertissements)).strip()
@@ -1073,11 +1154,48 @@ _LIRE = re.compile(
     r"\b(?:lis|relis|dis-moi|montre|montre-moi)\b.*\bta m[ée]moire\b|"
     r"qu'y a-t-il dans ta m[ée]moire|qu'est-ce qu'il y a dans ta m[ée]moire", re.I)
 _TOUT_EFFACER = re.compile(
-    r"\b(?:efface|vide|supprime|r[ée]initialise)\b.*\b(?:toute )?ta m[ée]moire\b|"
+    # 2.17 : « efface de ta mémoire l'adresse de mon dentiste » proposait d'effacer TOUTE la mémoire : seulement quand
+    # « ta mémoire » termine la demande (« efface toute ta mémoire », « vide ta mémoire s'il te plaît »)
+    r"\b(?:efface|vide|supprime|r[ée]initialise)\b.*\b(?:toute )?ta m[ée]moire\b(?:\s+(?:s'il te pla[iî]t|stp|jarvis|"
+    r"compl[eè]tement|enti[eè]rement|en entier))?\W*$|"
     r"\boublie tout ce que (?:tu sais|je t'ai dit)\b", re.I)
 _OUBLIER = re.compile(
     r"^\W*(?:est-ce que tu peux |tu peux |peux-tu )?(?:oublie|oublier|efface|effacer|supprime|retire)\s+"
     r"(?:de ta m[ée]moire\s+)?(?:le fait que\s+|que\s+|qu'|ce que je t'ai dit (?:sur|à propos de)\s+)(.+)$", re.I | re.S)
+_CODE = re.compile(                     # 2.17 (corpus E) : « c'est quoi le code du garage », « quel est le numéro du plombier »
+    r"^\W*(?:jarvis\W+)?(?:c'est quoi|quel est|rappelle-moi|redis-moi|redonne-moi|tu te souviens d[eu]|tu connais)\s+"
+    r"(?:le |l')?(code|digicode|numéro|numero|mot de passe|identifiant)\s+(?:du |de la |de l'|des |de mon |de ma |de mes |d')"
+    r"(.{2,40}?)(?:\s+(?:déjà|deja|stp|s'il te plaît))?\W*$", re.I)
+
+
+def _code_retenu(texte):
+    """Seulement ce qui a été retenu, et qui parle à la fois du code (ou numéro) ET de son sujet ; sinon None
+    (« quel est le numéro des pompiers » sans souvenir : la suite habituelle répond)."""
+    m = _CODE.match(texte.replace("’", "'"))
+    if not m:
+        return None
+    genre = _simple(m.group(1))
+    genre = {"digicode": "code", "numero": "num"}.get(genre, genre.split()[0][:4])
+    mots = [w for w in _simple(m.group(2)).split() if len(w) >= 3 and w not in ("les", "mon", "mes", "ton", "tes")]
+    if not mots:
+        return None
+    with _verrou:
+        faits = [f["texte"] for f in _charger()["faits"]]
+    trouves = [f for f in faits if genre in _simple(f) and all(re.search(r"\b" + re.escape(w[:max(3, len(w) - 1)]), _simple(f))
+                                                             for w in mots)]
+    if not trouves:
+        return None
+    return "dire", "Voici ce que j'ai retenu : " + " ; ".join(a_dire(trouves[-3:])) + "."
+
+
+_OUBLIER_OU = re.compile(               # 2.17 (corpus D) : « oublie où est garée ma voiture »
+    r"^\W*(?:jarvis\W+)?(?:oublie|oublier|efface|effacer|supprime)\s+(?:de ta m[ée]moire\s+)?o[ùu] (?:est|sont) "
+    r"(?:gar[ée]e?s?|rang[ée]e?s?|pos[ée]e?s?|mise?s?|cach[ée]e?s?)\s+((?:mon|ma|mes|notre|nos)\s+.+?)\W*$", re.I)
+_OUBLIER_SUJET = re.compile(            # 2.17 : « oublie le nom de mon chien », « oublie tout ce que tu sais sur Paul »
+    r"^\W*(?:jarvis\W+)?(?:est-ce que tu peux |tu peux |peux-tu )?(?:oublie|oublier|efface|effacer|supprime|retire)\s+"
+    r"(?:de ta m[ée]moire\s+)?(?:le nom|le pr[ée]nom|l'adresse|la date|le num[ée]ro|l'anniversaire|l'[âa]ge|"
+    r"(?:tout )?ce que tu sais|(?:tout )?ce qui concerne|l'info(?:rmation)?|les infos|tes souvenirs)\s+"
+    r"(?:de|du|des|d'|sur|à propos de|concernant)\s*(.+)$", re.I | re.S)
 
 
 _CORRIGER_SOUVENIR = re.compile(        # « corrige ce souvenir : … », « en fait, retiens que … »
@@ -1123,7 +1241,10 @@ _CONVERSATION = re.compile(     # « de quoi on avait parlé sur le jardin », �
     r"\b(?:retrouve|cherche|retrouve-moi|cherche-moi)\s+(?:dans )?(?:notre|nos|la|une|les)\s+(?:anciennes? |derni[èe]res? )?"
     r"conversations?\s+(?:[àa] propos (?:de |d'|du |des )|au sujet (?:de |d'|du |des )|concernant|sur|pour|de |d'|du |des )?\s*(.+)$|"
     r"\bcherche dans nos (?:anciennes )?conversations\s*(?:[àa] propos (?:de |d'|du |des )|au sujet (?:de |d'|du |des )|concernant|sur|pour|de |d'|du |des )?\s*(.+)$|"
-    r"\btu te souviens (?:de )?ce qu'on (?:a dit|s'est dit|avait dit)\s+(?:[àa] propos (?:de |d'|du |des )|au sujet (?:de |d'|du |des )|concernant|sur|pour|de |d'|du |des )\s*(.+)$", re.I)
+    r"\btu te souviens (?:de )?ce qu'on (?:a dit|s'est dit|avait dit)\s+(?:[àa] propos (?:de |d'|du |des )|au sujet (?:de |d'|du |des )|concernant|sur|pour|de |d'|du |des )\s*(.+)$|"
+    # 2.17 : « tu te souviens de ce que je t'ai dit sur le portail », « tu te rappelles ce que je t'avais raconté sur… »
+    r"\btu te (?:souviens|rappelles) (?:de )?ce (?:qu'on (?:a|s'est|avait|s'[ée]tait) dit|que (?:je t'ai|je t'avais|tu m'as|tu m'avais) "
+    r"(?:dit|racont[ée]|demand[ée]|expliqu[ée]|confi[ée]))\s+(?:[àa] propos (?:de |d'|du |des )|au sujet (?:de |d'|du |des )|concernant|sur|pour|de |d'|du |des )\s*(.+)$", re.I)
 _QUAND_CONVERSATION = re.compile(r"\bquand (?:est-ce qu')?(?:on|nous) (?:a |avait |avons |avions )?parl\w*\s+(?:[àa] propos (?:de |d'|du |des )|"
                                  r"au sujet (?:de |d'|du |des )|concernant|sur|pour|de |d'|du |des )\s*(.+)$", re.I)
 _EFFACER_CONV = re.compile(     # « efface nos conversations » (les faits retenus restent)
@@ -1134,8 +1255,142 @@ _SUR_MOI = re.compile(          # « ce que tu sais sur ma voiture » : la mémo
     r"((?:mon|ma|mes|notre|nos)\s+.+)$"
     # 2.16 (rapports 2.15) : « comment s'appelle mon fils ? », « quels sont les noms de mes animaux ? »
     r"|^\W*(?:jarvis\W+)?(?:comment s'appelle(?:nt)?|quel est le (?:nom|pr[ée]nom) d[e']|quels sont les (?:noms|pr[ée]noms) d[e']|"
-    r"c'est quoi le (?:nom|pr[ée]nom) d[e']|tu te souviens du (?:nom|pr[ée]nom) d[e'])\s*"
+    r"c'est quoi le (?:nom|pr[ée]nom) d[e']|tu te souviens du (?:nom|pr[ée]nom) d[e']|"
+    # 2.17 (objectif 14) : « où habite ma sœur ? », « quel âge a mon fils ? », « quand est l'anniversaire de ma mère ? »
+    r"o[ùu] (?:habite(?:nt)?|vit|vivent|travaille(?:nt)?|est n[ée]e?)|quel [âa]ge (?:a|ont)|"
+    # 2.17 (corpus D) : « où est garée ma voiture ? », « où sont rangées mes clés ? »
+    r"o[ùu] (?:est|sont) (?:gar[ée]e?s?|rang[ée]e?s?|pos[ée]e?s?|mise?s?|cach[ée]e?s?)|"
+    # 2.17 (objectif 17) : « où sont mes clés ? », « où est-ce que j'ai rangé mes clés ? », « où j'ai dit que j'avais
+    # garé ma voiture ? » : la même question, sans le participe ou à la première personne (la mémoire seulement si
+    # elle a quelque chose sur ce sujet ; sinon la demande continue comme avant)
+    # (sans participe : le sujet seul, deux mots au plus, pour que « où est mon erreur dans ce calcul » reste ailleurs)
+    r"o[ùu] (?:est|sont)(?=\s+(?:mon|ma|mes|notre|nos)\s+[\w'-]+(?:\s+[\w'-]+)?\W*$)|"
+    r"o[ùu] (?:est-ce qu(?:e |'))?(?:j'ai|j'avais|on a|on avait|nous avons|nous avions) "
+    r"(?:dit (?:que |qu')(?:j'ai|j'avais|on a|on avait) )?(?:gar[ée]|rang[ée]|pos[ée]|mis|cach[ée]|laiss[ée])|"
+    r"(?:quand|c'est quand) (?:est |c'est )?l'anniversaire d[e']|quelle est la date d'anniversaire d[e'])\s*"
     r"((?:mon|ma|mes|notre|nos)\s+.+?)\W*$", re.I)
+
+
+# 2.17 (objectif 14) : les goûts dits en passant (« j'aime le café sans sucre ») : Jarvis PROPOSE de les retenir (rien
+# n'est gardé sans un « oui ») ; on peut les consulter (« quelles sont mes préférences », « est-ce que j'aime le jazz »),
+# les corriger (« corrige ce souvenir : … ») et les oublier (« oublie mes préférences », après confirmation).
+_VERBES_GOUT = r"(?:j'aime(?: bien| beaucoup| pas)?|j'adore|je pr[ée]f[èe]re|je d[ée]teste|je n'aime pas|" \
+               r"je ne supporte pas|j'ai horreur d(?:e|u|es|'))"
+_PREFERENCE = re.compile(r"^\W*(?:jarvis\W+)?(?P<verbe>" + _VERBES_GOUT + r")(?:\s+|(?<='))(?P<objet>[^?!]{2,70}?)\W*$",
+                         re.I)                    # (« j'ai horreur d'attendre » : rien entre d' et le mot)
+_PAS_UN_GOUT = re.compile(r"\b(?:ça|ca|cela|ceci|cette|cet|ce|ces|celle|celui|tu|te|t'|toi|ton|ta|tes|vous|votre|vos|"
+                          r"quand|comment|que|qu'|si|bien sûr|jarvis)\b", re.I)
+_EST_UN_GOUT = re.compile(r"^" + _VERBES_GOUT + r"(?:\s|(?<='))", re.I)
+_LIRE_GOUTS = re.compile(r"\b(?:quelles sont mes (?:pr[ée]f[ée]rences|habitudes)|qu'est-ce que j'aime|"
+                         r"qu'est-ce que je (?:pr[ée]f[èe]re|d[ée]teste|n'aime pas)|"
+                         r"(?:que|qu'est-ce que tu) sais(?:-tu)? (?:de|sur) mes (?:go[uû]ts|pr[ée]f[ée]rences|habitudes)|"
+                         r"quels sont mes go[uû]ts|liste mes pr[ée]f[ée]rences)\b", re.I)
+_EST_CE_QUE = re.compile(r"^\W*(?:jarvis\W+)?est-ce que (?:j'aime|j'adore|je pr[ée]f[èe]re|je d[ée]teste)\s+(?P<objet>.{2,60}?)\W*$",
+                         re.I)
+_OUBLIER_GOUTS = re.compile(r"\b(?:oublie|efface|supprime)(?:-les)? (?:toutes )?(?:mes|tes) (?:pr[ée]f[ée]rences|habitudes|go[uû]ts)\b",
+                            re.I)
+_A_TOI = ((r"^j'aime pas\b", "tu n'aimes pas"), (r"^j'aime\b", "tu aimes"), (r"^j'adore\b", "tu adores"),
+          (r"^je pr[ée]f[èe]re\b", "tu préfères"), (r"^je d[ée]teste\b", "tu détestes"),
+          (r"^je n'aime pas\b", "tu n'aimes pas"), (r"^je ne supporte pas\b", "tu ne supportes pas"),
+          (r"^j'ai horreur\b", "tu as horreur"))
+_en_attente_gout = {"fait": None}
+
+
+def _gout_a_toi(fait):
+    """« j'aime le jazz avec mon frère » -> « tu aimes le jazz avec ton frère »."""
+    t = fait.strip()
+    for motif, remplacement in _A_TOI:
+        if re.match(motif, t, re.I):
+            t = re.sub(motif, remplacement, t, count=1, flags=re.I)
+            break
+    return re.sub(r"\b([Mm])(on|a|es)\b", lambda m: ("T" if m.group(1) == "M" else "t") + m.group(2), t)
+
+
+def _gouts():
+    """Les souvenirs de la personne qui disent un goût (pas ceux appris d'un autre membre du foyer)."""
+    with _verrou:
+        faits = [f for f in _charger()["faits"] if not _perime(f)]
+    return [f["texte"] for f in faits if _EST_UN_GOUT.match(f["texte"].replace("’", "'")) and _a_moi(f)]
+
+
+def _commande_gouts(texte):
+    """2.17 (objectif 14). Renvoie (action, texte) ou None."""
+    if _invite():
+        return None
+    if _LIRE_GOUTS.search(texte):
+        gouts = _gouts()
+        # « mes habitudes » : dire aussi, honnêtement, ce que Jarvis remarque de lui-même (jarvis_initiative)
+        habitudes = (" Pour les habitudes, je remarque seulement les demandes que tu me fais souvent à la même heure "
+                     "(météo, actualités, agenda), pour te proposer de m'en occuper." if re.search(r"habitudes", texte, re.I)
+                     else "")
+        if not gouts:
+            return "dire", ("Je n'ai retenu aucune de tes préférences. Dis par exemple : retiens que j'aime le café sans "
+                            "sucre." + habitudes)
+        return "dire", ("Voici ce que tu m'as dit de retenir : " + " ; ".join(_gout_a_toi(g) for g in gouts[-10:]) + "."
+                        + habitudes)
+    m = _EST_CE_QUE.match(texte)
+    if m:
+        mots = [w for w in _simple(m.group("objet")).split() if len(w) >= 3]
+        trouves = [g for g in _gouts() if mots and all(re.search(r"\b" + re.escape(w), _simple(g)) for w in mots)]
+        if trouves:
+            return "dire", "D'après ce que tu m'as dit : " + " ; ".join(_gout_a_toi(g) for g in trouves[-3:]) + "."
+        return "dire", "Je ne sais pas : tu ne me l'as jamais dit."
+    if _OUBLIER_GOUTS.search(texte):
+        gouts = _gouts()
+        notes = ""
+        if re.search(r"habitudes", texte, re.I):      # 2.17 : « oublie mes habitudes » efface aussi ce que jarvis_initiative a noté pour ce profil
+            try:
+                n = __import__("jarvis_initiative").oublier()
+            except Exception:
+                n = 0
+            if n:
+                notes = (f"J'ai effacé les {n} moments que j'avais notés pour tes habitudes sur ce profil." if n > 1 else
+                         "J'ai effacé le moment que j'avais noté pour tes habitudes sur ce profil.")
+        if not gouts:
+            return "dire", (notes + " Je n'avais retenu aucune préférence." if notes else "Je n'avais retenu aucune de tes préférences.")
+        _en_attente_gout["fait"] = ("oublier", list(gouts))
+        return "confirmer_gouts", (notes + " " if notes else "") + (f"Tu veux que j'oublie tes {len(gouts)} préférences" if len(gouts) > 1 else
+                                   "Tu veux que j'oublie ta préférence") + \
+            " (" + " ; ".join(_gout_a_toi(g) for g in gouts[:4]) + ("…" if len(gouts) > 4 else "") + ") ? Dis oui pour confirmer."
+    m = _PREFERENCE.match(texte)
+    if m and not _PAS_UN_GOUT.search(m.group("objet")) and len(m.group("objet").split()) <= 10:
+        verbe = m.group("verbe").lower().replace("j'aime pas", "je n'aime pas")
+        fait = (verbe + ("" if verbe.endswith("'") else " ") + m.group("objet").strip(" .,")).strip()
+        if any(_simple(g) == _simple(fait) for g in _gouts()):
+            return "dire", "Je le sais déjà."
+        _en_attente_gout["fait"] = ("retenir", fait)
+        return "confirmer_gouts", f"Tu veux que je retienne que {_gout_a_toi(fait)} ? Dis oui."
+    return None
+
+
+def confirmer_gouts():
+    """Le « oui » après la question de _commande_gouts. Renvoie la phrase à dire."""
+    attente, _en_attente_gout["fait"] = _en_attente_gout["fait"], None
+    if not attente:
+        return "Je ne sais plus de quoi on parlait. Redis-le-moi."
+    genre, quoi = attente
+    if genre == "retenir":
+        r = retenir(quoi)
+        return "C'est retenu." if r else _ECRITURE_RATEE if r is None else "Je l'avais déjà retenu."
+    oublies = [x for x in (oublier(g) for g in quoi) if x and x != PROTEGE]
+    if not oublies and ecriture_ratee:
+        return "Je n'ai pas pu les effacer : le fichier de ma mémoire est inaccessible sur ce PC."
+    return f"C'est fait, j'ai oublié {len(oublies)} préférence{'s' if len(oublies) > 1 else ''}."
+
+
+def a_dire(faits):
+    """2.17 (objectif 14) : un souvenir de la personne lui est redit à la 2e personne (« ton chien s'appelle Rex », et
+    non « mon chien »). Seulement les possessifs, et seulement si la phrase n'a pas de « je / j' / me / moi » (sinon le
+    mélange « je … ton » serait faux) ; un souvenir appris par quelqu'un d'autre (« Léo m'a dit : … ») reste intact."""
+    sortie = []
+    for t in faits:
+        if not isinstance(t, str) or " m'a dit : " in t or re.search(r"\b(?:je|j'|me|m'|moi|nous|nos|notre)\b", t, re.I):
+            sortie.append(t)
+            continue
+        sortie.append(re.sub(r"\b([Mm])(on|a|es)\b", lambda m: ("T" if m.group(1) == "M" else "t") + m.group(2), t))
+    return sortie
+
+
 # 2.16 : « Félix n'est pas une chatte, mais un chat » : une correction, appliquée seulement si un souvenir en parle déjà
 _PAS_MAIS = re.compile(r"^\W*(?:non\W+)?((?:mon|ma|notre)\s+\w+|[\w'-]{3,})\s+n'est pas\s+((?:un |une |le |la |l')?[\w'-]+)"
                        r"\s*,?\s+mais\s+((?:un |une |le |la |l')?[\w'-]+)\W*$", re.I)
@@ -1163,6 +1418,16 @@ def _conversation(texte):
     except Exception as erreur:
         print("Mémoire (archive) :", erreur)
         reponse = None
+    if not reponse and not quand:
+        # 2.17 : rien dans l'archive, mais un souvenir retenu parle de ce sujet (« retiens que le code du portail… » puis
+        # « qu'est-ce que je t'ai dit sur le portail ») : le dire plutôt que « rien retrouvé ». Mêmes règles que _par_sujet.
+        try:
+            trouves = sur(sujet)
+        except Exception:
+            trouves = []
+        if trouves:
+            debut = "J'ai retenu ceci : " if len(trouves) == 1 else f"J'ai retenu {len(trouves)} choses là-dessus : "
+            return "dire", debut + " ; ".join(a_dire(trouves[-8:])) + "."
     return "dire", reponse or "Je n'ai rien retrouvé de nos conversations là-dessus."
 
 
@@ -1189,7 +1454,7 @@ def _par_sujet(texte):
                 return "dire", "Je n'ai rien retenu de précis, mais " + dans_archive[0].lower() + dans_archive[1:]
         return None if sur_moi else ("dire", f"Je n'ai rien retenu sur {sujet}.")
     debut = "Voici ce que j'ai retenu : " if len(trouves) == 1 else f"J'ai retenu {len(trouves)} choses là-dessus : "
-    return "dire", debut + " ; ".join(trouves[-8:]) + "."
+    return "dire", debut + " ; ".join(a_dire(trouves[-8:])) + "."
 
 
 def _pas_mais(sujet, faux, juste):
@@ -1224,9 +1489,20 @@ def _pas_mais(sujet, faux, juste):
     return None
 
 
-def commande(brut):
-    """Renvoie ("dire", texte), ("confirmer_effacement", question) ou None si ce n'est pas pour la mémoire."""
+def commande(brut, deja_rappel=False):
+    """Renvoie ("dire", texte), ("confirmer_effacement", question), ("rappel", chose à faire : 2.17) ou None si ce n'est
+    pas pour la mémoire. deja_rappel : les rappels n'en ont pas voulu, la phrase est retenue comme avant."""
     texte = brut.replace("’", "'").strip()
+    if _invite():
+        if _EFFACER_CONV.search(texte) or _CONVERSATION.search(texte) or _QUAND_CONVERSATION.search(texte):
+            return "dire", "En mode invité, l'historique des conversations est privé."
+        # Répondre aux intentions privées sans consulter les souvenirs ni proposer une recherche.
+        code = _CODE.match(texte)
+        if (_LIRE.search(texte) or _SUR_MEMOIRE.search(texte) or _SUR_MOI.search(texte)
+                or _CORRIGER_SOUVENIR.match(texte) or _TOUT_EFFACER.search(texte)
+                or (code and _simple(code.group(1)) not in ("numero", "numéro"))):
+            return "dire", "La mémoire du foyer est privée en mode invité."
+        return None
     if _TOUT_EFFACER.search(texte):
         if _enfant():                               # 04/12/2026 : l'enfant n'efface que ce qu'il m'a appris
             return "confirmer_effacement", ("Tu veux que j'oublie tout ce que tu m'as appris ? Ce que les adultes "
@@ -1239,6 +1515,41 @@ def commande(brut):
     conv = _conversation(texte)
     if conv:
         return conv
+    gouts = _commande_gouts(texte)               # 2.17 (objectif 14) : préférences, avec confirmation
+    if gouts:
+        return gouts
+    # 2.17 (objectif 14) : « oublie le nom de mon chien », « oublie ce que tu sais sur ma voisine » partaient à l'IA.
+    # Un seul souvenir sur ce sujet : il est oublié ; plusieurs : Jarvis les cite et demande lequel (rien n'est effacé).
+    code = _code_retenu(texte)                   # 2.17 (corpus E) : « c'est quoi le code du garage ? »
+    if code:
+        return code
+    m = _OUBLIER_SUJET.match(texte) or _OUBLIER_OU.match(texte)
+    if m:
+        sujet = m.group(1).strip(" .!?")
+        trouves = [f for f in sur(sujet)] if sujet else []
+        # sur() élargit à la catégorie (« mon chien » trouve aussi « deux chats ») : pour OUBLIER, on garde d'abord les
+        # souvenirs qui contiennent vraiment un mot du sujet ; sinon on demande lequel (rien n'est effacé au hasard)
+        mots = [w for w in _simple(sujet).split() if len(w) >= 3 and w not in ("mon", "ton", "son", "mes", "tes", "ses", "les")]
+        exacts = [f for f in trouves if any(re.search(r"\b" + re.escape(w), _simple(f)) for w in mots)]
+        if exacts:
+            trouves = exacts
+        if len(trouves) == 1:
+            # le texte exact (sans « Léo m'a dit : » ajouté par dit_par) ; un souvenir protégé le reste
+            retire = oublier(re.sub(r"^[^:]{1,40} m'a dit : ", "", trouves[0]))
+            if retire == PROTEGE:
+                return "dire", ("C'est un souvenir de la famille appris par un adulte : seul un adulte peut me le faire "
+                                "oublier.")
+            if retire:
+                return "dire", f"C'est oublié : {retire}."
+            if ecriture_ratee:
+                return "dire", "Je n'ai pas pu l'effacer : le fichier de ma mémoire est inaccessible sur ce PC."
+            return "dire", "Je n'ai pas réussi à retrouver ce souvenir pour l'oublier."
+        elif len(trouves) > 1:
+            return "dire", (f"J'ai {len(trouves)} souvenirs là-dessus : " + " ; ".join(trouves[:5])
+                            + ". Dis-moi lequel oublier, par exemple : oublie que "
+                            + re.sub(r"^[^:]{1,40} m'a dit : ", "", trouves[0]) + ".")
+        else:
+            return "dire", f"Je n'avais rien retenu sur {sujet}."
     m = _OUBLIER.match(texte)
     if m:
         retire = oublier(m.group(1))
@@ -1268,6 +1579,14 @@ def commande(brut):
             return "dire", _corriger_dit(ancien, nouveau)
         if ancien is False:
             return "dire", _ECRITURE_RATEE
+    m = _CORRECTION_COURTE.match(texte)          # 2.17 : « non, docteur Bernard » juste après le souvenir
+    nouveau = _fin_remplacee(m.group(1)) if m else None
+    if nouveau:
+        ancien = corriger(nouveau)
+        if ancien:
+            return "dire", _corriger_dit(ancien, nouveau)
+        if ancien is False:
+            return "dire", _ECRITURE_RATEE
     m = _PAS_MAIS.match(texte)                   # 2.16 : « Félix n'est pas une chatte, mais un chat »
     if m and not _enfant():
         reponse = _pas_mais(m.group(1).strip(), m.group(2).strip(), m.group(3).strip())
@@ -1281,12 +1600,14 @@ def commande(brut):
         if not liste:
             return "dire", "Je n'ai encore rien retenu. Dis-moi : retiens que, suivi de l'information."
         debut = "J'ai retenu une chose : " if len(liste) == 1 else f"J'ai retenu {len(liste)} choses : "
-        return "dire", debut + " ; ".join(liste[-12:]) + "."
+        return "dire", debut + " ; ".join(a_dire(liste[-12:])) + "."
     m = _RETENIR.match(texte)
     if m:
         fait = m.group(1).strip(" .!?")
         if len(fait.split()) < 2:
             return None
+        if _A_FAIRE.match(fait) and not deja_rappel:
+            return "rappel", fait
         secret = _sans_secret(fait)[1]
         r = retenir(fait)
         suite = _avertir_contradiction(_sans_secret(fait)[0]) if r else ""

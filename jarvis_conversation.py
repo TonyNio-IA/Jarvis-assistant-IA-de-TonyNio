@@ -611,7 +611,8 @@ class Flux:
     def detail(self):
         f = lambda x: "?" if x is None else f"{x:.1f} s"
         apres = None if self.premier_son is None else self.premier_son + (self.debut - self.depart)
-        return (f"Claude écrit à {f(self.t_texte)}, 1re phrase à {f(self.t_phrase)}, son prêt à {f(self.t_son)} ; "
+        return (f"première parole {f(self.premier_son)} après la demande ; "
+                f"Claude écrit à {f(self.t_texte)}, 1re phrase à {f(self.t_phrase)}, son prêt à {f(self.t_son)} ; "
                 f"réponse {f(apres)} après la fin de ta phrase")
 
     def terminer(self):
@@ -721,6 +722,10 @@ class Flux:
                     print("Voix naturelle indisponible (", son, ") : voix Windows utilisée.")
                     self.erreur_voix = son
                     self.arret.set()
+                    # Une hésitation n'est jamais la réponse. Le chemin sans flux
+                    # pourra encore lire la réponse complète si elle arrive.
+                    if morceau in self.remplissages:
+                        return
                     noter_dit(morceau)
                     voix.voix_windows(morceau)
                     self.a_parle = True

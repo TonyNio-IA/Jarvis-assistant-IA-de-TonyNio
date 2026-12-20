@@ -20,7 +20,13 @@ BASE = "http://mafreebox.freebox.fr/api/v16/"
 APP_ID = "fr.jarvis.assistant"
 CIBLE = "Jarvis-Freebox"
 
-_APPELS = re.compile(r"\b(?:qui m'a (?:appel[ée]|t[ée]l[ée]phon[ée])|appels? (?:manqu[ée]s?|en absence|re[çc]us)|"
+# 2.17 : « qui a appelé ? », « qui nous a appelés hier ? », « qui a téléphoné à la maison ? » : seulement en fin de
+# phrase ou suivi d'un moment ou du téléphone de la maison (« qui a appelé le médecin » n'est pas une question sur la box)
+_QUI_A_APPELE = (r"qui (?:nous |vous )?a (?:appel[ée]s?|t[ée]l[ée]phon[ée])"
+                 r"(?=$| \?$| (?:[àa] la maison|sur le fixe|au fixe|sur la ligne fixe|aujourd'hui|hier|ce matin|ce midi|"
+                 r"cet apr[èe]s-midi|cet apr[èe]s midi|ce soir|cette nuit|cette semaine|tout [àa] l'heure|"
+                 r"pendant (?:mon|notre) absence|en (?:mon|notre) absence)\b)")
+_APPELS = re.compile(r"\b(?:" + _QUI_A_APPELE + r"|qui m'a (?:appel[ée]|t[ée]l[ée]phon[ée])|appels? (?:manqu[ée]s?|en absence|re[çc]us)|"
                      r"(?:derniers|mes) appels|on m'a appel[ée]|quelqu'un a appel[ée]|journal des appels|"
                      r"(?:j'ai eu|ai-je eu|il y a eu|y a eu|j'ai re[çc]u) des appels)\b")
 _CONNEXION = re.compile(r"\b(?:internet (?:marche|fonctionne|est coup[ée]|est en panne)|(?:la |ma )?connexion internet|"
@@ -51,12 +57,27 @@ def _session():
     return r["result"]["session_token"] if r.get("success") else None
 
 
+class _Refus(Exception):
+    """2.17 (objectif 13) : la Freebox a répondu, mais en refusant (droits manquants, fonction absente). Avant, ce refus
+    passait pour une réponse vide : « pas connectée à Internet », « 0 appareil », « aucun appel » étaient alors faux."""
+
+
+_REFUS = ("La Freebox a refusé de me donner cette information. Vérifie les droits de Jarvis dans Freebox OS, "
+          "rubrique Gestion des accès.")
+
+
+def _resultat(reponse):
+    if not isinstance(reponse, dict) or reponse.get("success") is False:
+        raise _Refus((reponse or {}).get("error_code") if isinstance(reponse, dict) else None)
+    return reponse.get("result")
+
+
 def _lire(chemin):
     session = _session()
     if session is None:
         raise PermissionError
     try:
-        return _appel(chemin, session=session).get("result")
+        return _resultat(_appel(chemin, session=session))
     finally:
         try:
             _appel("login/logout/", {}, session=session)
@@ -86,7 +107,10 @@ def _qui(appel):
 
 
 def _appels(t):
-    journal = _lire("call/log/") or []
+    journal = _lire("call/log/")
+    if journal is not None and not isinstance(journal, list):
+        return "La Freebox ne m'a pas donné le journal des appels."
+    journal = journal or []
     manques = [a for a in journal if a.get("type") == "missed"]
     if not journal:
         return "Je ne vois aucun appel dans le journal de la Freebox."
@@ -108,6 +132,8 @@ def _megabits(octets_par_seconde):
 
 def _connexion():
     c = _lire("connection/") or {}
+    if not c.get("state"):
+        return "La Freebox ne m'a pas donné l'état de la connexion. Je ne peux pas dire si Internet fonctionne."
     if c.get("state") != "up":
         return "La Freebox n'est pas connectée à Internet en ce moment."
     maxi = round((c.get("bandwidth_down") or 0) / 1e6)
@@ -125,7 +151,9 @@ def _connexion():
 
 
 def _appareils():
-    hotes = _lire("lan/browser/pub/") or []
+    hotes = _lire("lan/browser/pub/")
+    if not isinstance(hotes, list):
+        return "La Freebox ne m'a pas donné la liste des appareils. Je ne peux pas les compter."
     actifs = [h for h in hotes if h.get("active")]
     return f"{len(actifs)} appareil{'s sont connectés' if len(actifs) > 1 else ' est connecté'} au réseau de la maison en ce moment."
 
@@ -205,12 +233,26 @@ def _wifi_invite(t, action):
     try:
         nom = next((b.get("status", {}).get("custom_key_ssid") for b in (_requete("wifi/bss/", session).get("result") or [])
                     if b.get("status", {}).get("custom_key_ssid")), None) or "le Wi-Fi invité"
-        cles = [k for k in (_requete("wifi/custom_key/", session).get("result") or [])
-                if (k.get("params") or {}).get("description") == DESCRIPTION]
+
+        def les_cles():                # un refus de la Freebox n'est pas « aucun accès ouvert »
+            return [k for k in (_resultat(_requete("wifi/custom_key/", session)) or [])
+                    if (k.get("params") or {}).get("description") == DESCRIPTION]
+        cles = les_cles()
         if action == "fermer":
+            if not cles:
+                return "Il n'y avait pas d'accès invité ouvert."
             for k in cles:
-                _requete(f"wifi/custom_key/{k['id']}", session, methode="DELETE")
-            return "C'est fermé : plus aucun accès invité créé par moi." if cles else "Il n'y avait pas d'accès invité ouvert."
+                try:
+                    _requete(f"wifi/custom_key/{k['id']}", session, methode="DELETE")
+                except Exception as erreur:
+                    print("Wi-Fi invité, fermeture :", type(erreur).__name__)
+            try:                       # relu : « fermé » n'est dit que si la Freebox ne liste plus l'accès
+                restants = les_cles()
+            except Exception:
+                return "J'ai demandé la fermeture, mais la Freebox ne me confirme pas que l'accès invité est fermé."
+            if restants:
+                return "La Freebox n'a pas fermé l'accès invité : il est encore ouvert. Ferme-le dans Freebox OS, rubrique Wi-Fi invité."
+            return "C'est fermé : plus aucun accès invité créé par moi."
         if action == "montrer":
             if not cles:
                 return "Il n'y a pas d'accès invité ouvert. Dis-moi « crée un Wi-Fi invité » si tu en veux un."
@@ -259,17 +301,32 @@ def commande(t):
         if motif.search(t):
             try:
                 import jarvis_enfant, jarvis_extras
-                if action != "montrer" and (jarvis_enfant.actif() or jarvis_extras.invite()):
+                if jarvis_enfant.actif() or jarvis_extras.invite():
+                    if action == "montrer":
+                        return "Le code du Wi-Fi invité reste privé en mode enfant et en mode invité."
                     return "Le Wi-Fi invité ne se règle pas en mode enfant ni en mode invité."
             except Exception:
-                pass
+                return "Je ne peux pas vérifier les droits sur le Wi-Fi invité."
             try:
                 return _wifi_invite(t, action)
             except PermissionError:
                 return "Je n'ai pas encore accès à la Freebox."
+            except _Refus:
+                return ("La Freebox a refusé : Jarvis n'a pas le droit de gérer le Wi-Fi invité. Tu peux le lui donner dans "
+                        "Freebox OS, rubrique Gestion des accès. Je n'ai rien changé.")
             except Exception as erreur:
                 print("Freebox, Wi-Fi invité :", erreur)
                 return "Je n'arrive pas à joindre la Freebox pour le moment."
+    if re.search(r"\bappareils?\b", t) and re.search(r"\b(?:piloter|commander|contr[ôo]ler|pilotables?)\b", t):
+        if enfant:
+            return "Seul un adulte peut consulter les associations du réseau."
+        import jarvis_tele
+        noms = [str(tv["nom"]) for tv in jarvis_tele.teles()]
+        if jarvis_tele.associe():
+            noms.append("télévision par défaut")
+        if noms:
+            return "Télévisions configurées : " + ", ".join(noms) + ". Je n'ai pas vérifié leur disponibilité."
+        return "Je n'ai trouvé aucune télévision associée. La liste des appareils connectés ne me dit pas lesquels je peux piloter."
     for motif, faire in ((_APPELS, lambda: _appels(t)), (_CONNEXION, _connexion), (_APPAREILS, _appareils)):
         if motif.search(t):
             try:
@@ -277,6 +334,8 @@ def commande(t):
             except PermissionError:
                 return ("Je n'ai pas encore accès à la Freebox. Dis-moi : connecte-toi à la Freebox, puis valide "
                         "sur l'écran de la box.")
+            except _Refus:
+                return _REFUS
             except Exception as erreur:
                 print("Freebox :", erreur)
                 return "Je n'arrive pas à joindre la Freebox pour le moment."

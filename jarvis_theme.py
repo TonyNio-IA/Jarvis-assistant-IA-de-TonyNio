@@ -68,13 +68,19 @@ def couleurs(nom=None):
     except Exception:
         return dict(DEFAUT)
     h, sat, _ = colorsys.rgb_to_hsv(r, g, b)
-    sb = min(0.58, 0.25 + sat * 0.4)
+    # Prisme : lumière de la palette sur fond sombre, texte indépendant de la saturation.
+    accent = {"bleu":"#54e7ff", "vice city":"#ff61bc", "violet":"#cdaaff",
+              "vert":"#47ffbe", "iron man":"#ffbf48"}.get(nom)
+    if not accent:
+        accent = "#%02x%02x%02x" % tuple(round(255*x) for x in colorsys.hsv_to_rgb(h,min(.42,sat),1))
+    secondaire = {"bleu":"#506bff", "vice city":"#a457ff", "violet":"#652ff4",
+                   "vert":"#039584", "iron man":"#e32a19"}.get(nom, tint)
 
-    def c(s_, v_):
-        return "#%02x%02x%02x" % tuple(int(x * 255) for x in colorsys.hsv_to_rgb(h, s_, v_))
-    # 1.84 : verre holographique, en accord avec le réacteur : fond très profond, cartes de verre sombre aux bords
-    # teintés par la couleur du thème, accent lumineux
-    return {"FOND": c(sb, .065), "PANNEAU": c(sb, .095), "PANNEAU2": c(sb * 0.95, .145),
-            "BORD": c(min(0.75, sb + 0.12), .30), "SURVOL": c(sb, .36), "ASCENS": c(sb * .8, .52),
-            "OFF": c(sb * .6, .27), "CREUX": c(sb, .20), "ENCRE": c(sb, .085),
-            "ACCENT": c(min(0.6, 0.2 + sat * 0.5), 1.0), "TEXTE": c(0.05, .98), "DISCRET": c(0.18, .76)}
+    def verre(fond, lumiere, dose):
+        return "#" + "".join("%02x" % round(int(fond[i:i+2],16)*(1-dose) +
+                                             int(lumiere[i:i+2],16)*dose) for i in (1,3,5))
+    return dict(FOND=verre("#070912",secondaire,.085), PANNEAU=verre("#0a0c18",secondaire,.115),
+                PANNEAU2=verre("#111426",accent,.085), BORD=verre("#1b2032",accent,.25),
+                SURVOL=verre("#14182b",accent,.25), ASCENS=verre("#353855",accent,.46),
+                OFF=verre("#272b3e",accent,.12), CREUX=verre("#080b16",accent,.07),
+                ENCRE="#070c16", ACCENT=accent, TEXTE="#f1f6ff", DISCRET="#b4bfd2")

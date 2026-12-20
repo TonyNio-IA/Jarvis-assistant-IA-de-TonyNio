@@ -4,7 +4,13 @@ _RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dos
 import sys
 sys.path.insert(0, _RACINE)
 import jarvis_pratique as P
-for t in ["deux mille", "deux mille trente", "deux mille vingt-huit", "deux mille vingt huit", "deux mille un", "mille neuf cent quatre-vingt-dix",
-          "dix-neuf cent quatre-vingt-dix", "mille neuf cent quatre vingt dix neuf", "deux mille vingt-six"]:
+_notes = []
+for t, attendu in (("deux mille", 2000), ("deux mille trente", 2030), ("deux mille vingt-huit", 2028), ("deux mille vingt huit", 2028),
+                   ("deux mille un", 2001), ("mille neuf cent quatre-vingt-dix", 1990), ("dix-neuf cent quatre-vingt-dix", 1990),
+                   ("mille neuf cent quatre vingt dix neuf", 1999), ("deux mille vingt-six", 2026)):
     m = P._decouper(t)
-    print(t, "->", P._lire_nombre(m, 0), len(m))
+    lu = P._lire_nombre(m, 0)
+    _notes.append(lu == (attendu, len(m)))        # la bonne année, et tous les mots lus
+    print("OK   " if _notes[-1] else "RATÉ", t, "->", lu, len(m))
+print(f"{sum(_notes)} / {len(_notes)} essais réussis.")
+sys.exit(0 if all(_notes) else 1)

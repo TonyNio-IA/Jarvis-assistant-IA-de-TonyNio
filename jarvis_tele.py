@@ -314,12 +314,86 @@ async def _envoyer_avec_reprise(ip, actions, faites=None):
         return await _envoyer(await _connexion(ip), actions, faites)
 
 
+async def _volume_precis(tele, cible, pourcent, suivi):
+    """Jamais de rafale à l'aveugle. Un seul pas à la fois, état confirmé avant le suivant."""
+    suivi["reponse"] = "La télé ne confirme pas son volume. Je m'arrête là."
+    for _ in range(6):
+        info = getattr(tele, "volume_info", None)
+        if info:
+            break
+        await asyncio.sleep(.1)
+    if not info or not tele.is_on:
+        return
+    maximum = info.get("max")
+    actuel = info.get("level")
+    if type(maximum) is not int or maximum <= 0 or type(actuel) is not int or not 0 <= actuel <= maximum:
+        return
+    if info.get("muted"):
+        suivi["reponse"] = "La télé est en sourdine. Je n'ai pas réactivé le son."
+        return
+    but = int(maximum * cible / 100 + .5) if pourcent else cible
+    if not 0 <= but <= maximum:
+        suivi["reponse"] = f"Le volume de la télé va de 0 à {maximum}."
+        return
+    if abs(but-actuel) > 20:
+        suivi["reponse"] = "Ce réglage demanderait plus de vingt crans. Je garde le volume actuel."
+        return
+    while actuel != but:
+        pas = 1 if but > actuel else -1
+        tele.send_key_command("KEYCODE_VOLUME_UP" if pas > 0 else "KEYCODE_VOLUME_DOWN")
+        for _ in range(12):
+            await asyncio.sleep(.05)
+            info = getattr(tele, "volume_info", None) or {}
+            if not tele.is_on or info.get("muted") or info.get("max") != maximum:
+                return
+            if info.get("level") != actuel:
+                break
+        if info.get("level") != actuel + pas:
+            return
+        actuel += pas
+    suivi["reponse"] = f"Volume de la télé confirmé à {actuel} sur {maximum}."
+
+
+# 2.17 (objectif 13) : ce que la télé dit de son volume avant et après un ordre de son. Les touches envoyées ne changent
+# pas ; on lit seulement, pour dire « passé de 12 à 15 » au lieu de « je ne peux pas le confirmer » quand elle le dit.
+_dernier_son = {"avant": None, "apres": None, "deja": False}
+
+
+class _Sourdine(str):
+    """La touche sourdine, avec l'état voulu (True : son coupé). Elle bascule : si la télé dit qu'elle est déjà dans
+    cet état, la touche n'est pas envoyée (sinon « coupe le son » dit deux fois le remettait)."""
+    voulu = None
+
+
+def _son(tele):
+    """(niveau, maximum, sourdine) annoncés par la télé, ou None si elle ne les donne pas proprement."""
+    info = getattr(tele, "volume_info", None)
+    if not isinstance(info, dict):
+        return None
+    niveau, maximum = info.get("level"), info.get("max")
+    if type(niveau) is not int or type(maximum) is not int or maximum <= 0 or not 0 <= niveau <= maximum:
+        return None
+    return niveau, maximum, bool(info.get("muted"))
+
+
 async def _envoyer(tele, actions, faites=None):
     """actions : liste de ("touche", code) / ("appli", nom) / ("allumer", bool). Renvoie l'état allumé.
     faites : compteur partagé des actions déjà envoyées (celles-ci ne sont pas renvoyées)."""
     faites = {"n": 0} if faites is None else faites
+    touches_son = [v for g, v in actions if g == "touche" and "VOLUME" in v]
+    son_avant = None
+    if touches_son and faites["n"] == 0:                 # après une reconnexion, l'état de départ n'est plus connu
+        for _ in range(6):
+            son_avant = _son(tele)
+            if son_avant is not None:
+                break
+            await asyncio.sleep(0.05)
     if True:
         for genre, valeur in actions[faites["n"]:]:
+            if genre == "volume_precis":
+                faites["n"] += 1  # aucune répétition d'une touche après coupure
+                await _volume_precis(tele, **valeur)
+                continue
             if genre == "allumer":
                 if bool(tele.is_on) != valeur:
                     tele.send_key_command("KEYCODE_POWER")
@@ -331,6 +405,11 @@ async def _envoyer(tele, actions, faites=None):
                     continue
                 faites["n"] += 1                 # déjà dans le bon état : rien à envoyer
             elif genre == "touche":
+                voulu = getattr(valeur, "voulu", None)
+                if voulu is not None and son_avant is not None and son_avant[2] == voulu:
+                    faites["n"] += 1             # déjà dans l'état voulu : la touche l'inverserait
+                    _dernier_son["deja"] = True
+                    continue
                 tele.send_key_command(valeur)
                 faites["n"] += 1                 # envoyée : jamais renvoyée, même après une reconnexion
                 await asyncio.sleep(0.12)
@@ -338,6 +417,18 @@ async def _envoyer(tele, actions, faites=None):
                 tele.send_launch_app_command(valeur)
                 faites["n"] += 1
         await asyncio.sleep(0.1)
+        if touches_son:
+            apres = _son(tele)
+            if son_avant is not None and not _dernier_son["deja"]:
+                voulu = getattr(touches_son[0], "voulu", None)
+                pas = sum(1 if v == "KEYCODE_VOLUME_UP" else -1 if v == "KEYCODE_VOLUME_DOWN" else 0 for v in touches_son)
+                but = max(0, min(son_avant[1], son_avant[0] + pas))
+                for _ in range(16):                     # la télé annonce son nouveau niveau : 0,8 s au plus
+                    apres = _son(tele)
+                    if apres is not None and (apres[2] == voulu if voulu is not None else apres[0] == but):
+                        break
+                    await asyncio.sleep(0.05)
+            _dernier_son.update(avant=son_avant, apres=apres)
         return tele.is_on
 
 
@@ -426,6 +517,38 @@ def _executer_sur(ip, actions, faites, tele, nom, appareil):
         return False, "Le Freebox Player ne répond pas. Il est peut-être en veille profonde ou débranché."
 
 
+def _dire_volume(sens, defaut):
+    """La phrase après « monte » (sens 1) ou « baisse » (-1) : le niveau lu si la télé l'a donné avant et après."""
+    avant, apres = _dernier_son["avant"], _dernier_son["apres"]
+    if not avant or not apres or avant[1] != apres[1] or apres[2]:
+        return defaut
+    if (apres[0] - avant[0]) * sens > 0:
+        return f"Le son de la télé est passé de {avant[0]} à {apres[0]} sur {apres[1]}."
+    if avant[0] == (avant[1] if sens > 0 else 0):
+        return "Le son de la télé est déjà au " + ("maximum." if sens > 0 else "minimum.")
+    return "J'ai envoyé l'ordre, mais la télé n'indique aucun changement de volume."
+
+
+def _dire_sourdine(voulu):
+    avant, apres = _dernier_son["avant"], _dernier_son["apres"]
+    if _dernier_son["deja"]:
+        return "Le son de la télé est déjà " + ("coupé" if voulu else "actif") + ". Je n'ai rien changé."
+    if not avant or not apres:
+        return ("Je coupe le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer." if voulu else
+                "J'ai appuyé sur la touche sourdine de la télé. Je ne peux pas confirmer que le son est remis.")
+    if apres[2] == voulu:
+        return "Le son de la télé est coupé." if voulu else "Le son de la télé est remis."
+    return "J'ai envoyé l'ordre, mais la télé n'indique pas que le son est " + ("coupé." if voulu else "remis.")
+
+
+_ETAT_TELE = re.compile(r"^(?:(?:est-ce que |est ce que |dis-moi si |dis moi si |tu sais si |sais-tu si |regarde si |vérifie si )"
+                        r"(?:la |ma )(?:télé|tele|télévision|television|tv) (?:est|reste)|(?:la |ma )(?:télé|tele|télévision|television|tv) (?:est|reste)[- ]elle)"
+                        r"(?: bien| encore| toujours)? (?:allumée?|allumee?|éteinte?|eteinte?|en marche|en veille)$")
+_SANS_FREEBOX = re.compile(r"\b(?:télé|tele|télévision|television|téléviseur|televiseur|tv|téloche)\b")
+_RANG_CHAINE = re.compile(r"^(?:mets?|passe|zappe)(?:[- ]moi)?(?: sur)? la (\d{1,3}|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze)"
+                          r"(?: (?:sur|à) la (?:télé|tele|tv))?$")
+
+
 def _nombre(texte, defaut):
     m = re.search(r"\b(\d{1,2})\b", texte)
     if m:
@@ -454,6 +577,13 @@ def _chaine(t):
     m = re.search(r"\b(?:télé|tele|tv)\W+(?:sur\s+)?(?:la\s+|le\s+)?(.+?)\s*$", t)
     if m and m.group(1).strip() in CHAINES:
         return CHAINES[m.group(1).strip()]
+    m = _RANG_CHAINE.match(t)                  # 2.17 : « mets la 6 », « mets la une » : seulement si une télé est associée
+    if m:
+        try:
+            if associe():
+                return int(m.group(1)) if m.group(1).isdigit() else _NOMBRES.get(m.group(1))
+        except Exception:
+            pass
     return None
 
 
@@ -537,12 +667,63 @@ def commande(t, enfant=False):
         return reponse
     if re.search(r"\b(?:apple|appel|apel|happy|polle|pôle|pole|appelle)[\s-]*(?:tv|t\.v|tévé|tivi|télé|tele)\b", t):
         return None                                      # l'Apple TV a son propre module (jarvis_appletv)
+    # 2.17 (objectif 13) : « quelle télé est associée », « est-ce que la télé est associée » partaient à l'IA
+    if re.search(r"\b(?:télés?|teles?|télévisions?|televisions?|tv|téléviseurs?|televiseurs?)\b.{0,25}\b(?:associ|appair|jumel|configur)\w*", t) \
+            and re.search(r"\b(?:quelles?|est-ce que|est ce que|combien|y a-t-il|il y a)\b|\bsont[- ]elles\b|\best[- ]elle\b", t):
+        if enfant:
+            return "Seul un adulte peut consulter les associations de la télé."
+        noms = [str(x["nom"]) for x in teles()]
+        if not associe():
+            return "Aucune télé n'est associée à Jarvis pour l'instant. Pour en associer une, dis-moi : associe la télé."
+        return ("Une association de télé est enregistrée" + (" ; télés décrites : " + ", ".join(noms) if noms else "")
+                + ". Je n'ai pas vérifié si elle répond en ce moment.")
     cible, t = tele_nommee(t)                            # « … sur la télé de la chambre » : quelle télé ?
     tele = bool(_TELE.search(t))
+    # 2.17 : « éteins la télé dans dix minutes » passait pour une pièce inconnue ; rien n'est programmé, on le dit
+    if tele and re.search(r"\b(?:dans|d'ici) (?:\d+|une?|deux|trois|quatre|cinq|six|dix|quinze|vingt|trente|quelques|un quart d') ?"
+                          r"(?:minutes?|heures?|secondes?|min|h)\b|\btout à l'heure\b|\bplus tard\b", t) \
+            and re.search(r"\b(?:allume|éteins|eteins|coupe|arrête|arrete|mets|lance|ferme)\b", t):
+        return "Je ne sais pas programmer la télé à l'avance. Je n'ai rien changé."
+    # Ne pas utiliser la TV par défaut quand une pièce inconnue est explicitement demandée.
+    if tele and re.search(r"\b(?:télé|tele|télévision|television|tv|téléviseur|televiseur) (?:du |de la |dans |de l')", t):
+        return "Je n'ai pas identifié cette télévision. Vérifie le nom de la pièce dans les associations."
+    # Seul le retour de niveau de la TV permet de régler une valeur absolue.
+    if tele and re.search(r"\b(?:son|volume)\b", t):
+        if re.search(r"\b(?:pc|ordinateur|ordi)\b", t):
+            return "Quel appareil veux-tu régler, le PC ou la télévision ? Je n'ai changé aucun volume."
+        if re.search(r"\b(?:pas|jamais|sans|comment|pourquoi)\b", t):
+            return "Je n'ai pas modifié le son de la télévision."
+        niveau = re.search(r"\b(?:[àa]|sur|au niveau)\s+(?!la |ma |le |mon |cette |une |l'|un volume )(.+)$", t)
+        if niveau:
+            if not re.search(r"\b(?:met|mets|mettre|mettes|remets|règle|regle|régler|regler|passe|monte|baisse|augmente|diminue|fixe|volume à|son à)\b", t) or re.search(r"\b(?:était|déjà|hier|pensais|demandé|si|est à|savais|dois-je)\b", t):
+                return "Je n'ai pas changé le volume de la télévision."
+            import jarvis_commandes_base as base
+            brut = re.sub(r"\s*(?:%|pour\s*cent|s'il te pla[iî]t|stp)\s*$", "", niveau[1]).strip()
+            valeur = base._nombre(brut)
+            if (valeur is None or (not brut.isdigit() and any(mot not in base._VALEURS and mot != "et" for mot in base._mots(brut))) or not re.fullmatch(r"\d{1,3}|[a-zéèûî -]+", brut)
+                    or re.search(r"\b(?:ou|puis|non|moins|virgule|finalement|plutôt)\b", brut)
+                    or not 0 <= valeur <= 100):
+                return "Quel niveau veux-tu pour la télé ?"
+            suivi = {"reponse": "Le réglage du son de la télé n'est pas confirmé."}
+            demande = dict(cible=valeur, pourcent=bool(re.search(r"%|pour\s*cent", t)), suivi=suivi)
+            ok, erreur = executer([("volume_precis", demande)], cible)
+            return suivi["reponse"] if ok else erreur
+    # 2.17 (objectif 13) : l'état de la télé se lit sans rien envoyer ; ce que Jarvis ne sait pas faire est dit
+    if _ETAT_TELE.match(t):
+        _dernier_etat["allumee"] = None
+        ok, erreur = executer([]) if cible is None else executer([], cible)
+        nom = "la télé" + (" " + cible["nom"] if cible else "")
+        if not ok:
+            return erreur
+        if _dernier_etat["allumee"] is None:
+            return f"Je n'arrive pas à lire l'état de {nom}."
+        return f"D'après elle, {nom} est " + ("allumée." if _dernier_etat["allumee"] else "éteinte ou en veille.")
+    if _SANS_FREEBOX.search(t) and re.match(r"(?:tu peux |peux-tu )?(?:red[ée]marre[rz]?|r[ée]initialise[rz]?|reboote[rz]?) (?:la |ma )(?:télé|tele|télévision|television|tv)$", t):
+        return "Je ne sais pas redémarrer la télé. Je n'ai rien changé."
     actions, reponse = None, None
     if tele and re.search(r"\b(?:allume|allumer|démarre|mets en route)\b", t):
         actions, reponse = [("allumer", True)], "ALLUMER"
-    elif tele and re.search(r"\b(?:éteins|eteins|éteindre|coupe la télé|arrête la télé|ferme la télé)\b", t) \
+    elif tele and re.search(r"\b(?:éteins|eteins|éteindre|coupe la télé|arrête la télé|ferme la télé)\b|\bmets? .{0,25}\ben veille\b", t) \
             and not re.search(r"\bson\b", t):
         actions, reponse = [("allumer", False)], "ETEINDRE"
     elif _source_hdmi(t):
@@ -552,14 +733,23 @@ def commande(t, enfant=False):
         actions, reponse = [("touche", "KEYCODE_VOLUME_UP")] * 3, "Je monte le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif tele and not _AILLEURS.search(t) and not re.search(r"\b(?:ne|n')\s*(?:monte|baisse|augmente|diminue)\b", t) and _PLAINTE_BAS.search(t):
         actions, reponse = [("touche", "KEYCODE_VOLUME_DOWN")] * 3, "Je baisse le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
-    elif tele and re.search(r"\b(?:coupe|couper|remets|rétablis)\b.*\bson\b|\bmuet\b", t):
-        actions, reponse = [("touche", "KEYCODE_VOLUME_MUTE")], "Je coupe le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
+    elif tele and re.search(r"\b(?:coupe|couper|remets|rétablis|réactive)\b.*\bson\b|\bmuet\b|\bsourdine\b", t):
+        touche = _Sourdine("KEYCODE_VOLUME_MUTE")
+        touche.voulu = not re.search(r"\b(?:remets|rétablis|réactive|enlève|enleve|retire|désactive|desactive|arrête|arrete)\b", t)
+        actions, reponse = [("touche", touche)], "SOURDINE"
     elif tele and re.search(r"\b(?:monte|augmente|plus fort|hausse)\b", t):
         n = min(_nombre(t, 2 if _LEGER.search(t) else 3), 20)
         actions, reponse = [("touche", "KEYCODE_VOLUME_UP")] * n, "Je monte le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif tele and re.search(r"\b(?:baisse|diminue|moins fort)\b", t):
         n = min(_nombre(t, 2 if _LEGER.search(t) else 3), 20)
         actions, reponse = [("touche", "KEYCODE_VOLUME_DOWN")] * n, "Je baisse le son de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
+    elif re.fullmatch(r"(?:(?:tu peux |peux-tu )?change[rz]? de cha[îi]ne|zappe[rz]?)(?: (?:sur |de |à )?la (?:télé|tele|tv))?", t) and not _chaine(t):
+        actions, reponse = [("touche", "KEYCODE_CHANNEL_UP")], "Chaîne suivante. Je l'ai lancé, mais je ne peux pas le confirmer."
+    elif tele and re.search(r"\b(?:menu|accueil)\b", t) and re.match(r"(?:reviens|retourne|va|affiche|ouvre|mets)\b", t) \
+            and not re.search(r"\b(?:paramètres|parametres|réglages|reglages)\b", t):
+        actions, reponse = [("touche", "KEYCODE_HOME")], "J'affiche l'accueil de la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
+    elif tele and re.fullmatch(r"(?:(?:fais|appuie sur) )?retour(?: en arrière)? (?:sur|de) la (?:télé|tele|tv)|(?:reviens|retourne) en arrière sur la (?:télé|tele|tv)", t):
+        actions, reponse = [("touche", "KEYCODE_BACK")], "Retour en arrière sur la télé. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif re.search(r"\bcha[îi]ne\s+(?:suivante|d'après)\b", t):
         actions, reponse = [("touche", "KEYCODE_CHANNEL_UP")], "Chaîne suivante. Je l'ai lancé, mais je ne peux pas le confirmer."
     elif re.search(r"\bcha[îi]ne\s+(?:précédente|d'avant)\b", t):
@@ -579,9 +769,14 @@ def commande(t, enfant=False):
     if enfant and actions[0] == ("allumer", True) and len(actions) == 1:
         return "Pour allumer la télé, demande à un parent."
     _dernier_etat["allumee"] = None
+    _dernier_son.update(avant=None, apres=None, deja=False)
     ok, erreur = executer(actions) if cible is None else executer(actions, cible)
     if not ok:
         return erreur
+    if reponse == "SOURDINE":
+        reponse = _dire_sourdine(actions[0][1].voulu)
+    elif actions[0][1] in ("KEYCODE_VOLUME_UP", "KEYCODE_VOLUME_DOWN"):
+        reponse = _dire_volume(1 if actions[0][1] == "KEYCODE_VOLUME_UP" else -1, reponse)
     if reponse in ("ALLUMER", "ETEINDRE"):                 # vérifié : la télé dit elle-même si elle est allumée
         voulu, etat = reponse == "ALLUMER", _dernier_etat["allumee"]
         if etat is None:

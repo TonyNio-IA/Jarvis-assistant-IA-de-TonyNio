@@ -5,9 +5,15 @@ import datetime
 import json
 import os
 import re
+from functools import lru_cache as _cache_motifs
+
+# Réutiliser uniquement les motifs littéraux de ce module. Aucune phrase reçue en clé.
+_motif_fixe = _cache_motifs(maxsize=48)(re.compile)
 import subprocess
 import threading
 import time
+import difflib
+import unicodedata
 import jarvis_config
 import jarvis_corrections
 import jarvis_enfant
@@ -77,11 +83,20 @@ A_FERMER = [
 _ETAT_PC = (r"\b(état|etat)\b.*\b(pc|ordinateur|ordi|système|systeme)\b"
             r"|comment va (le pc|l'ordinateur|l'ordi)"
             r"|\b(charge|utilisation) (du processeur|de la mémoire)\b"
+            # 2.17 (objectif 17) : la même question dite autrement (« à combien est le processeur ? », « le processeur
+            # est utilisé à combien ? », « est-ce que le PC est chargé ? ») partait vers un assistant externe
+            r"|\b[àa] combien (est|tourne|en est|monte) (le processeur|le cpu)(?=\W*$| en ce moment| actuellement| maintenant)"
+            r"|\b(le processeur|le cpu) (est|tourne)( utilisé| occupé| chargé| sollicité)? [àa] combien\b"
+            r"|\b(le pc|l'ordinateur|l'ordi|le processeur|le cpu) est(-il)? (très |trop |beaucoup |bien )?"
+            r"(chargé|occupé|sollicité|surchargé|saturé)\b"
             r"|pourquoi .*\b(rame|lent|ralenti\w*)\b"
             r"|qu'est-ce qui (rame|ralentit|consomme)")
 
 
-_LIRE_NOTES = r"\b(lis|relis|lire|quelles sont|dis-moi)\b.*\bnotes?\b"
+_LIRE_NOTES = (
+    r"(?:\b(?:lis|relis|lire|quelles sont|dis-moi)\b.*\bnotes?\b"
+    r"|^(?:jarvis[ ,]+)?(?:qu['’]est[- ]ce que (?:j['’]ai|tu as|vous avez) "
+    r"not[ée](?: pour moi)?|(?:j['’]ai|tu as|vous avez) not[ée] quoi|qu['’]ai[- ]je not[ée])[ ?.!,]*$)")
 
 
 # mots-clés -> (ce qu'il faut ouvrir, nom prononcé)
@@ -101,7 +116,7 @@ APPLICATIONS = [
     # 15/12/2026 (Drive, PC da06b9) : « ouvre le gestionnaire de périphériques » ouvrait le gestionnaire des tâches
     (r"gestionnaire d(?:es|e|u) p[ée]riph[ée]riques?|p[ée]riph[ée]riques? (?:de|du) (?:windows|pc)",
      "devmgmt.msc", "le gestionnaire de périphériques"),
-    (r"panneau de configuration", "control", "le panneau de configuration"),
+    (r"panneau de (?:configuration|contr[oô]le)", "control", "le panneau de configuration"),   # 2.17 : « de contrôle »
     # 12/12/2026 (Drive : « regle l'heur ») : les réglages de la date et de l'heure de Windows
     (r"(?:param[eè]tres|r[eé]glages) (?:de |de la |du )?(?:date|l'heure|heure|horloge)|date et heure|l'horloge",
      "ms-settings:dateandtime", "les réglages de la date et de l'heure"),
@@ -208,7 +223,7 @@ def _sans_accents(t):
     for a, b in (("àâä", "a"), ("éèêë", "e"), ("îï", "i"), ("ôö", "o"), ("ùûü", "u"), ("ç", "c")):
         for lettre in a:
             t = t.replace(lettre, b)
-    return re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
+    return _motif_fixe(r"[^a-z0-9]+").sub(" ", t.lower()).strip()
 
 
 _INDICE = re.compile(r"^(.+?)(?:\s*,\s*|\s+dans\s+)(?:le |la |les |l')?(?:département |departement )?"
@@ -312,9 +327,9 @@ _PLUS_MOINS_FORT = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:mets|met|parle|parles|me
 def _duree(t):
     """Durée en secondes trouvée dans la phrase, ou None."""
     total, trouve = 0, False
-    if re.search(r"\bdemi[- ]heure\b", t):
+    if _motif_fixe(r"\bdemi[- ]heure\b").search(t):
         total, trouve = total + 1800, True
-    if re.search(r"\bquart d'heure\b", t):
+    if _motif_fixe(r"\bquart d'heure\b").search(t):
         total, trouve = total + 900, True
     mots = _mots(t)
     for i, mot in enumerate(mots):
@@ -460,9 +475,9 @@ _MOTS_VIDES_MINUTEUR = {"de", "d", "pour", "les", "le", "la", "l", "des", "du", 
 
 def _nom_minuteur(t):
     """« minuteur pâtes 10 minutes », « un minuteur de 25 minutes pour le four » : « pâtes », « four »."""
-    if not re.search(r"\bminuteurs?\b", t):
+    if not _motif_fixe(r"\bminuteurs?\b").search(t):
         return None
-    reste = re.sub(r"\bdemi[- ]heure\b|\bquart d'heure\b", " ", t)
+    reste = _motif_fixe(r"\bdemi[- ]heure\b|\bquart d'heure\b").sub(" ", t)
     mots = [m for m in re.split(r"[\s,.!?']+", reste.replace("-", " ")) if m]
     garde = []
     for i, mot in enumerate(mots):
@@ -479,10 +494,10 @@ def _nom_minuteur(t):
 
 def _heure_fixe(t):
     """Heure dite dans la phrase (« à 18h30 », « à sept heures et demie », « à midi ») -> (h, m)."""
-    if re.search(r"\bmidi\b", t):
-        h, m = 12, 30 if re.search(r"midi et demie?", t) else 0
-    elif re.search(r"\bminuit\b", t):
-        h, m = 0, 30 if re.search(r"minuit et demie?", t) else 0
+    if _motif_fixe(r"\bmidi\b").search(t):
+        h, m = 12, 30 if _motif_fixe(r"midi et demie?").search(t) else 0
+    elif _motif_fixe(r"\bminuit\b").search(t):
+        h, m = 0, 30 if _motif_fixe(r"minuit et demie?").search(t) else 0
     else:
         mots = _mots(t)
         for i, mot in enumerate(mots):
@@ -508,7 +523,7 @@ def _heure_fixe(t):
             break
         else:
             return None
-    if h < 12 and re.search(r"\b(du soir|de l'après[- ]midi)\b", t):
+    if h < 12 and _motif_fixe(r"\b(du soir|de l'après[- ]midi)\b").search(t):
         h += 12
     return h, m
 
@@ -528,23 +543,23 @@ _QUAND_JOURS = re.compile(
 def _jours_du_rappel(t):
     """(jours de la semaine, répété ?) d'après la demande, ou (None, False) si aucun jour n'est dit.
     « tous les lundis » ou « les lundis » : répété ; « lundi » ou « lundi prochain » : une seule fois."""
-    if re.search(r"\b(tous les jours|chaque jour|chaque matin|tous les matins|chaque soir|tous les soirs|quotidiennement)\b", t):
+    if _motif_fixe(r"\b(tous les jours|chaque jour|chaque matin|tous les matins|chaque soir|tous les soirs|quotidiennement)\b").search(t):
         return list(range(7)), True
-    if re.search(r"\b(en semaine|les jours de semaine|jours ouvr[ée]s|du lundi au vendredi)\b", t):
+    if _motif_fixe(r"\b(en semaine|les jours de semaine|jours ouvr[ée]s|du lundi au vendredi)\b").search(t):
         return list(range(5)), True
     # « le week-end », « le lundi » : une habitude ; « ce week-end », « lundi », « lundi prochain » : une seule fois
-    if re.search(r"\b(?:le|les|chaque|tous les) week[- ]?ends?\b", t):
+    if _motif_fixe(r"\b(?:le|les|chaque|tous les) week[- ]?ends?\b").search(t):
         return [5, 6], True
-    if re.search(r"\bce week[- ]?end\b", t):
+    if _motif_fixe(r"\bce week[- ]?end\b").search(t):
         return [5], False
     m = _QUAND_JOURS.search(t)
     if not m:
         return None, False
     morceau = m.group(0)
     jours = [JOURS.index(j) for j in re.findall(_JOUR_RE, morceau)]
-    habitude = morceau.startswith("le ") and not re.search(r"\bprochain\b", morceau) \
-        and not re.match(r"\s*\d", t[m.end():])      # « le lundi 23 » : une date, une seule fois
-    repete = bool(re.search(r"\b(tous les|chaque)\b", morceau) or re.search(_JOUR_RE + r"s\b", morceau) or habitude)
+    habitude = morceau.startswith("le ") and not _motif_fixe(r"\bprochain\b").search(morceau) \
+        and not _motif_fixe(r"\s*\d").match(t[m.end():])      # « le lundi 23 » : une date, une seule fois
+    repete = bool(_motif_fixe(r"\b(tous les|chaque)\b").search(morceau) or re.search(_JOUR_RE + r"s\b", morceau) or habitude)
     return sorted(set(jours)), repete
 
 
@@ -578,14 +593,37 @@ def _de(nom):
         return "du " + nom[3:]
     if nom.startswith(("la ", "l'")):
         return "de " + nom
-    return ("d'" if re.match(r"[aeiouyéèêàâîôûAEIOUYÉ]", nom) else "de ") + nom
+    # 2.17 : « de YouTube » (le Y de « You » se dit comme une consonne ; avant : « d'YouTube »)
+    return ("d'" if _motif_fixe(r"[aeiouyéèêàâîôûAEIOUYÉ]").match(nom) and not _motif_fixe(r"[yY]o").match(nom) else "de ") + nom
+
+
+def _colle(t):
+    """« nette flix » → « netflix » pour comparer : sans accents, sans espaces ni tirets, lettres doublées réduites."""
+    t = "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
+    t = _motif_fixe(r"[\s\-'.]+").sub("", t)
+    # mêmes sons, mêmes lettres (appliqué des deux côtés) : « netflics » = « netflix », « tic toc » = « tiktok »
+    t = _motif_fixe(r"[ck]s|cks").sub("x", t).replace("ph", "f").replace("qu", "k").replace("c", "k")
+    return _motif_fixe(r"(.)\1+").sub(r"\1", t)
 
 
 def _site_connu(nom):
-    nom = re.sub(r"^(?:le site (?:de |d'|du |des )?|le |la |les |l')", "", nom.strip(" .!?")).strip()
+    nom = _motif_fixe(r"^(?:le site (?:de |d'|du |des )?|le |la |les |l')").sub("", nom.strip(" .!?")).strip()
     for motif, affiche, adresse in SITES_CONNUS:
         if re.fullmatch(r"(?:" + motif + r")(?: \.fr| point fr| \.com| point com)?", nom):
             return affiche, adresse
+    # 2.17 (objectifs 4/11) : un nom de service mal découpé ou mal entendu (« nette flix », « dee zer », « spoti fy »,
+    # « insta gram ») : comparé au nom collé du site, très proche seulement (en cas de doute : rien, comme avant).
+    colle = _colle(nom)
+    mots = len(_motif_fixe(r"\b(\w)\s+(?=\w\b)").sub(r"\1", nom).split())      # « chat g p t » = 2 mots (lettres épelées)
+    if len(colle) >= 5 and mots <= 3:
+        meilleur, score = None, 0.0
+        for motif, affiche, adresse in SITES_CONNUS:
+            ratio = difflib.SequenceMatcher(None, colle, _colle(affiche)).ratio()
+            if ratio > score:
+                meilleur, score = (affiche, adresse), ratio
+        # un nom court proche peut être un prénom (« Amélie » / Ameli) : il faut alors presque le même nom
+        if score >= (0.95 if len(colle) <= 6 else 0.86):
+            return meilleur
     return None
 
 
@@ -596,14 +634,34 @@ def _commande_site(t):
     if not m:
         return None
     nom = (m.group(1) or m.group(2) or "").strip(" .!?")
-    if not nom or len(nom.split()) > 5:
+    if not nom:
         return None
-    connu = _site_connu(nom)
+    # 2.17 (objectifs 1/11) : le nom du service au milieu d'une description (« va sur la plateforme de streaming musical
+    # Deezer », « va sur le site officiel de la CAF », « ouvre la page d'accueil de YouTube ») : avant, rien ou une
+    # recherche Google « site d'officiel de la caf ». Un seul site connu cité : on l'ouvre ; plusieurs : rien de deviné.
+    connu = _site_connu(nom) or (_site_cite(nom) if len(nom.split()) <= 10 else None)
     if connu:
         jarvis_web.ouvrir_devant(connu[1])
         return f"J'ouvre le site {_de(connu[0])}."
+    if len(nom.split()) > 5:
+        return None
     jarvis_web.ouvrir_devant("https://www.google.com/search?q=" + urllib.parse.quote(nom + " site officiel"))
     return f"Je cherche le site {_de(nom)} sur Google."
+
+
+def _site_cite(nom):
+    """Le site connu cité dans une description, s'il n'y en a qu'un (« la plateforme de streaming musical Deezer »)."""
+    trouves = {}
+    for motif, affiche, adresse in SITES_CONNUS:
+        if motif in (r"google", r"google maps|maps"):         # « Google » est aussi un verbe et un mot de tous les jours
+            continue
+        m = re.search(r"(?<![\w'])(?:" + motif + r")(?![\w])", nom)
+        if m:
+            # « la page Facebook DE LA MAIRIE » : une page précise du site, pas son accueil (cherchée, pas devinée)
+            if _motif_fixe(r"\s+(?:de|du|des|d')\b").match(nom[m.end():]):
+                return None
+            trouves[affiche] = (affiche, adresse)
+    return next(iter(trouves.values())) if len(trouves) == 1 else None
 
 
 def _dossier_bureau():
@@ -630,7 +688,7 @@ def _apparier(demande, liste):
     # 13/12/2026 (Drive, PC 4b5f3a : « ouvre OBS », « lance obs », « ouvre obs64 » introuvables) : un nom très court
     # (« obs », « vlc », « gog ») ou suivi de 64 / 32 est le PREMIER MOT entier d'une seule application
     # (« OBS Studio (64bit) »). Mot entier seulement : « obs » n'est jamais « Obsidian ».
-    court = re.sub(r"(?<=[a-z])(?:64|32)(?:bits?)?$", "", compact)
+    court = _motif_fixe(r"(?<=[a-z])(?:64|32)(?:bits?)?$").sub("", compact)
     if 2 <= len(court) <= 3 or court != compact:
         memes = [c for c in liste if re.split(r"[^a-z0-9]+", c.strip())[0] == court]
         if len(memes) == 1:
@@ -679,12 +737,41 @@ def _navigateurs_a_fermer():
     return [(p + ".exe", jarvis_web.nom_navigateur(p)) for p in ordre if p + ".exe" in ouverts]
 
 
+def _fermer_une_fenetre(suite, motif, programme, nom):
+    """Limiter la portée à une seule fenêtre identifiée par son programme, jamais par son titre."""
+    prefixe = {"chrome.exe": "google ", "msedge.exe": "microsoft ", "firefox.exe": "mozilla "}.get(programme)
+    if prefixe:
+        motif = rf"(?:{prefixe})?(?:{motif})"
+    if programme == NAVIGATEUR or not re.fullmatch(
+            rf"(?:moi )?(?:(?:la|ma|une|cette) )?fen[eê]tre "
+            rf"(?:(?:de |du |de la |de l'|d'))?(?:{motif})"
+            r"(?: (?:stp|s'il te plait|s'il te plaît))?", suite.strip(" .!?,-")):
+        return "Je n'ai pas pu identifier précisément la fenêtre. Aucune fermeture demandée."
+    cible = os.path.splitext(programme)[0].casefold()
+    try:
+        choix = [h for h, _, exe in jarvis_fenetres.fenetres() if exe and exe.casefold() == cible]
+        if not choix:
+            return f"Je ne vois aucune fenêtre de {nom}."
+        if len(choix) != 1:
+            return f"Plusieurs fenêtres de {nom} sont ouvertes. Place celle à fermer au premier plan puis dis « ferme cette fenêtre »."
+        h = choix[0]
+        if (jarvis_fenetres._programme(h) or "").casefold() != cible:
+            return "La fenêtre a changé. Je ne demande pas sa fermeture."
+        if not jarvis_fenetres.user32.PostMessageW(h, 0x0010, 0, 0):
+            return "Je n'ai pas pu demander la fermeture de cette fenêtre."
+        return jarvis_fenetres.verifier_action(jarvis_fenetres.fermer, h, "la fenêtre", f"La fenêtre de {nom} est fermée.")
+    except Exception:
+        return "Je ne peux pas confirmer la fermeture de cette fenêtre."
+
+
 def _commande_fermer(t):
-    m = re.search(r"\b(ferme|fermer|fermes|quitte|quitter)\b(.*)", t)
+    m = _motif_fixe(r"\b(ferme|fermer|fermes|quitte|quitter)\b(.*)").search(t)
     if not m:
         return None
     for motif, programme, nom in A_FERMER:
         if re.search(rf"\b(?:{motif})\b", m.group(2)):
+            if _motif_fixe(r"\bfen[eê]tres?\b").search(m.group(2)):
+                return _fermer_une_fenetre(m.group(2), motif, programme, nom)
             if programme == NAVIGATEUR:
                 ouverts = _navigateurs_a_fermer()
                 if not ouverts:
@@ -698,7 +785,14 @@ def _commande_fermer(t):
 
 
 def _commande_capture(t):
-    if not re.search(r"capture (d'|de l'|l'|de mon |de )?[ée]cran|copie d'[ée]cran|screenshot|photo (?:de |d')(?:l'|mon |ton )?[ée]cran", t):
+    # 2.17 (après le corpus C) : « fais une capture de la fenêtre » ne faisait rien : Jarvis capture tout l'écran et le dit
+    # (il ne sait pas encore isoler une seule fenêtre de façon sûre : la fenêtre devant peut être la sienne).
+    une_fenetre = bool(_motif_fixe(r"\b(?:capture|copie)\w* (?:de )?(?:la |cette |ma )?fen[eê]tre\b").search(t))
+    if not une_fenetre and not re.search(r"capture (d'|de l'|l'|de mon |de )?[ée]cran|copie d'[ée]cran|screenshot|"
+                                         r"photo (?:de |d')(?:l'|mon |ton )?[ée]cran|"
+                                         # 2.17 (corpus D) : « photographie mon écran », « fais une capture » (seule)
+                                         r"photographie (?:l'|mon |ton )?[ée]cran|"
+                                         r"^\W*(?:jarvis\W+)?(?:fais|prends)(?:-moi| moi)? une capture\W*$", t):
         return None
     dossier = os.path.join(DOSSIER_PERSO, "Pictures", "Jarvis")
     os.makedirs(dossier, exist_ok=True)
@@ -716,6 +810,9 @@ def _commande_capture(t):
     subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
                    env=env, creationflags=SANS_FENETRE, timeout=20)
     if os.path.exists(fichier):
+        if une_fenetre:
+            return ("Je ne sais pas encore capturer une seule fenêtre : j'ai capturé tout l'écran. "
+                    "La capture est dans tes images, dossier Jarvis.")
         return "Capture enregistrée dans tes images, dossier Jarvis."
     return "Je n'ai pas réussi à faire la capture."
 
@@ -775,7 +872,7 @@ def _vider_corbeille():
 
 
 def _commande_mode_avion(t):
-    if not re.search(r"\b(?:active|activer|désactive|desactive|mets|mettre|enlève|enleve|retire|coupe|allume|passe|ouvre|ouvrir)\b.*\bmode avion\b", t):
+    if not _motif_fixe(r"\b(?:active|activer|désactive|desactive|mets|mettre|enlève|enleve|retire|coupe|allume|passe|ouvre|ouvrir)\b.*\bmode avion\b").search(t):
         return None
     os.startfile("ms-settings:network-airplanemode")
     return ("Windows ne laisse pas une application changer le mode avion : je t'ouvre son réglage, "
@@ -791,6 +888,10 @@ def _commande_chercher_fichier(t):
               if x not in ("le", "la", "les", "l", "un", "une", "mon", "ma", "mes", "de", "du", "des", "d")]
     if not termes:
         return None
+    from jarvis_permissions import refus_documents_windows
+    refus = refus_documents_windows()
+    if refus:
+        return refus
     trouves, limite = [], time.time() + 5
     for nom in ("Documents", "Desktop", "Downloads", "Pictures", "Videos", "Music"):
         for dossier, sous, fichiers in os.walk(os.path.join(DOSSIER_PERSO, nom)):
@@ -957,13 +1058,12 @@ def _sans_remplissage(t):
     court = _NOUS_RE.sub(lambda m: m.group(1) + _NOUS[m.group(2)], court)    # « ouvrons Firefox » -> « ouvre Firefox »
     court = _VERBE_VIRGULE.sub(r"\1 ", court)                               # « ouvre, Firefox » -> « ouvre Firefox »
     # mal entendus : « offrir Spotify » (ouvrir), « quel fait-il » (quel temps fait-il), « metteur à jour » (mets-toi à jour)
-    court = re.sub(r"^(\W*(?:jarvis\W+)?)(?:offrir|offre|offres|offrez)\s+(?=(?:l'application |le logiciel )?[\w'.-]+(?:\s+[\w'.-]+)?\W*$)",
-                   r"\1ouvre ", court)
-    court = re.sub(r"^(\W*(?:jarvis\W+)?)quel fait[- ]?t[- ]?il\b", r"\1quel temps fait-il", court)
+    court = _motif_fixe(r"^(\W*(?:jarvis\W+)?)(?:offrir|offre|offres|offrez)\s+(?=(?:l'application |le logiciel )?[\w'.-]+(?:\s+[\w'.-]+)?\W*$)").sub(                  r"\1ouvre ", court)
+    court = _motif_fixe(r"^(\W*(?:jarvis\W+)?)quel fait[- ]?t[- ]?il\b").sub(r"\1quel temps fait-il", court)
     # « lors / lorses l'application Instagram » = « lance… » (jamais « lors de… », « lorsque… ») ; « los » seulement devant « l'application »
-    court = re.sub(r"^(\W*(?:jarvis\W+)?)(?:lors|lorses|lorsse|lorce)\s+(?!de\b|du\b|des\b|d'|qu)", r"\1lance ", court)
-    court = re.sub(r"^(\W*(?:jarvis\W+)?)los\s+(?=l'appli|le jeu\b|le logiciel\b|le programme\b)", r"\1lance ", court)
-    court = re.sub(r"^(\W*(?:jarvis\W+)?)(?:metteur|mettant|mets-toi|mets toi|met toi|mettre) (?:à|a) jour\W*$", r"\1mets-toi à jour", court)
+    court = _motif_fixe(r"^(\W*(?:jarvis\W+)?)(?:lors|lorses|lorsse|lorce)\s+(?!de\b|du\b|des\b|d'|qu)").sub(r"\1lance ", court)
+    court = _motif_fixe(r"^(\W*(?:jarvis\W+)?)los\s+(?=l'appli|le jeu\b|le logiciel\b|le programme\b)").sub(r"\1lance ", court)
+    court = _motif_fixe(r"^(\W*(?:jarvis\W+)?)(?:metteur|mettant|mets-toi|mets toi|met toi|mettre) (?:à|a) jour\W*$").sub(r"\1mets-toi à jour", court)
     court = _VERBE_MOI.sub(r"\1", court)                 # « lance-moi YouTube » -> « lance YouTube »
     court = _POLI_DEBUT.sub(r"\1", court)
     court = _DEMANDE_POLIE.sub(lambda m: m.group(1) + _INFINITIFS[m.group(2)], court)
@@ -983,10 +1083,10 @@ def _reacteur_entendu(t):
     (1.80, vu chez une utilisatrice : la météo « aucun orage », ou un tracteur lancé à la place). Seulement quand la phrase parle
     clairement du réacteur ou de sa couleur ; ailleurs, « orage » reste la météo."""
     mal_entendu = _REACTEUR_ENTENDU.search(t)
-    parle_couleur = re.search(r"\bcouleur\b", t) and re.search(r"\b(?:je veux|je voudrais|mets|met|mettes|passe|change)\b", t)
-    if not (mal_entendu or re.search(r"\br\u00e9acteur\b", t) or parle_couleur):
+    parle_couleur = _motif_fixe(r"\bcouleur\b").search(t) and _motif_fixe(r"\b(?:je veux|je voudrais|mets|met|mettes|passe|change)\b").search(t)
+    if not (mal_entendu or _motif_fixe(r"\br\u00e9acteur\b").search(t) or parle_couleur):
         return t
-    if mal_entendu and re.search(r"\b(?:en|un|au|couleur|passe|change)\b", t):
+    if mal_entendu and _motif_fixe(r"\b(?:en|un|au|couleur|passe|change)\b").search(t):
         t = _REACTEUR_ENTENDU.sub("r\u00e9acteur", t)
     return _ORANGE_ENTENDU.sub("orange", t)
 
@@ -1011,11 +1111,10 @@ def _propre_calcul(brut):
     t = _sans_remplissage(t)
     # « désactive » est souvent entendu « des actives » (« des actives le Bluetooth ») : sans ça, Jarvis
     # ferait l'inverse de la demande
-    t = re.sub(r"\b(?:des|dés|d'est) ?actives? (?=(?:le|la|les|l'|mon|ma|mes)\b)", "désactive ", t)
+    t = _motif_fixe(r"\b(?:des|dés|d'est) ?actives? (?=(?:le|la|les|l'|mon|ma|mes)\b)").sub("désactive ", t)
     # « mets » est presque toujours entendu « mais » en début de demande (« mais la fenêtre en plein
     # écran », « mais un rappel à 14 h ») : on le rétablit, sauf devant « oui », « non »...
-    t = re.sub(r"^(\W*(?:jarvis\W+)?)(?:mais|m'est)\s+(?!oui\b|non\b|si\b|pourquoi\b|comment\b|qu|je\b|tu\b|il\b|c')",
-               r"\1mets ", t)
+    t = _motif_fixe(r"^(\W*(?:jarvis\W+)?)(?:mais|m'est)\s+(?!oui\b|non\b|si\b|pourquoi\b|comment\b|qu|je\b|tu\b|il\b|c')").sub(              r"\1mets ", t)
     t = jarvis_corrections.corriger(t)            # erreurs habituelles de la reconnaissance vocale
     t = jarvis_comprendre.normaliser(t)            # « un plus un ça fait quoi », « ouvre une YouTube », « éteint toi »...
     try:
@@ -1094,7 +1193,7 @@ def _fenetre_claire(t, seuil):
 _MICRO_COUPER = re.compile(r"^(?:coupe|couper|coupez|éteins|eteins|éteint|eteint|éteindre|éteignez|ferme|fermer|désactive|"
                            r"desactive|désactiver|mets en pause|mets en muet|mute|arrête|arrete|stoppe|stop)"
                            r"(?: le| ton| mon| la| ta)? (?:micro(?:phone)?|écoute)\b"
-                           r"|^(?:arrête|arrete) d'[ée]couter\b|^(?:ne m'|n')[ée]coute plus\b"
+                           r"|^(?:arrête|arrete) (?:d'|de m')[ée]couter\b|^(?:ne m'|n')[ée]coute plus\b"
                            r"|^(?:mets|met|passe|passes)(?: le| ton| mon)? micro(?:phone)? (?:en|sur) (?:muet|silence|sourdine|pause)\b")
 
 
@@ -1268,7 +1367,7 @@ def _nom_du_micro():
         import jarvis_audio_choix
         index = jarvis_audio_choix.index_micro()
         infos = sd.query_devices(index, "input") if index is not None else sd.query_devices(kind="input")
-        return re.sub(r"\s+", " ", str(infos.get("name") or "")).strip()
+        return _motif_fixe(r"\s+").sub(" ", str(infos.get("name") or "")).strip()
     except Exception as erreur:
         print("Nom du micro :", type(erreur).__name__, erreur)
         return ""
@@ -1287,17 +1386,63 @@ def _micro_encore_entendu(t):
             "réglages, page Voix et son.")
 
 
+def _temps_micro(suite):
+    """0 pour une coupure manuelle, None si la précision est ambiguë."""
+    suite = _motif_fixe(r"(?:^|[ ,]+)(?:s'il (?:te|vous) pla[iî]t|merci|stp|svp)$").sub("", suite.strip(" ,.!?"))
+    if suite in ("", "maintenant", "tout de suite", "immédiatement", "immediatement"):
+        return 0
+    suite = _motif_fixe(r"^(?:pendant|pour|durant) ").sub("", suite).strip()
+    if len(suite) > 120:
+        return None
+    if suite in ("une demi-heure", "une demi heure", "un quart d'heure", "une heure et demie"):
+        return _duree(suite)
+    total, precedent = 0, 3601
+    while suite:
+        m = _motif_fixe(r"(\d{1,5}|[a-zé]+(?:[ -][a-zé]+)*?) (heure|minute|seconde)s?\b").match(suite)
+        if not m:
+            return None
+        mots = _mots(m[1])
+        if not m[1].isdigit() and any(x not in _VALEURS and x != "et" for x in mots):
+            return None
+        n = _nombre_fin(mots)
+        if not m[1].isdigit():
+            from jarvis_ateliers import en_lettres
+            # Refuser une juxtaposition (« deux cinq ») que l'addition seule accepterait.
+            normal = ["un" if x == "une" else x for x in mots]
+            if not n or n > 100 or normal != _mots(en_lettres(n)):
+                return None
+        unite = {"heure": 3600, "minute": 60, "seconde": 1}[m[2]]
+        if not n or unite >= precedent or (precedent != 3601 and n >= 60):
+            return None
+        total += n * unite
+        precedent = unite
+        suite = suite[m.end():].strip()
+        if suite.startswith("et "):
+            suite = suite[3:]
+    return total if 0 < total <= 86400 else None
+
+
 def commande_micro(t):
-    """« Coupe le micro » : depuis le 30/11/2026, Jarvis ne le coupe plus à la voix, il explique comment faire (clic droit
-    sur le réacteur, « Couper le micro »). « Rallume le micro » le rallume, comme avant."""
+    """Questions, coupure manuelle ou temporaire et remise en écoute."""
     import jarvis_claude
-    t = re.sub(r"^\W*jarvis\W+", "", t)             # « Jarvis, éteins le micro » : le nom devant ne gêne pas
+    t = _motif_fixe(r"^\W*jarvis\W+").sub("", t)             # « Jarvis, éteins le micro » : le nom devant ne gêne pas
     encore = _micro_encore_entendu(t)
     if encore:
         return encore
     if _MICRO_COMMENT.search(t):                    # une question : on explique
         return _EXPLICATION_MICRO
-    if _MICRO_COUPER.search(t):
+    couper = _MICRO_COUPER.search(t.replace("’", "'"))
+    if couper:
+        secondes = _temps_micro(t[couper.end():].replace("’", "'"))
+        if secondes is None:
+            return "Je n'ai pas modifié le micro. Pour combien de secondes, de minutes ou d'heures veux-tu couper l'écoute ?"
+        if secondes:
+            if jarvis_claude.pause_micro(secondes):
+                return f"Écoute en pause pendant {_duree_parlee(secondes)}. Pour reprendre avant, dis « Jarvis, rallume le micro »."
+            return "Mon micro est déjà coupé. Je ne change pas la coupure en cours." if jarvis_claude.micro_coupe else "Impossible de programmer la pause. Je n’ai pas modifié le micro."
+        if getattr(jarvis_claude, "_pause_micro", None):
+            jarvis_claude.regler_micro(True)
+            return "Mon micro reste coupé. J'ai annulé la reprise automatique."
         # 01/12/2026 (TonyNio) : « coupe le micro » coupe vraiment, puisque « rallume le micro » marche très bien ;
         # si deux « rallume le micro » échouent, jarvis_claude affiche l'explication dans la fenêtre du haut
         if jarvis_claude.micro_coupe:
@@ -1348,7 +1493,7 @@ def commande_choix_micro(t):
         nom = ""
     actuel = (f"J'utilise le micro par défaut de Windows : « {nom} »." if nom
               else "J'utilise le micro par défaut de Windows.")
-    if re.search(r"\bquel micro|\bc'est quoi (?:ton|le|mon) micro|\bcomment s'appelle", t) and not re.search(
+    if _motif_fixe(r"\bquel micro|\bc'est quoi (?:ton|le|mon) micro|\bcomment s'appelle").search(t) and not re.search(
             r"\b(?:change|choisi|prend|utilise[rz]|mets|passe|ouvre)", t):
         return actuel + (" Pour en changer, dites : change de micro." if vous else " Pour en changer, dis : change de micro.")
     try:
@@ -1413,7 +1558,7 @@ def _nom_etape(fonction):
             module, f = noms[0], noms[1]             # lambda: jarvis_mails.commande_envoi(...)
         else:
             module, f = "", (noms[0] if noms else "commandes")   # lambda: _commande_minuteur(t, annoncer)
-        f = re.sub(r"^_?commande_?", "", f) or ""
+        f = _motif_fixe(r"^_?commande_?").sub("", f) or ""
         nom = ".".join(x for x in (module.replace("jarvis_", ""), f) if x) or "commandes"
         _NOMS_ETAPES[code] = nom
     return nom

@@ -186,6 +186,7 @@ REGLAGES = [
     ("panneau_compact", "Réacteur", "Jauges visibles en mode discret", "bool", "jarvis_affichage", "PANNEAU_COMPACT", None),
     ("icones", "Réacteur", "Icônes des jauges", "bool", "jarvis_affichage", "ICONES_JAUGES", None),
     ("halo", "Réacteur", "Halo lumineux", "bool", "jarvis_affichage", "HALO", None),
+    ("astra", "Réacteur", "Utiliser Astra à la place d’Horizon", "bool", "jarvis_affichage", "ASTRA", None),
     ("relief", "Réacteur", "Effet de relief (disque et panneaux)", "bool", "jarvis_affichage", "RELIEF", None),
     ("fetes", "Réacteur", "Animations de minuit et d'anniversaire", "bool", "jarvis_affichage", "FETES", None),
     ("taille", "Réacteur", "Taille du réacteur (au prochain démarrage)", "nombre", "reacteur", "TAILLE", (180, 400, 10, "")),
@@ -322,7 +323,10 @@ def _appliquer(cle, val):
     elif cle == "micro_coupe":
         m = _module("jarvis_claude")
         if m is not None:
-            m.micro_coupe = bool(val)
+            if hasattr(m, "appliquer_micro"):
+                m.appliquer_micro(val)
+            else:
+                m.micro_coupe = bool(val)
             if val:
                 print("(Micro coupé : réglage retrouvé au démarrage.)")
     elif cle == "nuit_auto" and val in NUIT_AUTO:
@@ -683,25 +687,42 @@ def _phrases_d_attente():
 
 def historique(nombre=60):
     """[(demande, réponse)] : les dernières demandes, d'après le journal de Jarvis (les phrases d'attente sont sautées)."""
+    import jarvis_permissions as permissions
+    session = permissions.session_historique()
+    if not session or nombre <= 0:
+        return []
+    from collections import deque
     try:
         with open(jarvis_config.chemin("jarvis.log"), encoding="utf-8", errors="replace") as f:
-            lignes = f.readlines()[-4000:]
+            lignes = deque(f, maxlen=4000)
     except OSError:
         return []
     attentes = _phrases_d_attente()
-    resultat, demande = [], None
+    resultat = []
+    numero = demande = reponse = None
     for ligne in lignes:
         ligne = ligne.rstrip("\n")
-        if ligne.startswith("Demande :"):
+        if ligne.startswith("[historique-début] "):
+            numero = ligne.split(" ", 1)[1]
+            demande = reponse = None
+        elif ligne.startswith("[historique-fin] "):
+            if (numero and demande and reponse and ligne.split(" ", 1)[1]
+                    == permissions.repere_echange(session, numero)):
+                resultat.append((demande, reponse))
+            numero = demande = reponse = None
+        elif numero and ligne.startswith("Demande :"):
+            if demande is not None:
+                numero = None
+                continue
             texte = ligne[len("Demande :"):].strip()
             m = re.match(r"«\s*(.*?)\s*»", texte)
             demande = m.group(1) if m else texte
-        elif ligne.startswith("JARVIS :") and demande:
-            reponse = ligne[len("JARVIS :"):].strip()
-            if reponse in attentes:
-                continue
-            resultat.append((demande, reponse))
-            demande = None
+        elif demande and reponse is None and ligne.startswith("JARVIS :"):
+            texte = ligne[len("JARVIS :"):].strip()
+            if texte not in attentes:
+                reponse = texte
+    if session != permissions.session_historique():
+        return []
     return resultat[-nombre:][::-1]
 
 
@@ -764,10 +785,16 @@ def fermer():
     return True
 
 
-def _couleurs_theme():
+def _couleurs_theme(palettes=None, nom=None):
     m = _module("reacteur")
     palette = getattr(m, "COULEURS_VEILLE", None) if m else None
-    return list(palette) if palette else ["#ff2e97", "#ff8c42", "#9d4dff"]
+    if palette:
+        return list(palette)
+    if palettes is None:
+        import jarvis_extras
+        return list(jarvis_extras.palette(nom or _nom_theme()) or jarvis_extras.PALETTES["vice city"])
+    disponibles = palettes()
+    return list(disponibles.get(nom) or disponibles["vice city"])
 
 
 def _rgb(h):
@@ -832,6 +859,8 @@ def _fenetre_principale(jeton=None):
 def _construire():
     import tkinter as tk
     from tkinter import filedialog, messagebox
+    import jarvis_theme_fenetre
+    messagebox = jarvis_theme_fenetre.dialogue(messagebox)
 
     import jarvis_reglages_pages
     import jarvis_extras
@@ -849,6 +878,7 @@ def _construire():
     _poser_theme(theme_pose["nom"])
     racine = tk.Tk()
     racine.title("Jarvis - Réglages")
+    jarvis_theme_fenetre.habiller(racine)
     racine.configure(bg=FOND)
     # Jarvis connaît la vraie résolution de l'écran : tout est agrandi comme les polices (125 %, 150 %...)
     sc = max(1.0, racine.winfo_fpixels("1i") / 96.0)
@@ -920,8 +950,12 @@ def _construire():
     def entete_fixe(couleur):
         entete.delete("fixe")
         entete.create_image(px(22), px(37), image=logo_holo(couleur), anchor="w", tags="fixe")
-        entete.create_text(px(74), px(27), text="J A R V I S", anchor="w", fill=TEXTE, font=(HUD, 18), tags="fixe")
-        entete.create_text(px(75), px(51), text="RÉGLAGES   ·   VERSION " + jarvis_claude.VERSION, anchor="w",
+        rubrique = courant["nom"] or "Accueil"
+        chemin = "Réglages   ›   " + LIBELLES.get(rubrique, rubrique)
+        fil = entete.create_text(px(74), px(27), text=chemin, anchor="w", fill=TEXTE, font=(HUD, 15), tags="fixe")
+        if bloc_mode.winfo_x() > 1 and entete.bbox(fil)[2] + px(12) > bloc_mode.winfo_x():
+            entete.itemconfigure(fil, text="Réglages")
+        entete.create_text(px(75), px(51), text="J A R V I S    ·    VERSION " + jarvis_claude.VERSION, anchor="w",
                            fill=DISCRET, font=(HUD, 9), tags="fixe")
 
     corps = tk.Frame(racine, bg=FOND)
@@ -1673,14 +1707,71 @@ def _construire():
         tk.Label(cadre, text="Placer le réacteur", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=12, pady=9)
         choix(cadre, "choisir…", list(COINS), placer).pack(side="right", padx=12, pady=4)
 
+    def modeles_prisme():
+        """Vignettes statiques. La sélection conserve la préférence existante."""
+        zone=tk.Frame(page,bg=PANNEAU2,highlightbackground=BORD,highlightthickness=1)
+        zone.pack(fill="x",padx=20,pady=(4,8),ipady=2)
+        boutons=[]
+        def vignette(astra):
+            def dessin(sf,k):
+                import pygame as pg
+                w,h=sf.get_size()
+                cx,cy=w//2,int(h*.44)
+                r=h*.33
+                ton=_rgb(ACCENT)
+                fond=_rgb(CREUX)
+                for i in range(35,0,-1):
+                    pg.draw.circle(sf,_melange_ent(fond,ton,.44*(1-i/36)**2),(cx,cy),round(r*i/19))
+                for i in range(15):
+                    c=_melange_ent(fond,ton,.35+.6*(i%4)/4)
+                    points=[]
+                    for j in range(81):
+                        u=math.pi*j/40
+                        x,y=math.cos(u),math.sin(u)
+                        if astra:
+                            x,y=x*math.cos(i)-.34*y*math.sin(i),x*math.sin(i)+.34*y*math.cos(i)
+                        else:
+                            f=.76+.13*math.cos(5*u+i*.6)+.09*math.sin(3*u+i*.3)
+                            x,y=x*f,y*f
+                        points.append((cx+r*x,cy+r*y))
+                    pg.draw.aalines(sf,c,True,points)
+                for angle in (-.38,.46):
+                    pg.draw.aalines(sf,ton,True,[(cx+1.55*r*math.cos(j*.08),cy+r*(angle*math.cos(j*.08)+.32*math.sin(j*.08))) for j in range(79)])
+                for i in range(3):
+                    pg.draw.ellipse(sf,ton,(cx-r*1.35,h*.82+i*k,2.7*r,h*.09),1)
+                pg.draw.circle(sf,ton,(cx,cy),round(r*.28))
+                pg.draw.circle(sf,(238,251,255),(cx,cy),round(r*.16))
+            return _image_aa(px(100),px(58),CREUX,dessin,("reacteur-prisme",astra,CREUX,ACCENT,px(58)))
+        def choisir(valeur):
+            regler("astra",valeur)
+            selection()
+        def selection():
+            for i,btn in enumerate(boutons):
+                choisi=bool(i)==bool(choix_actuel("astra"))
+                btn.configure(fg=ACCENT if choisi else TEXTE,highlightbackground=ACCENT if choisi else BORD,
+                              text=("✓  " if choisi else "")+("Astra" if i else "Horizon"))
+        for i in range(2):
+            image=vignette(bool(i))
+            b=tk.Button(zone,image=image,compound="top",font=POLICE_TITRE,command=lambda val=bool(i):choisir(val),
+                        activebackground=SURVOL,activeforeground=TEXTE,cursor="hand2",bg=CREUX,
+                        highlightthickness=2,highlightcolor=TEXTE,relief="flat",bd=0,pady=4,takefocus=1)
+            b._modele=image
+            b.bind("<Return>",lambda ev,btn=b:btn.invoke())
+            b.pack(side="left",expand=True,fill="both",padx=4,pady=4)
+            boutons.append(b)
+        selection()
+
     def page_apparence():
         vider()
         titre("Apparence", "Tout s'applique en direct sur le réacteur, et dans l'aperçu à droite.")
+        section("Modèle du réacteur")
+        modeles_prisme()
         section("Thèmes")
         cadre = tk.Frame(page, bg=PANNEAU)
         cadre.pack(fill="x", padx=18, pady=4)
         actuel = jarvis_extras.theme_actuel()
-        noms = jarvis_extras.themes_visibles()
+        noms = list(dict.fromkeys(["bleu", "vice city", "vert", "violet", "iron man",
+                                  *jarvis_extras.themes_visibles()]))
         for i, nom in enumerate(noms):
             tuile_theme(cadre, i, nom, jarvis_extras.palette(nom), actuel)
         if len(jarvis_extras.themes_perso()) < jarvis_extras.MAX_THEMES_PERSO:
@@ -1701,10 +1792,12 @@ def _construire():
                ("discret", "delai_discret", "taille_discrete", "panneau_compact"))
         groupe("Jauges", remplir_jauges, ("icones", "jauges"))
         groupe("Taille et place", remplir_taille, ("taille", "devant"))
-        section("Ancien ou nouveau réacteur")
-        tk.Label(page, text="C'est le mode léger qui décide : activé, l'ancien réacteur ; désactivé, le réacteur "
-                            "holographique en 3D. Le même réglage est dans Mon PC, partie Vitesse.",
-                 bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(0, 4))
+        section("Performances et mode léger")
+        explication = tk.Label(page, text="Horizon par défaut. Le mode léger conserve le réacteur classique "
+                            "sans effacer ton choix. Le mode léger se règle aussi dans Mon PC, partie Vitesse.",
+                 bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(360), justify="left", anchor="w")
+        explication.pack(fill="x", padx=22, pady=(0, 4))
+        explication.bind("<Configure>", lambda e: explication.config(wraplength=max(100, e.width - 8)))
         try:
             carte_mode_leger()
         except Exception as erreur:
@@ -1748,7 +1841,7 @@ def _construire():
 
         def bascule_conversation(v):
             if v and jconv is not None and not jconv.abonnement_pro(force=True):
-                from tkinter import messagebox as _mb
+                _mb = messagebox
                 _mb.showinfo("Jarvis", "Le mode conversation vocale est réservé à l'abonnement Claude Pro (ou supérieur), "
                                        "avec Claude installé et connecté à Jarvis sur ce PC. Sans lui, il ne "
                                        "fonctionnerait pas correctement : il reste éteint.", parent=racine)
@@ -1852,11 +1945,28 @@ def _construire():
         titre("Historique", "Tes dernières demandes et les réponses de Jarvis. Tout reste sur ce PC. "
                             "(Ce que Jarvis a retenu est dans la catégorie « Mémoire ».)")
         section("Dernières demandes")
+        import jarvis_permissions as permissions
+        session = permissions.session_historique()
         echanges = historique(30)          # (1.84 : les 30 dernières suffisent, la page s'ouvre plus vite)
         if not echanges:
             tk.Label(page, text="Rien pour l'instant.", bg=PANNEAU, fg=DISCRET, font=POLICE).pack(anchor="w", padx=22)
+        if not echanges or not session or session != permissions.session_historique():
+            return
+        zone_historique = tk.Frame(page, bg=PANNEAU)
+        zone_historique.pack(fill="x")
+
+        def verifier_session():
+            if not zone_historique.winfo_exists():
+                return
+            if session[0] is not permissions._session or permissions._restreint():
+                zone_historique.destroy()
+                return
+            racine.after(200, verifier_session)
+
+        racine.after(200, verifier_session)
         for demande, reponse in echanges:
-            cadre = ligne()
+            cadre = tk.Frame(zone_historique, bg=PANNEAU2)
+            cadre.pack(fill="x", padx=12, pady=4)
             tk.Label(cadre, text="Toi : " + demande, bg=PANNEAU2, fg=TEXTE, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=12, pady=(7, 0))
             tk.Label(cadre, text="Jarvis : " + reponse[:400], bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 9), wraplength=px(520), justify="left").pack(anchor="w", padx=12, pady=(1, 7))
 
@@ -2303,6 +2413,24 @@ def _construire():
     LIBELLES = {"Assistants": "Assistants IA"}         # le nom montré dans le menu (le nom interne ne change pas)
     marques = {}                                   # début de chaque ancienne page dans la page de sa catégorie
 
+    def acces_directs(subs):
+        # Cibles calculées après création des pages. Aucun second formulaire.
+        barre = tk.Frame(page,bg=PANNEAU)
+        barre.pack(fill="x",padx=18,pady=(10,2))
+        def sauter(sous):
+            idx = marques.get(sous,0)
+            if idx: defiler_vers(idx)
+            else: toile.yview_moveto(0)
+        for sous in subs:
+            b = tk.Button(barre,text=sous,command=lambda s=sous:sauter(s),
+                          bg=PANNEAU2,fg=TEXTE,activebackground=SURVOL,activeforeground=TEXTE,
+                          font=("Segoe UI Semibold",9),cursor="hand2",relief="flat",
+                          highlightcolor=ACCENT,highlightbackground=BORD,highlightthickness=1,
+                          padx=px(7),pady=px(4),takefocus=True)
+            b.pack(side="left",padx=3)
+            b.bind("<Return>",lambda ev,btn=b:btn.invoke())
+        return barre
+
     def fabrique(subs):
         def f():
             fusion["dans"] = True
@@ -2312,6 +2440,10 @@ def _construire():
                     fusion["saute"] = i > 0
                     marques[s] = len(page.winfo_children())
                     originales[s]()
+                    if i==0 and len(subs)>1 and page.winfo_children():
+                        premier = page.winfo_children()[0]
+                        barre = acces_directs(subs)
+                        barre.pack_configure(before=premier)
             finally:
                 fusion["dans"] = fusion["saute"] = False
         return f
@@ -2368,9 +2500,40 @@ def _construire():
                 pg.draw.circle(sf, (217, 119, 87), b_, int(px(1.3) * k))
         c.create_image(0, 0, anchor="nw", image=_image_aa(px(24), px(24), fond, dessin, ("claude", fond)))
 
+    teintes_icones = dict(zip((nom for nom,_ in GROUPES), (
+        "#58cfff","#d797ff","#45e1ff","#43efcf","#ff8acb","#ffb456",
+        "#54efad","#7ca9ff","#58deff","#ff638d","#ad9bff")))
+
+    def icone_prisme(n, fond):
+        ton = _rgb(teintes_icones.get(n, ACCENT))
+        taille = px(23 if PETIT else 26)
+        def dessin(sf,k):
+            import pygame as pg
+            bord = taille*k
+            for i in range(3):
+                c = _melange_ent(_rgb(fond),ton,(.56,.16,.22)[i])
+                pg.draw.rect(sf,c,(i*k,i*k,bord-2*i*k,bord-2*i*k),border_radius=bord//3)
+            for y in range(2*k,bord//2):
+                force=.36*(1-y/(bord/2))
+                x=max(3*k,bord//4-y//2)
+                pg.draw.line(sf,_melange_ent(_melange_ent(_rgb(fond),ton,.22),ton,force),
+                             (x,y),(bord-x-1,y))
+            # Reflets biseautés, calculés une seule fois par couleur et taille.
+            clair = _melange_ent(ton, (245, 253, 255), .66)
+            pg.draw.line(sf, clair, (bord//3, k), (2*bord//3, k), k)
+            pg.draw.line(sf, _melange_ent(ton, _rgb(fond), .3),
+                         (bord//3, bord-2*k), (2*bord//3, bord-2*k), k)
+            pg.draw.circle(sf, clair, (int(.79*bord),int(.2*bord)), k)
+            pg.draw.circle(sf, (255,255,255), (int(.79*bord),int(.2*bord)), max(1,k//2))
+        return _image_aa(taille,taille,fond,dessin,("prisme",n,fond,taille))
+
     def style_ligne(n, actif, survole=False):
         ligne_menu, _, ic, lib = onglets[n]
         w, h = max(ligne_menu.winfo_width(), px(168)), max(ligne_menu.winfo_height(), HL)
+        # Les entrées inchangées gardent leur image et leurs couleurs.
+        cle_style = (actif, survole, w, h, FOND, PANNEAU2, TEXTE, DISCRET, accent["c"], theme_pose["nom"])
+        if getattr(ligne_menu, "_style_prisme", None) == cle_style:
+            return
         fond = _hex(_melange(_rgb(PANNEAU2), _rgb(accent["c"]), 0.20)) if actif else (PANNEAU2 if survole else FOND)
         ligne_menu.delete("pilule")
         if actif or survole:
@@ -2390,7 +2553,9 @@ def _construire():
                     pg.draw.rect(sf, _rgb(contour_p), (px(2) * k, px(2) * k, (w - px(4)) * k, (h - px(4)) * k),
                                  width=max(1, k), border_radius=px(10) * k)
                     pg.draw.line(sf, _melange_ent(acc_, (255, 255, 255), 0.3), (px(7) * k, px(10) * k), (px(7) * k, (h - px(10)) * k), px(3) * k)
-            img = _image_aa(w, h, FOND, dessin, ("pilule3", w, h, actif, fond, FOND, accent["c"]))
+                    x, y, d = (w - px(12))*k, h*k//2, px(3)*k
+                    pg.draw.lines(sf, acc_, False, [(x-d,y-d),(x,y),(x-d,y+d)], max(1,k))
+            img = _image_aa(w, h, FOND, dessin, ("pilule4", w, h, actif, fond, FOND, accent["c"]))
             ligne_menu.create_image(0, 0, anchor="nw", image=img, tags="pilule")
             ligne_menu.tag_lower("pilule")
         ic.configure(bg=fond)
@@ -2400,7 +2565,12 @@ def _construire():
         if n == "Claude":
             dessin_claude(ic, fond)
         else:
-            ic.configure(fg=accent["c"] if actif else DISCRET)
+            if n != "Soutenir Jarvis":
+                ic._prisme = icone_prisme(n,fond)
+                ic.configure(image=ic._prisme, compound="center", width=px(26), height=px(26),
+                             fg=teintes_icones.get(n,ACCENT), bd=0, padx=0,pady=0)
+
+        ligne_menu._style_prisme = cle_style
 
     def voir_onglet(nom):
         """Si la colonne défile, l'onglet choisi est ramené dans la partie visible."""
@@ -2487,7 +2657,7 @@ def _construire():
             fin_masque()
             ajuster_lignes()
             t2_ = time.perf_counter()
-            racine.update()
+            racine.update_idletasks()
             t3_ = time.perf_counter()
             voir_onglet(nom)
         finally:
@@ -2608,7 +2778,11 @@ def _construire():
         import unicodedata
         return "".join(c for c in unicodedata.normalize("NFD", str(t).lower()) if unicodedata.category(c) != "Mn")
 
-    EXTRAS = (("Démarrage avec Windows : lancer Jarvis quand le PC démarre", "Système"),
+    EXTRAS = (("Horizon ou Astra, modèle du réacteur", "Apparence"),
+              ("Mode léger, performances et vitesse", "Système"),
+              ("Changer de voix, Henri ou Denise", "Son"),
+              ("Gemini, Claude et IA locale", "Assistants"),
+              ("Démarrage avec Windows : lancer Jarvis quand le PC démarre", "Système"),
               ("Sauvegarde et restauration de mes données", "Système"),
               ("Paramètres par défaut : tout remettre comme à l'installation, réinitialiser", "Système"),
               ("Vitesse et performance de Jarvis", "Système"),
@@ -2635,6 +2809,9 @@ def _construire():
               ("Soutenir Jarvis : faire un don, PayPal, QR code, aider le créateur", "Soutenir Jarvis"))
 
     def index_recherche():
+        for cat, subs in GROUPES:
+            for sous in subs:
+                yield sous if cat == sous else cat + " · " + sous, sous
         for e in REGLAGES:
             yield e[2], e[1]
         for texte, sous in EXTRAS:
@@ -2675,7 +2852,11 @@ def _construire():
     champ_recherche = tk.Entry(cadre_recherche, textvariable=recherche_var, bg=PANNEAU2, fg=DISCRET, insertbackground=TEXTE,
                                relief="flat", font=("Segoe UI", 9), highlightthickness=1, highlightbackground=BORD,
                                highlightcolor=ACCENT)
-    champ_recherche.pack(fill="x", ipady=px(5))
+    loupe = tk.Label(cadre_recherche, text="\ue721", font=("Segoe MDL2 Assets", 10),
+                     bg=PANNEAU2, fg=ACCENT, cursor="hand2", padx=px(3))
+    loupe.pack(side="left", fill="y")
+    loupe.bind("<Button-1>", lambda e: champ_recherche.focus_set())
+    champ_recherche.pack(side="left", expand=True, fill="x", ipady=px(5))
 
     def lancer_recherche():
         avant_recherche["id"] = None
@@ -2715,6 +2896,14 @@ def _construire():
     champ_recherche.bind("<FocusIn>", recherche_prise)
     champ_recherche.bind("<FocusOut>", recherche_perdue)
     champ_recherche.bind("<Escape>", recherche_vidée)
+
+    def acces_recherche(e):
+        if e.widget.winfo_class() in ("Entry", "Text", "TEntry", "TCombobox", "Spinbox", "TSpinbox"):
+            return
+        champ_recherche.focus_set()
+        champ_recherche.selection_range(0, "end")
+        return "break"
+    racine.bind("<KeyPress-slash>", acces_recherche, add="+")
 
     # petit écran : les lignes du menu sont plus basses, pour que « Mode : Essentiel / Avancé » reste visible sans défiler
     PETIT = int(racine.winfo_screenheight() * 0.82) < px(640)
@@ -2832,6 +3021,7 @@ def _construire():
         _poser_theme(nom)
         theme_pose["nom"] = nom
         apres = _couleurs_ui()
+        jarvis_theme_fenetre.habiller(racine, apres)
         table = {avant[k].lower(): apres[k] for k in NOMS_COULEURS if avant[k].lower() != apres[k].lower()}
         accent["c"] = ACCENT
         racine.configure(bg=FOND)
@@ -2888,16 +3078,23 @@ def _construire():
                 p, q = pt(i * per / n), pt((i + 1) * per / n)
                 etat["segs"].append(cv.create_line(p[0], p[1], q[0], q[1], width=4, fill=PANNEAU, capstyle="round"))
 
+        def dimensionner():
+            etat["prevu"] = False
+            if not cv.winfo_exists() or not inner.winfo_exists():
+                return
+            w = max(px(200), cv.winfo_width())
+            h = inner.winfo_reqheight() + px(10)
+            if etat.get("dimensions") == (w, h):
+                return
+            etat["dimensions"] = (w, h)
+            cv.itemconfigure(fen, width=w - px(10))
+            cv.configure(height=h)
+            refaire(w, h)
+
         def ajuster(_e=None):
-            try:
-                w = max(px(200), cv.winfo_width())
-                inner.update_idletasks()
-                h = inner.winfo_reqheight() + px(10)
-                cv.itemconfigure(fen, width=w - px(10))
-                cv.configure(height=h)
-                refaire(w, h)
-            except Exception:
-                pass
+            if not etat.get("prevu"):
+                etat["prevu"] = True
+                cv.after_idle(dimensionner)
         cv.bind("<Configure>", ajuster)
         inner.bind("<Configure>", ajuster)
         return inner
@@ -2905,7 +3102,8 @@ def _construire():
     def gemini_absent_maintenant():
         try:
             import jarvis_assistants as ja_
-            if any(c.get("fournisseur") == "gemini" for c in ja_.charger().get("comptes", [])):
+            lueur["gemini_connecte"] = any(c.get("fournisseur") == "gemini" for c in ja_.charger().get("comptes", []))
+            if lueur["gemini_connecte"]:
                 return False
             if _claude_relie():               # Jarvis 2 : Claude répond déjà ; Gemini n'est qu'un secours, sans clignoter
                 return False
@@ -2916,71 +3114,26 @@ def _construire():
         except Exception:
             return False
 
-    def anneau_menu(lm, t, actif):
-        """Deux lumières qui tournent autour de l'entrée « Assistants » du menu (tant que Gemini n'est pas branché)."""
-        segs = lueur.setdefault("menu_segs", [])
-        if not actif:
-            if segs:
-                lm.delete("lueurm")
-                lueur["menu_segs"] = []
-            return
-        w, h = max(lm.winfo_width(), px(168)), max(lm.winfo_height(), HL)
-        if not segs or lueur.get("menu_dim") != (w, h):
-            lm.delete("lueurm")
-            segs = lueur["menu_segs"] = []
-            lueur["menu_dim"] = (w, h)
-            x0, y0, x1, y1 = 4, 4, w - 5, h - 5
-            cote = [x1 - x0, y1 - y0, x1 - x0, y1 - y0]
-            per = float(sum(cote))
-
-            def pt(s):
-                s = s % per
-                for k, c_ in enumerate(cote):
-                    if s < c_:
-                        return ((x0 + s, y0), (x1, y0 + s), (x1 - s, y1), (x0, y1 - s))[k]
-                    s -= c_
-                return x0, y0
-            n = 56
-            for i in range(n):
-                p_, q_ = pt(i * per / n), pt((i + 1) * per / n)
-                segs.append(lm.create_line(p_[0], p_[1], q_[0], q_[1], width=2, fill=FOND, capstyle="round", tags="lueurm"))
-        acc = _rgb(accent["c"])
-        blanc = _melange((255, 255, 255), acc, 0.2)
-        n = len(segs)
-        for i, s in enumerate(segs):
-            pos = i / max(1, n)
-            col = _melange(_rgb(FOND), acc, 0.18 + 0.10 * math.sin(t * 3.0))
-            d1 = ((t / 2.2) % 1.0 - pos) % 1.0
-            col = _melange(col, _melange(acc, (255, 255, 255), 0.4), max(0.0, 1.0 - d1 / 0.28) ** 1.5)
-            d2 = (pos - (-t / 3.4) % 1.0) % 1.0
-            col = _melange(col, blanc, max(0.0, 1.0 - d2 / 0.2) ** 1.5)
-            lm.itemconfigure(s, fill=_hex(col))
-
     def lueur_tick(t):
         """Tant que Gemini n'est pas branché : la carte Gemini et l'entrée « Assistants » du menu brillent doucement."""
         if tic["n"] % 20 == 1:
+            lueur["gemini_connecte"] = None
             lueur["gemini_absent"] = gemini_absent_maintenant()
         absent = lueur["gemini_absent"]
         entree = onglets.get("Assistants")
         if entree is not None:
-            lm, _, ic_, lib_ = entree
+            lm = entree[0]
+            # Le témoin de connexion reste distinct du contour de sélection et du focus clavier.
             if absent and courant.get("nom") != "Assistants":
-                k_ = 0.5 + 0.5 * math.sin(t * 3.0)
-                vif = _hex(_melange(_rgb(FOND), _rgb(accent["c"]), 0.2 + 0.75 * k_))
-                lm.configure(highlightbackground=vif)
-                ic_.configure(fg=vif)
-                clignote = max(0.0, min(1.0, 0.5 + 1.1 * math.sin(t * 7.5)))      # le texte « Assistants » clignote nettement
-                eteint = _melange(_rgb(DISCRET), _rgb(FOND), 0.45)
-                allume = _melange(_rgb(accent["c"]), (255, 255, 255), 0.55)
-                lib_.configure(fg=_hex(_melange(eteint, allume, clignote)))
-                anneau_menu(lm, t, True)
-                lueur["menu"] = True
+                if not lueur["menu"]:
+                    x, y = px(10), YL
+                    r = px(3)
+                    lm.create_oval(x-r, y-r, x+r, y+r, outline="", tags="lueurm")
+                    lueur["menu"] = True
+                force = 0.74 + 0.24 * math.sin(t * 3.0)
+                lm.itemconfigure("lueurm", fill=_hex(_melange(_rgb(FOND), _rgb(accent["c"]), force)))
             elif lueur["menu"]:
-                anneau_menu(lm, t, False)
-                lm.configure(highlightbackground=FOND)
-                if courant.get("nom") != "Assistants":
-                    ic_.configure(fg=DISCRET)
-                    lib_.configure(fg=DISCRET)
+                lm.delete("lueurm")
                 lueur["menu"] = False
         if tic["n"] % 20 == 1:
             lueur["obsidian_absent"] = not obsidian_relie()
@@ -3021,7 +3174,8 @@ def _construire():
                     cv.itemconfigure(s, fill=_hex(_melange(_rgb(PANNEAU), _rgb(accent["c"]), 0.35)))
             etat["eteint"] = not allume
         lueur["cartes"] = vivantes
-        if lueur["etait"] and not absent and courant.get("nom") == "Assistants" \
+        if tic["n"] % 20 == 1 and lueur.get("gemini_connecte") and lueur.get("gemini_affiche") is False \
+                and courant.get("nom") == "Assistants" and not assistants_etat.get("vue_autres") \
                 and not assistants_etat["fournisseur"] and not assistants_etat["occupe"]:
             place = toile.yview()[0]            # Gemini vient d'être branché (ailleurs) : la page se met à jour
             page_assistants()
@@ -3096,13 +3250,13 @@ def _construire():
             lueur_tick(t)
         except Exception as erreur:
             print("Réglages (lueur) :", erreur)
-        palette = survol["p"] or (plies["edition"] and plies["edition"]["couleurs"]) or _couleurs_theme()
+        palette = survol["p"] or (plies["edition"] and plies["edition"]["couleurs"]) or _couleurs_theme(toutes_palettes, theme_pose["nom"])
         m = _module("reacteur")
         cycle = max(1.0, float(getattr(m, "CYCLE_VEILLE", 12) if m else 12))
         couleur = _degrade(palette, t / cycle)
         # en-tête : le petit réacteur (dessiné de nouveau seulement si la couleur ou le thème change), une ligne fine
         # et un reflet qui la parcourt
-        cle_entete = (tuple(int(v_ / 24) for v_ in couleur), FOND, TEXTE)
+        cle_entete = (tuple(int(v_ / 24) for v_ in couleur), FOND, TEXTE, courant["nom"], bloc_mode.winfo_x())
         if tic.get("cle_entete") != cle_entete:
             tic["cle_entete"] = cle_entete
             entete_fixe(tuple(int(v_) for v_ in couleur))
@@ -3115,12 +3269,23 @@ def _construire():
         longueur = float(getattr(a, "LONGUEUR_REFLET", 160)) if a else 160.0
         x = 24 + (t * vitesse) % (largeur - 48)
         entete.create_line(max(24, x - longueur), bas, x, bas, fill=_hex(_melange(couleur, (255, 255, 255), 0.4)), width=2, tags="anim")
-        # aperçu du réacteur
+        # Évite le dessin et les animations de la projection sur les autres pages.
+        if not apercu.winfo_ismapped():
+            racine.after(prochaine_image(), animer)
+            return
         apercu.delete("all")
         cx, cy, r = px(115), px(140), px(78)
+        for signe in (-1,1):
+            bord=cx+signe*px(109)
+            for y,dy in ((px(8),1),(px(277),-1)):
+                apercu.create_line(bord-signe*px(20),y,bord-signe*px(5),y,bord,y+dy*px(5),
+                                   bord,y+dy*px(21),fill=ACCENT)
         apercu.create_text(px(115), px(18), text="APERÇU", fill=DISCRET, font=("Segoe UI Semibold", 9))
         aff_actuel = getattr(a, "actuel", None) if a else None
         holo = bool(aff_actuel._holo_actif()) if aff_actuel is not None else not bool(getattr(a, "HOLO", True) is False)
+        astra = holo and getattr(a, "ASTRA", False)
+        if holo:
+            apercu.create_text(cx, px(36), text="ASTRA" if astra else "HORIZON", fill=_hex(couleur), font=("Segoe UI", 8))
         if holo:                                   # Mode Holo : la table en perspective sous le réacteur
             yb, yh, lb, lh = cy + r * 1.32, cy + r * 0.2, px(110), px(62)
             for i in range(-4, 5):
@@ -3163,7 +3328,20 @@ def _construire():
                 apercu.create_arc(cx - r, cy - r, cx + r, cy + r, start=-depart, extent=45, style="arc",
                                   outline=_hex(_melange(couleur, (255, 255, 255), 0.55)), width=3)
         apercu.create_oval(cx - px(16), cy - px(16), cx + px(16), cy + px(16), fill=_hex(_melange(_rgb(FOND), couleur, 0.85)), outline="")
-        if holo:                                   # un anneau qui gravite devant le réacteur
+        if holo:
+            for i in range(7,0,-1):
+                rayon=px(3*i)
+                apercu.create_oval(cx-rayon,cy-rayon,cx+rayon,cy+rayon,outline="",
+                                   fill=_hex(_melange(couleur,(255,255,255),1-i/7)))
+        if astra:
+            for angle in (-0.5, 0.32, 0.65):
+                pts = []
+                for n in range(49):
+                    u = n * math.pi / 24
+                    x, y = 1.18*r*math.cos(u), .32*r*math.sin(u+t*.15)
+                    pts.extend((cx+x*math.cos(angle)-y*math.sin(angle),cy+x*math.sin(angle)+y*math.cos(angle)))
+                apercu.create_line(*pts, fill=_hex(couleur), width=1)
+        elif holo:                                   # un anneau qui gravite devant le réacteur
             ry = r * (0.28 + 0.05 * math.sin(t * 0.4))
             apercu.create_arc(cx - r * 1.16, cy - ry, cx + r * 1.16, cy + ry, start=180, extent=180, style="arc",
                               outline=_hex(_melange(_rgb(FOND), couleur, 0.85)), width=2)

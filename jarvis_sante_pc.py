@@ -362,13 +362,13 @@ def bilan():
     return _dire(" ".join(morceaux))
 
 
-def gourmands(quoi="tout"):
+def gourmands(quoi="tout", *, temperature=None):
     """Les programmes qui prennent le plus de mémoire et/ou de processeur, en ce moment."""
     par_nom, moi = processus()
     ram = psutil.virtual_memory()
     top_ram = sorted(par_nom.items(), key=lambda x: -x[1][1])[:3]
     top_cpu = [x for x in sorted(par_nom.items(), key=lambda x: -x[1][0])[:3] if x[1][0] >= 2]
-    morceaux = []
+    morceaux = [temperature] if temperature else []
     if quoi in ("tout", "cpu"):
         if top_cpu:
             morceaux.append("Ce qui fait le plus travailler le processeur : "
@@ -378,9 +378,9 @@ def gourmands(quoi="tout"):
     if quoi in ("tout", "ram"):
         morceaux.append(f"Mémoire utilisée à {ram.percent:.0f} % sur {_taille(ram.total)}. Ce qui en prend le plus : "
                         + _liste([f"{n} ({_taille(v[1])})" for n, v in top_ram]) + ".")
-    jarvis = moi["ram"] + moi["claude_ram"]
-    if jarvis:
-        morceaux.append(f"Moi, avec Claude, j'en prends {_taille(jarvis)}.")
+        jarvis = moi["ram"] + moi["claude_ram"]
+        if jarvis:
+            morceaux.append(f"Moi, avec Claude, j'en prends {_taille(jarvis)}.")
     if quoi == "tout" and (ram.percent >= RAM_A_SURVEILLER or top_cpu):
         morceaux.append("Tu peux fermer ceux que tu n'utilises pas ; je ne ferme rien moi-même.")
     return _dire(" ".join(morceaux))
@@ -813,10 +813,37 @@ def commande(t):
                      f"({ram.percent:.0f} % utilisés).")
     if _FAIBLE.search(s):
         return composant_faible()
+    if re.search(r"\bsur quel(?:le)? (?:machine|ordinateur|ordi|pc) (?:est[- ]ce que )?(?:tu (?:tournes?|fonctionnes?)|"
+                 r"(?:tournes?|fonctionnes?)[- ]tu|jarvis (?:tourne|fonctionne))(?: (?:actuellement|en ce moment))?[ ?.!\s]*$", s):
+        return configuration()
+    if re.fullmatch(r"(?:jarvis[, ]+)?(?:est[- ]ce que )?(?:mon|le|ce|cet|notre) (?:ordinateur|ordi|pc|processeur|cpu) "
+                    r"est(?:[- ]il)? (?:tres |beaucoup |trop |fortement )?(?:sollicite|charge|sature)"
+                    r"(?: (?:actuellement|en ce moment|maintenant))?[ ?.!\s]*", s):
+        import jarvis_systeme
+        cpu = charge_processeur() if jarvis_systeme.mesures.get("pret") else psutil.cpu_percent(interval=0.25)
+        ram = psutil.virtual_memory()
+        return _dire(f"Le processeur est utilisé à {cpu:.0f} % et la mémoire vive à {ram.percent:.0f} %.")
     if _CONFIG.search(s):
         return configuration()
     if _ACCELERER.search(s) and re.search(_SUJET_PC, s):      # « parle plus vite » n'est pas pour le PC
         return accelerer(ram_seulement=bool(re.search(r"\b(?:ram|memoire)\b", s)) and not re.search(r"\b(?:rapide|vite)\b", s))
+    if re.search(r"\b(?:pc|ordinateur|ordi|processeur|cpu)\b", s) and re.search(r"\b(?:chauffe|surchauffe|temperature)\b", s):
+        try:
+            sondes = psutil.sensors_temperatures()
+            valeurs = [m.current for k, liste in sondes.items() for m in liste
+                       if re.search(r"cpu|coretemp|k10temp|zenpower", k, re.I) and m.current and 0 < m.current < 130]
+        except (AttributeError, OSError, TypeError, NotImplementedError, psutil.Error):
+            valeurs = []
+        mesure = (f"La sonde la plus chaude du processeur indique {max(valeurs):.0f} degrés."
+                  if valeurs else "Je ne peux pas lire la température du processeur sur ce PC. Sa charge ne suffit pas à savoir s'il chauffe.")
+        if re.search(r"\b(?:chauffe|surchauffe)\b", s) and not re.search(r"\btemperature\b", s):
+            return gourmands("cpu", temperature=mesure)
+        return mesure
+    if (re.search(r"\b(?:quel\w*|qui|montre\w*|liste)\b", s)
+            and re.search(r"\b(?:programme|processus|appli|application|logiciel)s?\b", s)
+            and re.search(r"\b(?:utilise\w*|consomme\w*|occupe\w*|sollicite\w*|prend\w*|gourmand\w*)\b", s)
+            and re.search(r"\b(?:processeur|cpu|ram|memoire vive)\b", s)):
+        return gourmands("cpu" if re.search(_CPU, s) else "ram")
     if _GOURMAND.search(s) and (re.search(_RESSOURCE, s) or re.search(r"\bconsomme\w*\b.{0,12}\ble plus\b|\bplombe\w*\b", s)) and not re.search(r"\bpourquoi tu\b|\bpourquoi (?:est-ce que )?jarvis\b", s):
         if re.search(_RAM, s) and not re.search(_CPU, s):
             return gourmands("ram")

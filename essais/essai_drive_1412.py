@@ -198,7 +198,7 @@ ouverts = []
 vrais = (C._menu_demarrer, C.applications_connues, JF.meilleur, os.startfile, C.jarvis_web.ouvrir_devant, C._apprendre)
 C._menu_demarrer = lambda *a: {"imou": ("Imou", "imou.lnk"), "netflix app": ("Netflix App", "n.lnk")}
 C.applications_connues = lambda: {}
-JF.meilleur = lambda demande, liste: ("Imou", "imou.lnk") if demande == "impots" else ("Netflix App", "n.lnk") if demande == "netflix" else None
+JF.meilleur = lambda demande, liste, **_k: ("Imou", "imou.lnk") if demande == "impots" else ("Netflix App", "n.lnk") if demande == "netflix" else None
 os.startfile = lambda c: ouverts.append(c)
 C.jarvis_web.ouvrir_devant = lambda u: ouverts.append(u)
 C._apprendre = lambda *a: None

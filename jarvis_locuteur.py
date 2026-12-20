@@ -528,6 +528,9 @@ def astuce(demander_confirmation=None):
 
 def commande(t, demander_confirmation=None):
     t = t.replace("’", "'").lower()
+    if re.fullmatch(r"(?:jarvis[ ,]+)?(?:(?:est-ce que )?(?:tu peux |peux-tu |pourrais-tu ))?identifi(?:e|er) ma voix[ ?.!]*",t):
+        return ("Je peux apprendre une voix avec ton accord. Pour commencer, dis « apprends ma voix ». "
+                "Cette question ne lance pas l'enregistrement.")
     # « apprends ma voix » est souvent mal entendu : « apprends m'envoie », « apparemment voie »
     t = re.sub(r"\b(?:apprends?|apprendre|apparemment)\W+(?:ma |la |m'|à |a |ta )?(?:voix|voie|voit|vois|envoie)\b", "apprends ma voix", t)
     # 13/12/2026 (Drive) : « j'aimerais que tu apprennes à reconnaître ma voix », « je veux que tu apprennes ma voix »

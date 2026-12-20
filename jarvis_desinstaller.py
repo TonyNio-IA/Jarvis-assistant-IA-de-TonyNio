@@ -40,23 +40,18 @@ DOSSIERS_PERSONNELS = jarvis_personnels.DOSSIERS
 CLAUDE_EXE = os.path.expanduser(r"~\.local\bin\claude.exe")
 OBSIDIAN_EXE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Obsidian", "Obsidian.exe")
 
-FOND, PANNEAU, PANNEAU2 = "#05090e", "#0b121b", "#111b27"
-TEXTE, DISCRET, ALERTE = "#d7e3f4", "#7d8ca3", "#ff5d6c"
-CONTINUER = "#8fb8ff"
-_ORIGINE = {"FOND": FOND, "PANNEAU": PANNEAU, "PANNEAU2": PANNEAU2, "TEXTE": TEXTE, "DISCRET": DISCRET,
-            "CONTINUER": CONTINUER}
-_GRAPHITE = {"FOND": "#0b0f14", "PANNEAU": "#121821", "PANNEAU2": "#18212c", "TEXTE": "#e6edf5", "DISCRET": "#9aa8b8",
-             "CONTINUER": "#22d3ee"}
+# Bleu Prisme fixe, comme l'installation, même si les réglages sont absents.
+FOND, PANNEAU, PANNEAU2 = "#131732", "#141a3b", "#172637"
+BORD, BOUTON, CHAMP = "#295265", "#244c60", "#0d1a26"
+CONTINUER, SECOND = "#54e7ff", "#506bff"
+TEXTE, DISCRET, ALERTE = "#f1f6ff", "#b4bfd2", "#ff5d6c"
 
 
-def _poser_theme():
-    """Thème Graphite choisi : ses couleurs ; sinon, les couleurs d'origine de ces fenêtres."""
-    try:
-        import jarvis_reglages_ui
-        graphite = jarvis_reglages_ui._nom_theme() == "graphite"
-    except Exception:
-        graphite = False
-    globals().update(_GRAPHITE if graphite else _ORIGINE)
+def _melange(couleur, part, base):
+    return "#" + "".join("%02x" % round(int(base[i:i + 2], 16) * (1 - part) + int(couleur[i:i + 2], 16) * part)
+                         for i in (1, 3, 5))
+
+
 POLICE = ("Segoe UI", 10)
 
 
@@ -254,19 +249,76 @@ $problemes = New-Object Collections.ArrayList
 $ic = [StringComparison]::OrdinalIgnoreCase
 # La fenêtre de progression (à la place de la fenêtre noire) : une phrase pour l'étape en cours, une barre, la liste de ce qui est fait
 $fen = $null; $etape = $null; $liste = $null
+# Couleurs Prisme transmises par Jarvis ; sans elles (ancien plan), la palette bleue de la maquette
+function Teinte($nom, $secours) {
+    $v = $null
+    if ($p.couleurs) { $v = [string]$p.couleurs.$nom }
+    if ($v -notmatch '^#[0-9a-fA-F]{6}$') { $v = $secours }
+    return [Drawing.ColorTranslator]::FromHtml($v)
+}
+function Hauteur-Ecran {
+    if ($env:JARVIS_ESSAI_ECRAN) { return [int]$env:JARVIS_ESSAI_ECRAN }      # essais : hauteur d'écran simulée
+    try { return [Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height } catch { return 720 }
+}
+function Filet($f) {
+    # liseré lumineux en haut de la fenêtre et petites hachures, comme les cartes Prisme
+    $t = New-Object Windows.Forms.Panel -Property @{ Location = (New-Object Drawing.Point(0, 0)); Size = (New-Object Drawing.Size($f.ClientSize.Width, 12)); BackColor = $f.BackColor }
+    $t.Tag = @{ A = (Teinte 'CONTINUER' '#54e7ff'); B = (Teinte 'SECOND' '#506bff') }
+    $t.Add_Paint({
+        try {
+            $g = $_.Graphics
+            $zone = New-Object Drawing.Rectangle 0, 0, $this.Width, 3
+            $fondu = New-Object Drawing.Drawing2D.LinearGradientBrush($zone, $this.Tag.A, $this.Tag.B, [single]0)
+            $g.FillRectangle($fondu, $zone); $fondu.Dispose()
+            $trait = New-Object Drawing.Pen($this.Tag.A, 2)
+            foreach ($k in 0..3) { $x = $this.Width - 40 + 6 * $k; $g.DrawLine($trait, $x, 11, ($x + 4), 5) }
+            $trait.Dispose()
+        } catch {}
+    })
+    $f.Controls.Add($t)
+}
+function Dialogue-Final($message, $alerte) {
+    $encre = Teinte 'TEXTE' '#f1f6ff'
+    $haut = [Math]::Max(220, [Math]::Min(440, (Hauteur-Ecran) - 60))
+    $d = New-Object Windows.Forms.Form -Property @{ Text = 'Jarvis'; ClientSize = (New-Object Drawing.Size(580, $haut)); StartPosition = 'CenterScreen';
+        TopMost = $true; FormBorderStyle = 'FixedDialog'; MaximizeBox = $false; MinimizeBox = $false; BackColor = (Teinte 'PANNEAU' '#172637'); ForeColor = $encre }
+    Filet $d
+    $marque = New-Object Windows.Forms.Label -Property @{ Text = 'J A R V I S'; AutoSize = $true; Location = (New-Object Drawing.Point(24, 20));
+        Font = (New-Object Drawing.Font('Segoe UI Semibold', 14)); ForeColor = $(if ($alerte) { [Drawing.Color]::FromArgb(255, 196, 92) } else { Teinte 'CONTINUER' '#54e7ff' }) }
+    $zone = New-Object Windows.Forms.TextBox -Property @{ Multiline = $true; ReadOnly = $true; ScrollBars = 'None'; BorderStyle = 'None'; TabStop = $false
+        Location = (New-Object Drawing.Point(24, 62)); Size = (New-Object Drawing.Size(532, ($haut - 130))); Font = (New-Object Drawing.Font('Segoe UI', 10))
+        BackColor = (Teinte 'PANNEAU' '#172637'); ForeColor = $encre; Text = ($message -replace "`r?`n", "`r`n") }
+    $ok = New-Object Windows.Forms.Button -Property @{ Text = 'OK'; Size = (New-Object Drawing.Size(130, 36)); Location = (New-Object Drawing.Point(426, ($haut - 52))); FlatStyle = 'Flat'
+        BackColor = (Teinte 'CONTINUER' '#54e7ff'); ForeColor = (Teinte 'FOND' '#131732'); Font = (New-Object Drawing.Font('Segoe UI Semibold', 10)); DialogResult = 'OK' }
+    $mesure = [Windows.Forms.TextRenderer]::MeasureText($zone.Text, $zone.Font, (New-Object Drawing.Size($zone.Width, 0)), [Windows.Forms.TextFormatFlags]'WordBreak, TextBoxControl')
+    if ($mesure.Height -gt $zone.Height) { $zone.ScrollBars = 'Vertical' }
+    $ok.FlatAppearance.BorderSize = 0
+    $d.Controls.AddRange(@($marque, $zone, $ok))
+    $d.AcceptButton = $ok; $d.CancelButton = $ok
+    $d.Add_Shown({ try { $this.Activate(); $this.AcceptButton.Focus() } catch {} })
+    [void]$d.ShowDialog()
+    $d.Dispose()
+}
 if (-not $p.silencieux) {
     try {
         Add-Type -AssemblyName System.Windows.Forms
         Add-Type -AssemblyName System.Drawing
-        $fond = [Drawing.Color]::FromArgb(24, 26, 32); $texte = [Drawing.Color]::FromArgb(232, 234, 240); $doux = [Drawing.Color]::FromArgb(150, 156, 170)
+        $fond = Teinte 'PANNEAU' '#172637'; $texte = Teinte 'TEXTE' '#f1f6ff'; $doux = Teinte 'DISCRET' '#b4bfd2'
         $fen = New-Object Windows.Forms.Form -Property @{ Text = 'Désinstallation de Jarvis'; ClientSize = (New-Object Drawing.Size(560, 360)); StartPosition = 'CenterScreen';
             TopMost = $true; FormBorderStyle = 'FixedDialog'; MaximizeBox = $false; MinimizeBox = $false; ControlBox = $false; BackColor = $fond; ForeColor = $texte }
         $titre = New-Object Windows.Forms.Label -Property @{ Text = 'Désinstallation de Jarvis'; Font = (New-Object Drawing.Font('Segoe UI', 16)); AutoSize = $true; Location = (New-Object Drawing.Point(24, 18)); ForeColor = $texte }
         $etape = New-Object Windows.Forms.Label -Property @{ Text = 'Préparation...'; Font = (New-Object Drawing.Font('Segoe UI', 10)); AutoSize = $false; AutoEllipsis = $true; Size = (New-Object Drawing.Size(512, 24)); Location = (New-Object Drawing.Point(24, 62)); ForeColor = $doux }
         $barre = New-Object Windows.Forms.ProgressBar -Property @{ Style = 'Marquee'; MarqueeAnimationSpeed = 30; Size = (New-Object Drawing.Size(512, 12)); Location = (New-Object Drawing.Point(24, 94)) }
-        $liste = New-Object Windows.Forms.ListBox -Property @{ Size = (New-Object Drawing.Size(512, 210)); Location = (New-Object Drawing.Point(24, 126)); BackColor = [Drawing.Color]::FromArgb(34, 37, 46);
+        $liste = New-Object Windows.Forms.ListBox -Property @{ Size = (New-Object Drawing.Size(512, 210)); Location = (New-Object Drawing.Point(24, 126)); BackColor = (Teinte 'CHAMP' '#0d1220');
             ForeColor = $texte; BorderStyle = 'None'; Font = (New-Object Drawing.Font('Segoe UI', 10)); HorizontalScrollbar = $true }
         $fen.Controls.AddRange(@($titre, $etape, $barre, $liste))
+        Filet $fen
+        $trop = 420 - (Hauteur-Ecran)                 # petit écran : la liste se tasse, rien ne sort de l'écran
+        if ($trop -gt 0) {
+            $trop = [Math]::Min(150, $trop)
+            $liste.Height = 210 - $trop
+            $fen.ClientSize = New-Object Drawing.Size(560, (360 - $trop))
+        }
         $fen.Show()
         [Windows.Forms.Application]::DoEvents()
     } catch { $fen = $null }
@@ -287,6 +339,11 @@ function Fin($titre) {
     if ($fen) { try { $fen.Close(); $fen.Dispose() } catch {} }
     if (-not $p.silencieux) {
         try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            Dialogue-Final $texte ([bool]$problemes.Count)
+            return
+        } catch {}
+        try {                                   # repli : la boîte de Windows, pour que le bilan soit toujours montré
             Add-Type -AssemblyName System.Windows.Forms
             $devant = New-Object Windows.Forms.Form -Property @{ TopMost = $true }
             [void][Windows.Forms.MessageBox]::Show($devant, $texte, 'Jarvis', 'OK', $(if ($problemes.Count) { 'Warning' } else { 'Information' }))
@@ -498,6 +555,7 @@ def preparer(garder_dans=None, fichier_zip=None, retirer=(), supprimer_extras=Fa
             "obsidian": "obsidian" in retirer,
             "silencieux": bool(silencieux), "resultat": resultat or "", "taches": dossier is None}
     script, fichier_plan = os.path.join(travail, "desinstaller.ps1"), os.path.join(travail, "plan.json")
+    plan["couleurs"] = {c: globals()[c] for c in ("FOND", "PANNEAU", "PANNEAU2", "TEXTE", "DISCRET", "CONTINUER", "SECOND", "CHAMP")}
     with open(script, "w", encoding="utf-8-sig") as f:          # avec BOM : PowerShell lit bien les accents
         f.write(SCRIPT)
     with open(fichier_plan, "w", encoding="utf-8") as f:
@@ -540,7 +598,6 @@ def ouvrir(parent=None):
     import tkinter as tk
     from tkinter import messagebox
 
-    _poser_theme()
     autonome = parent is None
     racine = tk.Tk() if autonome else parent
     if autonome:
@@ -576,8 +633,21 @@ def ouvrir(parent=None):
         toile.pack(side="left", fill="both", expand=True)
         interieur = tk.Frame(toile, bg=FOND)
         fen_int = toile.create_window((0, 0), window=interieur, anchor="nw")
-        cadre = tk.Frame(interieur, bg=PANNEAU, highlightthickness=1, highlightbackground="#1b2838")
+        cadre = tk.Frame(interieur, bg=PANNEAU, highlightthickness=1, highlightbackground=BORD)
         cadre.pack(fill="both", expand=True, padx=14, pady=14)
+        lisere = tk.Canvas(cadre, bg=PANNEAU, width=1, height=px(10), highlightthickness=0)
+        lisere.pack(fill="x")
+
+        def dessiner_lisere(e):                       # trait lumineux qui s'efface et hachures : les cartes Prisme
+            lisere.delete("all")
+            debut, fin = px(20), max(px(21), int(e.width * .42))
+            for i in range(24):
+                lisere.create_line(debut + (fin - debut) * i / 24, 1, debut + (fin - debut) * (i + 1) / 24, 1,
+                                   fill=_melange(CONTINUER, 1 - i / 24, PANNEAU), width=max(2, px(2)))
+            for i in range(4):
+                x = e.width - px(40) + px(6) * i
+                lisere.create_line(x, px(10), x + px(4), px(4), fill=_melange(CONTINUER, .6, PANNEAU), width=max(1, px(2)))
+        lisere.bind("<Configure>", dessiner_lisere)
 
         def position_barre(debut, fin):
             barre.delete("all")
@@ -585,7 +655,7 @@ def ouvrir(parent=None):
             if fin - debut < 0.999:
                 hh = barre.winfo_height()
                 barre.create_line(px(3), debut * hh + 3, px(3), max(debut * hh + 8, fin * hh - 3),
-                                  width=max(3, px(4)), capstyle="round", fill="#3a4a5e")
+                                  width=max(3, px(4)), capstyle="round", fill=_melange(CONTINUER, .4, FOND))
         toile.configure(yscrollcommand=position_barre)
 
         def regler(_e=None):
@@ -623,7 +693,7 @@ def ouvrir(parent=None):
 
     def bouton(parent_b, libelle, action, couleur=None):
         # au clavier aussi : Tab y va (contour visible), Entrée ou Espace l'actionne
-        b = tk.Label(parent_b, text=libelle, bg=couleur or "#1b2838", fg="#0b0f14" if couleur else TEXTE,
+        b = tk.Label(parent_b, text=libelle, bg=couleur or BOUTON, fg="#0b0f14" if couleur else TEXTE,
                      font=("Segoe UI Semibold", 10), padx=16, pady=7, cursor="hand2", takefocus=1,
                      highlightthickness=2, highlightbackground=PANNEAU, highlightcolor=TEXTE)
         b.actif = True
@@ -640,6 +710,29 @@ def ouvrir(parent=None):
         f.destroy()
         if autonome:
             racine.destroy()
+
+    def echec(parent_f, message):
+        """Le dernier mot quand rien n'a pu commencer (repli : la boîte de Windows)."""
+        try:
+            d, boite = fenetre("Jarvis", 520)
+            texte(boite, "J A R V I S", couleur=CONTINUER, police=("Segoe UI Semibold", 13), haut=8, largeur=470)
+            texte(boite, message, haut=12, largeur=470)
+            ok = bouton(boite, "OK", lambda: fermer_message(d), couleur=CONTINUER)
+            ok.pack(anchor="e", padx=20, pady=18)
+            d.bind("<Escape>", lambda e: fermer_message(d))
+            d.protocol("WM_DELETE_WINDOW", lambda: fermer_message(d))
+            placer(d)
+            ok.focus_set()
+            racine.wait_window(d)
+        except Exception:
+            messagebox.showerror("Jarvis", message, parent=parent_f)
+
+    def fermer_message(d):
+        try:
+            d.grab_release()
+        except Exception:
+            pass
+        d.destroy()
 
     def premiere():
         f, cadre = fenetre("Jarvis - Désinstaller", 620)
@@ -697,8 +790,8 @@ def ouvrir(parent=None):
         texte(cadre, f"Cette action est définitive. Pour confirmer, écris  {MOT}  dans le champ ci-dessous.", couleur=ALERTE,
               police=("Segoe UI Semibold", 10), haut=12, largeur=600)
         saisie = tk.StringVar(f)
-        champ = tk.Entry(cadre, textvariable=saisie, bg=PANNEAU2, fg=TEXTE, insertbackground=TEXTE, relief="flat",
-                         font=("Segoe UI", 12), highlightthickness=1, highlightbackground="#2a3a50", highlightcolor=ALERTE)
+        champ = tk.Entry(cadre, textvariable=saisie, bg=CHAMP, fg=TEXTE, insertbackground=TEXTE, relief="flat",
+                         font=("Segoe UI", 12), highlightthickness=1, highlightbackground=BORD, highlightcolor=ALERTE)
         champ.pack(fill="x", padx=20, pady=(8, 0), ipady=6)
         etat = texte(cadre, "", couleur=DISCRET, haut=6, largeur=600)
         bas = tk.Frame(cadre, bg=PANNEAU)
@@ -708,7 +801,7 @@ def ouvrir(parent=None):
             if saisie.get().strip().lower() != MOT:
                 return
             valider.actif = False
-            valider.configure(bg="#1b2838", fg=DISCRET, cursor="arrow")
+            valider.configure(bg=BOUTON, fg=DISCRET, cursor="arrow")
             champ.configure(state="disabled")
             etat.configure(text="Préparation : je mets tes fichiers de côté…" if (choix["garder"] or choix["zip"]) else "Préparation…")
             f.update_idletasks()
@@ -718,7 +811,7 @@ def ouvrir(parent=None):
                 commande = preparer(garder_dans=garde, fichier_zip=copie, retirer=[c for c, v in cases.items() if v.get()],
                                     supprimer_extras=not choix["garder"])
             except Exception as erreur:
-                messagebox.showerror("Jarvis", f"La désinstallation n'a pas commencé : {erreur}\n\nRien n'a été supprimé.", parent=f)
+                echec(f, f"La désinstallation n'a pas commencé : {erreur}\n\nRien n'a été supprimé.")
                 fermer(f)
                 return
             if not choix["garder"]:               # rien de Jarvis ne reste dans le coffre de Windows (mots de passe
@@ -735,7 +828,7 @@ def ouvrir(parent=None):
             bon = saisie.get().strip().lower() == MOT
             if valider.actif or bon:
                 valider.actif = bon
-                valider.configure(bg=ALERTE if bon else "#1b2838", fg="#0b0f14" if bon else DISCRET,
+                valider.configure(bg=ALERTE if bon else BOUTON, fg="#0b0f14" if bon else DISCRET,
                                   cursor="hand2" if bon else "arrow")
         valider = bouton(bas, "Désinstaller Jarvis", desinstaller)
         valider.actif = False

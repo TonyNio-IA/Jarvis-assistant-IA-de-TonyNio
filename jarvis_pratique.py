@@ -24,6 +24,10 @@ import json
 import math
 import operator
 import re
+from functools import lru_cache as _cache_motifs
+
+# Réutiliser uniquement les motifs littéraux de ce module. Aucune phrase reçue en clé.
+_motif_fixe = _cache_motifs(maxsize=39)(re.compile)
 import threading
 import time
 import urllib.request
@@ -71,14 +75,14 @@ def _mots_vers_nombre(mots):
 
 def _decouper(texte):
     """Découpe en mots et nombres ; « 12,5 » et « 12.5 » restent un seul nombre ; « 1 000 » aussi."""
-    texte = re.sub(r"(?<=\d) (?=\d{3}\b)", "", texte)            # « 1 000 » -> « 1000 »
+    texte = _motif_fixe(r"(?<=\d) (?=\d{3}\b)").sub("", texte)            # « 1 000 » -> « 1000 »
     texte = texte.replace("-", " ").replace("’", "'")
     return re.findall(r"\d+(?:[.,]\d+)?|%|[a-zàâäçéèêëîïôöùûüœ']+|[+*/x×÷^()]", texte.lower())
 
 
 def _lire_nombre(mots, i):
     """Lit un nombre à partir de la position i. Renvoie (valeur, position suivante) ou (None, i)."""
-    if i < len(mots) and re.fullmatch(r"\d+(?:[.,]\d+)?", mots[i]):
+    if i < len(mots) and _motif_fixe(r"\d+(?:[.,]\d+)?").fullmatch(mots[i]):
         valeur, j = float(mots[i].replace(",", ".")), i + 1
     else:
         j = i
@@ -92,7 +96,7 @@ def _lire_nombre(mots, i):
     # « douze virgule cinq »
     if j + 1 < len(mots) and mots[j] == "virgule":
         k = j + 1
-        if re.fullmatch(r"\d+", mots[k]):
+        if _motif_fixe(r"\d+").fullmatch(mots[k]):
             return float(f"{int(valeur)}.{mots[k]}"), k + 1
         m = k
         while m < len(mots) and mots[m] in _UNITES:
@@ -217,13 +221,51 @@ def _expression(mots):
     return "".join(sortie)
 
 
+# 2.17 : « et divisé par deux », « fois trois » juste après un calcul : l'opération porte sur le résultat précédent
+_dernier_calcul = {"valeur": None, "quand": 0.0, "profil": ""}
+DUREE_SUITE_CALCUL = 120
+_SUITE_CALCUL = re.compile(r"^\W*(?:jarvis\W+)?(?:et |puis |et puis |maintenant )?((?:plus|moins|fois|divisé par|multiplié par) .+)$")
+
+
+def _profil_calcul():
+    try:
+        import jarvis_contexte
+        return jarvis_contexte.profil_actuel()
+    except Exception:
+        return ""
+
+
+def _suite_calcul(t):
+    """Le résultat de « <résultat précédent> <opération dite> », ou None : rien de récent, autre profil, pas une opération."""
+    m = _SUITE_CALCUL.match(t)
+    v = _dernier_calcul["valeur"]
+    if not m or v is None or time.time() - _dernier_calcul["quand"] > DUREE_SUITE_CALCUL \
+            or _dernier_calcul["profil"] != _profil_calcul():
+        return None
+    expression = _expression(_decouper("1 " + m.group(1).strip(" ?.!")))
+    debut = _motif_fixe(r"1(?:\.0)?(?=[+\-*/].)").match(expression or "")
+    if not debut:
+        return None
+    return ("(0-%r)" % abs(v) if v < 0 else "(%r)" % v) + expression[debut.end():]
+
+
 def commande_calcul(t):
+    suite = _suite_calcul(t)
+    if suite:
+        try:
+            resultat = _evaluer(ast.parse(suite, mode="eval"))
+        except ZeroDivisionError:
+            return "On ne peut pas diviser par zéro."
+        except (ValueError, SyntaxError, OverflowError):
+            return None
+        _dernier_calcul.update(valeur=resultat, quand=time.time(), profil=_profil_calcul())
+        return f"Ça fait {dire_nombre(resultat)}."
     m = _DEBUT_CALCUL.match(t)
     reste = t[m.end():] if m else t
     reste = reste.strip(" ?.!")
     mots = _decouper(reste)
     # Sans « combien », « calcule »... : seulement une opération nette (« 12 fois 7 »), pas une phrase quelconque
-    racine = bool(re.match(r"(?:la )?racine carr", reste))
+    racine = bool(_motif_fixe(r"(?:la )?racine carr").match(reste))
     if not m and not racine and not (len(mots) >= 3 and any(o in mots for o in ("plus", "moins", "fois", "divisé",
                                                                                 "multiplié", "x", "×", "*", "/", "+"))
                                      and _lire_nombre(mots, 0)[0] is not None):
@@ -231,7 +273,7 @@ def commande_calcul(t):
     if not mots:
         return None
     expression = _expression(mots)
-    if expression is None or not re.search(r"[+\-*/]|racine", expression):
+    if expression is None or not _motif_fixe(r"[+\-*/]|racine").search(expression):
         return None
     try:
         resultat = _evaluer(ast.parse(expression, mode="eval"))
@@ -239,6 +281,8 @@ def commande_calcul(t):
         return "On ne peut pas diviser par zéro."
     except (ValueError, SyntaxError, OverflowError):
         return None
+    if isinstance(resultat, (int, float)) and not isinstance(resultat, bool) and abs(resultat) < 1e15:
+        _dernier_calcul.update(valeur=resultat, quand=time.time(), profil=_profil_calcul())
     return f"Ça fait {dire_nombre(resultat)}."
 
 
@@ -297,6 +341,22 @@ def _trouver(texte, table, position_nom=0):
     return meilleur
 
 
+_INFINITIF_CONVERSION = re.compile(
+    r"^\W*(?:jarvis\W+)?(?:(?:peux|pourrais)[- ]tu|tu peux|(?:pouvez|pourriez)[- ]vous|vous pouvez) "
+    r"(?:me )?convertir\s+", re.I)
+
+
+def normaliser_conversion(t):
+    """Même demande polie devant une durée, une masse ou une autre unité."""
+    t = _INFINITIF_CONVERSION.sub("convertis ", t, count=1)
+    t = re.sub(r"^\W*(?:jarvis\W+)?(?:[çc]a|cela) repr[ée]sente combien (?:de |d')?", "convertis ", t, count=1)
+    # La préposition « à » n'est une destination qu'après un verbe de conversion.
+    # _convertir exige ensuite deux unités connues et compatibles.
+    if re.match(r"^\W*(?:jarvis\W+)?convertis(?:-moi)?\s+", t):
+        t = re.sub(r"\s+[àa]\s+(?=[a-zA-Zéè])", " en ", t, count=1)
+    return t
+
+
 _CONVERSION = re.compile(r"^\W*(?:jarvis\W+)?(?:convertis(?:-moi)?|conversion de|combi(?:en)? (?:font|fait|ça fait|ca fait|vaut|valent|"
                          r"de|d')|ça fait combien|c'est combien|ça donne combien)?[\s:,]*(?P<nombre>.+?)\s+"
                          r"(?P<de>[a-zàâäçéèêëîïôöùûüœ$€/' ]+?)\s+(?:en|dans|vers|un|1)\s+(?P<vers>[a-zàâäçéèêëîïôöùûüœ$€/' ]+?)\W*$")
@@ -322,17 +382,39 @@ def _accorde(nom, valeur):
     return nom
 
 
+# 2.17 : « vingt et un centimètres en millimètres » : le « un » du nombre n'est pas le séparateur (« dans un mètre »)
+_CONVERSION_SANS_UN = re.compile(_CONVERSION.pattern.replace("|un|1)", ")"))
+assert _CONVERSION_SANS_UN.pattern != _CONVERSION.pattern
+
+
 def commande_conversion(t):
-    m = _CONVERSION.match(t.replace("’", "'"))
+    t = normaliser_conversion(t)
+    r = _convertir(t, _CONVERSION)
+    if r is None and _motif_fixe(r"\bet[ -]une?\b").search(t.replace("’", "'")):
+        r = _convertir(t, _CONVERSION_SANS_UN)
+    return r
+
+
+def _convertir(t, motif):
+    m = motif.match(t.replace("’", "'"))
     if not m:
         return None
     mots = _decouper(m.group("nombre"))
     valeur, j = _lire_nombre(mots, 0)
+    de, vers = m.group("de").strip(), m.group("vers").strip()
+    if valeur is not None and j == len(mots) and " " in de:
+        # 2.17 : « deux cents grammes en kilos » : le nombre peut continuer sur le mot suivant (« deux » + « cents grammes »)
+        suite = de.split()
+        for k in range(len(suite) - 1, 0, -1):
+            plus = _decouper(m.group("nombre") + " " + " ".join(suite[:k]))
+            v2, j2 = _lire_nombre(plus, 0)
+            if v2 is not None and j2 == len(plus):
+                valeur, de = v2, " ".join(suite[k:])
+                break
     if valeur is None or j != len(mots):
         return None
-    de, vers = m.group("de").strip(), m.group("vers").strip()
-    de = re.sub(r"^(?:de |d')", "", de)
-    vers = re.sub(r"^(?:des |de |d'|le |la |les )", "", vers)
+    de = _motif_fixe(r"^(?:de |d')").sub("", de)
+    vers = _motif_fixe(r"^(?:des |de |d'|le |la |les )").sub("", vers)
     # Monnaies
     a, b = _trouver(de, _MONNAIES), _trouver(vers, _MONNAIES)
     if a and b and a[1] == len(de) and b[1] == len(vers):
@@ -381,21 +463,21 @@ def _duree_chrono(secondes):
 
 
 def commande_chrono(t):
-    if not re.search(r"\b(chrono|chronos|chronomètre|chronometre)\b", t):
+    if not _motif_fixe(r"\b(chrono|chronos|chronomètre|chronometre)\b").search(t):
         return None
     maintenant = time.time()
     debut, fin = _chrono["debut"], _chrono["fin"]
-    if re.search(r"\b(?:remets?|remettre|remise)\b.*\bzéro\b|\b(?:réinitialise|reinitialise|efface)\b", t):
+    if _motif_fixe(r"\b(?:remets?|remettre|remise)\b.*\bzéro\b|\b(?:réinitialise|reinitialise|efface)\b").search(t):
         _chrono.update(debut=None, fin=None)
         return "Le chronomètre est remis à zéro."
-    if re.search(r"\b(arrête|arrete|stoppe|stop|termine|fin|pause|bloque)\b", t):
+    if _motif_fixe(r"\b(arrête|arrete|stoppe|stop|termine|fin|pause|bloque)\b").search(t):
         if debut is None:
             return "Aucun chronomètre ne tourne."
         if fin is None:
             _chrono["fin"] = fin = maintenant
         return f"Chronomètre arrêté : {_duree_chrono(fin - debut)}."
-    if re.search(r"\b(lance|lances|démarre|demarre|commence|déclenche|declenche|part|pars|go|relance|nouveau)\b", t):
-        if debut is not None and fin is None and not re.search(r"\b(relance|nouveau)\b", t):
+    if _motif_fixe(r"\b(lance|lances|démarre|demarre|commence|déclenche|declenche|part|pars|go|relance|nouveau)\b").search(t):
+        if debut is not None and fin is None and not _motif_fixe(r"\b(relance|nouveau)\b").search(t):
             return f"Le chronomètre tourne déjà, depuis {_duree_chrono(maintenant - debut)}."
         _chrono.update(debut=maintenant, fin=None)
         return "Chronomètre lancé."
@@ -412,7 +494,7 @@ _NOM_LISTE = r"(?:la |ma |sur la |sur ma |dans la |dans ma )?liste(?P<quelle> (?
 
 
 def _quelle_liste(quelle):
-    return "tâches" if quelle and re.search(r"tâches|taches|faire", quelle) else "courses"
+    return "tâches" if quelle and _motif_fixe(r"tâches|taches|faire").search(quelle) else "courses"
 
 
 class ListeIllisible(Exception):
@@ -454,7 +536,7 @@ COURSES_COURANTES = [
 
 
 def _cle(mot):
-    return re.sub(r"[^a-z' ]", "", _sans_accents(mot.lower().replace("œ", "oe")))
+    return _motif_fixe(r"[^a-z' ]").sub("", _sans_accents(mot.lower().replace("œ", "oe")))
 
 
 def _sans_accents(t):
@@ -478,7 +560,7 @@ def _connu(element, seuil=0.8):
 
 
 def _sans_article(texte):
-    return re.sub(r"^(?:du |de la |de l'|des |de |d'|le |la |les |l'|un |une )", "", texte.strip().lower())
+    return _motif_fixe(r"^(?:du |de la |de l'|des |de |d'|le |la |les |l'|un |une )").sub("", texte.strip().lower())
 
 
 def _enumerer(elements):
@@ -487,21 +569,50 @@ def _enumerer(elements):
 
 def commande_liste(t):
     try:
-        r = _commande_liste(t)
-        if r:
-            try:                              # 1.86 : « ajoute du camembert », « relis-la » juste après visent la liste
-                __import__("jarvis_liste_dictee").toucher()
-            except Exception:
-                pass
-        return r
+        return _commande_liste(t)
     except ListeIllisible as erreur:
         print("Liste illisible :", erreur)
         return ("Je n'arrive pas à lire le fichier de ta liste, alors je n'y touche pas. "
                 "Il s'appelle liste.json, dans mon dossier.")
 
 
+_QUOI_ACHETER = re.compile(     # 2.17 (corpus D) : « qu'est-ce que je dois acheter ? » partait à l'IA
+    r"^\W*(?:jarvis\W+)?(?:qu'est-ce que|qu'est ce que|que|quoi)\s+(?:je dois|j'ai à|il (?:me )?faut|on doit|il faut que j')"
+    r"\s*(?:acheter|achète|racheter|rach[eè]te|prendre aux courses|prendre au magasin)"
+    r"(?:\s+(?:aux courses|au magasin|au supermarché))?\W*$"
+    r"|^\W*(?:jarvis\W+)?(?:je dois|il (?:me )?faut|j'ai à|il faut que j') ?(?:acheter|racheter|achète|rachète) quoi\W*$"
+    r"|^\W*(?:jarvis\W+)?(?:que|qu'est-ce que) (?:dois-je|faut-il|me faut-il) (?:acheter|racheter)\W*$"
+    # (corpus E) « qu'est-ce qu'il me faut au supermarché », « il nous faut quoi pour les courses »
+    r"|^\W*(?:jarvis\W+)?(?:qu'est-ce qu'il (?:me |nous )?faut|il (?:me |nous )?faut quoi|que (?:me |nous )?faut-il)\s+"
+    r"(?:au supermarché|au magasin|aux courses|pour les courses|chez le primeur|à l'épicerie)\W*$",
+    re.I)
+
+
+def _liste_visee(m):
+    nom = _quelle_liste(m.group("quelle"))
+    import jarvis_liste_dictee
+    jarvis_liste_dictee.toucher(nom)
+    return nom
+
+
+def retirer_dernier_article(cible):
+    nom, chemin, attendu = cible
+    with _verrou_liste:
+        try:
+            listes = _lire_listes()
+            if chemin != FICHIER_LISTE or tuple(listes.get(nom, ())) != attendu:
+                return "La liste a changé. Je n'ai rien retiré."
+            article = listes[nom].pop()
+            _ecrire_listes(listes)
+        except (ListeIllisible, OSError):
+            return "Je n'ai pas pu retirer cet article."
+    return f"Je retire {article} de la liste de {nom}."
+
+
 def _commande_liste(t):
-    if not re.search(r"\bliste\b", t):
+    if _QUOI_ACHETER.match(t.replace("’", "'")):
+        t = "lis ma liste de courses"
+    if not _motif_fixe(r"\bliste\b").search(t):
         return None
     t = t.replace("’", "'")
     nom = None
@@ -509,7 +620,7 @@ def _commande_liste(t):
     m = re.match(r"^\W*(?:jarvis\W+)?(?:ajoutes?|ajouter|ajout|rajoutes?|rajouter|mets|mettre|inscris|note)\s+(?P<quoi>.+?)\s+"
                  r"(?:à|a|sur|dans)\s+" + _NOM_LISTE + r"\W*$", t)
     if m:
-        nom = _quelle_liste(m.group("quelle"))
+        nom = _liste_visee(m)
         elements = [e.strip(" ,.") for e in re.split(r",| et (?=(?:du|de la|de l'|des|un|une|deux|trois|quatre|"
                                                        r"cinq|six|\d+|le|la|les|l')\b)", m.group("quoi"))
                     if e.strip(" ,.")]
@@ -522,14 +633,17 @@ def _commande_liste(t):
             ajoutes = [e for e in elements if _sans_article(e) not in {_sans_article(x) for x in liste}]
             liste.extend(ajoutes)
             _ecrire_listes(listes)
+            if len(ajoutes) == 1:
+                import jarvis_commandes
+                jarvis_commandes._memoriser_ajout("liste", (nom, FICHIER_LISTE, tuple(liste)))
         if not ajoutes:
             return f"C'est déjà sur ta liste de {nom}."
         return f"J'ajoute {_enumerer(ajoutes)} à ta liste de {nom}."
     # Enlever
     m = re.match(r"^\W*(?:jarvis\W+)?(?:enlève|enleve|enlever|retire|retirer|supprime|supprimer|raye|rayer|efface|"
                  r"effacer|barre|barrer)\s+(?P<quoi>.+?)\s+(?:de|d'|du|sur)\s*" + _NOM_LISTE + r"\W*$", t)
-    if m and not re.fullmatch(r"(?:la |ma )?liste|tout(?: ce qu'il y a)?|tous|tout le reste", m.group("quoi")):
-        nom = _quelle_liste(m.group("quelle"))
+    if m and not _motif_fixe(r"(?:la |ma )?liste|tout(?: ce qu'il y a)?|tous|tout le reste").fullmatch(m.group("quoi")):
+        nom = _liste_visee(m)
         cherche = _sans_article(m.group("quoi"))
         with _verrou_liste:
             listes = _lire_listes()
@@ -546,7 +660,7 @@ def _commande_liste(t):
     m = re.match(r"^\W*(?:jarvis\W+)?(?:vide|vider|efface|effacer|supprime|supprimer|enlève|enleve|retire|remets à zéro)\s+"
                  r"(?:tout\s+(?:ce qu'il y a\s+)?(?:(?:de|du|sur|dans)\s+)?)?" + _NOM_LISTE + r"\W*$", t)
     if m:
-        nom = _quelle_liste(m.group("quelle"))
+        nom = _liste_visee(m)
         with _verrou_liste:
             listes = _lire_listes()
             listes[nom] = []
@@ -558,7 +672,7 @@ def _commande_liste(t):
          or re.fullmatch(r"\W*(?:jarvis\W+)?(?:[a-zàâäçéèêëîïôöùûüœ-]+[\s,]+){0,2}(?:la |ma )liste"
                          r"(?P<quelle> (?:de|des) (?:courses|tâches|taches))?\W*", t))
     if m:
-        nom = _quelle_liste(m.group("quelle"))
+        nom = _liste_visee(m)
         liste = _lire_listes().get(nom, [])
         if not liste:
             return f"Ta liste de {nom} est vide."
@@ -674,9 +788,9 @@ _RACCOURCIS = [
     (r"zoom normal|(?:remets le |remet le )?zoom (?:à|a) cent|taille normale|réinitialise le zoom", (CTRL, 0x60), "Zoom normal."),
     (r"(?:copie|copier|copies)(?: ça| ca| ceci| le texte| la sélection| la selection| tout)?", (CTRL, 0x43), "Copié."),
     (r"(?:colle|coller|colles)(?: ça| ca| ici| le texte)?", (CTRL, 0x56), "Collé."),
-    (r"(?:coupe|couper)(?: ça| ca| le texte| la sélection| la selection)", (CTRL, 0x58), "Coupé."),
-    (r"coupe", (CTRL, 0x58), "Coupé."),
-    (r"(?:annule|annuler)(?: ça| ca| la dernière action| la derniere action| la frappe| ce que j'ai fait)|"
+    (r"(?:coupe|couper)(?: le texte| la sélection| la selection)", (CTRL, 0x58), "Coupé."),
+    # 2.17 : « annule ça » seul ne désigne rien (voir commande_raccourci) : il n'envoie plus Contrôle Z à la fenêtre devant
+    (r"(?:annule|annuler)(?: la dernière action| la derniere action| la frappe| ce que j'ai fait)|"
      r"(?:fais )?(?:contrôle|controle|ctrl) z", (CTRL, 0x5A), "Annulé."),
     (r"(?:refais|refaire|rétablis|retablis)(?: ça| ca| la dernière action)?|(?:fais )?(?:contrôle|controle|ctrl) y",
      (CTRL, 0x59), "Je refais."),
@@ -694,8 +808,55 @@ _RACCOURCIS = [
 ]
 
 
+_RESTAURER_ONGLET = re.compile(
+    r"(?:jarvis[ ,]+)?(?:(?:tu peux|peux[- ]tu|pourrais[- ]tu|vous pouvez|pouvez[- ]vous) )?"
+    r"(?:r[ée]?ouvr(?:e|ez|ir)|restaur(?:e|ez|er)|r[ée]tabli(?:s|ssez|r))"
+    r"(?:[- ]moi)? (?:l'|le dernier |mon dernier |cet )onglet"
+    r"(?: (?:que (?:je viens de fermer|j'ai ferm[ée])|ferm[ée])(?: (?:par erreur|par accident|[àa] l'instant))?)?"
+    r"(?: s'il (?:te|vous) pla[iî]t)?", re.I)
+
+
+def _premiere_fenetre():
+    return ctypes.windll.user32.GetForegroundWindow()
+
+
+def restaurer_onglet(t):
+    """Limiter le raccourci de restauration au navigateur qui a le focus."""
+    if not _RESTAURER_ONGLET.fullmatch(t.replace("’", "'").strip(" .?!")):
+        return None
+    import jarvis_web, jarvis_enfant, jarvis_extras
+    if jarvis_enfant.actif() or jarvis_extras.invite():
+        return "Je ne peux pas restaurer l'historique du navigateur avec ce profil."
+    fenetre = _premiere_fenetre()
+    if not fenetre or not jarvis_web.navigateur_actif() or fenetre != _premiere_fenetre():
+        return "Il faut mettre le navigateur au premier plan pour restaurer le dernier onglet."
+    if touches(CTRL, MAJ, 0x54) != 6:
+        return "Je n'ai pas pu envoyer la commande de restauration au navigateur."
+    return "J'ai demandé au navigateur de restaurer le dernier onglet fermé."
+
+
 def commande_raccourci(t):
-    phrase = re.sub(r"^\W*(?:jarvis\W+)?", "", t.replace("’", "'")).strip(" .!?")
+    phrase = _motif_fixe(r"^\W*(?:jarvis\W+)?").sub("", t.replace("’", "'")).strip(" .!?")
+    # Les références déjà résolues par le contexte ont ici une cible explicite.
+    # Sans cible, ne jamais couper arbitrairement la sélection Windows.
+    if _motif_fixe(r"couper?(?: ça| ca| cela)?").fullmatch(phrase):
+        return "Que faut-il couper ? Le son, le micro ou la sélection ?"
+    restauration = restaurer_onglet(phrase)
+    if restauration:
+        return restauration
+    # 2.17 (objectif 3) : « annule ça » sans cible : ma dernière action, ou la dernière frappe dans la fenêtre devant ?
+    # Aucune touche n'est envoyée au hasard ; « contrôle Z » et « annule la frappe » restent des ordres directs.
+    if _motif_fixe(r"(?:annule|annuler)[rz]? (?:ça|ca|cela)").fullmatch(phrase):
+        try:
+            import jarvis_permissions
+            mienne = jarvis_permissions.annulable()
+        except Exception:
+            mienne = False
+        if mienne:
+            return ("Annuler quoi ? Pour défaire ma dernière action, dis « annule ta dernière action » ; pour défaire ta dernière "
+                    "frappe dans la fenêtre devant, dis « contrôle Z ». Je n'ai rien envoyé.")
+        return ("Je n'ai rien en cours à annuler. Pour défaire ta dernière frappe dans la fenêtre devant, dis « contrôle Z ». "
+                "Je n'ai rien envoyé.")
     for motif, codes, reponse in _RACCOURCIS:
         if re.fullmatch(motif, phrase):
             _plus_tard(*codes)
@@ -718,13 +879,21 @@ def commande_avance(t):
     # « avance » est souvent mal entendu : « avant de », « à vent de », « six de », « va de »...
     t = re.sub(r"^\W*(?:jarvis\W+)?(?:avant|à vent|a vent|avant ce|six|cie|va|vas|avancé|avancez|avances)"
                r"(?=\s+(?:de |d')\s*\S+\s+(?:secondes?|minutes?)\b)", "avance", t)
-    t = re.sub(r"^\W*(?:jarvis\W+)?(?:recul|reculent|reculez|reculé|recules|requiert)(?=\s+(?:de |d'))", "recule", t)
+    t = _motif_fixe(r"^\W*(?:jarvis\W+)?(?:recul|reculent|reculez|reculé|recules|requiert)(?=\s+(?:de |d'))").sub("recule", t)
     m = re.match(r"^\W*(?:jarvis\W+)?(?P<sens>avance|avancer|recule|reculer|reviens|revenir|retourne)"
                  r"(?: la vidéo| la video| la musique| le film)?(?: en arrière| en avant)?\s+(?:de |d')\s*(?P<duree>.+?)\W*$", t)
     if not m:
+        # 2.17 : « reviens 30 secondes en arrière (dans la vidéo) », « va deux minutes en avant » : la durée avant le sens
+        m2 = re.match(r"^\W*(?:jarvis\W+)?(?:reviens|revenir|retourne|recule|reculer|va|vas|avance|avancer)\s+"
+                      r"(?P<duree>(?:\S+\s+){0,2}?(?:secondes?|minutes?))\s+(?P<sens>en arrière|en arriere|en avant)"
+                      r"(?:\s+(?:dans|sur) (?:la |le )?(?:vidéo|video|musique|film|chanson))?\W*$", t)
+        if m2:                                    # réécrit en « recule de 30 secondes », la forme déjà connue
+            t = ("recule" if "arri" in m2.group("sens") else "avance") + " de " + m2.group("duree")
+            m = _motif_fixe(r"^(?P<sens>avance|recule) de (?P<duree>.+)$").match(t)
+    if not m:
         # « de 30 secondes » tout seul (le verbe s'est perdu) : on avance, si une vidéo est au premier plan
-        m = re.match(r"^\W*(?:jarvis\W+)?(?P<sens>)(?:de |d')\s*(?P<duree>\S+\s+(?:secondes?|minutes?))\W*$", t)
-        if not m or not re.search(r"youtube|netflix|vlc|lecteur|film|vidéo|video|prime video|disney", _fenetre_active().lower()):
+        m = _motif_fixe(r"^\W*(?:jarvis\W+)?(?P<sens>)(?:de |d')\s*(?P<duree>\S+\s+(?:secondes?|minutes?))\W*$").match(t)
+        if not m or not _motif_fixe(r"youtube|netflix|vlc|lecteur|film|vidéo|video|prime video|disney").search(_fenetre_active().lower()):
             return None
     mots = _decouper(m.group("duree"))
     if mots and mots[0] in ("une", "un") and len(mots) == 2:
@@ -757,6 +926,34 @@ def commande_avance(t):
     return ("Je recule " if en_arriere else "J'avance ") + duree + "."
 
 
+# ---------- 2.17 (objectif 2) : revenir sur un passage sans dire de durée ----------
+# « Je n'ai pas entendu le passage précédent », « j'ai raté ce qu'il a dit », « reviens un peu en arrière » : l'intention
+# est de réécouter, la durée est implicite (10 s, comme la touche J de YouTube). (« Remets au début » : jarvis_demandes.)
+# Seulement si une vidéo ou une musique est au premier plan : sinon la phrase reste pour le reste de Jarvis (« répète »).
+_LECTEUR = r"youtube|netflix|vlc|lecteur|film|vidéo|video|prime video|disney|twitch|spotify|deezer|crunchyroll|molotov|canal"
+_PASSAGE = re.compile(
+    r"\b(?:(?:j'ai|on a|je n'ai|j'ai pas|on n'a|on a pas)\s+(?:pas\s+)?(?:bien\s+)?(?:entendu|compris|suivi|capté|capte|raté|rate|loupé|loupe)"
+    r"(?:\s+(?:le|ce|la|cette|les|ces)\s+(?:passage|phrase|réplique|replique|moment|bout|scène|scene|dialogue|explication)s?"
+    r"|\s+ce qu(?:'il|'elle|'ils|'elles|'on)\s+(?:a|ont|vient de|viennent de)\s+\w+))"
+    r"|\b(?:remets|remet|rejoue|rejouer|repasse|repasser|réécoute|reecoute)(?:-moi| moi|-le| le)?\s+(?:le|ce|la|cette)\s+"
+    r"(?:passage|phrase|réplique|replique|moment|bout|scène|scene)"
+    r"|\b(?:reviens|revenir|retourne|recule|reculer|rembobine|rembobiner)\s+(?:un\s+)?(?:peu|petit peu|légèrement|legerement)"
+    r"(?:\s+en arrière|\s+en arriere)?\b(?!\s+plus tard)"
+    r"|\b(?:rembobine|rembobiner)\b(?!\s+(?:de|d'))", re.I)
+_PASSAGE_PRECEDENT = re.compile(r"\b(?:précédent|precedent|d'avant|juste avant|d'il y a un instant)\b", re.I)
+def commande_passage(t):
+    t = (t or "").replace("'", "'")
+    fenetre = _fenetre_active().lower()
+    if not re.search(_LECTEUR, fenetre):
+        return None
+    if _PASSAGE.search(t):
+        # « le passage précédent » : un peu plus loin (20 s) ; sinon 10 s. On passe par commande_avance (mêmes touches,
+        # même cas YouTube) pour ne pas refaire la mécanique.
+        secondes = 20 if _PASSAGE_PRECEDENT.search(t) else 10
+        return commande_avance(f"recule de {secondes} secondes")
+    return None
+
+
 # ---------- Volume d'une seule application ----------
 
 _ALIAS_APPLIS = {"chrome": "chrome", "google chrome": "chrome", "google": "@navigateur", "edge": "msedge",
@@ -778,23 +975,82 @@ def _sessions_son():
     return sessions
 
 
+_PART_VOLUME = re.compile(
+    r"(?P<base>.+?)\s+(?P<lien>d'|de |[àa] |au |aux )?(?:la |un )?"
+    r"(?P<part>moiti[ée]|mi[- ](?:volume|hauteur)|quart|trois[- ]quarts?)[.!? ]*$")
+_SENS_VOLUME = re.compile(
+    r"^\W*(?:jarvis\W+)?(?P<verbe>baisse|baisser|diminue|diminuer|monte|monter|augmente|augmenter|"
+    r"mets|met|règle|regle|passe)(?:[- ]moi)?\s+(?:le |ton |du |la )?(?:son|volume|musique|vidéo|video|chanson|film)\b")
+
+
+def part_volume(t):
+    """Séparer la cible de la quantité. Une variation porte sur le niveau actuel."""
+    sens = _SENS_VOLUME.match(t)
+    if not sens:
+        return t, None
+    m = _PART_VOLUME.fullmatch(t.replace("’", "'"))
+    if not m:
+        return t, None
+    part = m["part"]
+    pourcent = 75 if part.startswith("trois") else 25 if part == "quart" else 50
+    if m["lien"] in ("de ", "d'"):
+        if sens["verbe"].startswith(("baiss", "diminu")):
+            return m["base"], (-1, pourcent)
+        if sens["verbe"].startswith(("mont", "augment")):
+            return m["base"], (1, pourcent)
+        return t, None
+    return m["base"], (0, pourcent)
+
+
+def niveau_fraction(actuel, part):
+    sens, pourcent = part
+    if not sens:
+        return pourcent
+    return min(100, max(0, round(actuel * (100 + sens * pourcent) / 100)))
+
+
+_CIBLE_PC = re.compile(
+    r"\b(son|volume) (?:du |de (?:mon |cet |ce |l['’])?|sur (?:mon |le |cet |ce |l['’])?)"
+    r"(?:pc|ordinateur|ordi|syst[èe]me|windows)(?: portable)?"
+    r"(?: (de|à|a|sur) ([\w -]+?)(?:\s*(?:points?|crans?|%|pour ?cents?))?)?[.!?]*$", re.I)
+
+
+def volume_pc(t):
+    """Sépare la cible PC du niveau avant toute recherche de session audio."""
+    m = _CIBLE_PC.search(t)
+    if not m:
+        return None
+    niveau = ""
+    if m[2]:
+        from jarvis_reprise import _chiffres
+        n = _chiffres(m[3].strip()).strip()
+        if not re.fullmatch(r"\d{1,3}", n):
+            return None
+        niveau = " " + m[2] + " " + n
+    debut = re.sub(r"\b(baisse|monte|augmente|diminue)z\b", r"\1", t[:m.start()])
+    return debut + m[1] + niveau
+
+
 def commande_volume_appli(t):
+    if volume_pc(t) is not None:
+        return None
+    t, part = part_volume(t)
     m = re.search(r"\b(?:son|volume)\s+(?:de |du |d'|des |sur )(?:l'application |l'appli |la fenêtre )?(?P<appli>.+?)"
                   r"(?:\s+(?:à|a|sur)\s+(?P<niveau>\S+)(?: pour cent| %)?)?\W*$", t.replace("’", "'"))
     if not m:
         return None
     appli = m.group("appli").strip()
-    appli = re.sub(r"^(?:le |la |les )", "", appli)
+    appli = _motif_fixe(r"^(?:le |la |les )").sub("", appli)
     if appli in ("pc", "l'ordinateur", "ordinateur", "ordi", "système", "systeme", "base", "fond"):
         return None
-    if re.match(r"^(?:t[ée]l[ée]\w*|tv|television|player|freebox)\b", appli):
+    if _motif_fixe(r"^(?:t[ée]l[ée]\w*|tv|television|player|freebox)\b").match(appli):
         return None                          # 2.14 : « le volume du téléviseur » : la télé, pas une application
     try:                                     # 2.14 : « monte le son de cinq » : un nombre, pas une application
         import jarvis_reprise
         nombre = jarvis_reprise._chiffres(appli)
     except Exception:
         nombre = appli
-    if re.fullmatch(r"\d+(?:[.,]\d+)?\s*(?:%|pour ?cents?|points?|crans?|fois|niveaux?)?", nombre.strip()):
+    if _motif_fixe(r"\d+(?:[.,]\d+)?\s*(?:%|pour ?cents?|points?|crans?|fois|niveaux?)?").fullmatch(nombre.strip()):
         return None
     sessions = _sessions_son()
     cible = _ALIAS_APPLIS.get(appli, appli.replace(" ", ""))
@@ -814,25 +1070,25 @@ def commande_volume_appli(t):
     volumes = [s.SimpleAudioVolume for n, s in sessions if n == cible]
     actuel = round(volumes[0].GetMasterVolume() * 100)
     pas = 15
-    niveau = None
+    niveau = niveau_fraction(actuel, part) if part else None
     if m.group("niveau"):
         valeur, _ = _lire_nombre(_decouper(m.group("niveau")), 0)
         if valeur is not None:
             niveau = max(0, min(100, int(valeur)))
-    if re.search(r"\b(coupe|couper|sourdine|muet|mute)\b", t):
+    if _motif_fixe(r"\b(coupe|couper|sourdine|muet|mute)\b").search(t):
         for v in volumes:
             v.SetMute(1, None)
         return f"Le son de {appli} est coupé."
-    if re.search(r"\b(remets|remet|réactive|rétablis|rallume)\b", t) and niveau is None:
+    if _motif_fixe(r"\b(remets|remet|réactive|rétablis|rallume)\b").search(t) and niveau is None:
         for v in volumes:
             v.SetMute(0, None)
         return f"Le son de {appli} est remis."
     if niveau is None:
-        if re.search(r"\b(monte|monter|augmente|augmenter|plus fort)\b", t):
+        if _motif_fixe(r"\b(monte|monter|augmente|augmenter|plus fort)\b").search(t):
             niveau = min(100, actuel + pas)
-        elif re.search(r"\b(baisse|baisser|diminue|diminuer|moins fort)\b", t):
+        elif _motif_fixe(r"\b(baisse|baisser|diminue|diminuer|moins fort)\b").search(t):
             niveau = max(0, actuel - pas)
-        elif re.search(r"\b(quel|combien)\b", t):
+        elif _motif_fixe(r"\b(quel|combien)\b").search(t):
             return f"Le son de {appli} est à {actuel} pour cent."
         else:
             return None
@@ -845,11 +1101,11 @@ def commande_volume_appli(t):
 # ---------- Mode sombre ou clair de Windows ----------
 
 def commande_theme(t):
-    m = re.search(r"\b(?:mode|thème|theme)\s+(?P<quoi>sombre|clair|noir|blanc|foncé|fonce)\b", t)
+    m = _motif_fixe(r"\b(?:mode|thème|theme)\s+(?P<quoi>sombre|clair|noir|blanc|foncé|fonce)\b").search(t)
     if not m:
         return None
     sombre = m.group("quoi") in ("sombre", "noir", "foncé", "fonce")
-    if re.search(r"\b(désactive|desactive|enlève|enleve|retire|arrête|arrete|quitte|sors du)\b", t):
+    if _motif_fixe(r"\b(désactive|desactive|enlève|enleve|retire|arrête|arrete|quitte|sors du)\b").search(t):
         sombre = not sombre
     import winreg
     cle = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
@@ -864,10 +1120,10 @@ def commande_theme(t):
 
 def rapide(t):
     """Vrai pour une commande pratique comprise sans la retranscription précise (Whisper) : environ 2 s de gagnées."""
-    phrase = re.sub(r"^\W*(?:jarvis\W+)?", "", t.replace("’", "'")).strip(" .!?")
+    phrase = _motif_fixe(r"^\W*(?:jarvis\W+)?").sub("", t.replace("’", "'")).strip(" .!?")
     return (any(re.fullmatch(motif, phrase) for motif, _, _ in _RACCOURCIS)
-            or bool(re.search(r"\b(chrono|chronomètre)\b", t)) or bool(_AIDE.search(t))
-            or bool(re.search(r"\b(?:mode|thème|theme)\s+(?:sombre|clair)\b", t)))
+            or bool(_motif_fixe(r"\b(chrono|chronomètre)\b").search(t)) or bool(_AIDE.search(t))
+            or bool(_motif_fixe(r"\b(?:mode|thème|theme)\s+(?:sombre|clair)\b").search(t)))
 
 
 def liste_parmi(textes):

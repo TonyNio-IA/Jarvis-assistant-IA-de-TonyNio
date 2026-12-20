@@ -257,7 +257,7 @@ def _connexion(ecriture=False):
         raise LookupError
     boite = imaplib.IMAP4_SSL(_serveur(), 993, timeout=15)
     boite.login(*ident)
-    statut = boite.select("INBOX", readonly=not ecriture)    # lecture seule sauf « marque comme lus »
+    statut = boite.select("INBOX", readonly=not ecriture)    # lecture seule sauf action confirmée
     if ecriture and statut[0] != "OK":
         raise PermissionError
     return boite
@@ -385,6 +385,153 @@ _RANGS = ["premier", "deuxième", "troisième", "quatrième", "cinquième"]
 _RANG = {"premier": 0, "1er": 0, "dernier": 0, "deuxième": 1, "second": 1, "2e": 1, "troisième": 2, "3e": 2,
          "quatrième": 3, "4e": 3, "cinquième": 4, "5e": 4}
 _MAIL = r"(?:e-?mails?|mails?|mèles?|messages? (?:électroniques?|reçus?)|courriels?|courriers?)"
+
+
+def preciser_envoi(t, restreint):
+    s = _sans_accents(t.replace("’","'")).strip(" .!?")
+    m = re.fullmatch(r"(?:jarvis[ ,]+)?(?:est-ce que )?(?:tu peux |peux-tu |pourrais-tu )?"
+                     r"(?:envoie|envoyer) (?:la recette|ce document|ce fichier|la photo|un message)(?: a ([\w -]+))?",s)
+    if not m:
+        return None
+    if restreint:
+        return "Je ne peux pas envoyer de message depuis ce profil."
+    return ("Quel moyen veux-tu utiliser ? Pour un mail, indique le destinataire et le texte à envoyer. "
+            "Je te demanderai confirmation. Rien n'est parti.")
+
+
+def _lot_factures(boite):
+    if "MOVE" not in boite.capabilities or "MOVE" not in imaplib.Commands:
+        raise NotImplementedError
+    validite = boite.response("UIDVALIDITY")[1][0]
+    if not validite or not validite.isdigit():
+        raise ValueError
+    statut, lignes = boite.uid("SEARCH", None, "ALL")
+    if statut != "OK":
+        raise ValueError
+    ids = lignes[0].split()[-50:]
+    if not ids:
+        return validite, ()
+    if not all(i.isdigit() for i in ids):
+        raise ValueError
+    statut, lignes = boite.uid("FETCH", b",".join(ids), "(UID BODY.PEEK[HEADER.FIELDS (SUBJECT)])")
+    if statut != "OK":
+        raise ValueError
+    vus, factures = set(), set()
+    for ligne in lignes:
+        if not isinstance(ligne, tuple):
+            continue
+        uid = re.search(rb"\bUID (\d+)\b", ligne[0], re.I)[1]
+        vus.add(uid)
+        sujet = _sans_accents(_decoder(email.message_from_bytes(ligne[1]).get("Subject") or "").lower())
+        if re.search(r"\b(?:factures?|invoices?)\b", sujet) and not re.search(
+                r"\b(?:relance|echeance|impaye|retard|rappel|litige)\b", sujet):
+            factures.add(uid)
+    if vus != set(ids):
+        raise ValueError
+    return validite, tuple(sorted(factures))
+
+
+def _ranger_factures(confirmer):
+    def compte():
+        return cible(), _serveur(), identifiants(cible())[0]
+    try:
+        origine = compte()
+        boite = _connexion()
+        try:
+            lot = _lot_factures(boite)
+        finally:
+            boite.logout()
+    except NotImplementedError:
+        return "Cette messagerie ne permet pas le déplacement direct. Aucun mail déplacé."
+    except Exception:
+        return "Impossible de vérifier les factures. Aucun mail déplacé."
+    if not lot[1]:
+        return "Aucune facture à ranger parmi les 50 derniers mails."
+
+    def deplacer():
+        try:
+            if compte() != origine:
+                return "Compte modifié. Classement annulé."
+            boite = _connexion(ecriture=True)
+            try:
+                if compte() != origine or _lot_factures(boite) != lot:
+                    return "La sélection a changé. Classement annulé."
+                statut, dossiers = boite.list('""', 'Factures')
+                if statut != "OK":
+                    return "Impossible de vérifier le dossier. Classement annulé."
+                if not any(dossiers) and boite.create("Factures")[0] != "OK":
+                    return "Impossible de créer le dossier Factures. Classement annulé."
+                if boite.uid("MOVE", b",".join(lot[1]), "Factures")[0] == "OK":
+                    return "Classement effectué dans le dossier Factures."
+            finally:
+                boite.logout()
+        except Exception:
+            pass
+        return "Classement non confirmé. Vérifie le dossier Factures avant de réessayer."
+
+    confirmer(deplacer)
+    return (f"D’après les objets des 50 derniers mails, {len(lot[1])} message(s) semblent être des factures. "
+            "Les déplacer hors de la réception vers le dossier Factures, créé si nécessaire ? Dis oui pour confirmer.")
+
+
+def tri_courrier(t, enfant=False, invite=False, confirmer=None):
+    """Résumé en lecture seule ou proposition de déplacement à confirmer."""
+    s = _sans_accents(t.lower().replace("’", "'")).strip(" .!?")
+    if confirmer and re.fullmatch(
+            r"(?:jarvis[ ,]+)?(?:peux-tu |tu peux |pourrais-tu )?(?:me )?"
+            r"(?:range[rz]?|classe[rz]?|deplace[rz]?|regroupe[rz]?) (?:mes|les) "
+            r"(?:(?:(?:e-?)?mails?|courriels?) (?:de |des |avec mes )?factures?|factures? (?:de|dans) (?:mes mails|ma messagerie|ma boite mail))"
+            r"(?: dans (?:un |le |mon )?dossier(?: factures?)?)?", s):
+        if enfant or invite:
+            return "Le classement des mails est réservé au profil personnel adulte."
+        return _ranger_factures(confirmer)
+    if not re.search(r"\b(?:mails?|e-?mails?|courriels?|messagerie|boite de reception)\b", s):
+        return None
+    factures = re.search(r"\b(?:factures?|facturation|echeances?|recus de paiement)\b", s)
+    action = re.match(r"^(?:jarvis[ ,]+)?(?:est-ce que )?(?:peux-tu |tu peux |pourrais-tu )?"
+                      r"(?:me |m')?(tri(?:e|er)|organis(?:e|er)|rang(?:e|er)|class(?:e|er)|regroup(?:e|er)|"
+                      r"montr(?:e|er)|list(?:e|er)|affich(?:e|er)|retrouv(?:e|er)|cherch(?:e|er)|lis|lire|quelles? sont)\b",s)
+    if not action or re.search(r"\b(?:pas|sans|jamais|envoie|envoyer|supprime|efface|transfere|paye|cree|redige)\b",s):
+        return None
+    if not factures and not action[1].startswith(("tri","organis","rang","class","regroup")):
+        return None
+    if enfant or invite:
+        return "Le classement des mails est réservé au profil personnel adulte."
+    try:
+        boite = _connexion()
+        try:
+            statut, ids = boite.search(None, "ALL")
+            if statut != "OK" or not ids or not isinstance(ids[0],bytes):
+                raise OSError
+            ids = ids[0].split()[-50:]
+            if not ids:
+                return "Ta boîte de réception est vide."
+            statut, lignes = boite.fetch(b",".join(ids), "(BODY.PEEK[HEADER.FIELDS (SUBJECT)])")
+            if statut != "OK":
+                raise OSError
+            groupes = {"relances ou échéances":0,"factures":0,"paiements ou reçus":0,"autres":0}
+            for ligne in lignes:
+                if not isinstance(ligne,tuple):
+                    continue
+                sujet = _sans_accents(_decoder(email.message_from_bytes(ligne[1]).get("Subject") or "").lower())
+                groupe = ("relances ou échéances" if re.search(r"\b(?:relance|echeance|impaye|retard de paiement)\b", sujet)
+                          else "factures" if re.search(r"\b(?:factures?|facturation|invoices?|avoir)\b", sujet)
+                          else "paiements ou reçus" if re.search(r"\b(?:paiements?|reglement|recus?|receipt|quittance)\b", sujet)
+                          else "autres")
+                groupes[groupe] += 1
+            total = sum(groupes.values())
+            if not total:
+                raise OSError
+            resume = ", ".join(f"{n} {k}" for k,n in groupes.items() if n and (not factures or k!="autres"))
+            return (f"D'après les objets de {total} mails récents, classement indicatif : "
+                    + (resume or "aucune facture ou échéance repérée")
+                    + ". Aucun mail déplacé. Je n'ai pas vérifié les paiements.")
+        finally:
+            boite.logout()
+    except LookupError as e:
+        return _erreur(e)
+    except Exception:
+        return "Je n'ai pas pu examiner les objets des mails. Aucun message modifié."
 
 
 def commande(t, enfant=False):
@@ -837,7 +984,9 @@ _ADRESSE_DITE = re.compile(r"([a-z0-9_-]+(?:\s+(?:point|tiret|underscore)\s+[a-z
 _SUITE_ADRESSE = re.compile(r"^(?:(?:voici|voilà|voila)\s+(?:son|l')\s*(?:adresse|mail|e-?mail)|"
                             r"(?:son|l')\s*(?:adresse|mail|e-?mail)(?:\s+mail)?\s*(?:est|c'est|:|=)?|"
                             r"(?:c'est|envoie(?:-le)?\s+(?:à|a)|à|a)\b)?\s*[:,]?\s*", re.I)
-_SUITE_MESSAGE = re.compile(r"^(?:dis[- ]lui|écris[- ]lui|ecris[- ]lui|mets(?:[- ]lui)?|le message (?:c'est|est)|"
+# 2.17 : « mets » tout seul n'ouvre le texte du mail que suivi de « que » ou de deux-points ; sinon un brouillon en
+# attente avalait la demande suivante (« mets à jour Windows », « mets la musique »)
+_SUITE_MESSAGE = re.compile(r"^(?:dis[- ]lui|écris[- ]lui|ecris[- ]lui|mets[- ]lui|mets(?=\s*(?:que\s|qu'|:))|le message (?:c'est|est)|"
                             r"le texte (?:c'est|est)|pour lui dire)\s*(?:que\s+|qu'|:\s*)?(?P<m>.+)$", re.I)
 _CE_MAIL = re.compile(r"(?P<avant>.*?)[\s.,!?;:]*(?:pourrais[- ]tu|peux[- ]tu|tu peux|est-ce que tu peux|merci de)?\s*"
                       r"(?:(?<=\s)|^|(?<=')|(?<=[.,!?;:]))(?:m'|l'|me\s+l')?envo(?:ie|ies|yer|yez|i|is)(?:[- ]le)?\s+"

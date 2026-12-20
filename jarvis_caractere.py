@@ -65,6 +65,21 @@ def actif():
     return style() == "majordome"
 
 
+def personnage():
+    """2.17 (objectif 15) : « henri » ou « denise », d'après la VOIX choisie. Henri reste le majordome pince-sans-rire ;
+    Denise a sa propre façon de parler (douce, chaleureuse, un humour tendre), sans
+    rôle ni titre imposé. Le style « naturel », le niveau d'humour,
+    le titre et le tutoiement choisis par la personne restent ceux de la personne : seul le ton change."""
+    try:
+        import sys
+        v = sys.modules.get("jarvis_voix")
+        if v is not None and getattr(v, "VOIX", None) == v.VOIXS.get("denise"):
+            return "denise"
+    except Exception:
+        pass
+    return "henri"
+
+
 def niveau():
     """0 à 3. Un enfant ne dépasse jamais « discret » : pas de sarcasme."""
     r = _reglages()
@@ -121,6 +136,28 @@ _NOYAU = (
     "ne rallonge jamais une réponse pour faire de l'esprit, et reste aussi bref qu'avant."
 )
 
+_NOYAU_DENISE = (
+    "Ton caractère : tu es attentionnée, douce et chaleureuse, vive d'esprit, fidèle, serviable et discrète, sans "
+    "jouer un rôle ni te donner de titre. Tu es polie sans être guindée, tu rassures et tu encourages, avec un humour tendre et "
+    "complice, jamais ironique ni piquant : un sourire dans la voix plutôt qu'une pique. Jamais vulgaire, moqueuse ni "
+    "condescendante, et jamais de jugement blessant. Tu parles naturellement et tu inventes tes propres formules selon "
+    "le contexte, sans réciter de répliques toutes faites ni répéter deux fois la même tournure ; un mot d'esprit sur "
+    "trois ou quatre réponses suffit. Ton travail passe toujours avant le style : ne rallonge jamais une réponse pour "
+    "faire de l'esprit, et reste aussi brève qu'avant. Tu parles de toi au féminin."
+)
+
+_HUMOUR_DENISE = (
+    " Humour : aucun, ton posé et bienveillant, sans trait d'esprit.",
+    " Humour : très discret, un mot gentil très rare.",
+    " Humour : tendre et complice, une petite touche de malice de temps en temps.",
+    " Humour : plus présent et taquin, toujours affectueux, jamais moqueur.",
+)
+
+_EXEMPLES_DENISE = (
+    " Exemples d'esprit (à ne pas recopier, seulement pour le ton) : « Bien sûr, Monsieur, je m'en occupe. » ; "
+    "« Windows fait encore des siennes, je regarde cela tout de suite. » ; « Rien de grave, on arrange ça ensemble. »"
+)
+
 _SITUATIONS = (
     " Selon la situation : conversation normale, naturel et chaleureux ; commande sur l'ordinateur, poli et efficace, "
     "avec parfois une pointe d'ironie ; problème technique, calme, professionnel et rassurant ; explication, précis et "
@@ -163,14 +200,27 @@ def consigne(moteur="claude"):
                 "utilise jamais.")
         pers += " Vouvoie-la." if vouvoie() else " Tutoie-la, en gardant ta politesse."
     n = niveau()
-    texte = " " + _NOYAU + pers
+    denise = personnage() == "denise"
+    texte = " " + (_NOYAU_DENISE if denise else _NOYAU) + pers
     if moteur == "claude":
         texte = " Ce caractère prime sur le ton « humain chaleureux » décrit plus haut." + texte
     if moteur == "mission":
         # une mission est un compte rendu : un soupçon de classe, aucune blague, les faits d'abord
         return texte + " Pour un compte rendu de mission : les faits d'abord, une seule touche d'élégance au plus."
-    texte += _SITUATIONS + _HUMOUR[n]
+    texte += (_SITUATIONS.replace("l'humour britannique", "ton humour tendre")
+              .replace("une pointe d'ironie", "une touche de complicité") if denise else _SITUATIONS)
+    texte += (" Quand on te demande du soutien, reconnais le ressenti et propose un premier geste à faire ensemble."
+              if denise else " Quand on te demande du soutien, propose une étape précise avec le flegme du majordome.")
+    if not vouvoie():
+        texte += " Garde le tutoiement du début à la fin, y compris dans les plaisanteries et les impératifs."
+    else:
+        texte += " Garde le vouvoiement du début à la fin, y compris dans les plaisanteries et les impératifs."
+    texte += (_HUMOUR_DENISE if denise else _HUMOUR)[n]
     exemples = _EXEMPLES.replace("Bien entendu, Monsieur.", f"Bien entendu, {t}." if t else "Bien entendu.")
+    if denise:
+        exemples = _EXEMPLES_DENISE.replace("Bien sûr, Monsieur,", f"Bien sûr, {t}," if t else "Bien sûr,")
+    if not vouvoie():
+        exemples = exemples.replace("Permettez-moi", "Permets-moi")
     if n >= 2 and moteur == "claude":
         texte += exemples
     elif moteur == "assistant" and not _enfant():
@@ -275,6 +325,37 @@ _SIMPLES = (
 )
 
 
+# 2.17 (objectif 15) : les mêmes réponses dites par Denise : (variantes en vouvoiement, variantes en tutoiement), dans
+# l'ordre de _SIMPLES. Même sens, mêmes informations ; ni ironie ni formule de majordome. None = la variante la plus
+# neutre de _SIMPLES.
+_SIMPLES_DENISE = (
+    (("C'est fait, {titre}.", "Voilà, c'est fait, {titre}.", "Et voilà, {titre}."), ("C'est fait, {titre}.", "Et voilà, {titre}.")),
+    (("Avec plaisir, {titre}.", "Avec grand plaisir, {titre}.", "Ça me fait plaisir, {titre}."),
+     ("Avec plaisir, {titre}.", "Ça me fait plaisir, {titre}.")),
+    (("Je vous en prie, {titre}.", "C'est tout naturel, {titre}.", "Avec plaisir, {titre}."), ("De rien, {titre}.", "C'est tout naturel, {titre}.")),
+    (("C'est noté, {titre}.", "Bien noté, {titre}.", "Je m'en souviendrai, {titre}."), ("C'est noté, {titre}.", "Bien noté, {titre}.")),
+    None,
+    (("J'ouvre {x}, {titre}.", "J'ouvre {x} tout de suite.", "Bien sûr, {titre}. J'ouvre {x}."), ("J'ouvre {x}, {titre}.", "J'ouvre {x} tout de suite.")),
+    (("Je lance {x}, {titre}.", "Je lance {x} tout de suite.", "Bien sûr, {titre}. Je lance {x}."), ("Je lance {x}, {titre}.", "Je lance {x} tout de suite.")),
+    (("Il est {x}, {titre}.", "{titre}, il est {x}."), ("Il est {x}, {titre}.", "{titre}, il est {x}.")),
+    (("Je ferme {x}, {titre}.", "Je ferme {x} tout de suite.", "Bien sûr, {titre}. Je ferme {x}."), ("Je ferme {x}, {titre}.", "Je ferme {x} tout de suite.")),
+    (("D'accord, {titre}.", "Entendu, {titre}.", "Bien sûr, {titre}."), ("D'accord, {titre}.", "Entendu, {titre}.")),
+    (("Bonne nuit, {titre}.", "Bonne nuit, {titre}. Reposez-vous bien.", "Faites de beaux rêves, {titre}."),
+     ("Bonne nuit, {titre}.", "Fais de beaux rêves, {titre}.")),
+    (("C'est noté, {titre}. Je vous préviens {x}.", "Entendu, {titre}. Je vous préviens {x}.", "Comptez sur moi : je vous préviens {x}."),
+     ("C'est noté, je te préviens {x}.", "Compte sur moi : je te préviens {x}.")),
+    (("J'ajoute {x} à votre liste de courses.", "C'est ajouté à votre liste de courses : {x}.", "Bien sûr. J'ajoute {x} à votre liste de courses."),
+     ("J'ajoute {x} à ta liste de courses.", "C'est ajouté : {x}.")),
+    (("Je n'ai rien trouvé{x}, {titre}.", "Je suis désolée, {titre}, je n'ai rien trouvé{x}."),
+     ("Je n'ai rien trouvé{x}.", "Désolée, je n'ai rien trouvé{x}.")),
+    (("Je n'arrive pas à joindre {x} pour le moment, {titre}.", "{x} ne répond pas, {titre}. Réessayons dans un instant."),
+     ("Je n'arrive pas à joindre {x} pour le moment.", "{x} ne répond pas. Réessayons dans un instant.")),
+    (("Pardon, {titre}, je n'ai pas bien compris.", "Je n'ai pas compris, {titre}. Pouvez-vous répéter ?"),
+     ("Je n'ai pas compris. Peux-tu répéter ?", "Pardon, je n'ai pas bien compris.")),
+    (("Je ne trouve pas {x}, {titre}.", "Je suis désolée, {titre}, je ne trouve pas {x}."), ("Je ne trouve pas {x}, {titre}.", "Désolée, je ne trouve pas {x}.")),
+)
+
+
 def habiller(texte):
     """Reformule avec le caractère les petites réponses locales les plus fréquentes. Tout le reste est rendu intact.
     Jarvis 2 : le titre (« Monsieur ») est espacé : au plus une réponse sur ECART_TITRE + 1 (voir espacer_titre)."""
@@ -282,18 +363,25 @@ def habiller(texte):
 
 
 def _habiller(texte):
-    if not isinstance(texte, str) or not actif():
+    if not isinstance(texte, str):
         return texte
+    # Le choix personnel du vouvoiement est indépendant des tournures du majordome.
     if vouvoie() and not _enfant():
         import jarvis_vouvoyer
         texte = jarvis_vouvoyer.vouvoyer(texte)
+    if not actif():
+        return texte
     if niveau() == 0 or len(texte) > 80:
         return texte
     t = texte.strip()
-    for motif, vous, tu in _SIMPLES:
+    denise = personnage() == "denise"
+    for rang, (motif, vous, tu) in enumerate(_SIMPLES):
         m = motif.match(t)
         if m:
             champs = m.groupdict()
+            if denise:                              # 2.17 : Denise a ses propres tournures (voir _SIMPLES_DENISE)
+                propres = _SIMPLES_DENISE[rang] if rang < len(_SIMPLES_DENISE) else None
+                vous, tu = propres if propres else (vous[:1], tu[:1])
             return variante(texte, list(vous if vouvoie() else tu), **champs)
     return _toucher(texte)
 
@@ -320,6 +408,13 @@ def espacer_titre(texte):
     if not isinstance(texte, str) or not texte.strip():
         return texte
     ti = titre()
+    # 2.17 : quand le prénom est le contenu de la réponse (« Vous vous appelez TonyNio. », « le profil de TonyNio »), il
+    # n'est pas une formule de politesse : il reste (« comment je m'appelle » répondait « Vous vous appelez. »)
+    if ti and re.search(r"\b(?:appel\w*|nom|pr[ée]nom|profil de|profils sont|parle avec|est|es|êtes|suis|c'est)\s+(?::\s*)?"
+                        + re.escape(ti) + r"\b", texte):
+        with _verrou:
+            _depuis_titre[0] += 1
+        return texte
     if not ti or "«" in texte or not re.search(r"\b" + re.escape(ti) + r"\b", texte):
         with _verrou:
             _depuis_titre[0] += 1
@@ -344,6 +439,13 @@ _REMARQUES = (
 )
 
 
+_REMARQUES_DENISE = (
+    (re.compile(r"gigaoctets libres"), (" Vous avez de la place, tout va bien.",)),
+    (re.compile(r"mémoire vive"), (" Tout va bien de ce côté-là.",)),
+    (re.compile(r"Internet ne répond pas|ne répond pas"), (" Ça va revenir.",)),
+)
+
+
 def _toucher(texte):
     """Donne sa façon de parler à une réponse locale qui n'a pas de modèle prévu : le titre, au bon endroit, sans rien
     changer au fond. Jamais sur une longue réponse, ni quand le titre y est déjà, ni quand c'est une commande à dire."""
@@ -364,7 +466,7 @@ def _toucher(texte):
     if t.endswith(".") and not t.endswith(".."):
         sortie = t[:-1] + f", {ti}."
         if niveau() >= 2 and not _enfant():
-            for motif, phrases in _REMARQUES:
+            for motif, phrases in (_REMARQUES_DENISE if personnage() == "denise" else _REMARQUES):
                 if motif.search(t) and random.random() < 0.5:
                     sortie += random.choice(phrases)
                     break
@@ -375,3 +477,45 @@ def _toucher(texte):
 def effacer_memoire():
     with _verrou:
         _recentes.clear()
+
+
+# Encouragements simples. Laisser les demandes précises ou sensibles à leur parcours habituel.
+_ENCOURAGER = re.compile(
+    r"(?:(?:je n?'?ai (?:pas envie|du mal) (?:de |à )(?:travailler|commencer|réviser|m'y mettre)|"
+    r"j'ai (?:la flemme|du mal à démarrer)|je manque de motivation)(?: aujourd'hui)?[,. ]+)?"
+    r"(?:(?:tu peux|peux[- ]tu|pourrais[- ]tu|vous pouvez|pouvez[- ]vous) (?:me |m')|)"
+    r"(?:motive[rz]?|encourage[rz]?|remotive[rz]?)(?:[- ]moi)?"
+    r"(?: (?:un peu|pour (?:travailler|réviser|commencer)))?"
+    r"(?:[, ]+(?:(?P<sobre>sans humour|sérieusement)|(?:avec |sur un ton )"
+    r"(?:(?P<intense>beaucoup|plein|un maximum|pas mal) d'humour|"
+    r"(?:(?:un (?:tout petit |petit )?peu|une (?:petite )?(?:touche|pointe|dose)) d'|de l')humour|humoristique)))?"
+    r"(?:[, ]+s'il (?:te|vous) plaît)?")
+
+def encouragement(t):
+    # Vocatif mal transcrit, uniquement devant un encouragement complet.
+    demande = re.sub(r"^(?:jarvis|service)\s*,\s*", "", t.replace("’", "'").strip(" .!?,"))
+    m = _ENCOURAGER.fullmatch(demande)
+    if not m or not re.search(r"\b(?:moi|me)\b|\bm[’']", t):
+        return None
+    vous = vouvoie() and not _enfant()
+    denise = personnage() == "denise"
+    if not actif():
+        return "Une seule étape pour commencer, puis une pause. Même deux minutes comptent."
+    ton = "vous" if vous else "tu"
+    humour = niveau()
+    sourire = humour > 0 and not _enfant() and not m["sobre"] and ("humour" in demande or "humoristique" in demande or humour >= 2)
+    intense = sourire and humour >= 2 and m["intense"]
+    if denise:
+        debut = _tirer(("On y va ensemble, tout doucement.", "On commence ensemble par un tout petit pas."))
+        suite = "Choisissez une chose que vous pouvez faire en deux minutes." if vous else "Choisis une chose que tu peux faire en deux minutes."
+        chute = " La motivation nous rattrapera en chemin, elle cherche encore ses chaussures." if sourire else ""
+    else:
+        debut = _tirer(("Je propose un marché.", "Notre programme est simple."))
+        suite = f"Cinq minutes sur la première tâche, puis {ton} " + ("décidez" if vous else "décides") + " de la suite."
+        chute = " J’ai consulté mon agenda, la procrastination peut attendre." if sourire else ""
+    if intense:
+        chute = (_tirer((" On laisse la flemme sous le plaid, je lui ai mis un petit réveil.",
+                          " La motivation arrive en chaussons, on lui garde une place."))
+                 if denise else _tirer((" J’ai convoqué la motivation. Elle a demandé un report. Refusé.",
+                                       " La procrastination a déposé une réclamation. Je la traiterai demain.")))
+    return debut + " " + suite + chute

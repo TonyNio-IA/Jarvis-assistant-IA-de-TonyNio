@@ -16,7 +16,8 @@ import re
 _ACTION = re.compile(
     r"\b(?:allume[rz]?|[ée]tein[st]|[ée]teindre|mets|mettre|monte[rz]?|baisse[rz]?|change[rz]?|lance[rz]?|coupe[rz]?"
     r"|r[èe]gle[rz]?|ouvre[rz]?|ouvrir|ferme[rz]?|red[ée]marre[rz]?|connecte[rz]?|associe[rz]?|relie[rz]?|pilote[rz]?"
-    r"|contr[ôo]le[rz]?|active[rz]?|d[ée]sactive[rz]?|d[ée]marre[rz]?|arr[êe]te[rz]?|zappe[rz]?|passe[rz]?)\b")
+    r"|contr[ôo]le[rz]?|active[rz]?|d[ée]sactive[rz]?|d[ée]marre[rz]?|arr[êe]te[rz]?|zappe[rz]?|passe[rz]?|d[ée]verrouille[rz]?|verrouille[rz]?"
+    r"|augmente[rz]?|diminue[rz]?)\b")
 # Une recherche, un achat ou une question générale n'est pas un ordre donné à l'appareil
 _AUTRE = re.compile(r"\b(?:cherche[rz]?|recherche[rz]?|ach[èe]te[rz]?|prix|co[uû]te|amazon|youtube|vid[ée]os?|c'est quoi"
                     r"|qu'est[- ]ce qu|pourquoi|comment|note que|rappelle|liste|site)\b")
@@ -34,6 +35,11 @@ AUTRES = (
      "les lumières connectées"),
     (re.compile(r"\bprises? connect[ée]es?\b"), "prises", "les prises connectées"),
     (re.compile(r"\bthermostat\b|\bnetatmo\b|\btado\b"), "thermostat", "le thermostat"),
+    # 2.17 : chauffage, climatisation, serrure et porte d'entrée restaient sans réponse (jamais pilotés, même avec Home Assistant)
+    (re.compile(r"\b(?:le|mon|du) chauffage\b|\b(?:le|les|mon|mes) radiateurs?\b"), "chauffage", "le chauffage"),
+    (re.compile(r"\b(?:la|ma) clim(?:atisation)?\b|\b(?:le|mon) climatiseur\b"), "climatisation", "la climatisation"),
+    (re.compile(r"\b(?:la|ma) serrure\b|\b(?:la|ma) porte d'entr[ée]e\b|\bd[ée]verrouille[rz]? (?:la|ma) porte\b|\bverrouille[rz]? (?:la|ma) porte\b"),
+     "serrure", "les serrures ni les portes"),
     (re.compile(r"\bvolets?(?: roulants?)?\b|\bstores? (?:[ée]lectriques?|connect[ée]s?)\b"), "volets", "les volets"),
     (re.compile(r"\bportail\b|\bporte d[eu] garage\b"), "portail", "le portail"),
     (re.compile(r"\baspirateur robot\b|\brobot aspirateur\b|\broomba\b"), "aspirateur", "l'aspirateur robot"),
@@ -60,12 +66,26 @@ def commande(t, teles_seulement=False):
     """Renvoie la phrase à dire si la demande vise un appareil que Jarvis ne pilote pas encore, sinon None.
     teles_seulement : seulement les télés dont la marque est dite (appelé avant le module des télés)."""
     t = (t or "").replace("’", "'").lower()
+    if not teles_seulement and not _ACTION.search(t):    # 2.17 : « renvoie l'aspirateur à sa base », « est-ce que la lumière
+        try:                                         # du salon est restée allumée » sans rien d'associé : dit ici, pas par l'IA
+            import jarvis_maison
+            dit = jarvis_maison.sans_association(t)
+            if dit:
+                return dit
+        except Exception:
+            pass
     if not _ACTION.search(t) or _AUTRE.search(t):
         return None
     for motif, cle, nom in (TELES if teles_seulement else TELES + AUTRES):
         if motif.search(t):
             _noter(cle)
             return f"Je ne sais pas encore piloter {nom}." + _suite_rapport()
+    if not teles_seulement:
+        try:                                         # 2.17 : lumière, ventilateur ou prise demandés sans rien d'associé
+            import jarvis_maison
+            return jarvis_maison.sans_association(t)
+        except Exception:
+            return None
     return None
 
 

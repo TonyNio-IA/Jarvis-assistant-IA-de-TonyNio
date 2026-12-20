@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.16**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.17**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -52,6 +52,14 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.17
+
+- **Navigateur** • Précisez le profil à ouvrir. Si plusieurs profils correspondent, Jarvis vous demande lequel utiliser.
+- **Volume du PC** • Après « monte le volume à 65 », dites « encore cinq » pour passer à 70.
+- **Pause du micro** • Dites « coupe le micro cinq minutes ». Pendant la pause, Jarvis reconnaît encore localement la demande de reprise. Après un redémarrage, rallumez le micro manuellement.
+- **Documents** • Si votre fichier est trouvé dans un autre dossier, Jarvis vous demande votre accord avant de l’ouvrir.
+- **Conversation** • « Nouvelle conversation » efface la réponse à répéter et les choix en attente. Vos souvenirs enregistrés sont conservés.
 
 ## Nouveau en 2.16
 
@@ -1190,6 +1198,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.17 | Profils de navigateur, commandes en plusieurs échanges, pause du micro et choix des fichiers |
 | 2.16 | Réglages sans erreur d'image, soutien et mémoire mieux compris, micro refusé expliqué |
 | 2.15 | retour à la version d'avant fiable après coupure ; moins de pertes de son du micro sous charge ; « Bonjour / Salut / Merci Jarvis » réveillent (96,7 % de réveils reconnus, 0 faux réveil) ; soutien volontaire PayPal (jamais pour les profils enfants) ; plusieurs ordres dans une phrase ; corrections et suites naturelles ; source HDMI de la télé ; français plus naturel ; volume « de cinq » ; voix en ligne trop lente → voix Windows ; apprentissage et météo propres à chaque profil ; rapports avec la cause ; pas de double exécution |
 | 2.14 | soutien volontaire PayPal (jamais pour les profils enfants) ; plusieurs ordres dans une phrase ; corrections et suites naturelles ; source HDMI de la télé ; français plus naturel ; volume « de cinq » ; voix en ligne trop lente → voix Windows ; apprentissage et météo propres à chaque profil ; rapports avec la cause ; pas de double exécution |

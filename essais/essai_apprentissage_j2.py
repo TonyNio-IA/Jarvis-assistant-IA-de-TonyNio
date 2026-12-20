@@ -3,6 +3,9 @@
 import os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests"))
 sys.stdout.reconfigure(encoding="utf-8")
+# 2.17 : la redirection héritée du lanceur (JARVIS_DONNEES_ESSAI) est retirée dans CE processus seulement : le bac range
+# tout dans son propre dossier provisoire, et le contrôle ci-dessous vérifie ce chemin exact (avis de Codex, Q-C217-007)
+os.environ.pop("JARVIS_DONNEES_ESSAI", None)
 import bac_a_sable as b
 import jarvis_apprentissage as a
 c = b.c
@@ -78,5 +81,12 @@ r = dire(P)
 verifier(r and "voulais dire" not in r, f"comprise directement -> {str(r)[:50]}")
 r = dire("non")
 verifier(r and "confondrai plus" in r and a.normaliser(P) not in a.appris(), f"« non » juste après -> oubliée et dit -> {str(r)[:70]}")
+from unittest.mock import patch
+src = "tu peux envoyer le rapport de stage a dominique"
+for autre in ("est ce que tu peux envoyer un rapport", "envoie le rapport de stage a camille", "ouvre le rapport"):
+    verifier(not a._apprenable(src, autre), "aucune substitution de document, destinataire ou action")
+    with patch.object(a, "_lire", return_value={"appris": {src: autre}}):
+        verifier(a.reecrire([src]) == [src], "ancienne association incompatible ignorée")
+verifier(a._apprenable(src, "envoie le rapport de stage a dominique"), "reformulation identique conservée")
 print(f"{ok} / {total} essais réussis.")
 sys.exit(0 if ok == total else 1)

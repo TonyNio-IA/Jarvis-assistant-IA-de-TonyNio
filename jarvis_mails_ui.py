@@ -279,7 +279,7 @@ def _fenetre_mails(fermer_apres=None, choix_initial=None):
         tk.Label(cadre, text=libelle, bg=ui.FOND, fg=ui.DISCRET, font=("Segoe UI", 10), width=22,
                  anchor="w").pack(side="left")
         case = tk.Entry(cadre, bg=ui.PANNEAU2, fg=ui.TEXTE, insertbackground=ui.TEXTE, relief="flat",
-                        font=("Segoe UI", 11), highlightthickness=1, highlightbackground="#1b2838",
+                        font=("Segoe UI", 11), highlightthickness=1, highlightbackground=ui.BORD,
                         highlightcolor=accent, show="•" if masque else "")
         case.pack(side="left", fill="x", expand=True, ipady=5)
         return cadre, case
@@ -295,7 +295,7 @@ def _fenetre_mails(fermer_apres=None, choix_initial=None):
         deja = jarvis_mails.reglages(adresse_reliee)["cle"] if adresse_reliee else None
         for cle, libelle, page, lignes in SERVICES:
             actif = cle == nom
-            courant["boutons"][cle].configure(bg=accent if actif else "#1b2838", fg="#0b0f14" if actif else ui.TEXTE,
+            courant["boutons"][cle].configure(bg=accent if actif else ui.BORD, fg="#0b0f14" if actif else ui.TEXTE,
                                               text=libelle + ("  ✓" if cle == deja else ""))   # la boîte déjà reliée
             if actif:
                 etapes.configure(text="\n".join(lignes))
@@ -315,7 +315,7 @@ def _fenetre_mails(fermer_apres=None, choix_initial=None):
                 cadre_smtp.pack(fill="x", pady=3)
 
     for i, (cle, libelle, page, lignes) in enumerate(SERVICES):
-        b = tk.Label(grille, text=libelle, bg="#1b2838", fg=ui.TEXTE, font=("Segoe UI Semibold", 10), padx=10, pady=7,
+        b = tk.Label(grille, text=libelle, bg=ui.BORD, fg=ui.TEXTE, font=("Segoe UI Semibold", 10), padx=10, pady=7,
                      cursor="hand2")
         b.bind("<Button-1>", lambda e, n=cle: choisir(n))
         b.grid(row=i // 4, column=i % 4, sticky="ew", padx=(0, 8), pady=(0, 8))

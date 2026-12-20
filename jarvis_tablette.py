@@ -813,7 +813,7 @@ def minuteurs_de(tablette, profil=None):
             for r in c._lire_rappels():
                 reste = float(r.get("quand", 0)) - maintenant
                 pour = r.get("pour")
-                if not 0 < reste < 86400 or (pour and pour != profil["prenom"]) or (not pour and profil["enfant"]):
+                if not 0 < reste < 86400 or (pour and pour != profil["prenom"]) or (not pour and profil["enfant"] and r.get("foyer") is not True):
                     continue                         # chacun ne voit que ses rappels
                 message = str(r.get("message", ""))
                 titre = r.get("nom") or re.sub(r"^Rappel : |^Le minuteur (?:de )?| est terminé\.$|\.$", "", message)
@@ -858,7 +858,17 @@ def _minuteur(texte, tablette):
                     return m
             return liste[0] if len(liste) == 1 else None
 
-        if re.search(_ANNULER, t):
+        mode = c._intention_arret_minuteur(t)
+        if mode == "aide":
+            return "Pour arrêter un minuteur, dis « annule le minuteur » suivi de son nom."
+        if mode == "un":
+            cible, raison = c._cible_arret_minuteur(t, liste)
+            if raison:
+                return raison
+            tous[tablette] = [x for x in liste if x is not cible]
+            _ecrire_minuteurs(tous)
+            return f"J'annule : {cible['titre']}."
+        if mode == "tous" or re.search(_ANNULER, t):
             if not liste:
                 return "Aucun minuteur ne tourne sur cette tablette."
             if re.search(r"\b(?:tous|toutes|les minuteurs)\b", t):
@@ -1778,6 +1788,9 @@ def commande(t, enfant=False, invite=False):
     Renvoie la réponse à dire, ou None si la phrase ne parle pas de l'accès de la tablette."""
     global _reglage_fin
     t = t.replace("’", "'")
+    if re.search(r"\b(?:qr|q r|code)\b", t) and re.search(
+            r"\b(?:wi[ -]?fi|r[ée]seau|box|freebox|livebox|bbox|ne|pas|jamais)\b", t):
+        return None
     if _PAREFEU.search(t):
         if enfant or invite:
             return "Seul un adulte peut régler l'accès de la tablette."

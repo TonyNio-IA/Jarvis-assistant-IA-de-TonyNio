@@ -77,7 +77,7 @@ def page_assistants(ui):
 
     if not vue_autres:
         gemini_ok = any(c.get("fournisseur") == "gemini" for c in d.get("comptes", []))
-        ui.lueur["gemini_absent"] = not gemini_ok
+        ui.lueur["gemini_affiche"] = gemini_ok  # indépendant du témoin, masqué aussi quand Claude est relié
         ui.section("Gemini : l'assistant gratuit pour commencer")
         if gemini_ok:
             cg = ui.tk.Frame(ui.ligne(), bg=R.PANNEAU2)

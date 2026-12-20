@@ -117,7 +117,18 @@ def _rappels():
     if lecteur:
         return list(lecteur())
     import jarvis_commandes
-    return list(jarvis_commandes._lire_rappels())
+    import jarvis_extras
+    import jarvis_profils
+    if jarvis_extras.invite():
+        return []
+    # Même sans profil secondaire, un ancien rappel nommé peut appartenir
+    # à une autre personne. Conserver les rappels du principal et du foyer.
+    ident = jarvis_profils.actif()
+    personne = jarvis_profils.prenom_actif() or None
+    rappels = jarvis_commandes._lire_rappels()
+    if jarvis_extras.invite() or jarvis_profils.actif() != ident:
+        return []
+    return [r for r in rappels if isinstance(r, dict) and r.get("pour") in (None, personne)]
 
 
 def _dans_fenetre(r, debut, fin):

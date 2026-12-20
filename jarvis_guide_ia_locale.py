@@ -351,6 +351,7 @@ def fenetre(boucle=True, analyse=None, demo=False):
     f = tk.Tk()
     import jarvis_theme_fenetre
     T = jarvis_theme_fenetre.appliquer(f)
+    jarvis_theme_fenetre.bandeau(f, T, "J A R V I S    /    IA LOCALE")
     try:
         style = ttk.Style(f)
         style.theme_use("clam")
@@ -372,7 +373,8 @@ def fenetre(boucle=True, analyse=None, demo=False):
     cadre = tk.Frame(f)
     cadre.pack(fill="both", expand=True, padx=(16, 4))
     toile = tk.Canvas(cadre, highlightthickness=0, bg=T["FOND"])
-    asc = tk.Scrollbar(cadre, orient="vertical", command=toile.yview)
+    from jarvis_fenetre_adaptee import ascenseur
+    asc = ascenseur(cadre, T, toile.yview)
     corps = tk.Frame(toile)
     corps.bind("<Configure>", lambda e: toile.configure(scrollregion=toile.bbox("all")))
     fen_id = toile.create_window((0, 0), window=corps, anchor="nw")
@@ -603,6 +605,8 @@ def fenetre(boucle=True, analyse=None, demo=False):
 
     def messagebox_info(texte):
         from tkinter import messagebox
+        import jarvis_theme_fenetre
+        messagebox = jarvis_theme_fenetre.dialogue(messagebox)
         messagebox.showinfo("Jarvis", texte, parent=f)
 
     def reculer():

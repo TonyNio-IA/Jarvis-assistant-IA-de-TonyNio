@@ -18,7 +18,7 @@ etat = {"dictee": False, "nom": "courses", "dernier": 0.0, "contexte": 0.0}
 
 _FAIRE = re.compile(r"\b(?:fais|faire|fait|faites|commence|commencer|cree|creer|prepare|preparer|dresse|on fait|on va faire|"
                     r"aide[- ]moi a faire|j'ai besoin d'une?|je veux faire|on prepare)\b.{0,25}\bliste(?: de| des)? "
-                    r"(?:courses|course|commissions|achats|taches|choses a faire)\b")
+                    r"(?:courses|course|commissions|achats|t[âa]ches|choses [àa] faire)\b")
 _FIN = re.compile(r"^\W*(?:jarvis\W+)?(?:c'est tout|c'est bon|ca sera tout|ce sera tout|c'est fini|fini|termine|j'ai fini|"
                   r"j'ai termine|stop|arrete|rien d'autre|plus rien|non merci|merci c'est tout|c'est tout merci|voila|"
                   r"voila c'est tout|c'est tout pour (?:la liste|aujourd'hui))\W*$")
@@ -26,7 +26,7 @@ _ANNULER = re.compile(r"^\W*(?:jarvis\W+)?(?:annule|laisse tomber|oublie|on arre
 _AJOUTE_SEUL = re.compile(r"^\W*(?:jarvis\W+)?(?:et\s+)?(?:ajoutes?|ajoutez|ajouter|rajoutes?|rajoutez|rajouter|mets|mettez|"
                           r"rajoute aussi|ajoute aussi|ajoute encore|note|notez|plus)\s+(?P<quoi>.+?)\W*$")
 _LISTE_AVANT = re.compile(r"^\W*(?:jarvis\W+)?(?:c'est vrai qu'on |on |tu )?(?:ajoutes?|ajoutez|ajouter|rajoutes?|rajouter|mets|mettre|"
-                          r"inscris|note)\s+(?:a|à|sur|dans)\s+(?:la |ma )?liste(?: de| des)?(?: courses| course| taches)?"
+                          r"inscris|note)\s+(?:a|à|sur|dans)\s+(?:la |ma )?liste(?: de| des)?(?P<type> courses| course| t[âa]ches| choses [àa] faire)?"
                           r"\s*[:,]?\s+(?P<quoi>.+?)\W*$")
 _RELIS = re.compile(r"^\W*(?:jarvis\W+)?(?:re)?(?:lis|lit|lire|li|dis|redis)[- ]?(?:moi|nous)?[- ]?(?:la|le|les|l'|tout|ca)?"
                     r"(?:[- ]?moi)?\W*$|^\W*(?:jarvis\W+)?(?:re)?lis(?:[- ]moi)? (?:mes|ma|les) (?:courses|articles|achats|commissions)\W*$|"
@@ -69,9 +69,9 @@ def _ajouter(elements, nom):
     return P.commande_liste("ajoute " + ", ".join(elements) + " à la liste " + ("de tâches" if nom == "tâches" else "de courses"))
 
 
-def toucher():
+def toucher(nom="courses"):
     """La liste vient d'être utilisée (par n'importe quelle commande) : « ajoute X » et « relis-la » la visent."""
-    etat["contexte"] = time.time()
+    etat.update(contexte=time.time(), nom=nom)
 
 
 def commande(t):
@@ -86,7 +86,7 @@ def commande(t):
     if _FAIRE.search(n) and not re.search(r"\b(?:lis|relis|vide|efface|supprime)\b", n):
         etat.update(dictee=True, dernier=maintenant, contexte=maintenant,
                     nom="tâches" if re.search(r"taches|choses a faire", n) else "courses")
-        reste = re.split(r"\bliste(?: de| des)? (?:courses|course|commissions|achats|taches|choses a faire)\b", t, maxsplit=1, flags=re.I)
+        reste = re.split(r"\bliste(?: de| des)? (?:courses|course|commissions|achats|t[âa]ches|choses [àa] faire)\b", t, maxsplit=1, flags=re.I)
         apres = articles(reste[1]) if len(reste) > 1 and re.search(r"\w{3,}", reste[1]) else []
         if apres and not re.fullmatch(r"\W*(?:s'il te plait|stp|svp)?\W*", reste[1].lower()):
             debut = _ajouter(apres, etat["nom"])
@@ -118,7 +118,8 @@ def commande(t):
     m = _LISTE_AVANT.match(t.lower().replace("’", "'"))
     if m:
         etat["contexte"] = maintenant
-        nom = "tâches" if re.search(r"taches", n) else "courses"
+        import jarvis_pratique as P
+        nom = P._quelle_liste(m.group("type"))
         return _ajouter(articles(m.group("quoi")), nom)
     # 4. juste après avoir parlé de la liste : « ajoute du camembert », « relis-la »
     if maintenant - etat["contexte"] < DUREE_CONTEXTE:

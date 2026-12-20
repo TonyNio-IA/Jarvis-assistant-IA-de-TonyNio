@@ -31,7 +31,7 @@ verifier("l'invitation n'est faite qu'une fois (on peut envoyer tel quel)", 'dej
 verifier("les boutons sont posés en premier, en bas : visibles sur un petit écran",
          corps.index('bas.pack(side="bottom"') < corps.index("for cle, question, exemple in QUESTIONS"))
 verifier("petit écran : les cases rétrécissent si tout ne tient pas", "z.configure(height=2)" in corps)
-# nouveau questionnaire : reproposé une fois à tous après 15 nouvelles demandes, sauf à ceux qui ont dit « Non merci »
+# nouveau questionnaire : reproposé une fois à tous après 30 nouveaux échanges, sauf à ceux qui ont dit « Non merci »
 import json, time
 import jarvis_rapports as R
 R.FICHIER = os.path.join(D, "rapports.json")
@@ -42,15 +42,17 @@ for ancien, attendu, nom in ((time.time(), True, "avait répondu à l'ancien"), 
     json.dump(dict(base, questionnaire=ancien, demandes=40), open(R.FICHIER, "w", encoding="utf-8"))
     R._donnees = None
     verifier(f"{nom} : pas tout de suite (le compteur repart de zéro)", not R.questionnaire_a_proposer())
-    for i in range(15):
+    for i in range(30):
         R.demande(f"phrase {i}")
+        R.echange_termine()
         time.sleep(0.001)
-    verifier(f"{nom} : {'proposé' if attendu else 'pas reproposé'} après 15 nouvelles demandes",
+    verifier(f"{nom} : {'proposé' if attendu else 'pas reproposé'} après 30 nouveaux échanges",
              R.questionnaire_a_proposer() is attendu, R._donnees)
     if attendu:
         R.regler("questionnaire", "fait")
         for i in range(20):
             R.demande(f"encore {i}")
+            R.echange_termine()
         verifier(f"{nom} : une seule fois (plus rien après la réponse)", not R.questionnaire_a_proposer())
 lu = json.load(open(R.FICHIER, encoding="utf-8"))
 verifier("le nouveau questionnaire est noté dans le fichier", lu.get("questionnaire_version") == R.QUESTIONNAIRE_VERSION, lu)

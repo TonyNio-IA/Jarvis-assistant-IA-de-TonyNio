@@ -53,9 +53,11 @@ REPONSE["value"] = "Voici : " + json.dumps({"prix": [
     {"site": "occasion.fr", "url": "https://occasion.fr/ps5", "euros": 1299}]})   # aberrant : écarté
 r = W.commande("combien coûte une PS5")
 verif("avec Claude : on prévient tout de suite", r and "je demande à Claude" in r and "préviens" in r, r)
-verif("la consigne demande les pages et interdit d'inventer", questions and "N'invente rien" in questions[-1][1]
-      and "ps5" in questions[-1][0].lower(), questions[-1:])
+# La question est construite sur le fil de travail. Lire la consigne après
+# son annonce conserve le délai existant et évite de lire la liste trop tôt.
 attendre(1)
+verif("la consigne demande les pages et interdit d'inventer", questions and "N'invente rien" in questions[-1][1]
+      and "page dont tu donnes l'adresse" in questions[-1][1] and "ps5" in questions[-1][0].lower(), questions[-1:])
 verif("annonce : fourchette avec les sites", annonces and "450 euros" in annonces[-1][0] and "480 euros" in annonces[-1][0]
       and "boulanger.com" in annonces[-1][0] and "Claude" in annonces[-1][0], annonces)
 verif("prix sans page ignoré, prix aberrant écarté", annonces and "200" not in annonces[-1][0] and "1 300" not in annonces[-1][0]

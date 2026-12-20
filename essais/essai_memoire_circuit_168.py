@@ -15,8 +15,16 @@ def verifier(bon, quoi):
     print("OK " if bon else "NON", quoi)
 
 
-m.tout_effacer()                      # (mémoire de la copie du bac à sable)
-verifier("jarvis_bac" in m.FICHIER.lower() or "temp" in m.FICHIER.lower(), "mémoire de l'essai : dans la copie provisoire (" + m.FICHIER[-40:] + ")")
+# Vérifier la destination réelle avant d'effacer la mémoire fictive.
+import tempfile
+racine = os.path.realpath(b.DOSSIER)
+isole = (os.path.samefile(os.path.dirname(racine), tempfile.gettempdir())
+         and os.path.basename(racine).startswith("jarvis-bac-a-sable-")
+         and os.path.normcase(os.path.realpath(m.FICHIER)) == os.path.normcase(os.path.join(racine, "memoire.json")))
+verifier(isole, "mémoire de l'essai : dans la copie provisoire")
+if not isole:
+    raise SystemExit(1)
+m.tout_effacer()
 for phrase in ("retiens que ma voiture est une Clio grise", "retiens qu'on a décidé de refaire la terrasse en mai"):
     t, r, a = b.essayer(phrase)
     # (le caractère de majordome ajoute parfois « Monsieur » : « C'est retenu, Monsieur. »)

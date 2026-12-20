@@ -257,7 +257,8 @@ def _fenetre(texte, quand):
     racine.title("Jarvis - Rappel")
     try:
         import jarvis_theme_fenetre
-        T = jarvis_theme_fenetre.couleurs()
+        T = jarvis_theme_fenetre.appliquer(racine)
+        jarvis_theme_fenetre.bandeau(racine, T, "J A R V I S    /    RAPPEL")
     except Exception:
         T = {"FOND": "#0b1420", "ACCENT": "#ff8c42", "TEXTE": "#e8eef5", "DISCRET": "#8a9bb0", "ENCRE": "#0b1420"}
     racine.configure(bg=T["FOND"])

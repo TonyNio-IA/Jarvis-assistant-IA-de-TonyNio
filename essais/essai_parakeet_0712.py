@@ -78,7 +78,30 @@ verifier("Whisper prend le relais si Parakeet échoue", re.search(r"except Excep
 verifier("pas de « réparation » par Vosk sur un texte de Parakeet", "if mots_vosk and not par_parakeet:" in code)
 verifier("Vosk n'est plus donné aux commandes avec Parakeet", "derniers_textes = [texte_whisper]" in code)
 verifier("la détection de conversation à côté garde les deux écoutes", "_suite_incoherente(deux_ecoutes)" in code)
-verifier("Parakeet se charge après Whisper", "charger_whisper(), jarvis_parakeet.charger()" in code)
+# Exécuter le vrai chargeur avec des doublures sans matériel. Son ancienne
+# écriture en une seule expression ne prouvait ni son appel ni la fin signalée.
+import ast
+from types import SimpleNamespace
+arbre = ast.parse(code)
+chargeur = next(n for n in arbre.body if isinstance(n, ast.FunctionDef) and n.name == "_charger_modeles")
+ordre = []
+env = dict(charger_whisper=lambda: ordre.append("Whisper"),
+           jarvis_parakeet=SimpleNamespace(charger=lambda: ordre.append("Parakeet")),
+           _modeles_charges=SimpleNamespace(set=lambda: ordre.append("fin")))
+exec(compile(ast.Module(body=[chargeur], type_ignores=[]), "jarvis_claude.py", "exec"), env)
+env["_charger_modeles"]()
+verifier("Parakeet se charge après Whisper", ordre == ["Whisper", "Parakeet", "fin"], str(ordre))
+verifier("le démarrage lance le chargeur", "threading.Thread(target=_charger_modeles, daemon=True).start()" in code)
+ordre.clear()
+def panne():
+    ordre.append("panne")
+    raise OSError("simulée")
+env["jarvis_parakeet"].charger = panne
+try:
+    env["_charger_modeles"]()
+except OSError:
+    pass
+verifier("fin signalée aussi après panne", ordre == ["Whisper", "panne", "fin"], str(ordre))
 verifier("désactivable dans config.json", 'jarvis_config._lu.get("parakeet", True)' in open(os.path.join(_RACINE, "jarvis_parakeet.py"),
                                                                                        encoding="utf-8").read())
 gi = open(os.path.join(_RACINE, ".gitignore"), encoding="utf-8").read().splitlines()

@@ -515,6 +515,24 @@ class Erreur(Exception):
         self.genre = genre            # « cle », « quota », « panne », « adresse », « modele », « autre »
 
 
+def _detail_sans_secret(detail):
+    """2.17 : ce que le service a répondu en refusant, réduit à son message, sans clé, identifiant de requête ni JSON brut
+    (ce détail est écrit dans le journal, donc dans les rapports, et dit à la personne)."""
+    texte = str(detail or "")
+    try:
+        d = json.loads(texte)
+        e = d.get("error", d) if isinstance(d, dict) else {}
+        texte = str(e.get("message") or "") if isinstance(e, dict) else str(e or "")
+    except Exception:
+        if texte.lstrip().startswith(("{", "[", "<")):
+            texte = ""                             # JSON tronqué ou page HTML : rien d'utile, rien de sûr
+    try:
+        texte = __import__("jarvis_rapports").sans_identifiants(texte)
+    except Exception:
+        texte = ""
+    return " ".join(texte.split())[:120]
+
+
 def _requete(c, chemin, corps=None, delai=DELAI_REPONSE_S):
     adresse = nettoyer_adresse(c.get("adresse", "")) + chemin
     cle = dechiffrer_cle(c.get("cle", "")) if c.get("cle") else ""
@@ -537,10 +555,10 @@ def _requete(c, chemin, corps=None, delai=DELAI_REPONSE_S):
         if code in (402, 429):
             raise Erreur("quota", "La limite d'utilisation est atteinte (ou le crédit est épuisé).")
         if code == 404:
-            raise Erreur("modele", "Adresse ou modèle introuvable. " + detail[:120])
+            raise Erreur("modele", "Adresse ou modèle introuvable. " + _detail_sans_secret(detail))
         if code >= 500:
             raise Erreur("panne", "Le service a un problème en ce moment.")
-        raise Erreur("autre", f"Le service a refusé la demande (code {code}). {detail[:120]}")
+        raise Erreur("autre", f"Le service a refusé la demande (code {code}). {_detail_sans_secret(detail)}".strip())
     except urllib.error.URLError as e:
         if sur_ce_pc(c):
             raise Erreur("adresse", "Impossible de joindre le service sur ce PC : vérifie que le programme "
@@ -846,7 +864,7 @@ def journaliser(c, question, reponse, erreur, duree, mode="normal"):
                 __import__("jarvis_incidents").noter('nettoyage raté', 'assistants_journal.jsonl', erreur_incident,
                                                     "Le journal des assistants n'a pas pu être raccourci : il grossit.")
         if erreur:
-            print(f"Assistant {ligne['assistant']} ({ligne['modele']}) : ÉCHEC en {ligne['duree_s']} s : {erreur[:120]}")
+            print(f"Assistant {ligne['assistant']} ({ligne['modele']}) : ÉCHEC en {ligne['duree_s']} s : {_detail_sans_secret(erreur)}")
         else:
             print(f"Assistant {ligne['assistant']} ({ligne['modele']}) en {ligne['duree_s']} s, "
                   f"{ligne['mots_reponse']} mots : {reponse[:400]}")
