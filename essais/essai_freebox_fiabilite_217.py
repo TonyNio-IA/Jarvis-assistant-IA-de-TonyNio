@@ -67,6 +67,9 @@ def remise(n_cles=1):
 with patch.object(fb, '_appel', appel), patch.object(fb, '_requete', requete), patch.object(fb, '_session', lambda: regles["session"]), \
         patch.object(fb, '_afficher', lambda texte: affiches.append(texte) or True), patch.object(fb, '_montrer_qr', lambda *a, **k: False), \
         patch.object(jarvis_enfant, 'actif', lambda: False), patch.object(jarvis_extras, 'invite', lambda: False):
+    for vous, attendu in [(True, "puis validez sur"), (False, "puis valide sur")]:
+        with patch.object(fb, "_appareils", side_effect=PermissionError), patch("jarvis_personnalite.vouvoiement", return_value=vous):
+            verifier(attendu in fb.commande("combien d'appareils sont connectés au wifi"), "accord de la consigne de connexion")
     # --- lectures normales : inchangées
     remise()
     r = fb.commande("est-ce qu'internet marche")

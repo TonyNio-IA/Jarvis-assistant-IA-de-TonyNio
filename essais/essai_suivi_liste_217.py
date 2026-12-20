@@ -65,5 +65,13 @@ for suite in ("oui","non","modification","fin","ambigu","apres"):
         avant=note.read_bytes()
     dit("non" if suite=="non" else "oui")
     check("après "+suite, note.read_text(encoding="utf-8")==initiale if suite=="oui" else note.read_bytes()==avant)
+for depart in ("ajoute du lait à ma liste de courses", "fais une liste de courses"):
+    for cible in ("ajoute Alex comme membre du foyer", "ajoute Camille à la famille"):
+        neuf()
+        dit(depart)
+        avant = P._lire_listes()
+        rep = dit(cible)
+        check("membre hors liste " + cible, avant == P._lire_listes() and "profil" in rep.lower())
+        L.etat["dictee"] = False
 print(sum(ok),len(ok))
 assert all(ok)

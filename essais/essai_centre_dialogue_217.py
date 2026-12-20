@@ -26,6 +26,24 @@ with patch.object(ins,"_premier_resultat",side_effect=lambda nom:(nom,"Editeur.T
         ins.installer_programme(s.lower())
         check(not f.called,s)
     check(not wing.called,"aucune installation")
+with patch.object(ins, "_premier_resultat", return_value=("Firefox", "Test.Firefox")), \
+     patch.object(ins, "_winget") as catalogue, patch("threading.Thread.start") as lancer:
+    import jarvis_permissions as permissions
+    with patch.object(permissions, "session_historique", return_value=("test", "A")) as session:
+        for cas in ("autre sujet", "autre profil", "refus", "normal"):
+            session.return_value = ("test", "A")
+            lancer.reset_mock()
+            ins._installation["id"] = None
+            check("confirmer" in dire("installe firefox"), "question " + cas)
+            if cas == "autre sujet":
+                dire("quelle heure est-il")
+            if cas == "autre profil":
+                session.return_value = ("test", "B")
+            if cas == "refus":
+                ins.installer_programme("non")
+            ins.installer_programme("oui")
+            ins.installer_programme("oui")
+            check(lancer.call_count == int(cas == "normal") and not catalogue.called, "confirmation unique " + cas)
 with patch.object(mail,"_connexion") as connexion:
     boite=connexion.return_value
     boite.search.return_value=("OK",[b"1 2 3 4"])
@@ -97,6 +115,17 @@ with patch.object(web,"lancer_navigateur",return_value="Edge") as nav, patch.obj
         nav.reset_mock()
         r=dire(phrase)
         check(nav.called and nav.call_args.kwargs.get("programme")==("firefox" if "Mozilla" in phrase else None),(phrase,r,nav.call_args))
+import jarvis_multi as multi
+from urllib.parse import unquote
+with patch.object(multi, "_navigateur_par_defaut", return_value="msedge"), patch.object(web, "ouvrir_devant") as defaut, patch.object(web, "lancer_navigateur") as cible:
+    for nom in ("chrome", "firefox"):
+        for present in (True, False):
+            cible.reset_mock()
+            cible.return_value = nom if present else None
+            rep = dire("ouvre " + nom + " et cherche les fleurs bleues")
+            check(cible.call_count == 1 and bool(cible.call_args.args) and cible.call_args.kwargs.get("programme") == nom and
+                  unquote(cible.call_args.args[0]).endswith("q=les fleurs bleues") and not defaut.called
+                  and (present or "aucune recherche" in rep.lower()), ("navigateur nommé", rep, cible.call_args))
 print(sum(ok),"/",len(ok))
 sys.exit(0 if all(ok) else 1)
 

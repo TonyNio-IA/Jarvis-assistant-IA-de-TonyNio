@@ -50,9 +50,35 @@ def appliquer(fenetre, t=None):
     return t
 
 
+def _surveiller_erreurs(fenetre):
+    # Tk délègue les erreurs de toutes les fenêtres filles à la racine.
+    racine = fenetre._root()
+    if getattr(racine, "_diagnostic_installe", False):
+        return
+    original = racine.report_callback_exception
+
+    def signaler(classe, valeur, trace):
+        try:
+            import sys
+            r = sys.modules.get("jarvis_rapports")
+            if r and r._diagnostic_complet():
+                r.diagnostic("interface", "exception")
+                r.erreur("interface", valeur)
+        except Exception:
+            pass
+        return original(classe, valeur, trace)
+
+    racine.report_callback_exception = signaler
+    racine._diagnostic_installe = True
+
+
 def habiller(fenetre, t=None):
     """Jarvis 2 : l'icône de Jarvis (au lieu de la plume de Tk) et la barre de titre sombre de Windows 10/11, comme
     la fenêtre des réglages. Rien ne casse si Windows ou le fichier d'icône ne suivent pas."""
+    try:
+        _surveiller_erreurs(fenetre)
+    except Exception:
+        pass
     try:
         import jarvis_config
         icone = jarvis_config.chemin("installateur", "jarvis.ico")

@@ -69,6 +69,51 @@ def probabilite_voix(audio):
         return np.asarray(modele(audio[:taille].copy()), dtype=np.float32).reshape(-1)
 
 
+derniere_voix_faible = None
+
+
+def parole_faible(audio, *, detection_seule=False):
+    """16 kHz. Mesure sur copie, gain progressif uniquement pendant la parole confirmée.
+    Le reste du signal reste au gain unité. Aucun réglage du périphérique ne change.
+    """
+    if len(audio) < 512 * 8 or len(audio) > 16000 * 31:
+        return audio, False
+    pic = float(np.max(np.abs(audio)))
+    if not 0.001 <= pic < 0.5:
+        return audio, False
+    trames = audio[:len(audio) // 512 * 512].reshape(-1, 512)
+    rms = np.sqrt(np.mean(trames * trames, axis=1))
+    fond, fort = np.percentile(rms, (15, 95))
+    if fort < max(0.00015, 4 * fond):
+        return audio, False
+    try:
+        # Cette copie ne sert qu'à détecter la parole, jamais à la transcription.
+        voix = probabilite_voix(audio * min(64., 0.35 / pic))
+        if voix.shape != rms.shape:
+            return audio, False
+    except Exception:
+        return audio, False
+    actif = (voix >= 0.70) & (rms >= max(0.00012, 3 * fond))
+    if not np.any(actif[2:] & actif[1:-1] & actif[:-2]):
+        return audio, False
+    if detection_seule:
+        return audio, True
+    # Début et fin de syllabe : prolonger uniquement si le détecteur voit encore
+    # de la voix et que la trame se détache du bruit de fond.
+    voisins = np.convolve(actif.astype(np.int8), np.ones(5, dtype=np.int8), mode="same")
+    actif |= (voisins > 0) & (voix >= 0.5) & (rms >= max(0.00012, 3 * fond))
+    # Les bords de chaque groupe de trames sont fondus sur 8 ms.
+    poids = np.repeat(actif.astype(np.float32), 512)
+    rampe = np.linspace(0, 1, 128, dtype=np.float32)
+    for i in np.flatnonzero(actif & ~np.r_[False, actif[:-1]]) * 512:
+        poids[i:i+128] *= rampe
+    for i in (np.flatnonzero(actif & ~np.r_[actif[1:], False]) + 1) * 512:
+        poids[i-128:i] *= rampe[::-1]
+    resultat = audio.copy()
+    resultat[:len(poids)] *= 1 + poids * (min(12. if pic <= 0.04 else 6., 0.7 / pic) - 1)
+    return resultat, True
+
+
 def _mots(texte):
     return re.findall(r"\w+", (texte or "").lower())
 

@@ -12,7 +12,7 @@
  *   effacer       : « Effacer mes données »                 -> supprime les fichiers de cet id
  */
 var DOSSIER_RACINE = 'Jarvis - rapports des utilisateurs';
-var TAILLE_MAX = 400 * 1024;          // 400 Ko par envoi, au-delà c'est refusé
+var TAILLE_MAX = 400 * 1024;          // 400 Ko, sauf rapports complets (2 Mio)
 var CONSERVATION_JOURS = 365;         // les rapports sont effacés au bout de 12 mois
 var SOUS_DOSSIERS = {rapport: 'Rapports', probleme: 'Problèmes', idee: 'Idées', questionnaire: 'Questionnaires'};
 
@@ -55,8 +55,12 @@ function lireVersion(v) {
 function doPost(e) {
   try {
     var brut = (e && e.postData && e.postData.contents) || '';
-    if (brut.length > TAILLE_MAX) return reponse({ok: false, raison: 'trop gros'});
+    var taille = Math.max(brut.length, Number(e && e.postData && e.postData.length) || 0);
+    var plafondRapport = 2 * 1024 * 1024;
+    if (taille > plafondRapport) return reponse({ok: false, raison: 'trop gros'});
     var d = JSON.parse(brut);
+    if (taille > TAILLE_MAX && !(d && d.genre === 'rapport' && d.niveau === 'complet'))
+      return reponse({ok: false, raison: 'trop gros'});
     if (String(d.genre || '').indexOf('admin_') === 0) return reponse(chatAdmin(d));
     var id = String(d.id || '').replace(/[^a-f0-9]/gi, '').slice(0, 32);
     if (id.length < 16) return reponse({ok: false, raison: 'id'});

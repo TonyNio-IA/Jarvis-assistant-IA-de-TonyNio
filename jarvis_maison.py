@@ -41,6 +41,72 @@ def normaliser(s):
     return " ".join("".join(c for c in s if not unicodedata.combining(c)).strip(" .?!").split())
 
 
+# ---------- Diagnostic technique (2.17) ----------
+# Un code fixe par événement, jamais de texte libre : ni nom d'appareil, ni pièce, ni adresse, ni jeton, ni message
+# d'erreur. jarvis_rapports.diagnostic décide seul de l'écrire (accord « complet », adulte, hors invité) et ne lève
+# jamais ; l'appel se fait APRÈS l'action, dont il ne change ni le résultat ni la phrase.
+_DIAGNOSTICS = {"maison": ("confirme", "non_confirme", "erreur"),
+                "association": ("tv_injoignable", "tv_code", "tv_fermee", "tv_erreur", "apple_code", "apple_erreur", "maison_erreur")}
+# Outils lancés dans leur propre fenêtre : un sous-processus ne connaît pas le mode invité de Jarvis (gardé en mémoire)
+# et ne doit pas créer de préférences. Il ne note donc rien, sauf si Jarvis lui a transmis son accord au lancement.
+MARQUE_ACCORD = "JARVIS_DIAGNOSTIC_ACCORD"
+_OUTILS_AUTONOMES = ("jarvis_maison.py", "jarvis_associer_tele.py", "jarvis_associer_appletv.py")
+
+
+def _outil_autonome():
+    import sys
+    principal = sys.modules.get("__main__")
+    return os.path.basename(str(getattr(principal, "__file__", "") or "")).lower() in _OUTILS_AUTONOMES
+
+
+def _preferences_rapports():
+    import jarvis_config
+    return jarvis_config.chemin("rapports.json")
+
+
+def diagnostic(famille, code):
+    """Note un code de diagnostic connu, si c'est permis. Ne renvoie rien, ne lève jamais, n'attend rien."""
+    try:
+        if code not in _DIAGNOSTICS.get(famille, ()):
+            return
+        if _outil_autonome():
+            if not os.path.isfile(os.environ.get("JARVIS_DIAGNOSTIC_SESSION", "")):
+                return
+            if os.environ.get(MARQUE_ACCORD) != "complet":
+                return                               # accord non transmis : rien n'est lu, rien n'est créé
+            # Lu tel quel, AVANT de charger les rapports : leur chargement crée le fichier s'il manque et peut le
+            # compléter. Un outil ne crée ni ne modifie jamais de préférences : sans « complet » déjà écrit, rien.
+            with open(_preferences_rapports(), encoding="utf-8") as f:
+                if json.load(f).get("niveau") != "complet":
+                    return
+            import jarvis_rapports
+        else:
+            import jarvis_rapports
+        jarvis_rapports.diagnostic(famille, code)
+    except Exception:
+        pass
+
+
+def _suivi_erreur(fonction):
+    """Une commande envoyée à la maison qui échoue sur une erreur : code « erreur », puis la même erreur qu'avant."""
+    import functools
+
+    @functools.wraps(fonction)
+    def enveloppe(*arguments, **options):
+        try:
+            return fonction(*arguments, **options)
+        except Exception:
+            diagnostic("maison", "erreur")
+            raise
+    return enveloppe
+
+
+def _bilan(confirme):
+    """Après un ordre réellement envoyé puis relu sur l'appareil : confirmé, ou non."""
+    diagnostic("maison", "confirme" if confirme else "non_confirme")
+    return confirme
+
+
 def _verifier_contexte():
     import sys
     if ("bac_a_sable" in sys.modules or os.environ.get("JARVIS_DONNEES_ESSAI")
@@ -95,6 +161,7 @@ def _etat(cfg, ident):
     return e
 
 
+@_suivi_erreur
 def _agir(cfg, alias, ident, domaine, allumer, n=None, vol=False):
     """(confirmé ou non, phrase). Un seul ordre, relu ensuite sur l'appareil."""
     action = "turn_on" if allumer else "turn_off"
@@ -118,11 +185,11 @@ def _agir(cfg, alias, ident, domaine, allumer, n=None, vol=False):
         if not vol and int(n[1]) == 0 and apres["state"] == "off":
             mesure = 0
         if (not vol and int(n[1]) and apres["state"] != "on") or mesure is None or abs(mesure * facteur - int(n[1])) > 0.6:
-            return False, "Le niveau demandé n'est pas confirmé."
-        return True, f"{alias} : réglage confirmé à {int(n[1])} pour cent."
+            return _bilan(False), "Le niveau demandé n'est pas confirmé."
+        return _bilan(True), f"{alias} : réglage confirmé à {int(n[1])} pour cent."
     if apres["state"] not in (_ALLUME if allumer else ("off",)):
-        return False, "L'appareil n'a pas confirmé le changement."
-    return True, alias + (" : allumage confirmé." if allumer else " : extinction confirmée.")
+        return _bilan(False), "L'appareil n'a pas confirmé le changement."
+    return _bilan(True), alias + (" : allumage confirmé." if allumer else " : extinction confirmée.")
 
 
 def _inventaire(cfg):
@@ -179,6 +246,7 @@ def _peut(avant, table, service):
     return not isinstance(capacites, int) or bool(capacites & table[service])
 
 
+@_suivi_erreur
 def _volet(cfg, alias, ident, service, niveau=None):
     """(fait ou en cours, phrase). Un seul ordre ; aucun si le volet est déjà dans l'état voulu ou ne sait pas le faire."""
     avant = _etat(cfg, ident)
@@ -195,20 +263,23 @@ def _volet(cfg, alias, ident, service, niveau=None):
     apres = _etat(cfg, ident)
     etat, bouge = apres["state"], apres["state"] in ("opening", "closing")
     if service == "stop_cover":
-        return (not bouge), alias + (" : arrêt confirmé." if not bouge else " : l'arrêt n'est pas confirmé.")
+        return _bilan(not bouge), alias + (" : arrêt confirmé." if not bouge else " : l'arrêt n'est pas confirmé.")
     if service == "set_cover_position":
         if apres.get("attributes", {}).get("current_position") == niveau:
-            return True, f"{alias} : position confirmée à {niveau} pour cent."
+            return _bilan(True), f"{alias} : position confirmée à {niveau} pour cent."
+        if not bouge:
+            _bilan(False)                            # « en mouvement » : ni confirmé ni échoué, aucun code
         return bouge, (f"{alias} : en mouvement vers {niveau} pour cent, je n'ai pas attendu la fin." if bouge
                        else "La position demandée n'est pas confirmée.")
     voulu, encours, nom = (("open", "opening", "ouverture") if service == "open_cover" else ("closed", "closing", "fermeture"))
     if etat == voulu:
-        return True, f"{alias} : {nom} confirmée."
+        return _bilan(True), f"{alias} : {nom} confirmée."
     if etat == encours:
         return True, f"{alias} : {nom} en cours, je n'ai pas attendu la fin."
-    return False, "L'appareil n'a pas confirmé le changement."
+    return _bilan(False), "L'appareil n'a pas confirmé le changement."
 
 
+@_suivi_erreur
 def _aspirateur(cfg, alias, ident, service):
     avant = _etat(cfg, ident)
     if not _peut(avant, _PEUT_ASPI, service):
@@ -221,7 +292,7 @@ def _aspirateur(cfg, alias, ident, service):
     appel(cfg, "services/vacuum/" + service, {"entity_id": ident})
     apres = _etat(cfg, ident)["state"]
     attendus = {"start": ("cleaning",), "return_to_base": ("returning", "docked"), "stop": ("idle", "docked", "returning"), "pause": ("paused",)}[service]
-    if apres not in attendus:
+    if not _bilan(apres in attendus):
         return "L'appareil n'a pas confirmé le changement."
     return f"{alias} : confirmé, il {_ETATS_ASPI[apres]}."
 
@@ -655,12 +726,25 @@ def sans_association(texte):
 
 
 def associer():
+    """Configuration volontaire depuis le PC. Un échec après le contrôle du profil adulte laisse le code de diagnostic
+    « maison_erreur » (rien d'autre : ni adresse, ni jeton, ni message), puis la même erreur qu'avant."""
+    etape = {"adulte": False}
+    try:
+        return _associer(etape)
+    except Exception:
+        if etape["adulte"]:
+            diagnostic("association", "maison_erreur")
+        raise
+
+
+def _associer(etape):
     _verifier_contexte()
     """Configuration volontaire depuis le PC, sans transmettre de jeton dans la ligne de commande."""
     import getpass
     import jarvis_assistants, jarvis_mails, jarvis_enfant, jarvis_extras
     if jarvis_enfant.actif() or jarvis_extras.invite():
         raise ValueError("Profil adulte requis.")
+    etape["adulte"] = True
     profil = str(jarvis_mails.profil_actif() or "")
     chemin = fichier(profil)
     url = input("Adresse HTTPS de votre serveur Home Assistant (certificat valide) : ").strip()

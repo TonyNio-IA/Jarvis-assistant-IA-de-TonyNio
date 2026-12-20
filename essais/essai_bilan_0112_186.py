@@ -26,6 +26,11 @@ for d, r, remplace in [
         ("utilise le modèle gemma3:latest", "Je vais utiliser le modèle gemma3.", True),
         ("explique-moi l'arc-en-ciel", "La lumière traverse les gouttes de pluie.", False),
         ("comment changer la voix de Windows", "Va dans Paramètres, puis Heure et langue.", False),
+        ("ma console est-elle associée ?", "Votre console est connectée.", True),
+        ("signale ce problème", "Je transmets ce problème à mon créateur.", True),
+        ("note mon rendez-vous", "C’est noté !", True),
+        ("comment associer ma console ?", "Si votre console est connectée, ouvrez le menu.", False),
+        ("traduis en anglais", "Ta console est connectée.", False),
         ("change de sujet", "Volontiers, de quoi veux-tu parler ?", False)]:
     verifier(f"assistant : « {d} » {'remplacé' if remplace else 'gardé'}", (a.sans_fausse_action(d, r) != r) == remplace)
 

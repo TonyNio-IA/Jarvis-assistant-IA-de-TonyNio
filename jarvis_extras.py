@@ -316,12 +316,51 @@ def _fermer_tout():
             if fermees > 1 else "Je ferme la fenêtre ouverte.")
 
 
+# Retours 2.15/2.16 : « ferme toutes mes pages », « ferme tous les onglets » partaient à l'IA, qui échouait. Ce ne sont
+# JAMAIS toutes les applications : seulement les fenêtres des navigateurs, après confirmation.
+NAVIGATEURS_FENETRES = {"chrome", "msedge", "firefox", "brave", "opera", "opera_gx", "vivaldi", "librewolf", "waterfox", "arc"}
+_FERME_ONGLETS = re.compile(
+    r"^\W*(?:jarvis\W+)?(?:(?:est-ce que )?(?:peux-tu|tu peux|pourrais-tu|tu pourrais)\s+)?(?:ferme|fermer|fermes|quitte|quitter)\s+(?:moi\s+)?"
+    r"(?:toutes?|tous)\s+(?:(?:les|mes|ces|vos|tes)\s+)?(?:pages?|onglets?|sites?)(?:\s+(?:web|internet|ouverte?s?|en cours))*"
+    r"(?:\s+(?:du|de mon|de|dans le|dans mon|sur le|sur mon)\s+navigateur| (?:de|dans|sur) (?:google )?(?:chrome|firefox|edge|brave|opera))?"
+    r"(?:\s+(?:s'il te pla[iî]t|s'il vous pla[iî]t|stp|svp|maintenant))?\W*$")
+
+
+def _fenetres_navigateur():
+    import jarvis_fenetres
+    return [hwnd for hwnd, titre, programme in jarvis_fenetres.fenetres() if (programme or "").lower() in NAVIGATEURS_FENETRES]
+
+
+def _fermer_navigateurs():
+    """Ferme les fenêtres des navigateurs (avec leurs onglets), et rien d'autre."""
+    import jarvis_fenetres
+    cibles = _fenetres_navigateur()
+    for hwnd in cibles:
+        jarvis_fenetres.fermer(hwnd)
+    if not cibles:
+        return "Aucun navigateur n'est ouvert : je n'ai rien fermé."
+    if len(cibles) == 1:
+        return "Je ferme la fenêtre du navigateur, avec ses onglets. Les autres applications restent ouvertes."
+    return f"Je ferme les {len(cibles)} fenêtres de navigateur, avec leurs onglets. Les autres applications restent ouvertes."
+
+
 def commande_ferme_tout(t, demander_confirmation):
+    if _FERME_ONGLETS.search(t):
+        try:
+            if not _fenetres_navigateur():
+                return "Aucun navigateur n'est ouvert : je n'ai rien fermé."
+        except Exception as erreur:
+            print("Fermeture des onglets :", type(erreur).__name__, erreur)
+            return "Je n'arrive pas à voir les fenêtres ouvertes : je n'ai rien fermé."
+        demander_confirmation(_fermer_navigateurs)
+        return ("Tu veux que je ferme tous les onglets du navigateur ? Les autres applications restent ouvertes. "
+                "Dis oui pour confirmer.")
     # 1.81 : aussi « ferme toutes mes fenêtres », « ferme toutes les fenêtres ouvertes », « ferme tout ce qui est ouvert »
     if not re.search(r"^\W*(?:jarvis\W+)?(?:(?:peux-tu|tu peux|pourrais-tu|tu pourrais)\s+)?(?:ferme|fermer|fermes|quitte|quitter)\s+"
                      r"(?:(?:moi\s+)?tout(?:\s+ce qui (?:est|est ouvert|s'affiche|tourne)(?:\s+ouvert)?|\s+ce qui est ouvert)?"
                      r"|(?:toutes?|tous)\s+(?:(?:les|mes|ces|vos|tes)\s+)?(?:fen[eê]tres?|applications?|applis?|programmes?|logiciels?)"
-                     r"(?:\s+ouverte?s?)?)(?:\s+(?:s'il te pla[iî]t|stp|maintenant))?\W*$", t):
+                     r"(?:\s+(?:ouverte?s?|lanc[ée]e?s?|en cours(?: d'utilisation| d'ex[ée]cution)?|qui tournent))*)"
+                     r"(?:\s+(?:s'il te pla[iî]t|s'il vous pla[iî]t|stp|svp|maintenant))?\W*$", t):
         return None
     demander_confirmation(_fermer_tout)
     return "Tu veux que je ferme toutes les fenêtres ? Dis oui pour confirmer."

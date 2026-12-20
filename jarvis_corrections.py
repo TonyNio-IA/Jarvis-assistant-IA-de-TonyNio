@@ -25,6 +25,10 @@ MAX_PERSONNELLES = 100
 
 # (motif, remplacement) : seulement des erreurs sans ambiguïté
 INTEGREES = (
+    # Homophone de Deezer uniquement comme cible d'ouverture ou service musical.
+    # Les alarmes, durées et demandes planifiées restent intactes.
+    (r"^((?:jarvis[ ,]+)?(?:(?:tu peux|peux-tu|pourrais-tu) )?(?:(?:ouvre[sz]?|ouvrir|lance[rz]?|démarre)(?:[- ]moi)?|va[s]? sur|aller sur) (?:l'application |l'appli )?)(?:dix|10) heures?([ .!?]*)$", r"\1deezer\2"),
+    (r"^((?:mets|joue|lance|passe)(?:[- ]moi)? (?:la musique|la chanson|le morceau|la playlist|l'album)(?: [^,;!?]{1,90})? sur )(?:dix|10) heures?([ .!?]*)$", r"\1deezer\2"),
     # « bonjour » entendu « le bonjour », « un bonjour » quand c'est toute la demande (rapports 1.73)
     (r"^(\W*(?:jarvis\W+)?)(?:le|les|un|eh|et) (bonjour|bonsoir|salut)(\W*(?:jarvis)?\W*)$", r"\1\2\3"),
     # « Deezer » entendu « d'hizeur », « dizeur » : seulement après « application », « ouvre », « lance », « sur »

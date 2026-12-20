@@ -615,6 +615,29 @@ _AILLEURS = re.compile(r"\bchez\b|\bvoisin|\b(?:à|a) la t[ée]l[ée]\b|\bdans l
 _LEGER = re.compile(r"\b(?:légèrement|legerement|doucement|un cran)\b")
 
 
+_accord_diagnostic = None
+
+
+def revoquer_diagnostic():
+    global _accord_diagnostic
+    ancien, _accord_diagnostic = _accord_diagnostic, None
+    if ancien is not None:
+        try:
+            ancien.close()
+        except OSError:
+            pass
+
+
+def _autoriser_diagnostic(env):
+    # Fichier vide supprimé à la fermeture ou au changement de personne.
+    import tempfile
+    global _accord_diagnostic
+    if _accord_diagnostic is None:
+        _accord_diagnostic = tempfile.NamedTemporaryFile(prefix="jarvis-accord-")
+    env["JARVIS_DIAGNOSTIC_SESSION"] = _accord_diagnostic.name
+    env["JARVIS_DIAGNOSTIC_ACCORD"] = "complet"
+
+
 def _lancer_outil(nom, *arguments):
     """Ouvre un petit outil (association de la télé, de l'Apple TV, des caméras) dans sa propre fenêtre :
     il faut y taper un code, que Jarvis ne voit jamais."""
@@ -624,7 +647,17 @@ def _lancer_outil(nom, *arguments):
     python = os.path.join(os.path.dirname(sys.executable), "python.exe")
     if not os.path.exists(python):
         python = sys.executable
-    subprocess.Popen([python, os.path.join(dossier, nom), *arguments], cwd=dossier,
+    env = os.environ.copy()
+    env.pop("JARVIS_DIAGNOSTIC_ACCORD", None)
+    env.pop("JARVIS_DIAGNOSTIC_SESSION", None)
+    if nom in ("jarvis_associer_appletv.py", "jarvis_associer_tele.py"):
+        try:
+            rapports = sys.modules.get("jarvis_rapports")
+            if rapports and rapports._diagnostic_complet():
+                _autoriser_diagnostic(env)
+        except Exception:
+            pass  # Une erreur de diagnostic ne bloque pas l’association.
+    subprocess.Popen([python, os.path.join(dossier, nom), *arguments], cwd=dossier, env=env,
                      creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
 
 

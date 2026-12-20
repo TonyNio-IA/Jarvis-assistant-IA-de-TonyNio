@@ -30,6 +30,19 @@ D._touche = lambda code: touches.append(code)
 D._etat_son = lambda programme: etat[0]
 D._titre_devant = lambda: titre[0]
 JD._touche = lambda code: touches.append(code)
+# 2.17 : le plein écran vidéo passe par jarvis_fenetres (cible sûre) : fenêtres, touches et état fictifs
+import jarvis_fenetres as F
+plein = set()
+F.fenetres = lambda: [(1, titre[0], "chrome")]
+F.user32 = type("U", (), {"GetForegroundWindow": staticmethod(lambda: 1)})
+F.premier_plan = lambda hwnd: None
+F._constate = lambda verifie, attente=1.5: bool(verifie())
+F._couvre_ecran = lambda hwnd: hwnd in plein
+def _touche_fenetres(*codes):
+    touches.extend(codes)
+    if codes == (0x46,):
+        plein.symmetric_difference_update({1})
+F._touche = _touche_fenetres
 
 
 def relancer(phrase):
@@ -115,8 +128,12 @@ etat[0] = "muet"
 titre[0] = "Mon clip - YouTube - Google Chrome"
 r = dire("mets la vidéo en plein écran")
 verifier(touches == [0x46] and "plein écran" in r, "plein écran : touche F quand YouTube est devant")
+plein.clear()
 r = dire("Tu peux mettre la vidéo en grand ?")
 verifier(touches == [0x46], "« mettre la vidéo en grand »")
+r = dire("mets la vidéo en plein écran")
+verifier(not touches and "déjà" in r, "plein écran déjà actif : aucune touche (F en ferait sortir)")
+plein.clear()
 titre[0] = "Bureau"
 r = dire("mets la vidéo en plein écran")
 verifier(not touches and "devant" in r, "plein écran : aucune touche si aucune vidéo n'est devant")

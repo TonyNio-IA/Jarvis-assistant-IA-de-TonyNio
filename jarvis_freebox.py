@@ -332,6 +332,10 @@ def commande(t):
             try:
                 return faire()
             except PermissionError:
+                import jarvis_personnalite
+                if jarvis_personnalite.vouvoiement():
+                    return ("Je n'ai pas encore accès à la Freebox. Dites-moi : connecte-toi à la Freebox, puis validez "
+                            "sur l'écran de la box.")
                 return ("Je n'ai pas encore accès à la Freebox. Dis-moi : connecte-toi à la Freebox, puis valide "
                         "sur l'écran de la box.")
             except _Refus:

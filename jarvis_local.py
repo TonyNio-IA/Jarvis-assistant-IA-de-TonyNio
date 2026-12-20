@@ -1061,8 +1061,15 @@ def _diagnostic_capture():
                    "Je ne peux pas confirmer que votre micro fonctionne. Je n'ai pas encore de mesure.")
     if not 0 <= instant - bloc <= 3:
         return "Je n'ai pas reçu de bloc audio récent. Vérifions le micro sélectionné et les autorisations Windows."
+    faible = getattr(sys.modules.get("jarvis_conversation"), "derniere_voix_faible", None)
+    aide = ""
+    if faible is not None and 0 <= instant - faible <= 30:
+        aide = (" La voix captée est faible. Dans les paramètres Son de Windows, sous Entrée, "
+                "vérifier le micro choisi et son niveau en parlant près du micro.")
     if perte is not None and 0 <= instant - perte <= 30:
-        return "Je reçois du son, mais j'ai détecté des pertes audio dans les 30 dernières secondes."
+        return "Je reçois du son, mais j'ai détecté des pertes audio dans les 30 dernières secondes." + aide
+    if aide and signal is not None and 0 <= instant - signal <= 10:
+        return "Je reçois un signal." + aide
     if signal is None or not 0 <= instant - signal <= 10:
         return "Le micro envoie des données, mais le dernier échantillon est silencieux. Essaie de parler près du micro."
     return "Je reçois des données du micro et j'ai détecté un signal sonore dans les 10 dernières secondes."

@@ -16,7 +16,21 @@ def essai():
                     assert "moteurs" not in d["temps"] and "conversations_disponibles" not in d
                     continue
                 assert d["temps"]["moteurs"]=={"gemini":dict(mediane_s=10.5,p95_s=19,max_s=20,erreurs=1,reponses=20,mesures=20)}
-                assert d["conversations_disponibles"]==405 and len(d["conversations"])<400
+                # 6afa998 : avec l'accord complet (adulte, hors invité), tout tient jusqu'au budget en octets ;
+                # sans cet accord, toujours les 400 derniers au plus ; au-delà du budget, les plus anciens partent.
+                assert d["conversations_disponibles"]==405 and len(d["conversations"])==405
+                assert d["conversations"][-1]["t"]==404
+                import json as _json
+                poids=lambda x: len(_json.dumps(x,ensure_ascii=False).encode("utf-8"))
+                assert poids(d)<=r._BUDGET_RAPPORT
+                with patch.object(r,"_diagnostic_complet",return_value=False):
+                    d,_=r.construire_rapport()
+                    assert d["conversations_disponibles"]==405 and len(d["conversations"])==400
+                    assert d["conversations"][0]["t"]==5 and d["conversations"][-1]["t"]==404 and "chronologie" not in d
+                with patch.object(r,"_BUDGET_RAPPORT",300*1024):
+                    d,_=r.construire_rapport()
+                    assert d["conversations_disponibles"]==405 and 0<len(d["conversations"])<400
+                    assert d["conversations"][-1]["t"]==404 and poids(d)<=300*1024
     assert r._delais_moteurs([])=={}
     assert r._delais_moteurs(ev[:19])["gemini"]["p95_s"] is None
     assert r._delais_moteurs([dict(par="nom privé",duree_s=-1)])=={"autres":dict(mediane_s=None,p95_s=None,max_s=None,erreurs=0,reponses=1,mesures=0)}

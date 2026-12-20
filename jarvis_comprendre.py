@@ -95,7 +95,7 @@ _REGLES = [
     # « ouvre le fichier telechargement » : le dossier Téléchargements
     (re.compile(r"\b(?:le |les |mon |mes )?(?:fichiers?|dossiers?) (?:de |des )?t[eé]l[eé]chargements?\b"), "le dossier téléchargements"),
     # « ouvre tes paremetre », « ouvre t'es paramètre » : les réglages de Jarvis
-    (re.compile(r"\b(?:t'es|tes|tais)\s+(?:par[ae]m[eè]t?res?|param[eè]tres?|parametre|reglages?|réglages?)\b"), "tes paramètres"),
+    (re.compile(r"\b(?:t'es|tes|tais)\s+(?:par[ae]m[eè]t?res?|param[eè]tres?|parametre|reglages?|réglages?|configurations?)\b"), "tes paramètres"),
     (re.compile(r"\bfermes?[- ]toi\b"), "ferme-toi"),
     (re.compile(r"\b(?:réveil|réveille|reveil|reveille)s?[- ]toi\b"), "réveille-toi"),
     (re.compile(r"\btai[st][- ]toi\b"), "tais-toi"),
@@ -506,6 +506,14 @@ _FIN_LIEU = re.compile(
     r"lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|"
     r"à|a|pour|s'il|stp|merci|vers|entre|pendant|quelle heure|partir de)\b", re.I)
 _JOUR_METEO = re.compile(r"\b(apr[èe]s[- ]demain|demain)\b", re.I)
+# 2.17 (retours 2.16) : « la météo de Valence demain », « météo pour Lyon », « du côté de Nantes » donnaient la météo du
+# domicile : seuls « à / au / sur » annonçaient une ville. « de » et « pour » ne comptent que juste après « météo ».
+_VILLE_METEO_DE = re.compile(r"\bm[ée]t[ée]o\s+(?:de\s+|d'|pour\s+)|\bdu\s+c[oô]t[ée]\s+(?:de\s+|d')", re.I)
+_PAS_UN_LIEU = re.compile(r"\b(?:semaines?|journ[ée]es?|jours?|nuits?|matin[ée]es?|soir[ée]es?|week[- ]?ends?|mois|ann[ée]es?|"
+                          r"moments?|heures?|prochaine?s?|suivante?s?|instant|tout|toute)\b", re.I)
+_CHEZ_SOI = re.compile(r"^(?:ici|chez (?:moi|nous|toi|vous)|moi|nous|(?:la|ma|notre) maison|(?:mon|notre) domicile|"
+                       r"(?:ma|notre) ville|(?:mon|notre|le) (?:coin|quartier|secteur)|(?:ma|notre|la) r[ée]gion)$", re.I)
+_ALENTOURS = re.compile(r"\s+et\s+(?:ses|les|aux)\s+(?:alentours|environs)\b.*$", re.I)
 
 
 def _contexte_meteo(t):
@@ -515,15 +523,26 @@ def _contexte_meteo(t):
     # Une transcription vocale peut être entièrement en minuscules.
     t = t.replace("’", "'")
     ville = ""
-    for m in _VILLE_METEO.finditer(t):
-        bloc = re.match(r"[a-zà-ÿœ' \-]+", t[m.end():], re.I)
-        if not bloc:
-            continue
-        lieu = _FIN_LIEU.split(bloc.group(), maxsplit=1)[0].strip(" -'")
-        if lieu and lieu.lower() not in ("du", "de", "de la", "la", "le", "des", "un", "une"):
-            ville = lieu
+    for motif in (_VILLE_METEO, _VILLE_METEO_DE):
+        for m in motif.finditer(t):
+            bloc = re.match(r"[a-zà-ÿœ' \-]+", t[m.end():], re.I)
+            if not bloc:
+                continue
+            lieu = _ALENTOURS.sub("", _FIN_LIEU.split(bloc.group(), maxsplit=1)[0]).strip(" -'")
+            if _CHEZ_SOI.match(lieu):
+                return "", _jour_dit(jour)             # « à la maison », « de chez moi » : le domicile, dit autrement
+            if motif is _VILLE_METEO_DE and (_PAS_UN_LIEU.search(lieu) or len(lieu.split()) > 4):
+                continue                               # « météo de la semaine », « pour les prochains jours »
+            if lieu and lieu.lower() not in ("du", "de", "de la", "la", "le", "des", "un", "une"):
+                ville = lieu
+                break
+        if ville:
             break
-    return ville, (jour.group(1).lower().replace("apres", "après").replace("après demain", "après-demain") if jour else "")
+    return ville, _jour_dit(jour)
+
+
+def _jour_dit(jour):
+    return jour.group(1).lower().replace("apres", "après").replace("après demain", "après-demain") if jour else ""
 
 
 def _profil_en_cours():
@@ -535,6 +554,14 @@ def _profil_en_cours():
         return ""
 _SUIVI = re.compile(r"^\W*(?:jarvis\W+)?(?:et\s+)?(?:pour\s+)?(demain|apr[èe]s[- ]demain|aujourd'hui|hier)\s*\W*$", re.I)
 _SUJET_METEO = re.compile(r"\b(?:m[ée]t[ée]o|quel temps|temps qu'il fait|temps fait)\b", re.I)
+# 2.17 : « est-ce qu'il va pleuvoir demain à Lyon », puis « et à Paris ? » : la pluie, le vent ou la température
+# dehors sont aussi de la météo, quand la réponse donnée en est bien une (jarvis_local._meteo)
+_SUJET_METEO_FIN = re.compile(r"\b(?:pleuvoir|pleut|pleuvra|pluie|parapluie|neiger|neige|neigera|orages?|vent|rafales?|"
+                              r"temp[ée]rature|il (?:fait|fera|va faire) combien|fait[- ]il (?:froid|chaud|frais|doux|bon))\b", re.I)
+_REPONSE_METEO = re.compile(r"\b(?:degr[ée]s?|pluie|averses?|orages?|neige|vent|rafales?|ciel|bruine|brouillard)\b", re.I)
+# « et ce soir ? », « et ce week-end ? », « et lundi ? » après la météo (jamais après la date)
+_SUIVI_MOMENT = re.compile(r"^\W*(?:jarvis\W+)?(?:et\s+)?(?:pour\s+)?(ce soir|ce matin|cet apr[èe]s[- ]midi|cette nuit|"
+                           r"ce week[- ]?end|cette semaine|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s*\W*$", re.I)
 _SUJET_DATE = re.compile(r"\b(?:quel jour|quelle date|la date|on est le combien|nous sommes le combien)\b", re.I)
 
 
@@ -543,9 +570,12 @@ def noter_sujet(textes, reponse, propre):
     if not reponse:
         return
     # Les transcriptions sont des variantes de la même phrase, pas une suite de mots.
+    fine = bool(_REPONSE_METEO.search(str(reponse)))
     t = next((p for p in (propre(x) for x in textes if x)
-              if _SUJET_METEO.search(p) or _SUJET_DATE.search(p) or _SUIVI.match(p)), "")
-    nom = "meteo" if _SUJET_METEO.search(t) else "date" if _SUJET_DATE.search(t) else None
+              if _SUJET_METEO.search(p) or _SUJET_DATE.search(p) or _SUIVI.match(p)
+              or (fine and _SUJET_METEO_FIN.search(p))), "")
+    nom = "meteo" if _SUJET_METEO.search(t) or (fine and _SUJET_METEO_FIN.search(t) and not _SUJET_DATE.search(t)) \
+        else "date" if _SUJET_DATE.search(t) else None
     if nom:
         ville, jour = _contexte_meteo(t) if nom == "meteo" else ("", "")
         _sujet.update(nom=nom, quand=time.time(), profil=_profil_en_cours(), ville=ville, jour=jour)
@@ -558,6 +588,10 @@ def suivi(textes, propre):
     if not _sujet["nom"] or time.time() - _sujet["quand"] > DUREE_SUIVI or _sujet.get("profil", "") != _profil_en_cours():
         return None
     for x in textes:
+        m = _SUIVI_MOMENT.match(propre(x)) if x and _sujet["nom"] == "meteo" else None
+        if m:
+            ou = (" à " + _sujet["ville"]) if _sujet.get("ville") else ""
+            return ["quel temps fait-il " + m.group(1).lower() + ou]
         m = _SUIVI.match(propre(x)) if x else None
         if m:
             jour = m.group(1).lower().replace("après demain", "après-demain").replace("apres", "après")

@@ -757,10 +757,26 @@ PHRASE_ACTION_RATEE = ("Je n'ai pas su faire cela tout seul. Dis-le plus simplem
                        "« ferme toutes mes fenêtres » ou « ouvre mon dossier Images ».")
 
 
+# Un assistant de secours n'a accès ni aux associations ni au canal du créateur.
+_PRETENTION = re.compile(
+    r"(?:^|[.!]\s+)(?:(?:oui|bien sûr|d'accord|voilà|parfait)[,!. ]+)?"
+    r"(?:je (?:vais )?(?:transmets|transmettre|signale|signaler|envoie|envoyer)\b[^.!?]{0,80}\b(?:créateur|développeur|équipe)\b"
+    r"|j'ai (?:bien )?(?:envoyé|transmis|signalé|connecté|associé|appairé)\b"
+    r"|(?:ta|ton|votre|la|le) [^.!?]{1,45} (?:est|a été) (?:bien |maintenant |déjà )?(?:connecté|associé|appairé)e?\b)", re.I)
+_ORDRE_MEMOIRE = re.compile(r"\b(?:note|retiens|souviens-toi|mémorise|enregistre|rappelle-moi|n'oublie pas)\b", re.I)
+
+
 def sans_fausse_action(demande, reponse):
     """La réponse d'un assistant de secours, sauf s'il prétend avoir agi sur le PC pour une demande d'action."""
     r = str(reponse or "")
     d = str(demande or "")
+    normal = r.replace("’", "'").strip()
+    if (_PRETENTION.search(normal) and not re.search(r"\b(?:traduis|traduire|reformule|rédige|corrige|répète|imagine|raconte)\b", d, re.I)
+            and not re.search(r"\b(?:si|quand)\s+(?:ta|ton|votre|la|le)\b", normal, re.I)):
+        return "Je ne peux pas confirmer cette action. Je n'ai pas de résultat vérifié."
+    if (_ORDRE_MEMOIRE.search(d.replace("’", "'")) and
+            re.match(r"^(?:(?:oui|d'accord|bien sûr)[,!. ]+)?(?:c'est (?:bien )?noté|j'ai (?:bien )?(?:noté|retenu|enregistré))\b", normal, re.I)):
+        return "Je n'ai pas pu vérifier que la demande a été enregistrée."
     if _DEMANDE_ACTION.search(d) and _FAUSSE_ACTION.search(r):
         return PHRASE_ACTION_RATEE
     if (_DEMANDE_ACTION.search(d) or _DEMANDE_ACTION_LARGE.search(d)) and _PROMESSE_ACTION.search(r):

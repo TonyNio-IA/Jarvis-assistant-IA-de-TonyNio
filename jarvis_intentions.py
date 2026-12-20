@@ -94,6 +94,7 @@ ETAPES = {
     "precision_programme": ("la vérification du nom du programme entendu", "jarvis_commandes"),
     "precision_valeur": ("la demande de précision sur un nombre ou une heure", "jarvis_reprise"),
     "restaurer_onglet": ("la réouverture du dernier onglet du navigateur actif", "jarvis_pratique"),
+    "recherche_ciblee": ("une recherche ouverte dans le navigateur demandé", "jarvis_commandes"),
     "commandes": ("les commandes de base (son, fenêtres, applications, minuteurs...)", "jarvis_commandes"),
 }
 # Les étapes de la grande liste de jarvis_commandes sont nommées d'après leur fonction (« meteo.commande »,

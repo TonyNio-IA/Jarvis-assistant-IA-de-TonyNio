@@ -177,7 +177,9 @@ def commande(t, relancer=None):
         return reponse
     if _PHOTOS.match(t):
         return _relance(relancer, "ouvre mon dossier photos")
-    if _PARAMETRES.match(t):
+    if re.fullmatch(r"(?:jarvis[ ,]+)?(?:peux[- ]tu|tu peux|pouvez[- ]vous|pourrais[- ]tu) red[ée]marrer[ ?.!]*", t):
+        return "Que faut-il redémarrer ? Jarvis, l’ordinateur ou une application ? Je n’ai rien lancé."
+    if _PARAMETRES.match(t) or re.fullmatch(r"(?:jarvis[ ,]+)?(?:param[eè]tres?|r[ée]glages?)[.!?]*", t):
         return _relance(relancer, "ouvre tes paramètres")
     if _BRANCHE_SEUL.match(t):
         return _tu("Tu veux brancher une IA gratuite ? Dis : branche Gemini, et je te guide pas à pas. "

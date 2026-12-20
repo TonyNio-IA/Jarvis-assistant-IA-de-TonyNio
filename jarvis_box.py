@@ -213,7 +213,10 @@ _DEBIT = re.compile(
     r"\b(?:debit|bande passante|vitesse (?:d'internet|de (?:la |ma |notre )?(?:connexion|box|fibre|ligne|wi-?fi)|internet))\b|"
     r"\bspeed ?test\b|\btests? (?:de |du )?debit\b|\b(?:debit|vitesse) (?:de |d')(?:la |ma |notre )?(?:box|boxe|fibre|connexion|internet|ligne)\b|"
     r"\bquel(?:le)? est (?:mon|le|ma|la|notre) (?:debit|vitesse)\b|\b(?:mon|notre) debit\b|\bcombien de (?:debit|megas?)\b|"
-    r"\b(?:teste[rsz]?|mesure[rsz]?) (?:ma|la|notre) connexion(?: (?:a )?internet)?$")      # 2.17 : « teste ma connexion »
+    r"\b(?:teste[rsz]?|mesure[rsz]?) (?:ma|la|notre) connexion(?: (?:a )?internet)?$|"      # 2.17 : « teste ma connexion »
+    # retours 2.16 : « j'aimerais savoir le débit de réseau que j'ai sur ce PC » partait à la Freebox, même sans Freebox
+    r"\bdebit (?:de |du |de mon |de ce |de notre )?(?:reseau|wi-?fi|pc|ordinateur)\b|"
+    r"\b(?:savoir|connaitre|donne[rsz]?(?:-moi)?|dis-moi) (?:quel est )?(?:le|mon|notre) debit\b")
 _BOX = re.compile(r"\b(?:box|boxe|livebox|live box|bbox|b box|freebox|routeur|modem)\b")
 _ACTION_BOX = re.compile(
     r"\b(?:connecte\w*|branche\w*|relie\w*|autorise\w*|associe\w*|redemarre\w*|relance\w*|reinitialise\w*|eteins|allume|pilote\w*|"
@@ -236,6 +239,40 @@ _DIT = {"livebox": "orange", "live box": "orange", "orange": "orange", "bbox": "
 # « active le wifi invité » (sans le mot « box ») s'entendaient répondre « connecte-toi à la Freebox »
 _RESERVE_FREEBOX = re.compile(r"\b(?:combien|quels?)\b.{0,20}\bappareils?\b.{0,25}\b(?:connectes|reseau|wi-?fi|box)\b|"
                               r"\bqui est connecte\b|\bwi-?fi\b.{0,15}\binvites?\b|\bcode wi-?fi pour\b")
+# retours 2.16 : « affiche-moi les appareils qui sont connectés sur le wifi » partait à l'IA, qui échouait
+_LISTE_APPAREILS = re.compile(r"\b(?:affiche[rsz]?|montre[rsz]?|liste[rsz]?|donne[rsz]?|dis|voir|savoir|connaitre)\b.{0,30}"
+                              r"\bappareils?\b.{0,30}\b(?:connectes|reseau|wi-?fi|box)\b")
+
+
+def _vous():
+    try:
+        import jarvis_personnalite
+        return bool(jarvis_personnalite.vouvoiement())
+    except Exception:
+        return False
+
+
+def _freebox_reliee():
+    """Vrai si une Freebox a déjà été reliée à Jarvis (lecture seule, sans réseau). Dans le doute : vrai, comme avant."""
+    if not _reseau_permis():
+        return True                                  # essais : le coffre d'identifiants réel n'est jamais consulté
+    try:
+        import jarvis_freebox, jarvis_mails
+        ident = jarvis_mails.identifiants(jarvis_freebox.CIBLE)
+        return bool(ident and ident[1])
+    except Exception:
+        return True
+
+
+def _sans_box_connue():
+    """Opérateur inconnu et aucune Freebox reliée : ne pas répondre « connecte-toi à la Freebox » d'office."""
+    if _vous():
+        return ("Je ne sais pas quelle box vous avez, et je ne peux lister les appareils du réseau qu'avec une Freebox reliée. "
+                "Si vous avez une Freebox, dites : connecte-toi à la Freebox. Sinon, dites « ouvre la page du routeur » : "
+                "la liste des appareils connectés s'y trouve.")
+    return ("Je ne sais pas quelle box tu as, et je ne peux lister les appareils du réseau qu'avec une Freebox reliée. "
+            "Si tu as une Freebox, dis : connecte-toi à la Freebox. Sinon, dis « ouvre la page du routeur » : "
+            "la liste des appareils connectés s'y trouve.")
 _PILOTABLE = re.compile(r"\b(?:piloter|commander|controler|pilotables?)\b")
 _BOX_NOMMEE = re.compile(r"\b(?P<quoi>livebox|live box|bbox|b box|box sfr|sfr box|box bouygues|freebox)\b")
 _PANNE = re.compile(r"\b(?:box|boxe|livebox|live box|bbox|freebox|routeur|modem)\b.{0,25}"
@@ -355,13 +392,18 @@ def commande(t, annoncer=None, relancer=None, mesure=None):
         return capacites(operateur())
     if _PANNE.search(s) and relancer and not _DEBIT.search(s):
         return relancer("est-ce qu'internet marche")      # ce que le PC peut vérifier lui-même, quelle que soit la box
-    reserve = bool(_RESERVE_FREEBOX.search(s)) and not _PILOTABLE.search(s) and not re.search(r"\bfreebox\b", s)
+    liste = bool(_LISTE_APPAREILS.search(s)) and not _RESERVE_FREEBOX.search(s)
+    reserve = bool(_RESERVE_FREEBOX.search(s) or liste) and not _PILOTABLE.search(s) and not re.search(r"\bfreebox\b", s)
     # Ne pas rechercher le fournisseur pour une commande sans rapport avec la box.
     if not _DEBIT.search(s) and not (_BOX.search(s) and _ACTION_BOX.search(s)) and not reserve:
         return None
     cle = operateur()
     reserve = reserve and not (_BOX.search(s) and _ACTION_BOX.search(s)) and not _DEBIT.search(s)
     if reserve and cle not in ("orange", "sfr", "bouygues"):
+        if not cle and not re.search(r"\binvites?\b|\bcode wi-?fi\b", s) and not _freebox_reliee():
+            return _sans_box_connue()                     # retours 2.16 : ni Freebox reliée ni opérateur connu
+        if liste and relancer:                            # la formulation que la Freebox comprend
+            return relancer("quels appareils sont connectés à la freebox")
         return None                                       # Freebox ou opérateur inconnu : comme avant
     nommee = _BOX_NOMMEE.search(s)
     nommee = _DIT.get(nommee.group("quoi"), "") if nommee else ""
@@ -401,6 +443,9 @@ def commande(t, annoncer=None, relancer=None, mesure=None):
                 and re.search(r"\b(?:redemarre\w*|relance\w*|reinitialise\w*|eteins|allume)\b", s):
             return ("Je ne sais pas encore quelle box tu as. Dis-moi laquelle, par exemple : j'ai une Livebox, ou j'ai une "
                     "Freebox.")
+        if (_RESERVE_FREEBOX.search(s) or liste) and not _PILOTABLE.search(s) \
+                and not re.search(r"\binvites?\b|\bcode wi-?fi\b", s) and not _freebox_reliee():
+            return _sans_box_connue()                     # retours 2.16 : « combien d'appareils sont connectés à la box »
         return None                                       # opérateur inconnu : comme avant
     if parle_de_freebox and cle != "free":
         return (f"D'après ta connexion, tu as {NOMS[cle]}, pas une Freebox. Si je me trompe, dis-moi : j'ai une Freebox.")

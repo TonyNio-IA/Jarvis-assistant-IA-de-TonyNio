@@ -261,6 +261,18 @@ PHRASE_NON_VERIFIE = "Je l'ai lancé, mais je ne peux pas le confirmer."
 
 
 def _constate(verifie, attente=1.5):
+    resultat = _constate_windows(verifie, attente)
+    try:
+        import sys
+        r = sys.modules.get("jarvis_rapports")
+        if r:
+            r.diagnostic("fenetre", {True: "confirme", False: "non_constate", None: "inconnu"}[resultat])
+    except Exception:
+        pass
+    return resultat
+
+
+def _constate_windows(verifie, attente=1.5):
     """True : le contrôle voit l'état voulu (on attend un peu qu'il arrive). False : il ne le voit pas.
     None : impossible à contrôler (Windows ne répond pas, fenêtre disparue...)."""
     fin = time.time() + attente
@@ -395,7 +407,16 @@ def _bureau_visible():
 
 # ---------- Commandes à la voix ----------
 
-_AGRANDIR = (r"\b(agrandis|agrandir|agrandit|maximise|maximiser)\b|"
+# Retours 2.15/2.16 : « YouTube en plein écran », « active le mode plein écran de YouTube », « mets la page Chrome en plein
+# écran » partaient à l'IA, qui échouait
+_PLEIN_ECRAN_NU = (r"^\W*(?:jarvis\W+)?(?:(?:la |cette |ma )?(?:page|fenêtre|application|appli) )?(?:de |d')?[\w.+' -]{2,30}? en plein écran\W*$|"
+                   r"\b(?:active[rz]?|activer|lance[rz]?|passe[rz]?)\b.{0,12}\bmode plein écran\b|"
+                   r"\b(?:je veux|je voudrais|j'aimerais)\b.{0,30}\ben plein écran\b")
+_NAVIGATEURS = {"chrome", "msedge", "firefox", "brave", "opera", "opera_gx", "vivaldi", "librewolf", "waterfox", "arc"}
+_SITE_OU_NAVIGATEUR = r"\b(?:youtube|netflix|chrome|google chrome|firefox|edge|brave|opera|navigateur|internet|deezer|spotify|twitch)\b"
+_ONGLET_NOMME = re.compile(r"\b(?:ferme|fermer|fermes)[- ]?(?:moi )?\s*(?:la |l'|cette |cet |le |mon |ma )?(?:page|onglet|site)\s+"
+                           r"(?:web |internet )?(?:de |du |d'|sur )?(?P<nom>[\w.+' -]{2,40}?)\W*$")
+_AGRANDIR = (r"\b(agrandis|agrandir|agrandit|maximise|maximiser)\b|" + _PLEIN_ECRAN_NU + "|"
              r"\b(mets|mettre|met|passe|passer|affiche|ouvre)\b.*\b(plein écran|grand écran|grande? fenêtre|en grande?|en entier)\b|"
              # 2.17 (corpus E) : « fais prendre tout l'écran à cette fenêtre », « que la fenêtre prenne tout l'écran »
              r"\b(?:prendre|prend|prenne|occuper|occupe)\s+tout l'écran\b")
@@ -423,6 +444,8 @@ _MOTS_COMMANDE = (r"\b(jarvis|est-ce que|tu peux|peux-tu|s'il te plaît|stp|moi|
                   r"réduis|réduire|réduit|minimise|minimiser|restaure|restaurer|mets|mettre|met|passe|passer|affiche|"
                   r"montre|ramène|remets|place|placer|déplace|déplacer|deplace|envoie|envoyer|bouge|bouger|pousse|transfère|"
                   r"transfere|glisse|cale|colle|ouvre|ferme|fermer|fermes|"
+                  r"en mode plein écran|mode plein écran|activer|activez|actives|lance|lancer|je veux|je voudrais|j'aimerais|"
+                  r"la page|cette page|ma page|page|"
                   r"en plein écran|plein écran|en grand écran|grand écran|en grande fenêtre|en grand fenêtre|"
                   r"grande fenêtre|en grande|en grand|en entier|en petit|dans la barre des tâches|taille normale|"
                   r"en arrière-plan|en arrière plan|en arriere-plan|en arriere plan|à l'arrière-plan|arrière-plan|"
@@ -452,12 +475,184 @@ def trouver_nom(t, seuil=SEUIL):
     return trouver(nom, seuil) if nom else None
 
 
+# ---------- Vrai plein écran d'une vidéo (à ne pas confondre avec « agrandir une fenêtre ») ----------
+# Agrandir = la fenêtre occupe l'écran, barre des tâches visible. Plein écran vidéo = le lecteur recouvre tout l'écran
+# (touche F du lecteur). La touche n'est envoyée que vers une cible sûre : UNE fenêtre de navigateur dont l'onglet
+# affiché porte le nom du service vidéo, mise devant et constatée devant. Sinon : aucune touche, et la limite est dite.
+_SITES_VIDEO = {"youtube": "YouTube", "netflix": "Netflix", "twitch": "Twitch", "prime video": "Prime Video",
+                "disney": "Disney+", "dailymotion": "Dailymotion", "molotov": "Molotov", "arte": "Arte",
+                "mycanal": "myCANAL", "france tv": "france.tv"}
+_SITE_VIDEO = re.compile(r"\b(" + "|".join(re.escape(x) for x in _SITES_VIDEO) + r")\b")
+_VEUT_FENETRE = re.compile(r"\b(?:fenêtre|fenetre|agrandis|agrandir|agrandit|maximise|maximiser|en grande?|grande? fenêtre|"
+                           r"en entier|tout l'écran)\b")
+_SORTIR_PLEIN_ECRAN = re.compile(r"\b(?:quitte[rz]?|sors|sortir|sortez|enlève|enlever|retire[rz]?|désactive[rz]?|arrête[rz]?|"
+                                 r"coupe[rz]?|annule[rz]?)\b.{0,20}\bplein écran\b")
+_AIDE_AGRANDIR = "Pour seulement agrandir une fenêtre : « agrandis », suivi de son nom."
+
+
+def _couvre_ecran(hwnd):
+    """True si la fenêtre recouvre exactement son écran (vrai plein écran) ; une fenêtre agrandie laisse la barre des
+    tâches, ou dépasse de quelques points : ce n'est pas un plein écran."""
+    r = ctypes.wintypes.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.byref(r)):
+        raise OSError("fenêtre illisible")
+    info = _InfoEcran()
+    info.cbSize = ctypes.sizeof(_InfoEcran)
+    if not user32.GetMonitorInfoW(ctypes.c_void_p(_ecran_de(hwnd)), ctypes.byref(info)):
+        raise OSError("écran illisible")
+    e = info.ecran
+    return (r.left, r.top, r.right, r.bottom) == (e.left, e.top, e.right, e.bottom)
+
+
+def _onglets_video(cle):
+    """Les fenêtres de navigateur dont l'onglet AFFICHÉ est celui du service ; pour YouTube, seulement une vidéo
+    (la page d'accueil s'appelle « YouTube » tout court : la touche F n'y ferait rien d'utile)."""
+    trouvees, accueil = [], False
+    for hwnd, titre, programme in fenetres():
+        if (programme or "").lower() not in _NAVIGATEURS:
+            continue
+        propre = sans_accents(re.sub(r"^\s*\(\d+\+?\)\s*", "", titre or ""))
+        if not re.search(r"\b" + re.escape(cle) + r"\b", propre):
+            continue
+        if cle == "youtube" and re.match(r"youtube\b", propre):
+            accueil = True
+            continue
+        trouvees.append(hwnd)
+    return trouvees, accueil
+
+
+def _plein_ecran_video(cle):
+    """« YouTube en plein écran », « active le mode plein écran de Netflix » : la touche F, vers une cible sûre seulement."""
+    site = _SITES_VIDEO[cle]
+    trouvees, accueil = _onglets_video(cle)
+    if not trouvees:
+        if accueil:
+            return (f"{site} est ouvert, mais son onglet affiché n'est pas une vidéo : je n'ai appuyé sur aucune touche. "
+                    "Une fois la vidéo lancée, redemander le plein écran, ou appuyer sur la touche F.")
+        return (f"Je ne vois pas de vidéo {site} affichée dans un navigateur : je n'ai appuyé sur aucune touche. "
+                f"Le plein écran d'une vidéo demande que son onglet soit affiché. {_AIDE_AGRANDIR}")
+    hwnd = trouvees[0]
+    if len(trouvees) > 1:
+        devant = user32.GetForegroundWindow()
+        if devant not in trouvees:                     # plusieurs vidéos possibles : on ne devine pas
+            return (f"Je vois plusieurs fenêtres {site} : je n'ai appuyé sur aucune touche. "
+                    "Mettre devant la bonne vidéo, puis redemander le plein écran.")
+        hwnd = devant
+    return _basculer_plein_ecran(hwnd, f"la vidéo {site}", site)
+
+
+def _basculer_plein_ecran(hwnd, quoi, ou):
+    """La touche F vers UNE fenêtre déjà choisie : jamais si elle est déjà en plein écran (F en ferait sortir), jamais si
+    elle n'a pas pu être mise devant ; le résultat est contrôlé et dit."""
+    try:
+        if _couvre_ecran(hwnd):
+            return f"{quoi[0].upper() + quoi[1:]} est déjà en plein écran. Pour en sortir : touche Échap."
+    except Exception:
+        return (f"Je n'arrive pas à lire l'état de la fenêtre de {quoi} : je n'ai appuyé sur aucune touche. "
+                "Sur la vidéo, la touche F met le plein écran.")
+    premier_plan(hwnd)
+    if _constate(lambda: user32.GetForegroundWindow() == hwnd) is not True:
+        return f"Je n'ai pas pu mettre {quoi} devant : je n'ai appuyé sur aucune touche."
+    _touche(0x46)                                      # F : plein écran du lecteur (YouTube, Netflix, Twitch, VLC...)
+    etat = _constate(lambda: _couvre_ecran(hwnd))
+    if etat is True:
+        return f"{quoi[0].upper() + quoi[1:]} est en plein écran. Pour en sortir : touche Échap."
+    if etat is None:
+        return PHRASE_NON_VERIFIE
+    return (f"J'ai appuyé sur F dans {ou}, mais la vidéo n'est pas passée en plein écran. "
+            "Un clic sur la vidéo, puis redemander ; ou un double-clic sur la vidéo.")
+
+
+def plein_ecran_video(cle=None):
+    """Entrée commune du plein écran vidéo (jarvis_demandes1412 y passe aussi). cle : le service nommé (« youtube »), ou
+    None pour « la vidéo » : la vidéo de devant, sinon la seule vidéo affichée ; plusieurs sans aucune devant, ou
+    aucune : aucune touche."""
+    if cle in _SITES_VIDEO:
+        return _plein_ecran_video(cle)
+    trouvees = []
+    for service in _SITES_VIDEO:
+        trouvees += [h for h in _onglets_video(service)[0] if h not in trouvees]
+    trouvees += [h for h, _, programme in fenetres() if (programme or "").lower() == "vlc" and h not in trouvees]
+    if not trouvees:
+        return ("Je ne vois pas de vidéo devant, ni affichée dans un navigateur : je n'ai appuyé sur aucune touche. "
+                "Mettre l'onglet de la vidéo devant, puis redemander ; ou appuyer sur la touche F.")
+    devant = user32.GetForegroundWindow()
+    if devant in trouvees:
+        hwnd = devant
+    elif len(trouvees) == 1:
+        hwnd = trouvees[0]
+    else:
+        return ("Je vois plusieurs vidéos ouvertes, et aucune n'est devant : je n'ai appuyé sur aucune touche. "
+                "Mettre devant la bonne vidéo, puis redemander le plein écran.")
+    return _basculer_plein_ecran(hwnd, "la vidéo", "la vidéo")
+
+
+def _sortir_plein_ecran():
+    """« quitte le plein écran » : Échap, seulement si la fenêtre de devant est un navigateur vraiment en plein écran
+    (jamais vers un jeu ou une autre application, où Échap ferait autre chose)."""
+    try:
+        devant = user32.GetForegroundWindow()
+        programme = next(((p or "").lower() for h, _, p in fenetres() if h == devant), "")
+        sur = bool(devant) and programme in _NAVIGATEURS and _couvre_ecran(devant)
+    except Exception:
+        sur = False
+    if not sur:
+        return ("Je ne vois pas de vidéo en plein écran devant, dans un navigateur : je n'ai appuyé sur aucune touche. "
+                "Pour en sortir : touche Échap.")
+    _touche(0x1B)                                      # Échap
+    etat = _constate(lambda: not _couvre_ecran(devant))
+    if etat is True:
+        return "C'est fait : la vidéo n'est plus en plein écran."
+    if etat is None:
+        return PHRASE_NON_VERIFIE
+    return "J'ai appuyé sur Échap, mais la fenêtre est toujours en plein écran : ça n'a pas marché."
+
+
+def _fermer_onglet_nomme(nom):
+    """« ferme la page YouTube » : seulement l'onglet AFFICHÉ d'un navigateur dont le titre porte ce nom (Ctrl+W).
+    Jamais la fenêtre entière, jamais une autre application. Sans onglet de ce nom devant : rien n'est fermé."""
+    nom = re.sub(r"\s*(?:s'il (?:te|vous) pla[iî]t|stp|svp|maintenant|merci)\W*$", "", nom).strip(" .,!?")
+    if not nom or re.fullmatch(r"(?:en cours|actuelle?|active|ouverte?|courante?|ici|la|ca|ça|web|internet|(?:du |de mon )?navigateur|"
+                               r"(?:google )?chrome|firefox|edge|brave|opera)", nom):
+        return None                                    # onglet actif ou navigateur entier : chemins habituels
+    # le nom se compare au TITRE de l'onglet affiché, jamais au nom du programme
+    candidats = [(hwnd, _noms(titre, programme)[1:]) for hwnd, titre, programme in fenetres()
+                 if (programme or "").lower() in _NAVIGATEURS]
+    proches = [hwnd for hwnd, noms in candidats if max((ressemblance(nom, n) for n in noms if n), default=0.0) >= SEUIL_FERMER]
+    hwnd = proches[0] if len(proches) == 1 else None
+    if len(proches) > 1:
+        devant = user32.GetForegroundWindow()
+        if devant not in proches:                      # plusieurs onglets possibles : on ne devine pas
+            return (f"Je vois plusieurs onglets « {nom} » : je n'ai rien fermé. Mets devant celui à fermer, puis dis « ferme l'onglet ».")
+        hwnd = devant
+    if not hwnd:
+        return (f"Je ne vois pas d'onglet « {nom} » affiché dans un navigateur : je n'ai rien fermé. "
+                "Mets cet onglet devant, puis dis « ferme l'onglet ».")
+    premier_plan(hwnd)
+    if _constate(lambda: user32.GetForegroundWindow() == hwnd) is not True:
+        return "Je n'ai pas pu mettre cet onglet devant : je n'ai rien fermé."
+    _touche(0x11, 0x57)                                # Ctrl+W : l'onglet affiché, pas la fenêtre
+    return f"Je ferme l'onglet {nom}."
+
+
 def commande(t):
     """t : la demande en minuscules. Renvoie la phrase à dire, ou None si ce n'est pas pour les fenêtres."""
     if re.search(r"^\W*(?:jarvis\W+)?(?:ferme|fermes|éteins|eteins|éteint|quitte|arrête)[- ](?:toi|vous)\b", t):
         return None          # « ferme-toi » parle de Jarvis (mise en veille), jamais d'une fenêtre (« Trois petites questions »)
     if re.search(_AUTRE_SUJET, t):
         return None
+    onglet = _ONGLET_NOMME.search(t)
+    if onglet and not re.search(r"\b(?:toutes?|tous)\b", t):
+        reponse = _fermer_onglet_nomme(onglet["nom"].strip())
+        if reponse:
+            return reponse
+    # Le vrai plein écran d'une vidéo n'est pas l'agrandissement d'une fenêtre (« agrandis YouTube » reste une fenêtre)
+    if re.search(r"\bplein écran\b", t):
+        if _SORTIR_PLEIN_ECRAN.search(t):
+            return _sortir_plein_ecran()
+        video = _SITE_VIDEO.search(sans_accents(t))
+        if video and re.search(_AGRANDIR, t) and not _VEUT_FENETRE.search(t.replace("plein écran", " ")):
+            return _plein_ecran_video(video.group(1))
     # 2.17 (corpus E) : « fais prendre tout l'écran à cette fenêtre » -> « agrandis la fenêtre » (même cible qu'avant)
     t = re.sub(r"^(\W*(?:jarvis\W+)?)(?:fais |faire )?(?:prendre|prend|prenne|occuper|occupe)\s+tout l'écran\s+(?:à|a)\s+"
                r"(?:cette|la) fenêtre\W*$", r"\1agrandis la fenêtre", t)
@@ -501,6 +696,10 @@ def commande(t):
         if not m:
             continue
         hwnd, nom = _cible(t, SEUIL_FERMER if action is fermer else SEUIL)
+        if hwnd is None and nom is None and action is agrandir and re.search(r"\bplein écran\b", t) \
+                and re.search(_SITE_OU_NAVIGATEUR, t):
+            # un site ou un navigateur nommé, mais aucune fenêtre de ce nom : on le dit (l'IA ne ferait pas mieux)
+            return "Je ne vois aucune fenêtre de ce nom ouverte : je n'ai rien agrandi."
         if hwnd is None:
             # nom inconnu : Claude s'en occupe ; aucune fenêtre active : on le dit
             # « ferme la fenêtre » sans fenêtre active : on le dit aussi (sinon la demande partait chez Claude)

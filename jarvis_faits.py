@@ -23,7 +23,9 @@ def commande(t):
     t = str(t or "").lower().replace("’", "'").strip()
     if _SALUTS.match(t):
         return "Bonjour ! Je parle français. Dis-moi ce que tu veux, par exemple : quelle heure est-il ?"
-    if _NOM.search(t):
+    nom = _NOM.search(t)
+    # Un complément du nom désigne un objet, pas la personne qui parle.
+    if nom and not re.match(r"\s+(?:de\b|du\b|des\b|d'|sur\b|dans\b)", t[nom.end():]):
         return "Pour changer ton prénom, dis-moi : appelle-moi, suivi de ton prénom. Par exemple : appelle-moi Paul."
     if _DESINSTALLER.search(t) and re.search(r"\b(?:comment|tu peux|peux-tu|je veux|j'aimerais|je voudrais|"
                                              r"o[uù]|explique)\b|^\W*(?:jarvis\W+)?d[ée]sinstall", t):

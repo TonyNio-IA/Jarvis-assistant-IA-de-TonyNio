@@ -241,16 +241,21 @@ def _titre_devant():
 
 
 def plein_ecran(s):
+    """« mets la vidéo / YouTube / Netflix en plein écran ». 2.17 : la touche F n'est plus envoyée d'ici vers la fenêtre de
+    devant sans contrôle ; tout passe par jarvis_fenetres.plein_ecran_video (cible sûre, déjà en plein écran, résultat
+    constaté). Sans cible sûre : aucune touche, et c'est dit."""
     if not _PLEIN_ECRAN.match(s):
         return None
-    if _LECTEURS.search(_titre_devant()):
-        _touche(0x46)                              # la touche F : plein écran sur YouTube, Netflix, Twitch, VLC...
-        return _tv("J'ai appuyé sur F : la vidéo passe en plein écran. Pour en sortir, appuie sur Échap.",
-                   "J'ai appuyé sur F : la vidéo passe en plein écran. Pour en sortir, appuyez sur Échap.")
-    return _tv("Je ne vois pas de vidéo devant. Clique sur la vidéo pour la mettre devant, puis redis-le-moi ; ou appuie "
-               "sur la touche F.",
-               "Je ne vois pas de vidéo devant. Cliquez sur la vidéo pour la mettre devant, puis redites-le-moi ; ou "
-               "appuyez sur la touche F.")
+    service = re.search(r"\b(youtube|netflix)\b", s)
+    try:
+        import jarvis_fenetres
+        return jarvis_fenetres.plein_ecran_video(service.group(1) if service else None)
+    except Exception as erreur:
+        print("Plein écran vidéo :", type(erreur).__name__, erreur)
+        return _tv("Je n'arrive pas à voir les fenêtres ouvertes : je n'ai appuyé sur aucune touche. Sur la vidéo, "
+                   "appuie sur la touche F.",
+                   "Je n'arrive pas à voir les fenêtres ouvertes : je n'ai appuyé sur aucune touche. Sur la vidéo, "
+                   "appuyez sur la touche F.")
 
 
 # ---------- Discord ----------

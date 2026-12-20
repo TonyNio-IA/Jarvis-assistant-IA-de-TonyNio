@@ -95,6 +95,17 @@ rep, err = j.demander_avec_secours("oui", "oui")
 verifier(not err and "onglet Assistants" in rep and ouvertures == ["Assistants"], "« oui » après 20 s : les assistants s'ouvrent -> " + rep[:70])
 rep, err = j.demander_avec_secours("oui", "oui")
 verifier("pas de question en attente" in rep and len(ouvertures) == 1, "un 2e « oui » ne rouvre rien")
+from unittest.mock import patch
+import jarvis_actions_ia as actions
+for vous, accord, dire, demande in [(True, "votre accord", "Dites oui", "votre demande"),
+                                   (False, "ton accord", "Dis oui", "ta demande")]:
+    with patch.object(jarvis_personnalite, "vouvoiement", return_value=vous):
+        verifier(demande in j.rattrapage_local("oui"), "réponse sans question adaptée au profil")
+        for commandes in ["FAIRE: installe Firefox", "FAIRE: installe Firefox\nFAIRE: installe VLC"]:
+            attente, executees = [], []
+            _, annonce = actions.executer(commandes, executees.append, confirmer=attente.append)
+            verifier(accord in annonce and dire in annonce and len(attente) == 1 and not executees,
+                     "accord adapté avant toute action " + str(annonce))
 zero()
 j.demander_avec_secours(Q, Q)
 c._attente = None

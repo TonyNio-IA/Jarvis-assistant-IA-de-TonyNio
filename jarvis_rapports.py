@@ -213,6 +213,10 @@ def choisir_niveau(n):
             d.setdefault("refuse_le", time.time())
         _ecrire()
     print("(Rapports : niveau choisi :", n + ".)")
+    if n != "complet":
+        tele = sys.modules.get("jarvis_tele")
+        if tele and hasattr(tele, "revoquer_diagnostic"):
+            tele.revoquer_diagnostic()
     if n == "aucun":
         _vider_journal()                 # plus rien n'attend d'être envoyé
     threading.Thread(target=_signal, daemon=True).start()
@@ -489,8 +493,9 @@ def noter(genre, **infos):
         infos["version"] = _version_en_cours()
     try:
         with _verrou:
-            with open(JOURNAL, "a", encoding="utf-8") as f:
-                f.write(json.dumps(infos, ensure_ascii=False) + "\n")
+            ligne = (json.dumps(infos, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+            with open(JOURNAL, "ab") as f:
+                f.write(ligne)
     except OSError:
         pass
 
@@ -595,7 +600,7 @@ def cause_demande(texte, erreur=False, etape=""):
     return "a_examiner"
 
 
-def reponse(texte_demande, par, duree, erreur=False, etape="", origine="pc", enfant=False):
+def reponse(texte_demande, par, duree, erreur=False, etape="", origine="pc", enfant=False, etapes=None, choix=None):
     """Une réponse donnée : par « local » (commande instantanée), « atelier » ou « claude » ;
     origine : « pc » ou « tablette ». Pour un profil enfant, jamais le texte de la demande : seulement sa catégorie."""
     cat = categorie(texte_demande)
@@ -607,6 +612,19 @@ def reponse(texte_demande, par, duree, erreur=False, etape="", origine="pc", enf
         infos["etape"] = etape
     if erreur:
         infos["erreur"] = True
+    if not enfant and _diagnostic_complet():
+        infos.update(_instantane() if erreur or duree >= 3 else _charge())
+        if _avant and origine == "pc" and etapes is not None:
+            infos.update({k: v for k, v in _avant.items() if k not in ("t", "cpu_debut") and v is not None})
+            delta = time.monotonic() - _avant["t"]
+            infos["avant_age_s"] = round(delta, 2)
+            if delta >= 0.1:
+                infos["cpu_jarvis_pct"] = min(100, round(100 * (time.process_time() - _avant["cpu_debut"]) / delta / (os.cpu_count() or 1), 2))
+            _avant.clear()
+        if isinstance(etapes, dict):
+            infos.update({k + "_ms": round(v * 1000) for k, v in etapes.items()
+                          if k in _ETAPES and type(v) in (int, float) and 0 <= v < 86400})
+        infos["choix"] = "outil_local" if par == "local" else choix or "autre"
     noter("reponse", **infos)
     if par in PAR_IA and not enfant:
         noter("demande_claude", par=par, demande=anonymiser(sans_contenu_prive(texte_demande), 200), categorie=cat,
@@ -919,11 +937,13 @@ def erreur(source, exc=None, texte=""):
         _plantages[0] += 1
     if exc is not None:
         infos["type"] = type(exc).__name__
-        infos["message"] = anonymiser(str(exc), 200)
+        infos["message"] = "Erreur de fenêtre" if source == "interface" else anonymiser(str(exc), 200)
         tb = traceback.extract_tb(exc.__traceback__)[-3:] if exc.__traceback__ else []
         infos["ou"] = [f"{os.path.basename(f.filename)}:{f.lineno}" for f in tb]
     if texte:
         infos["message"] = anonymiser(texte, 200)
+    if _diagnostic_complet():
+        infos.update(_instantane())
     noter("erreur", **infos)
 
 
@@ -964,7 +984,7 @@ def _erreurs_du_journal_precedent():
     if len(debuts) < 2:
         return
     session = lignes[debuts[-2]:debuts[-1]]
-    vu = d = 0
+    vu = 0
     deja = collections.Counter(                         # plantages déjà notés sur le moment (crochets d'erreurs)
         (e.get("type"), tuple(e.get("ou") or [])) for e in _lire_journal()
         if e.get("genre") == "erreur" and (e.get("source") == "plantage" or str(e.get("source", "")).startswith("fil ")))
@@ -989,12 +1009,20 @@ def _erreurs_du_journal_precedent():
                 vu += 1
             i = k
         else:
-            if "s'est arrêté tout seul" in session[i]:
-                d += 1
             i += 1
+    # Même sélection pour le compteur et le détail : exclure les relances volontaires
+    # et les fermetures de Windows. Le plafond de cinq ne concerne que le détail.
+    motifs = [] if _diagnostic_complet() else None
+    if motifs is not None:
+        for incident in _blocages_gardien(session):
+            noter("blocage", **incident)
+    arrets = arrets_inattendus(session, motifs)
+    for motif in motifs or ():
+        noter("sortie_gardien", **motif)
+    d = len(arrets)
     if d:
         noter("erreur", source="gardien", message=f"{d} arrêt(s) inattendu(s), Jarvis relancé")
-    for arret in arrets_inattendus(session)[:5]:
+    for arret in arrets[:5]:
         noter("erreur", source="arrêt inattendu", type=arret["code"], message=arret["explication"], ou=arret["avant"])
 
 
@@ -1016,7 +1044,15 @@ _LIGNE_PERSONNELLE = re.compile(r"^\s*(?:Entendu|Demande|JARVIS\s*:|Whisper\s*:|
                                 r"|Tablette, demande|Claude\s*:|Note|Rappel|Mail|Agenda\s*:)", re.I)
 
 
-def arrets_inattendus(lignes):
+def _blocages_gardien(session):
+    """Le gardien interrompt le processus figé. Récupération au prochain démarrage."""
+    for ligne in session:
+        m = re.match(r"^\[gardien (\d\d/\d\d \d\d:\d\d:\d\d)\] Jarvis est figé \(son affichage ne bat plus depuis (\d{1,10}) s\)", ligne)
+        if m:
+            yield dict(heure_incident=m[1], sans_battement_s=int(m[2]))
+
+
+def arrets_inattendus(lignes, motifs=None):
     """Dans les lignes d'une session du journal : chaque arrêt inattendu noté par le gardien, avec son code de sortie,
     ce qu'il veut dire, et les 8 dernières lignes techniques qui le précèdent (nettoyées ; jamais ce qui a été dit)."""
     arrets = []
@@ -1030,9 +1066,14 @@ def arrets_inattendus(lignes):
         # 12/12/2026 (Drive) : pas des plantages, donc pas relevés comme tels :
         # - 0xC000026B : Windows s'éteignait ou fermait la session (« après 0 s de marche ») ;
         # - code 1 juste après « s'arrête de lui-même » : relance voulue (micro perdu), le gardien relance Jarvis.
+        motif = "inattendu"
         if code == "3221226091":
-            continue
-        if code == "1" and any("s'arrête de lui-même" in l for l in lignes[max(0, i - 15):i]):
+            motif = "fermeture_windows"
+        elif code == "1" and any("s'arrête de lui-même" in l for l in lignes[max(0, i - 15):i]):
+            motif = "relance_volontaire"
+        if motifs is not None:
+            motifs.append(dict(motif=motif, code=code, apres_s=int(m.group(2))))
+        if motif != "inattendu":
             continue
         avant = []
         # 07/12/2026 (PC e955ca, 25 arrêts 0xC0000005 sans cause visible) : le relevé de Python liste D'ABORD le fil qui
@@ -1665,7 +1706,7 @@ def arret_principal(exc, phase):
         if tb.tb_frame.f_globals.get("__name__") in ("jarvis_claude", "__main__") and os.path.basename(tb.tb_frame.f_code.co_filename) == "jarvis_claude.py":
             ligne = tb.tb_lineno
         tb = tb.tb_next
-    noter("arret_principal", classe=genre, ligne=ligne, phase=phase if phase in _PHASES_PERTE else "autre")
+    noter("arret_principal", **_instantane(True), classe=genre, ligne=ligne, phase=phase if phase in _PHASES_PERTE else "autre")
 
 
 def _delais_moteurs(reponses):
@@ -1684,6 +1725,187 @@ def _delais_moteurs(reponses):
                       "max_s": temps[-1] if temps else None,
                       "p95_s": temps[math.ceil(.95 * len(temps)) - 1] if len(temps) >= 20 else None}
     return bilan
+
+
+# Marge pour la sérialisation et les versions antérieures du dépôt.
+_BUDGET_RAPPORT = 1984 * 1024
+_BUDGET_ANCIEN = 380 * 1024
+
+
+_ETAPES = ("avant", "commandes", "agenda", "notes", "compte", "claude", "rattrapage", "assistants", "wikipedia", "transcription")
+_SONDES = ("cpu_jarvis_pct", "cpu_pc_pct", "ram_pc_pct", "gpu_pct", "gpu_c", "capteur_max_c", "cpu_jarvis_s", "ram_jarvis_mio",
+           "fils", "avant_cpu_pct", "avant_ram_pct", "avant_age_s", "age_affichage_s", "attente_s", "blocs_perdus")
+_CODES = {
+    "interface": ("exception", "retard", "erreur"),
+    "ecoute_occupee": ("retard",),
+    "interruption": ("perte_sans_coupure",),
+    "fenetre": ("confirme", "non_constate", "inconnu"),
+    "maison": ("confirme", "non_confirme", "erreur"),
+    "association": ("tv_injoignable", "tv_code", "tv_fermee", "tv_erreur", "apple_code", "apple_erreur", "maison_erreur"),
+    "mode_leger": ("normal", "processeur", "memoire", "lenteur"),
+}
+_avant = {}
+_capteur = {}
+
+
+def _charge():
+    m = getattr(sys.modules.get("jarvis_systeme"), "mesures", {})
+    valeurs = {}
+    if m.get("pret"):
+        for cle, nom in (("cpu", "cpu_pc_pct"), ("ram", "ram_pc_pct"), ("gpu", "gpu_pct"), ("temp", "gpu_c")):
+            v = m.get(cle)
+            if type(v) in (float, int) and 0 <= v <= (150 if cle == "temp" else 100):
+                valeurs[nom] = round(v, 1)
+    if 0 <= time.monotonic() - _capteur.get("t", -1000) < 120:
+        valeurs["capteur_max_c"] = _capteur["valeur"]
+    return valeurs
+
+
+def debut_mesure():
+    _avant.clear()
+    if _diagnostic_complet():
+        mesures = _charge()
+        _avant.update(t=time.monotonic(), cpu_debut=time.process_time(), avant_cpu_pct=mesures.get("cpu_pc_pct"), avant_ram_pct=mesures.get("ram_pc_pct"))
+
+
+def _instantane(piles=False):
+    d = _charge()
+    try:
+        # Uniquement sur incident, jamais d'attente pour mesurer un pourcentage.
+        import psutil
+        p = psutil.Process()
+        d.update(ram_jarvis_mio=round(p.memory_info().rss / 1048576, 1),
+                 cpu_jarvis_s=round(sum(p.cpu_times()[:2]), 2), fils=p.num_threads())
+    except Exception:
+        pass
+    if piles:
+        try:
+            points = collections.Counter()
+            for cadre in sys._current_frames().values():
+                for _ in range(24):
+                    if cadre is None:
+                        break
+                    nom = os.path.basename(cadre.f_code.co_filename)
+                    if nom != "jarvis_rapports.py" and re.fullmatch(r"jarvis_[a-z0-9_]{1,48}\.pyw?", nom):
+                        points[f"{nom}:{cadre.f_lineno}"] += 1
+                        break
+                    cadre = cadre.f_back
+            d["taches"] = dict(points.most_common(24))
+        except Exception:
+            pass
+    return d
+
+
+def diagnostic(famille, code, **mesures):
+    try:
+        if code not in _CODES.get(famille, ()) or not _diagnostic_complet():
+            return
+        d = _charge() if code in ("confirme", "normal") else _instantane(code == "retard")
+        d.update({k: v for k, v in mesures.items() if k in _SONDES and type(v) in (int, float)})
+        noter("diagnostic", famille=famille, code=code, **d)
+    except Exception:
+        pass
+
+
+_debut_affichage = time.time()
+_alerte_affichage = False
+
+
+def verifier_affichage(maintenant):
+    global _alerte_affichage
+    if not _diagnostic_complet():
+        return
+    try:
+        import jarvis_config
+        dernier = os.path.getmtime(jarvis_config.chemin("battement.txt"))
+    except OSError:
+        return
+    age = maintenant - dernier
+    retard = dernier >= _debut_affichage and age >= 90
+    if retard and not _alerte_affichage:
+        diagnostic("interface", "retard", age_affichage_s=round(age))
+    _alerte_affichage = retard
+
+
+def _chronologie(ev):
+    """Événements structurés, sans recopier de texte libre, chemins, sons ni identifiants."""
+    lignes = []
+    def nombre(x):
+        return x if type(x) in (int, float) and 0 <= x < 10**12 else None
+    for e in ev:
+        genre = e.get("genre")
+        if genre not in ("diagnostic", "reponse", "erreur", "faux_reveil", "incompris", "refaite", "annulation",
+                         "ecoute", "blocage", "arret_principal", "sortie_gardien", "appareil_non_gere"):
+            continue
+        t = nombre(e.get("t"))
+        if t is None:
+            continue
+        ligne = {"t": int(t), "genre": genre}
+        ligne.update({k: nombre(e[k]) for k in _SONDES if k in e})
+        if genre == "diagnostic":
+            famille = e.get("famille")
+            if not isinstance(famille, str) or e.get("code") not in _CODES.get(famille, ()):
+                continue
+            ligne.update(famille=famille, code=e["code"])
+        if isinstance(e.get("taches"), dict):
+            ligne["taches"] = {k: nombre(v) for k, v in e["taches"].items()
+                               if re.fullmatch(r"jarvis_[a-z0-9_]{1,48}\.pyw?:\d{1,7}", k)}
+        if genre == "reponse":
+            ligne.update({k + "_ms": nombre(e[k + "_ms"]) for k in _ETAPES if k + "_ms" in e})
+            if e.get("choix") in ("outil_local", "assistant_demande", "apres_commandes", "autre"):
+                ligne["choix"] = e["choix"]
+        if genre == "reponse":
+            moteur = e.get("par")
+            ligne["moteur"] = moteur if moteur in ("local", "atelier", "wikipedia") + PAR_IA else "autre"
+            ligne["duree_s"] = nombre(e.get("duree_s"))
+            ligne["erreur"] = bool(e.get("erreur"))
+            ligne["origine"] = "tablette" if e.get("origine") == "tablette" else "pc"
+        elif genre == "ecoute":
+            ligne.update({k: nombre(e[k]) for k in _CLES_ECOUTE + ("niveau_max",) if k in e})
+            pertes = e.get("pertes_capture")
+            if isinstance(pertes, dict):
+                ligne.update({"pertes_" + k: nombre(pertes[k]) for k in _PHASES_PERTE if k in pertes})
+        elif genre == "blocage":
+            ligne["sans_battement_s"] = nombre(e.get("sans_battement_s"))
+            if re.fullmatch(r"\d\d/\d\d \d\d:\d\d:\d\d", str(e.get("heure_incident"))):
+                ligne["heure_incident"] = e["heure_incident"]
+        elif genre == "sortie_gardien":
+            if e.get("motif") in ("inattendu", "fermeture_windows", "relance_volontaire"):
+                ligne["motif"] = e["motif"]
+            if re.fullmatch(r"[0-9]{1,10}", str(e.get("code"))):
+                ligne["code"] = int(e["code"])
+            ligne["apres_s"] = nombre(e.get("apres_s"))
+        elif genre == "erreur":
+            source = e.get("source")
+            ligne["source"] = source if source in ("claude", "gardien", "outil de Claude", "plantage",
+                                                   "arrêt inattendu", "plantage (session précédente)") else "autre"
+        elif genre == "refaite":
+            ligne["apres_s"] = nombre(e.get("apres_s"))
+        elif genre == "arret_principal":
+            ligne["ligne"] = nombre(e.get("ligne"))
+            ligne["phase"] = e["phase"] if e.get("phase") in _PHASES_PERTE else "autre"
+        lignes.append({k: v for k, v in ligne.items() if v is not None})
+    return lignes
+
+
+def _ajuster_rapport(rapport, budget):
+    """Conserver les bilans et les conversations en priorité, puis le contexte récent."""
+    def taille(x):
+        return len(json.dumps(x, ensure_ascii=False).encode("utf-8"))
+    exces = taille(rapport) - budget
+    if exces <= 0:
+        return
+    for cle in ("chronologie", "journal_fin", "conversations"):
+        lignes = rapport.get(cle)
+        if not lignes:
+            continue
+        n = 0
+        while n < len(lignes) and exces > 0:
+            exces -= taille(lignes[n]) + (2 if n + 1 < len(lignes) else 0)
+            n += 1
+        del lignes[:n]
+        if exces <= 0:
+            break
 
 
 def construire_rapport():
@@ -1739,6 +1961,15 @@ def construire_rapport():
     if niveau() == "complet":
         rapport["temps"]["moteurs"] = _delais_moteurs(reponses)
         if _diagnostic_complet():
+            sorties = [e for e in par_genre["sortie_gardien"]
+                       if e.get("motif") in ("inattendu", "fermeture_windows", "relance_volontaire")
+                       and re.fullmatch(r"[0-9]{1,10}", str(e.get("code")))
+                       and type(e.get("apres_s")) is int and type(e.get("t")) is int]
+            if sorties:
+                rapport["sorties_gardien"] = {
+                    "motifs": dict(collections.Counter(e["motif"] for e in sorties)),
+                    "derniers": [{k: e[k] for k in ("t", "motif", "code", "apres_s")} for e in sorties[-20:]]}
+            rapport["blocages_gardien"] = len(par_genre["blocage"])
             incidents = par_genre["arret_principal"]
             rapport["arrets_principaux"] = {"nombre": len(incidents), "derniers": [
                 {k: e.get(k) for k in ("t", "classe", "ligne", "phase")} for e in incidents[-8:]]}
@@ -1763,12 +1994,13 @@ def construire_rapport():
             conv = [e for e in conv if e.get("restreinte")]
         rapport["conversations"] = marquer_suites(
             [{k: e.get(k) for k in ("t", "demande", "reponse", "par", "autre", "module", "duree_s", "mode", "echec")
-              if e.get(k) is not None} for e in conv[-400:]])
-        # Le dépôt refuse tout envoi de plus de 400 Ko : on garde une marge et on retire d'abord les plus anciennes conversations.
+              if e.get(k) is not None} for e in (conv if _diagnostic_complet() else conv[-400:])])
         if niveau() == "complet":
             rapport["conversations_disponibles"] = len(conv)
-        while rapport["conversations"] and len(json.dumps(rapport, ensure_ascii=False).encode("utf-8")) > 300 * 1024:
-            del rapport["conversations"][:max(1, len(rapport["conversations"]) // 5)]
+            if _diagnostic_complet():
+                rapport["chronologie"] = _chronologie(ev)
+                rapport["evenements_disponibles"] = len(rapport["chronologie"])
+        _ajuster_rapport(rapport, _BUDGET_RAPPORT if niveau() == "complet" else 300 * 1024)
     return rapport, len(ev)
 
 
@@ -1810,6 +2042,15 @@ def _envoyer(donnees):
                     except Exception as erreur:
                         print("(Tchat après le signal :", type(erreur).__name__, ")")
                 return True
+            if (reponse_.get("raison") == "trop gros" and donnees.get("genre") == "rapport"
+                    and len(corps) > _BUDGET_ANCIEN and not donnees.get("format_reduit")):
+                # Refus explicite avant stockage uniquement. Ne jamais doubler un envoi incertain.
+                import copy
+                reduit = copy.deepcopy(donnees)
+                reduit["format_reduit"] = True
+                _ajuster_rapport(reduit, _BUDGET_ANCIEN)
+                if len(json.dumps(reduit, ensure_ascii=False).encode("utf-8")) <= _BUDGET_ANCIEN:
+                    return _envoyer(reduit)
             print("(Rapports : envoi refusé :", reponse_.get("raison"), ")")
             _dernier_envoi["refus"] = True
             return False

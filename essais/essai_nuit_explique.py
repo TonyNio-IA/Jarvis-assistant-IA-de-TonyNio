@@ -45,6 +45,11 @@ for ph in ["parle plus vite", "parle plus lentement", "remets le son", "baisse l
     r = ci(ph)
     verif("nuit, non détourné: " + ph, not (isinstance(r, str) and MARQUE in r), r)
 
+for demande in ("tu peux parler sans accent ?", "tu peux parler anglais ?", "tu peux parler de musique ?"):
+    verif(demande, jr.commande_mode_nuit(demande) is None and jarvis_voix.mode_nuit())
+verif("configuration de Jarvis", jc._propre("ouvre tes configurations") == jc._propre("ouvre tes réglages"))
+verif("configuration Windows", "tes paramètres" not in jc._propre("ouvre la configuration système"))
+
 # 4) désactiver fonctionne toujours, puis plus d'explication
 r = ci("désactive le mode nuit")
 verif("désactive le mode nuit", isinstance(r, str) and "je parle de nouveau" in r, r)

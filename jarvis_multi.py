@@ -120,6 +120,58 @@ _HDMI = re.compile(r"^(?:passe|mets|bascule|change)\b.*\bhdmi\s*\d\b")
 _RECHERCHE_SITE = re.compile(r"^(?:ouvre|lance|ouvrir)\s+(?:youtube|google|spotify|deezer|netflix|wikipedia|amazon)\b.*"
                              r"(?:\bet\b|\bpuis\b|,)\s*(?:cherche|recherche|trouve|mets|joue|lance|fais une recherche)\b"
                              r"(?!\s+(?:le |la |l'|un |une )?(?:volume|son|luminosité|minuteur|alarme|réveil|rappel)\b)")
+# Retours 2.16 : « va sur YouTube et recherche X », « ouvre Chrome et puis recherche X » : une seule demande (chercher X à
+# cet endroit). Découpée en deux, la seconde moitié (« recherche X », sans lieu) n'était faite par personne.
+_SITES_RECHERCHE = {"youtube": "youtube", "you tube": "youtube", "google": "google", "netflix": "netflix", "deezer": "deezer",
+                    "spotify": "spotify", "wikipedia": "wikipedia", "wikipédia": "wikipedia", "amazon": "amazon",
+                    "facebook": "facebook", "chrome": "google", "google chrome": "google", "firefox": "google", "edge": "google",
+                    "internet": "google", "le navigateur": "google", "mon navigateur": "google"}
+_ALLER_PUIS_CHERCHER = re.compile(
+    r"^(?:(?:est-ce que\s+)?(?:tu peux|peux-tu|pourrais-tu|tu pourrais)\s+)?"
+    r"(?:(?:va|vas|aller|rends-toi|retourne)(?:-y)?\s+(?:sur|dans|à|a)|ouvre|ouvrir|lance|lancer|démarre|demarre)(?:-moi| moi)?\s+"
+    r"(?P<site>" + "|".join(sorted(map(re.escape, _SITES_RECHERCHE), key=len, reverse=True)) + r")\s*"
+    r"(?:,\s*(?:(?:et puis|et ensuite|puis|ensuite|et)\s+)?|(?:et puis|et ensuite|puis|ensuite|et)\s+)(?:tu\s+)?"
+    r"(?:cherche[rsz]?|recherche[rsz]?|trouve[rsz]?|fais(?:-moi)? une recherche (?:sur|de|pour))(?:-moi| moi)?\s+"
+    r"(?!(?:le |la |l'|un |une )?(?:volume|son|luminosité|minuteur|alarme|réveil|rappel)\b)(?P<quoi>.{2,80})$")
+# « ouvre ma liste de courses et ajoute du sucre » : une seule demande, l'ajout à cette liste
+_LISTE_PUIS_AJOUT = re.compile(
+    r"^(?:ouvre|ouvrir|prends|affiche|va (?:sur|dans))\s+(?P<liste>(?:ma|la|notre) liste (?:de |des |d')[\w'-]+)\s*"
+    r"(?:,|\bet puis\b|\bpuis\b|\bet\b)\s*(?:tu\s+)?(?:y\s+)?(?:ajoute[sz]?|rajoute[sz]?|mets|note[sz]?)(?:-y|-moi)?\s+(?P<quoi>.{2,60})$")
+
+
+_NAVIGATEURS_NOMMES = {"chrome": "chrome", "google chrome": "chrome", "firefox": "firefox", "edge": "msedge"}
+
+
+def _navigateur_par_defaut():
+    """Programme du navigateur choisi dans Windows (« chrome », « msedge »…), ou "" si on ne peut pas le savoir."""
+    try:
+        import jarvis_web
+        return str((jarvis_web.navigateur_par_defaut() or {}).get("programme") or "").lower()
+    except Exception:
+        return ""
+
+
+def _demande_unique(t):
+    """La phrase composée ramenée à UNE demande que les modules habituels savent faire, ou None."""
+    if _CORRECTION.search(t):
+        return None                                  # « ..., non, laisse tomber » : rectification, chemin habituel
+    m = _ALLER_PUIS_CHERCHER.match(t)
+    if m:
+        quoi = m["quoi"].strip(" .!?,;")
+        if re.search(r"(?:,|\b(?:et|puis|ensuite))\s*(?:" + _V_ACTION + r")\b", quoi):
+            return None                              # une troisième action suit : découpage habituel
+        voulu = _NAVIGATEURS_NOMMES.get(m["site"])
+        if voulu and voulu != _navigateur_par_defaut():
+            # la recherche s'ouvre dans le navigateur de Windows : avec un AUTRE navigateur demandé, on ne prétend pas
+            # l'avoir faite dedans ; découpage habituel (il est ouvert, la recherche reste à redemander)
+            return None
+        return "recherche " + quoi + " sur " + _SITES_RECHERCHE[m["site"]]
+    m = _LISTE_PUIS_AJOUT.match(t)
+    if m:
+        return "ajoute " + m["quoi"].strip(" .!?,;") + " à " + m["liste"]
+    return None
+
+
 _DECLENCHEURS = re.compile(r"^(?:quand |d[eè]s que |lorsque )|[,;]|\bet\b|\bpuis\b|\bensuite\b|\bmais\b|\bnon\b|pardon|plutôt|finalement|enfin|\bsi\b|\bsinon\b|"
                            r"\battends\b|\b[àa] la place\b|laisse tomber|\bne\b|\bn'")
 
@@ -304,6 +356,9 @@ def _analyser(brut, propre):
     # Les citations et le contenu libre (dictée, message...) ont déjà été écartés.
     if _DEBUT_VERBE.match(t) and _RETRAIT.search(t):
         return {"type": "reponse", "texte": "D'accord, j'annule : je ne fais rien."}
+    unique = _demande_unique(t)
+    if unique and not _condition_reelle(t, "?" in (brut or "")):
+        return {"type": "plan", "etapes": [{"t": unique, "libre": False, "depend": None}], "ignorees": [], "corrige": False}
     if _RECHERCHE_SITE.match(t):
         return None                                  # « ouvre YouTube et mets de la musique » : une demande (1.80)
     if _condition_reelle(t, "?" in (brut or "")):
@@ -383,7 +438,16 @@ def _analyser(brut, propre):
     if len(etapes) > 6:
         return {"type": "reponse", "texte": "Cela fait beaucoup d'actions d'un coup : demandez-moi les six premières, puis "
                                                "les autres, et je ne fais rien en attendant."}
-    return {"type": "plan", "etapes": etapes, "ignorees": ignorees, "corrige": corrige}
+    plan = {"type": "plan", "etapes": etapes, "ignorees": ignorees, "corrige": corrige}
+    # Conserver la cible pour les exécutants capables de lancer une URL dans un navigateur nommé.
+    demande = _ALLER_PUIS_CHERCHER.fullmatch(t)
+    if demande and len(etapes) == 2 and not (corrige or ignorees or _CORRECTION.search(t)):
+        navigateur = _NAVIGATEURS_NOMMES.get(demande["site"])
+        # Une recherche est classée « libre » pour protéger le texte cherché.
+        if navigateur and not etapes[0]["libre"] and not any(e["depend"] for e in etapes) \
+                and etapes[1]["t"].endswith(demande["quoi"]):
+            plan["recherche_ciblee"] = (navigateur, demande["quoi"].strip(" .!?,;"))
+    return plan
 
 
 # ------------------------------------------------------------------------------------------------------ exécution

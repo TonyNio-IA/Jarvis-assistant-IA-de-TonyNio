@@ -8,7 +8,17 @@ sys.stdout.reconfigure(encoding="utf-8")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
     import bac_a_sable as b
-    import jarvis_claude as J
+    # Le spectre prélève la vraie charge toutes les 100 ms. Il ne doit pas
+    # écraser le relevé simulé entre la transcription et sa vérification.
+    import threading
+    from unittest.mock import patch
+    depart = threading.Thread.start
+    def lancer_sauf_spectre(fil):
+        cible = getattr(fil, "_target", None)
+        if (getattr(cible, "__module__", ""), getattr(cible, "__name__", "")) != ("jarvis_claude", "_calculer_spectre"):
+            return depart(fil)
+    with patch.object(threading.Thread, "start", lancer_sauf_spectre):
+        import jarvis_claude as J
     import numpy as np
 ok = []
 def verifier(cond, nom, detail=""):

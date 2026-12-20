@@ -1098,7 +1098,7 @@ _A_FAIRE = re.compile(r"^(?:de |d')(?:ne (?:pas|plus|jamais) )?(?:(?:me|te|se|no
                       r"[a-zàâçéèêëîïôûùü-]{2,}(?:er|ir|re)\b", re.I)
 
 
-def appliquer_balises(reponse):
+def appliquer_balises(reponse, *, bilan=None):
     """Claude peut finir sa réponse par « RETENIR: ... » ou « OUBLIER: ... » :
     la mémoire est mise à jour et ces lignes sont retirées de ce que Jarvis dit."""
     if _invite():
@@ -1129,10 +1129,14 @@ def appliquer_balises(reponse):
                 continue
             if retenir(texte, source="jarvis"):
                 deja += 1
+                if bilan is not None:
+                    bilan["retenu"] = True
                 print("Mémoire : retenu : une information.")      # 2.17 : le souvenir lui-même ne va plus dans le journal
                 avertissements.append(_avertir_contradiction(texte))
         else:
             retire = oublier(texte)
+            if retire and bilan is not None:
+                bilan["oublie"] = True
             print("Mémoire : oublié :", "une information." if retire else "(rien ne correspondait)")
     with _verrou:
         _non_transmis.clear()          # Claude vient de les écrire lui-même : il les connaît

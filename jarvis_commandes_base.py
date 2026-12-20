@@ -1091,6 +1091,30 @@ def _reacteur_entendu(t):
     return _ORANGE_ENTENDU.sub("orange", t)
 
 
+# 2.17 (objectif 11, audit plateformes) : « nette flix », « netflics », « dee zer »... mal découpés ou mal entendus ne
+# correspondaient ni à la recherche Netflix ni à celle de Deezer : la demande tombait sur YouTube. Les noms sont rétablis
+# AVANT tout aiguillage (les services vidéo et audio, les sites, les applications). Variantes sans équivalent en français
+# courant, ou seulement après « ouvre / lance / sur / dans / avec / via » (jamais « diseur » ni « net » seuls).
+_NETFLIX_ENTENDU = re.compile(r"\b(?:net(?:te)?[ -]fli(?:x|ks|cs|cx)e?|nett?e?fli(?:x|ks|cs|cx|que)e?|n[ée]tfli(?:x|ks|cs)e?|nat[ -]?flix)\b")
+_DEEZER_ENTENDU = re.compile(
+    r"(?<![\w-])(?:de+[ -]?ze(?:r|ur|re)|di+[ -]?ze(?:r|ur|re)|dizzer|deezeur|dizeur|dizer)(?![\w-])")
+_DEEZER_APRES_VERBE = re.compile(
+    r"\b((?:ouvre|ouvrir|lance|lancer|d[ée]marre|sur|dans|avec|via|vers|application|appli|site|de)\s+(?:l'application |l'appli |le site (?:de )?)?)"
+    r"(?:d[' ]?h?i+ze(?:ur|r|re)|di[ -]?z[eè]re?|dee?[ -]?z[eè]r?)(?![\w-])")
+
+
+def _plateformes_entendues(t):
+    """« ouvre nette flix » -> « ouvre netflix » ; « mets Stromae sur dee zer » -> « ... sur deezer »."""
+    if not t or not re.match(
+            r"^(?:jarvis[ ,]+)?(?:(?:tu peux|peux-tu|pourrais-tu|vous pouvez|pouvez-vous) )?"
+            r"(?:ouvre|ouvrir|lance[rz]?|d[ée]marre[rz]?|mets?|mettre|joue[rz]?|passe[rz]?|"
+            r"regarde[rz]?|cherche[rz]?|recherche[rz]?|va|sur|dans|avec)\b", t):
+        return t
+    t = _NETFLIX_ENTENDU.sub("netflix", t)
+    t = _DEEZER_ENTENDU.sub("deezer", t)
+    return _DEEZER_APRES_VERBE.sub(r"\1deezer", t)
+
+
 _PROPRES = {}      # Jarvis 2 : _propre est demandé ~6 fois par phrase avec le même texte : calculé une fois
 
 
@@ -1116,6 +1140,7 @@ def _propre_calcul(brut):
     # écran », « mais un rappel à 14 h ») : on le rétablit, sauf devant « oui », « non »...
     t = _motif_fixe(r"^(\W*(?:jarvis\W+)?)(?:mais|m'est)\s+(?!oui\b|non\b|si\b|pourquoi\b|comment\b|qu|je\b|tu\b|il\b|c')").sub(              r"\1mets ", t)
     t = jarvis_corrections.corriger(t)            # erreurs habituelles de la reconnaissance vocale
+    t = _plateformes_entendues(t)                  # « nette flix », « dee zer » -> « netflix », « deezer » (audit plateformes 2.17)
     t = jarvis_comprendre.normaliser(t)            # « un plus un ça fait quoi », « ouvre une YouTube », « éteint toi »...
     try:
         t = __import__("jarvis_demandes175").normaliser(t)   # 1.75 : « combien fond », « qui s'appelle », « mourir »...
@@ -1478,11 +1503,29 @@ _MICRO_CHOISIR = re.compile(
     r"|\btu (?:ne )?m'entends (?:pas|plus|mal)\b|\btu n'entends (?:rien|pas)\b")
 
 
+_ENTREE_AUDIO = re.compile(r"\bmicro(?:phone)?s?\b(?![- ]?ondes?)")
+_PANNE_ENTREE = re.compile(
+    r"\b(?:aucun|pas de|plus de) micro(?:phone)?s?\b"
+    r"|\b(?:probl[èe]me|panne|souci)\b.{0,30}\bmicro(?:phone)?s?\b"
+    r"|\bmicro(?:phone)?s?\b.{0,50}\b(?:ne (?:semble |para[iî]t )?(?:toujours |encore )?(?:pas |plus )?(?:fonctionner|marcher|capter)|"
+    r"(?:marche|fonctionne|capte) (?:pas|plus|mal)|trop (?:bas|faible)|inaudible|introuvable)\b"
+    r"|\b(?:ne |n')?(?:s'affiche|apparait|apparaît) (?:pas|plus)\b.{0,32}\bmicros?\b")
+_NIVEAU_ENTREE = re.compile(r"\b(?:volume|son|niveau|gain) (?:du|de mon|de ton|de ce) micro(?:phone)?\b")
+
+
 def commande_choix_micro(t):
     """« change de micro », « quel micro tu utilises », « mon micro ne marche pas », « ouvre les réglages du micro »...
     Jarvis prend toujours le micro par défaut de Windows : il le nomme et ouvre les paramètres du son de Windows (sauf
     pour une simple question). Il suit tout de suite le nouveau micro choisi."""
-    if not _MICRO_CHOISIR.search(t):
+    entree = _ENTREE_AUDIO.search(t)
+    panne = entree and _PANNE_ENTREE.search(t)
+    niveau = entree and _NIVEAU_ENTREE.search(t)
+    mobile = (entree and _motif_fixe(r"\b(?:mobile|t[ée]l[ée]phone|smartphone)\b").search(t)
+              and _motif_fixe(r"\b(?:comme|en|pour) (?:un |le )?micro(?:phone)?\b").search(t))
+    if mobile:
+        return ("Pour utiliser le téléphone comme micro, il faut d'abord le connecter au PC avec une application compatible. "
+                "Une fois son entrée visible dans les paramètres Son de Windows, la sélectionner et vérifier le niveau en parlant.")
+    if not (panne or niveau or _MICRO_CHOISIR.search(t)):
         return None
     vous = bool(jarvis_personnalite.vouvoiement())
     try:
@@ -1493,6 +1536,28 @@ def commande_choix_micro(t):
         nom = ""
     actuel = (f"J'utilise le micro par défaut de Windows : « {nom} »." if nom
               else "J'utilise le micro par défaut de Windows.")
+    import sys
+    hote = sys.modules.get("__main__")
+    if not hasattr(hote, "_nom_micro_utilise"):
+        hote = sys.modules.get("jarvis_claude")
+    try:
+        actif = hote._nom_micro_utilise() if hote else ""
+    except Exception:
+        actif = ""
+    if actif and (not nom or not nom.startswith(actif)):
+        actuel = f"Le micro sélectionné dans Jarvis est « {actif} »."
+    if panne or niveau:
+        import jarvis_local
+        if not actif:
+            actuel = f"Entrée Windows par défaut : « {nom} »." if nom else ""
+        if niveau:
+            return (actuel + " Le volume du micro se règle dans Paramètres, Système, Son, Entrée. "
+                    "Vérifier le niveau en parlant normalement. Je n'ai modifié aucun volume.").strip()
+        diagnostic = jarvis_local._diagnostic_capture()
+        if "sous Entrée" not in diagnostic:
+            diagnostic += (" Dans Paramètres, Système, Son, Entrée, vérifier le micro choisi et si la jauge bouge en parlant. "
+                           "Si l'appareil est absent, vérifier sa connexion à Windows.")
+        return (actuel + " " + diagnostic).strip()
     if _motif_fixe(r"\bquel micro|\bc'est quoi (?:ton|le|mon) micro|\bcomment s'appelle").search(t) and not re.search(
             r"\b(?:change|choisi|prend|utilise[rz]|mets|passe|ouvre)", t):
         return actuel + (" Pour en changer, dites : change de micro." if vous else " Pour en changer, dis : change de micro.")

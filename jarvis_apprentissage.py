@@ -162,19 +162,37 @@ def _envoi_compatible(a, b):
             and a[:x.start()].endswith("m'") == b[:y.start()].endswith("m'"))
 
 
+_OBJETS_PRECIS = (
+    frozenset("netflix youtube spotify deezer".split()),
+    frozenset("edge chrome firefox opera brave".split()),
+    frozenset("salon cuisine chambre terrasse bureau garage jardin couloir".split()),
+)
+_QUANTITES = re.compile(r"\b(?:\d+|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|vingt|trente|quarante|cinquante|soixante|cent)\b")
+
+
+def _compatible(a, b):
+    """Les précisions contradictoires invalident aussi une association déjà enregistrée."""
+    if not _envoi_compatible(a, b) or _OUI.match(a) or _OUI.match(b):
+        return False
+    gauche, droite = set(a.split()), set(b.split())
+    if _QUANTITES.findall(a) != _QUANTITES.findall(b):
+        return False
+    for groupe in _OBJETS_PRECIS:
+        if gauche & groupe and droite & groupe and gauche & groupe != droite & groupe:
+            return False
+    for plus, moins in _SENS:
+        hauts, bas = set(plus.split()), set(moins.split())
+        if (gauche & hauts and droite & bas) or (gauche & bas and droite & hauts):
+            return False
+    return True
+
+
 def ressemble(a, b):
     """Deux phrases qui parlent visiblement de la même chose (un mot important en commun, ou très proches)."""
     gauche, droite = set(a.split()), set(b.split())
-    # Ne pas apprendre qu'une demande portant sur une autre quantité est équivalente.
-    if re.findall(r"[0-9]+", a) != re.findall(r"[0-9]+", b):
+    if not _compatible(a, b):
         return False
     if bool(gauche & {"code", "passe", "identifiant", "cle"}) != bool(droite & {"code", "passe", "identifiant", "cle"}):
-        return False
-    for up, down in _SENS:
-        hauts, bas = set(up.split()), set(down.split())
-        if (gauche & hauts and droite & bas) or (gauche & bas and droite & hauts):
-            return False
-    if gauche & _PIECES and droite & _PIECES and gauche & _PIECES != droite & _PIECES:
         return False
     objets_a, objets_b = _objets(a), _objets(b)
     if (objets_a & objets_b) - {m[:5] for m in _PIECES}:
@@ -186,7 +204,7 @@ def ressemble(a, b):
 
 
 def _apprenable(a, b):
-    return (a and b and a != b and _envoi_compatible(a, b) and not _RIEN.match(a) and not _RIEN.match(b) and 2 <= len(a.split()) <= 12
+    return (a and b and a != b and _compatible(a, b) and not _RIEN.match(a) and not _RIEN.match(b) and 2 <= len(a.split()) <= 12
             and len(a) >= 4 and not _NEGATION.match(a))
 
 
@@ -201,7 +219,7 @@ def reecrire(textes):
     n = normaliser(next((x for x in textes if x), ""))
     with _verrou:
         voulu = _lire()["appris"].get(n)
-    if not voulu or not _envoi_compatible(n, voulu):
+    if not voulu or not _compatible(n, voulu):
         return textes
     _applique.update(phrase=n, quand=time.time(), profil=_profil())
     print(f"(Appris : « {n} » -> « {voulu} »)")

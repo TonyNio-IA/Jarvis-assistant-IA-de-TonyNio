@@ -15,6 +15,7 @@ Principes (ce module ne fait RIEN lui-même) :
 - tout se passe en local, sans lecture de fichier ni assistant.
 """
 import re
+import time
 import unicodedata
 
 DUREE_REPETITION = 120          # secondes : « encore deux », « fais pareil », « éteins-la », « ferme-le »
@@ -55,6 +56,9 @@ oublier_reponse = None  # Renseigné par le moteur vocal, également quand il es
 def invalider_choix():
     """Un changement de personne ou de mode invalide les confirmations en mémoire."""
     import sys
+    tele = sys.modules.get("jarvis_tele")
+    if tele and hasattr(tele, "revoquer_diagnostic"):
+        tele.revoquer_diagnostic()
     permissions = sys.modules.get("jarvis_permissions")
     if permissions and hasattr(permissions, "changer_session"):
         permissions.changer_session()
@@ -243,6 +247,15 @@ _METEO_VILLE = re.compile(r"^(?:et\s+)?(?:pour|a|au|aux|en|sur)\s+(?:la\s+|le\s+
 _PAS_UNE_VILLE = {"demain", "aujourd'hui", "apres demain", "hier", "ce soir", "ce matin", "tout a l'heure", "plus tard",
                   "bientot", "plus", "la semaine", "tout de suite", "midi", "minuit", "present", "cette heure",
                   "l'heure", "ce week end", "la maison", "la tele", "la musique", "fond", "fond de la musique"}
+# 2.17 (retours 2.16) : la suite de la météo garde la ville ET le jour, même quand on se reprend
+_METEO_JOUR = r"(apres[- ]demain|demain|aujourd'hui)"
+_METEO_JOUR_SEUL = re.compile(r"^(?:et\s+)?(?:pour\s+)?" + _METEO_JOUR + r"(?:\s+(?:plutot|alors))?$")
+_METEO_JOUR_DEBUT = re.compile(r"^((?:et\s+)?)(?:pour\s+)?" + _METEO_JOUR + r"\s+(?=(?:pour|a|au|aux|en|sur)\s)")
+_METEO_JOUR_FIN = re.compile(r"\s+(?:pour\s+)?" + _METEO_JOUR + r"$")
+_METEO_REPRISE = re.compile(r"^(?:je (?:voulais|veux) dire|je (?:parlais|parle) de)\s+"
+                            r"(?:pour\s+|a\s+|au\s+|aux\s+|sur\s+)?([a-z][a-z' \-]{1,28})$")
+_METEO_CHEZ_SOI = re.compile(r"^(?:et\s+)?(?:pour\s+|a\s+|de\s+)?(?:ici|chez (?:moi|nous)|la maison|(?:ma|notre) ville|"
+                             r"(?:mon|notre) domicile)$")
 _L_AUTRE = re.compile(r"^(?:non\s+)?(?:pas (?:celui|celle)(?:\s*-?\s*la|\s+la)\s+)?(?:c'est\s+)?l'autre(?:\s+(?:alors|plutot))?$|"
                       r"^l'autre(?:\s+alors)?$")
 
@@ -292,6 +305,71 @@ def reecrire(phrase, dernier, age, profil_dernier, profil_actuel, meteo_recente=
     return suite
 
 
+def _sujet_meteo():
+    """Le dernier sujet « météo » retenu en mémoire vive (ville, jour, profil), ou {}."""
+    try:
+        import jarvis_comprendre
+        sujet = jarvis_comprendre._sujet
+        if sujet.get("nom") == "meteo" and sujet.get("profil", "") == jarvis_comprendre._profil_en_cours():
+            return sujet
+    except Exception:
+        pass
+    return {}
+
+
+def _meteo_apres(age):
+    """La météo a été demandée par le profil en cours APRÈS la dernière commande locale (faite par un autre profil) :
+    le suivi appartient bien à la personne qui parle. Sans cela, changer de profil coupait « et à Lyon ? »."""
+    sujet = _sujet_meteo()
+    return bool(sujet and age is not None and 0 <= time.time() - sujet.get("quand", 0.0) <= age)
+
+
+def _suite_meteo(p, jour_meteo):
+    """« et à Lyon ? », « non, demain », « et à Lyon demain », « je voulais dire Lyon », « pas Paris, Lyon » après la
+    météo : la demande complète, ou None. Le jour et la ville déjà dits sont gardés ; ce qui est redit les remplace."""
+    sujet = _sujet_meteo()
+    connue = _n(sujet.get("ville") or "")
+    lieu = re.sub(r"^(?:(?:je |euh )?non[ ,]+(?:plutot[ ,]+)?|plutot[ ,]+)", "", p)
+    repris = lieu != p
+
+    def phrase(jour, ville):
+        jour = "" if jour == "aujourd'hui" else jour.replace("apres demain", "après-demain").replace("apres", "après")
+        return " ".join(x for x in ("quel temps fait-il", jour, ("à " + ville) if ville else "") if x)
+
+    # le jour seul, en se reprenant (« non, demain ») : la ville d'avant est gardée (« et demain ? » : jarvis_comprendre.suivi)
+    m = _METEO_JOUR_SEUL.match(lieu)
+    if m:
+        return phrase(m.group(1), sujet.get("ville") or "") if repris and sujet else None
+    if _METEO_CHEZ_SOI.match(lieu):
+        return phrase(jour_meteo, "") if sujet else None
+    # le jour dit avec la ville, devant ou derrière
+    jour = jour_meteo
+    m = _METEO_JOUR_DEBUT.match(lieu)
+    if m:
+        jour, lieu = m.group(2), m.group(1) + lieu[m.end():]
+    else:
+        m = _METEO_JOUR_FIN.search(lieu)
+        if m:
+            jour, lieu = m.group(1), lieu[:m.start()]
+    ville = ""
+    m = _METEO_VILLE.match(lieu)
+    if m:
+        ville = m.group(1).strip()
+    elif connue:
+        # « pas Paris, Lyon » : la ville refusée est celle de la météo qu'on vient de donner
+        m = re.match(r"^pas (?:a |pour |sur )?" + re.escape(connue) + r"[ ,]+(?:mais )?(?:plutot )?(?:a |pour |sur )?([a-z][a-z' \-]{1,28})$", lieu)
+        if m:
+            ville = m.group(1).strip()
+    if not ville and sujet:
+        m = _METEO_REPRISE.match(lieu)
+        if m:
+            ville = m.group(1).strip()
+    if not ville or ville in _PAS_UNE_VILLE or len(ville.split()) > 3 \
+            or re.search(r"\b(?:demain|hier|aujourd'hui|heure|soir|matin|semaine|ca|cela|rien|tout|toi|moi|vrai|faux|bon|bien|oui|non|merci|ok|accord|pareil|chose|autre)\b", ville):
+        return None
+    return phrase(jour, ville)
+
+
 def _reecrire(phrase, dernier, age, profil_dernier, profil_actuel, meteo_recente=False, jour_meteo=""):
     """Réécrit une suite (« encore deux », « éteins-la »...) en demande complète.
 
@@ -310,15 +388,10 @@ def _reecrire(phrase, dernier, age, profil_dernier, profil_actuel, meteo_recente
     if _cible_ouverture(p) == "" or _OBJET_IMPRECIS.fullmatch(p):
         return ("reponse", "Quel fichier, site ou programme faut-il ouvrir ?")
     # --- « et à Marseille ? » après la météo
-    if meteo_recente and (profil_dernier == profil_actuel or not dernier):
-        lieu = re.sub(r"^(?:(?:je |euh )?non[ ,]+(?:plutot[ ,]+)?|plutot[ ,]+)", "", p)
-        m = _METEO_VILLE.match(lieu)
-        if m:
-            ville = m.group(1).strip()
-            if ville not in _PAS_UNE_VILLE and not re.search(r"\b(?:demain|hier|aujourd'hui|heure|soir|matin|semaine)\b", ville) \
-                    and len(ville.split()) <= 3:
-                # 2.17 : le jour de la météo précédente est gardé (« demain à Paris » puis « et à Lyon ? » : demain à Lyon)
-                return ("commande", ("quel temps fait-il " + (jour_meteo + " " if jour_meteo else "") + "à " + ville))
+    if meteo_recente and (profil_dernier == profil_actuel or not dernier or _meteo_apres(age)):
+        demande = _suite_meteo(p, jour_meteo)
+        if demande:
+            return ("commande", demande)
     # --- « c'est trop fort », « ça fait trop de bruit », « on n'entend pas assez » : une plainte vaut une demande
     #     (la télé si on vient de lui parler de la télé, sinon le son de l'ordinateur) ; jamais sur une simple remarque
     haut, bas = _PLAINTE_PC_HAUT.match(p), _PLAINTE_PC_BAS.match(p)

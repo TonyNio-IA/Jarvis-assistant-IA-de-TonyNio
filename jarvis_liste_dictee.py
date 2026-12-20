@@ -32,7 +32,8 @@ _RELIS = re.compile(r"^\W*(?:jarvis\W+)?(?:re)?(?:lis|lit|lire|li|dis|redis)[- ]
                     r"(?:[- ]?moi)?\W*$|^\W*(?:jarvis\W+)?(?:re)?lis(?:[- ]moi)? (?:mes|ma|les) (?:courses|articles|achats|commissions)\W*$|"
                     r"^\W*(?:jarvis\W+)?qu'est-ce qu'il y a dessus\W*$|^\W*(?:jarvis\W+)?(?:on|tu) en est ou\W*$")
 _PAS_DES_COURSES = re.compile(r"\b(?:rappel|minuteur|alarme|reveil|agenda|calendrier|rendez-vous|evenement|note dans|"
-                              r"memoire|favori|playlist|musique|chanson|contact|routine|regle|profil|programme|application|"
+                              r"memoire|favori|playlist|musique|chanson|contact|routine|regle|profils?|programme|application|"
+                              r"membres? (?:du foyer|de la famille)|au foyer|a la famille|dans (?:le foyer|la famille)|"
                               r"au calendrier|a l'agenda|dans mes notes|a mes notes)\b")
 # Pendant la dictée, une phrase sans « ajoute » n'est notée que si elle ressemble à des articles (« du jambon, des œufs »).
 # Bilan du 01/12/2026 : « connecte-toi à mon imprimante 3D » finissait sur la liste. Une phrase qui commence par un verbe

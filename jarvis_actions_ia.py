@@ -388,9 +388,9 @@ def executer(reponse, executer_commande, bloque=False, confirmer=None, lecture_e
         confirmer(action)
         for sorte in sortes:
             _signaler("accord demandé avant une action de l'IA", sorte)
-        if len(a_faire) == 1:
-            resultats.append(f"Avant de faire ça, il me faut ton accord : « {a_faire[0]} ». Dis oui pour confirmer.")
-        else:
-            resultats.append("Avant de faire ça, il me faut ton accord : " + ", puis ".join(f"« {c} »" for c in a_faire)
-                             + ". Dis oui pour confirmer.")
+        import jarvis_personnalite
+        vous = jarvis_personnalite.vouvoiement()
+        accord, dire = ("votre", "Dites") if vous else ("ton", "Dis")
+        detail = ", puis ".join(f"« {c} »" for c in a_faire)
+        resultats.append(f"Avant de faire ça, il me faut {accord} accord : {detail}. {dire} oui pour confirmer.")
     return texte, " ".join(resultats)

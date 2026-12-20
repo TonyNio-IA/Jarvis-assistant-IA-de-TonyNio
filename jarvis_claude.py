@@ -390,10 +390,13 @@ def etat_mode_leger():
 def _ecrire_mode_leger(**changements):
     """Met à jour mode_leger.json sans perdre le reste (le choix fait dans les réglages, en particulier)."""
     d = etat_mode_leger()
+    precedent = bool(d.get("actif"))
     d.update(changements)
     try:
         with open(MODE_LEGER_FICHIER, "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False)
+        if precedent != bool(d.get("actif")) and d.get("choix", "auto") == "auto":
+            rapport("diagnostic", "mode_leger", changements.get("raison", "lenteur") if d["actif"] else "normal")
     except OSError:
         pass
 
@@ -1728,9 +1731,14 @@ def _transcrire(octets, texte_vosk, bip_au_debut=False, mots_vosk=None):
         if bip_au_debut:
             audio = _retirer_bip(audio)
         crete = float(np.max(np.abs(audio))) if len(audio) else 0.0
-        print("Niveau du micro (crête) : %.2f" % crete)
-        if 0.01 < crete < 0.5:
-            audio = audio * (0.7 / crete)       # voix trop faible : on l'amplifie
+        print("Niveau du micro (crête) : %.5f" % crete)
+        if crete > 0.04:
+            jarvis_conversation.derniere_voix_faible = None
+        if 0.001 <= crete < 0.5:
+            audio, renforce = jarvis_conversation.parole_faible(audio)
+            if renforce and crete <= 0.04:
+                print("Micro : parole faible confirmée, correction locale.")
+                jarvis_conversation.derniere_voix_faible = time.monotonic()
         texte = None
         par_parakeet = False
         lecture_douteuse = None
@@ -2507,7 +2515,9 @@ def rattrapage_local(demande):
         if (_proposition["action"] and time.time() < _proposition["fin"]
                 and not re.match(r"^\W*non\W*$", texte, re.I)):
             return _proposition["action"]()            # « oui » à « dis oui », même après les 20 secondes
-        return "Je n'ai pas de question en attente. Redis-moi ta demande en entier."
+        return ("Je n'ai pas de question en attente. Redites-moi votre demande en entier."
+                if jarvis_personnalite.vouvoiement() else
+                "Je n'ai pas de question en attente. Redis-moi ta demande en entier.")
     phrases = [p for p in re.split(r"(?<=[.?!…])\s+", texte) if p.strip()]
     if len(phrases) >= 2:                              # plusieurs phrases : la dernière est souvent la vraie demande
         try:
@@ -3241,6 +3251,8 @@ def interruption():
 
 def _envoyer_stats_interruption():
     """Passe les compteurs de l'écoute pendant la parole aux rapports (appelé quand Jarvis commence à parler)."""
+    if _stats_interruption.get("int_sautes") and not _stats_interruption.get("int_coupees"):
+        rapport("diagnostic", "interruption", "perte_sans_coupure", blocs_perdus=_stats_interruption["int_sautes"])
     for cle in list(_stats_interruption):
         valeur = _stats_interruption[cle]
         if valeur:
@@ -3357,6 +3369,7 @@ def _traiter_corps(demande, recognizer):
         print("(Écho :", type(erreur_echo).__name__, erreur_echo, ")")
     debut_traitement = time.time()
     _chrono.clear()
+    rapport("debut_mesure")
     rapport("demande", demande)                    # demandes refaites ou annulées juste après
     _secours_dernier["nom"] = None                 # 1.80 : quel assistant de secours répondra (Gemini...), pour les rapports
     whisper_ici, duree_whisper = duree_whisper, 0.0
@@ -3461,6 +3474,7 @@ def _traiter_corps(demande, recognizer):
         print(f"(Durées : {mesure}commande {time.time() - debut_traitement:.2f} s" + (f", dont voix {duree_voix:.2f} s" if duree_voix >= 0.05 else "") + ")")
         total_local = time.time() - debut_traitement
         rapport("reponse", demande, "local", total_local + whisper_ici,
+                etapes=dict(_chrono, transcription=whisper_ici),
                 etape=((f"whisper {whisper_ici:.1f} s" if whisper_ici else "") + _chrono_detail(total_local)).strip())
         jarvis_memoire.noter_echange(derniers_textes[0] if derniers_textes else demande, reponse, "local", demande)
         etat("reponse")
@@ -3610,6 +3624,7 @@ def _traiter_corps(demande, recognizer):
     print(f"(Durées : {mesure}{libelle} {time.time() - debut_traitement:.1f} s)")
     total_claude = time.time() - debut_traitement
     rapport("reponse", demande, par_ia, total_claude + whisper_ici, erreur=bool(erreur),
+            etapes=dict(_chrono, transcription=whisper_ici), choix="apres_commandes",
             etape=f"whisper {whisper_ici:.1f} s, {par_ia} {total_claude:.1f} s" + _chrono_detail(total_claude))
     if erreur:
         rapport("erreur", par_ia, texte=str(reponse))
@@ -3649,7 +3664,12 @@ def _traiter_corps(demande, recognizer):
             demande=(derniers_textes[0] if derniers_textes else demande))
         if resultats_actions:
             reponse = (reponse.strip() + " " + resultats_actions).strip()
-        reponse = jarvis_memoire.appliquer_balises(reponse) or "C'est noté."
+        bilan_memoire = {}
+        reponse = jarvis_memoire.appliquer_balises(reponse, bilan=bilan_memoire)
+        if not reponse:
+            reponse = ("C'est noté." if bilan_memoire.get("retenu") else
+                       "C'est oublié." if bilan_memoire.get("oublie") else
+                       "Je n'ai pas de résultat à confirmer.")
         if par_ia in ("gemini", "locale", "secours"):       # 1.82 : Gemini n'a pas Internet -> Jarvis propose la recherche Google
             try:
                 import jarvis_local
@@ -3789,7 +3809,10 @@ def _question_accueil(reponse=""):
     # 08/12/2026 (bilan des conversations, 3 fois) : la réponse posait déjà une question (« tu veux que je... ? »), puis
     # l'astuce « apprends ma voix ? Dis oui » s'ajoutait : le « oui » de la personne lançait l'apprentissage de la voix.
     # Une réponse qui se termine par une question n'a plus de question d'accueil ni d'astuce derrière elle.
-    if reponse and re.search(r"\?\s*(?:dis(?:es)? oui\W*)?$|\bdis(?:es)? oui\W*$", str(reponse).strip(), re.I):
+    if jarvis_commandes.confirmation_en_attente():
+        return ""
+    if reponse and re.search(r"\?$|\b(?:dis|dites|dises|réponds|répondez)\s+(?:simplement\s+)?\W*oui\b",
+                             str(reponse).strip(), re.I):
         return ""
     try:
         question = jarvis_accueil.question()
@@ -4096,9 +4119,11 @@ def _surveiller_ecoute(pas=60):
         if maintenant - dernier > pas * 3:            # le PC sort de veille : on repart de zéro
             _tour_ecoute["quand"] = maintenant
         dernier = maintenant
+        rapport("verifier_affichage", maintenant)
         age = ecoute_occupee(maintenant)
         if age and _tour_ecoute["note"] != _tour_ecoute["quand"]:
             _tour_ecoute["note"] = _tour_ecoute["quand"]
+            rapport("diagnostic", "ecoute_occupee", "retard", attente_s=round(age))
             lieu = ou_en_est_l_ecoute()
             print(f"(Surveillance : l'écoute est occupée depuis {age / 60:.0f} minutes à : {lieu})")
             try:
@@ -4576,6 +4601,8 @@ def main():
     # une fois en arrière-plan) ; Whisper sert jusqu'à ce que Parakeet soit prêt, et reste en secours.
     threading.Thread(target=_charger_modeles, daemon=True).start()
     print("Chargement du modèle français...")
+    if ECONOMIE_SILENCE and not MODE_LEGER_ACTIF:
+        jarvis_conversation._charger_vad_en_fond()
     model = Model(MODEL_PATH)
     recognizer = KaldiRecognizer(model, SAMPLE_RATE)
     recognizer.SetWords(True)          # heure de chaque mot : sert à repérer la pause avant « Jarvis »
@@ -4789,6 +4816,7 @@ def main():
     en_pause = False
     cretes = collections.deque(maxlen=300)    # niveau du micro sur les 30 dernières secondes
     avance = collections.deque(maxlen=10)     # la seconde de son qui précède le réveil de l'écoute
+    prochain_controle_faible = 0.0
     seuil_son = SEUIL_SON_MIN
     dernier_son = time.time()
     au_repos = False
@@ -4870,6 +4898,7 @@ def main():
                 # Micro coupé (« coupe le micro », ou le menu du réacteur) : rien n'est écouté ; les demandes écrites,
                 # les rappels et les alertes passent toujours
                 if micro_coupe:
+                    avance.clear()
                     # Le micro n'est coupé que pour Jarvis : il ne répond plus à rien, sauf à la phrase qui le
                     # rallume (« Jarvis, rallume ton micro »), reconnue sur ce PC et oubliée aussitôt
                     tampon.clear()
@@ -4898,6 +4927,7 @@ def main():
                     if lecture_en_cours():
                         fin_pause = maintenant + MAINTIEN_PAUSE
                 if maintenant < fin_pause:
+                    avance.clear()
                     if not en_pause:
                         en_pause = True
                         print("(Lecture à voix haute détectée : pause de l'écoute.)")
@@ -4938,7 +4968,23 @@ def main():
                             recognizer.Reset()
                             tampon.clear()
                         avance.append(data)
-                        continue
+                        # Le pré-tampon ne réactive que la reconnaissance ordinaire.
+                        # Ni commande ni réveil direct sans le mot d'appel habituel.
+                        if (maintenant < prochain_controle_faible or len(avance) < 5
+                                or crete < 0.001 or (MODE_LEGER_ACTIF and _memoire_sous_pression(time.monotonic()))):
+                            continue
+                        prochain_controle_faible = maintenant + 0.4
+                        if jarvis_conversation._vad is None:
+                            jarvis_conversation._charger_vad_en_fond()
+                            continue
+                        extrait = np.frombuffer(b"".join(avance), dtype=np.int16).astype(np.float32) / 32768.
+                        _, confirme = jarvis_conversation.parole_faible(extrait, detection_seule=True)
+                        if not confirme:
+                            continue
+                        # Vosk reçoit le son d'origine sans saut de volume ni doublon.
+                        # La correction intervient une seule fois, sur la phrase complète.
+                        avance.pop()
+                        dernier_son = maintenant
                     if au_repos:
                         au_repos = False
                         data = b"".join(avance) + data

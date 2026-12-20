@@ -88,5 +88,15 @@ for autre in ("est ce que tu peux envoyer un rapport", "envoie le rapport de sta
     with patch.object(a, "_lire", return_value={"appris": {src: autre}}):
         verifier(a.reecrire([src]) == [src], "ancienne association incompatible ignorée")
 verifier(a._apprenable(src, "envoie le rapport de stage a dominique"), "reformulation identique conservée")
+for avant, apres in [
+    ("mets la musique sur deezer", "mets la musique sur spotify"),
+    ("allume la lampe du salon", "allume la lampe du bureau"),
+    ("monte le son de cinq points", "monte le son de vingt points"),
+    ("ouvre chrome", "ferme chrome"),
+    ("oui c'est ca", "apprends ma voix"),
+]:
+    verifier(not a._apprenable(avant, apres), "pas de substitution contradictoire")
+    with patch.object(a, "_lire", return_value={"appris": {avant: apres}}):
+        verifier(a.reecrire([avant]) == [avant], "ancienne substitution ignorée")
 print(f"{ok} / {total} essais réussis.")
 sys.exit(0 if ok == total else 1)

@@ -56,5 +56,17 @@ verifier(JR.arrets_inattendus(s) == [], "0xC000026B (Windows s'éteint) : pas un
 s = ["Erreur Jarvis : boum", "Traceback (most recent call last):", "[gardien] Jarvis s'est arrêté tout seul (code 1) après 30 s"]
 verifier(len(JR.arrets_inattendus(s)) == 1, "une vraie erreur Python reste relevée")
 
+# Vérifier aussi le bilan global envoyé au Centre et pas seulement le détail.
+from unittest.mock import patch
+from io import StringIO
+for code, avant, attendu in [
+    ("1", "Jarvis s'arrête de lui-même", 0), ("3221226091", "Windows", 0),
+    ("1", "Erreur Jarvis", 1), ("-1073741819", "Erreur native", 1)]:
+    debut = "===== démarrage de Jarvis ====="
+    contenu = "\n".join([debut, avant, f"[gardien] Jarvis s'est arrêté tout seul (code {code}) après 17 s", debut])
+    with patch.object(JR, "open", side_effect=lambda path, **kw: StringIO(contenu if str(path).endswith("jarvis.log") else ""), create=True), patch.object(JR, "_lire_journal", return_value=[]), patch.object(JR, "noter") as note:
+        JR._erreurs_du_journal_precedent()
+        sources = [a.kwargs.get("source") for a in note.call_args_list]
+        verifier(sources.count("gardien") == attendu and sources.count("arrêt inattendu") == attendu, "résumé et détail " + avant + " " + str(sources))
 print(f"\n{ok} / {total} essais réussis.")
 sys.exit(0 if ok == total else 1)

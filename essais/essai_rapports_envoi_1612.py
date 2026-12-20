@@ -40,6 +40,33 @@ def lignes():
         return []
 
 
+from unittest.mock import patch, MagicMock
+
+fige = list(R._blocages_gardien(["[gardien 21/12 13:15:12] Jarvis est figé (son affichage ne bat plus depuis 305 s) : arrêt",
+                                  "Entendu : Jarvis est figé (son affichage ne bat plus depuis 540 s)"]))
+verifier(fige == [dict(heure_incident="21/12 13:15:12", sans_battement_s=305)], "blocage réel du gardien uniquement")
+traces = R._chronologie([dict(t=i, genre="reponse", par="local", demande="secret", duree_s=0.1)
+                         for i in range(2999)] + [dict(t=3000, genre="blocage", **fige[0])])
+verifier(len(traces) == 3000 and "secret" not in str(traces) and traces[-1]["sans_battement_s"] == 305,
+         "3000 événements sans texte personnel")
+def retour(d):
+    m = MagicMock()
+    m.__enter__.return_value.read.return_value = json.dumps(d).encode()
+    return m
+
+gros = dict(genre="rapport", niveau="complet", chronologie=traces, conversations=["é"*1200]*1000+["récente"])
+R._ajuster_rapport(gros, R._BUDGET_RAPPORT)
+with patch.object(R, "DEPOT", "https://exemple.invalid"), patch.object(R, "ouvrir_relais",
+        side_effect=[retour(dict(ok=False, raison="trop gros")), retour(dict(ok=True))]) as relais:
+    verifier(R._envoyer(gros), "ancien dépôt accepte le repli")
+    a, b = [appel.args[0].data for appel in relais.call_args_list]
+    verifier(1024**2 < len(a) <= R._BUDGET_RAPPORT and len(b) <= R._BUDGET_ANCIEN
+             and json.loads(b)["format_reduit"] and json.loads(b)["conversations"][-1] == "récente"
+             and "format_reduit" not in gros, "plafonds en octets et conservation du dernier échange")
+with patch.object(R, "DEPOT", "https://exemple.invalid"), patch.object(R, "ouvrir_relais",
+        return_value=retour(dict(ok=False, raison="id"))) as relais:
+    verifier(not R._envoyer(gros) and relais.call_count == 1, "aucun repli sur un autre refus")
+
 envois = []
 
 

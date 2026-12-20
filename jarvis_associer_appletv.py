@@ -25,6 +25,20 @@ def _journal(texte):
         pass
 
 
+_echecs = []        # codes de diagnostic fixes (jamais le code tapé, la clé, l'adresse ni le message d'erreur)
+
+
+def _diagnostics(codes):
+    """Après coup, hors de l'échange avec l'Apple TV : jarvis_maison.diagnostic ne note rien si Jarvis n'a pas transmis
+    son accord à cette fenêtre, ne crée aucune préférence et ne lève jamais."""
+    try:
+        import jarvis_maison
+        for code in dict.fromkeys(codes):
+            jarvis_maison.diagnostic("association", code)
+    except Exception:
+        pass
+
+
 async def associer(ip):
     import pyatv
     from pyatv.const import Protocol
@@ -32,6 +46,7 @@ async def associer(ip):
     trouves = await pyatv.scan(loop, hosts=[ip], timeout=5)
     if not trouves:
         print("L'Apple TV ne répond pas. Elle est allumée ?")
+        _echecs.append("apple_erreur")
         return False
     conf = trouves[0]
     print(f"Apple TV trouvée : {conf.name}.")
@@ -58,9 +73,11 @@ async def associer(ip):
                     break
                 print("Code refusé, on recommence.")
                 _journal(f"{nom} : code refusé")
+                _echecs.append("apple_code")
             except Exception as erreur:
                 print("Ça n'a pas marché :", type(erreur).__name__, erreur)
                 _journal(f"{nom} : {type(erreur).__name__} {erreur}")
+                _echecs.append("apple_erreur")
             finally:
                 await association.close()
             await asyncio.sleep(5)                  # après un échec, l'Apple TV demande d'attendre quelques secondes
@@ -71,11 +88,19 @@ async def associer(ip):
 
 def main():
     ip = jarvis_appletv.adresse()
+    del _echecs[:]
     if not ip:
         print("Je ne trouve pas l'Apple TV sur le réseau.")
+        _diagnostics(["apple_erreur"])
     else:
         print("Allume la télé sur l'Apple TV, puis attends le code.")
-        ok = asyncio.run(associer(ip))
+        try:
+            ok = asyncio.run(associer(ip))
+        except Exception:
+            _diagnostics(["apple_erreur"])
+            raise
+        if not ok:                                   # un code mal tapé puis une association réussie n'est pas un échec
+            _diagnostics(_echecs)
         print("\nC'est fini, tu peux fermer cette fenêtre." if ok else "\nUne étape n'a pas marché : relance ce fichier.")
     input("\nAppuie sur Entrée pour fermer.")
 

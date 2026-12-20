@@ -80,6 +80,12 @@ sortie = rap.journal_pour_rapport(5)
 verifier(not any("Rex" in l or "portail" in l for l in sortie), "ancien journal : le souvenir ne part pas dans le rapport", sortie)
 verifier(sortie[2] == anciennes[2] and sortie[3] == anciennes[3] and sortie[4] == anciennes[4], "les lignes sans souvenir sont intactes", sortie)
 verifier("Rex" not in rap.anonymiser("Mémoire : retenu : Mon chien fictif s'appelle Rex"), "anonymiser retire aussi le souvenir")
+from unittest.mock import patch
+for reussi in (False, True):
+    with patch.object(mem, "_invite", return_value=False), patch.object(mem, "_retenir_demande", return_value=True), patch.object(mem, "retenir", return_value=reussi):
+        bilan = {}
+        mem.appliquer_balises("RETENIR: Mon stylo fictif est vert", bilan=bilan)
+        verifier(bool(bilan.get("retenu")) == reussi, "confirmation conforme à l’écriture", bilan)
 print(f"{sum(ok)} réussis, {len(ok) - sum(ok)} ratés.")
 sys.stdout.flush()
 os._exit(0 if all(ok) else 1)

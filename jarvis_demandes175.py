@@ -910,6 +910,36 @@ _PAS_INSTALLER = re.compile(r"\b(?:ia|ollama|claude|assistant|mise a jour|jarvis
 _OUI = re.compile(r"^\W*(?:jarvis\W+)?(?:oui|ok|d'accord|vas-y|vas y|go|confirme|c'est bon|oui vas-y|oui vas y|oui installe)\W*$")
 _NON = re.compile(r"^\W*(?:jarvis\W+)?(?:non|annule|laisse tomber|stop|finalement non)\W*$")
 _installation = {"id": None, "nom": None, "quand": 0.0}
+# Retours 2.16 : le nom cherché dans le catalogue gardait des morceaux de phrase (« antigravity qui est dans téléchargement »,
+# « mona banque et installe-le », « de discord », « notepad<unk »), et « installé sur mon mobile » (un constat) lançait une recherche.
+_DANS_TELECHARGEMENTS = re.compile(r"\s+(?:qui (?:est|se trouve|sont)|que j'ai (?:telecharge|mis|enregistre)|qui a ete telecharge)?\s*"
+                                   r"(?:dans|depuis|a partir de|a partir du) (?:le dossier |mon dossier |mes |les |le |mon )?"
+                                   r"(?:dossier )?telechargements?$")
+_AUTRE_APPAREIL = re.compile(r"\s*\b(?:sur|dans|pour) (?:mon |ma |le |la |un |une |l')?(?:mobile|telephone|portable|smartphone|iphone|"
+                             r"android|tablette|ipad|tele|television|console|playstation|ps[45]|xbox|switch|montre)\b.*$")
+_PAS_UN_NOM = re.compile(r"^(?:sur|dans|depuis|avec|pour|par|chez|au|aux|et|ou|mais|donc|qui|que|quoi|ca|cela|tout|rien|"
+                         r"quelque chose|un truc|le|la|les|ce|cette|ces|il|elle|on|je|tu|deja|pas|plus|bien|correctement)\b")
+
+
+_DEBUT_INSTALLER = re.compile(r"^\W*(?:jarvis\W+)?(?:non[, ]+)?(?:(?:est-ce que )?(?:peux[- ]tu |tu peux |pourrais-tu |tu pourrais )(?:m'|me )?"
+                              r"|je (?:veux|voudrais) que tu )?(?:installe|installer|installes|install)(?:-moi| moi)?\s+")
+
+
+def _nom_a_installer(nom):
+    """(nom nettoyé, constat) : constat vaut « telechargements », « appareil », « rien » ou None."""
+    nom = re.sub(r"<[a-z]*>?", " ", nom)                                   # « notepad<unk » : marque du moteur de reconnaissance
+    nom = re.sub(r"\s+et (?:puis )?(?:tu )?(?:l'|le |la |les )?(?:installe[srz]?|lance[srz]?|ouvre[srz]?|execute[srz]?)"
+                 r"(?:[- ](?:le|la|les|moi))*$", "", nom)                  # « télécharge X et installe-le »
+    nom = re.sub(r"^(?:de |du |des |d')(?=\S)", "", nom.strip())           # « l'application de discord »
+    constat = None
+    if _DANS_TELECHARGEMENTS.search(nom):
+        nom, constat = _DANS_TELECHARGEMENTS.sub("", nom), "telechargements"
+    elif _AUTRE_APPAREIL.search(nom):
+        nom, constat = _AUTRE_APPAREIL.sub("", nom), "appareil"
+    nom = re.sub(r"\s+", " ", nom).strip(" ,.;:!?")
+    if constat is None and (len(nom) < 2 or _PAS_UN_NOM.match(nom)):
+        constat = "rien"
+    return nom, constat
 
 
 def _winget(args, delai=40):
@@ -996,7 +1026,15 @@ _JEU_SUR_LANCEUR = re.compile(r"^\W*(?:jarvis\W+)?(?:non[, ]+)?(?:(?:est-ce que 
 def installer_programme(s):
     import time
     import threading
-    if _installation["id"] and time.time() - _installation["quand"] < 90:
+    if _installation["id"]:
+        import jarvis_commandes, jarvis_permissions
+        if (not 0 <= time.time() - _installation["quand"] < 90
+                or _installation.get("sujet") is not jarvis_commandes._dernier_sujet_confirmation
+                or not _installation.get("session")
+                or _installation["session"] != jarvis_permissions.session_historique()
+                or not (_OUI.match(s) or _NON.match(s))):
+            _installation["id"] = None
+    if _installation["id"]:
         if _OUI.match(s):
             ident, nom = _installation["id"], _installation["nom"]
             _installation["id"] = None
@@ -1005,7 +1043,7 @@ def installer_programme(s):
                 if jarvis_permissions.niveau("installation") == "interdit":
                     return "Les installations sont interdites dans mes permissions, je ne le fais pas."
             except Exception:
-                pass
+                return "Je ne peux pas vérifier les permissions. Je n’installe rien."
 
             def travail():
                 try:
@@ -1030,20 +1068,52 @@ def installer_programme(s):
         return "Je peux chercher un logiciel par son nom dans le catalogue Windows et demander confirmation avant de l'installer. Quel logiciel veux-tu ?"
     s = re.sub(r"[, ]+s'il (?:te|vous) plait$", "", s)
     m = _INSTALLER.match(s)
+    if (not m and _DEBUT_INSTALLER.match(s) and _DANS_TELECHARGEMENTS.search(s.rstrip(" .!?"))
+            and not _PAS_INSTALLER.search(s)):
+        m = re.match(r"()(.*)", "")                    # phrase longue : l'installateur de Téléchargements, sans nom sûr
+        nom, constat = "", "telechargements"
     if not m or _PAS_INSTALLER.search(s):
         return None
-    nom = _lettres_dites(m.group(1).strip())
+    if m.group(1):
+        nom, constat = _nom_a_installer(m.group(1).strip())
+    # L’article peut faire partie du nom après un type explicite de programme.
+    if (constat == "rien" and re.fullmatch(r"(?:le|la|les) [\w-]+(?: [\w-]+){0,4}", nom)
+            and re.search(r"\b(?:application|logiciel|programme|appli) ", s)):
+        constat = None
+    if constat == "rien":
+        if re.fullmatch(r"(?:et|ou) (?!puis\b)[a-z]+(?: [a-z]+)+", nom):
+            return _tv("Je n'ai pas bien compris le nom. Peux-tu l'épeler ?",
+                       "Je n'ai pas bien compris le nom. Pouvez-vous l'épeler ?")
+        return None                                    # pas un nom de logiciel : aucune recherche lancée à l'aveugle
+    if constat == "appareil":
+        return _tv("Je n'installe des logiciels que sur ce PC, pas sur un téléphone, une tablette ou une télévision. "
+                   "Je n'ai rien installé.",
+                   "Je n'installe des logiciels que sur ce PC, pas sur un téléphone, une tablette ou une télévision. "
+                   "Je n'ai rien installé.")
+    if constat == "telechargements":
+        quoi = f"« {nom} »" if len(nom) >= 2 and not _PAS_UN_NOM.match(nom) else "ce fichier"
+        return _tv(f"Je ne lance pas moi-même un installateur rangé dans Téléchargements : je ne peux pas vérifier d'où il vient. "
+                   f"Dis « ouvre mes téléchargements », puis lance {quoi} toi-même. Je n'ai rien installé.",
+                   f"Je ne lance pas moi-même un installateur rangé dans Téléchargements : je ne peux pas vérifier d'où il vient. "
+                   f"Dites « ouvre mes téléchargements », puis lancez {quoi} vous-même. Je n'ai rien installé.")
+    nom = _lettres_dites(nom)
     try:
         import jarvis_permissions
         if jarvis_permissions.niveau("installation") == "interdit":
             return "Les installations sont interdites dans mes permissions."
+        import jarvis_commandes
+        session = jarvis_permissions.session_historique()
+        sujet = jarvis_commandes._dernier_sujet_confirmation
         trouve = None
         for variante in dict.fromkeys((nom, nom.replace(" plus plus", "++"), nom.replace(" ", "-"))):   # « notepad plus plus », « 7 zip »
             trouve = _premier_resultat(variante)
             if trouve and _ressemble(nom, trouve):
                 break
     except FileNotFoundError:
-        return "Je ne trouve pas winget sur ce PC, je ne peux pas installer de programme tout seul."
+        return _tv("Je ne trouve pas winget sur ce PC, je ne peux pas installer de programme tout seul. "
+                   "Tu peux chercher ce logiciel dans le Microsoft Store ou sur le site de son éditeur.",
+                   "Je ne trouve pas winget sur ce PC, je ne peux pas installer de programme tout seul. "
+                   "Vous pouvez chercher ce logiciel dans le Microsoft Store ou sur le site de son éditeur.")
     except Exception as erreur:
         print("Recherche winget (1.75) :", erreur)
         return "Je n'arrive pas à interroger winget pour l'instant."
@@ -1051,8 +1121,13 @@ def installer_programme(s):
         trouve = None
     if not trouve:
         return f"Je n'ai rien trouvé qui s'appelle « {nom} » dans le catalogue de Windows."
-    _installation.update(id=trouve[1], nom=trouve[0], quand=time.time())
-    return f"J'ai trouvé « {trouve[0]} ». Je l'installe avec winget, le gestionnaire officiel de Windows ? Dis oui pour confirmer, non pour annuler."
+    if (not session or session != jarvis_permissions.session_historique()
+            or sujet is not jarvis_commandes._dernier_sujet_confirmation):
+        return "Je ne peux pas confirmer le profil actif. Je n’installe rien."
+    _installation.update(id=trouve[1], nom=trouve[0], quand=time.time(), session=session,
+                         sujet=sujet)
+    return (f"J'ai trouvé « {trouve[0]} ». Je l'installe avec winget, le gestionnaire officiel de Windows ? "
+            + _tv("Dis oui pour confirmer, non pour annuler.", "Dites oui pour confirmer, non pour annuler."))
 
 
 def acquittements(s):

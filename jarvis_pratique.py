@@ -263,6 +263,11 @@ def commande_calcul(t):
     m = _DEBUT_CALCUL.match(t)
     reste = t[m.end():] if m else t
     reste = reste.strip(" ?.!")
+    # Conserver le signe arithmétique avant le découpage des mots composés.
+    # Les dates et les suites de chiffres séparées de tirets sont ambiguës.
+    if (_motif_fixe(r"[0-9., +×*/÷()−-]{1,120}").fullmatch(reste)
+            and (m or re.search(r"[+×*÷−]|\s-\s", reste))):
+        reste = re.sub(r"(?<=[0-9)])\s*[-−]\s*(?=[0-9(])", " moins ", reste)
     mots = _decouper(reste)
     # Sans « combien », « calcule »... : seulement une opération nette (« 12 fois 7 »), pas une phrase quelconque
     racine = bool(_motif_fixe(r"(?:la )?racine carr").match(reste))

@@ -35,6 +35,22 @@ r = jc._poser_question_accueil("Il est 13 heures 27.", True)
 verifier("réponse interrompue : aucune question, et elle n'est pas marquée comme posée", dits == [] and appels == [] and r is True, (dits, appels))
 r = jc._poser_question_accueil("Je ne trouve pas cette application.", False)
 verifier("après « je ne trouve pas » : aucune question", dits == [] and appels == [] and r is False, (dits, appels))
+from unittest.mock import patch
+with patch.object(jc.jarvis_commandes, "_attente", None):
+    actions = []
+    jc.jarvis_commandes.demander_confirmation(lambda: actions.append("unique") or "fait")
+    for annonce in ("J’attends votre accord.", "Dis oui pour confirmer.", "Dites oui pour confirmer."):
+        jc._poser_question_accueil(annonce, False)
+    verifier("aucune question concurrente", not dits and not appels and not actions, dits)
+    jc.jarvis_commandes._commande_alimentation("oui")
+    verifier("un seul accord pour la bonne action", actions == ["unique"] and not jc.jarvis_commandes.confirmation_en_attente())
+    dits.clear()
+    appels.clear()
+    for annonce in ("Dis oui pour confirmer.", "Dites oui pour confirmer.", "Dites simplement oui."):
+        jc._poser_question_accueil(annonce, False)
+    verifier("pas de question après une invitation à confirmer", not dits and not appels, dits)
+    dits.clear()
+    appels.clear()
 jc.jarvis_accueil.question = lambda: ""
 r = jc._poser_question_accueil("Il est 13 heures 27.", False)
 verifier("aucune question en attente : rien n'est dit", dits == [] and r is False, dits)
@@ -50,4 +66,18 @@ jc.jarvis_maj.lancee = True
 dits.clear()
 r = jc._poser_question_accueil("Je lance la mise à jour.", False)
 verifier("mise à jour lancée : aucune question", dits == [] and r is False, dits)
+import jarvis_demandes207 as courtes
+for demande in ("paramètre", "parametres", "réglages"):
+    verifier("réglages seuls", courtes.commande(demande, lambda x: x) == "ouvre tes paramètres")
+for demande in ("peux-tu redémarrer", "tu peux redémarrer ?"):
+    verifier("aucun redémarrage implicite", "ordinateur ou une application" in str(courtes.commande(demande)))
+with patch.object(jc.jarvis_commandes, "_attente", None):
+    for demande in ("étteint l'ordinateur", "arrêt du système"):
+        rep = jc.jarvis_commandes._commande_alimentation(demande)
+        verifier("confirmation avant extinction", "confirmer" in str(rep) and jc.jarvis_commandes.confirmation_en_attente())
+        jc.jarvis_commandes._annuler_confirmation()
+    for demande in ("oui eteint", "pas d'arrêt du système", "comment étteint l'ordinateur"):
+        jc.jarvis_commandes._commande_alimentation(demande)
+        verifier("aucune extinction ambiguë", not jc.jarvis_commandes.confirmation_en_attente())
 print("ECHECS :", echecs)
+sys.exit(1 if echecs else 0)

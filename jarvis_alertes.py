@@ -375,6 +375,10 @@ def _lire_charge():
         capteurs = psutil.sensors_temperatures()              # absent sur Windows : on ne devine rien
         valeurs = [x.current for liste in capteurs.values() for x in liste if x.current]
         temperature = max(valeurs) if valeurs else None
+        if temperature is not None and 0 < temperature < 150:
+            r = __import__("sys").modules.get("jarvis_rapports")
+            if r is not None and hasattr(r, "_capteur"):
+                r._capteur.update(valeur=round(temperature, 1), t=time.monotonic())
     except Exception:
         temperature = None
     return {"cpu": psutil.cpu_percent(interval=None), "memoire": psutil.virtual_memory().percent,

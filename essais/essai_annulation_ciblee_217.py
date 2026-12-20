@@ -46,5 +46,21 @@ with patch.object(c, "_lire_rappels", return_value=base), patch.object(c, "_ecri
     with patch.object(c, "_pour_qui", return_value="A"):
         r = c._commande_rappel("quels sont mes rappels")
         ok.append("secret" not in r and "garage" in r and not e.called)
+demain = c.datetime.datetime.now() + c.datetime.timedelta(days=1)
+def a_heure(h):
+    return demain.replace(hour=h, minute=0, second=0, microsecond=0).timestamp()
+cinq = dict(a, quand=a_heure(5))
+neuf = dict(a, quand=a_heure(9))
+autre = dict(z, quand=a_heure(9))
+controle("peux-tu supprimer le rappel de 5 heures demain matin", [cinq], [cinq, neuf])
+controle("désactive le rappel de neuf heures", [neuf], [neuf, autre])
+controle("désactive le rappel de neuf heures", [], [neuf, dict(neuf, message="autre")])
+controle("désactive le rappel de neuf heures", [], [autre])
+controle("désactive le rappel de neuf heures", [], [dict(neuf, repete=[1])])
+with patch.object(c, "_lire_rappels", return_value=[]), patch.object(c, "_ecrire_rappels") as e:
+    _, rep, effets = b.essayer("lance-moi un rappel pour neuf heures")
+    ok.append(e.called and time.localtime(e.call_args.args[0][-1]["quand"])[3:5] == (9,0))
+    if not ok[-1]:
+        print("RATÉ heure", rep)
 print(sum(ok), "/", len(ok))
 sys.exit(0 if all(ok) else 1)

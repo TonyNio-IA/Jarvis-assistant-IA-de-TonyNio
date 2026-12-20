@@ -353,6 +353,14 @@ def commande(t, demander_confirmation):
         if re.search(r"\bprofils?\b", t):
             return "Les profils du foyer sont privés en mode invité."
         return None
+    # Une personne du foyer peut avoir un profil adulte ou enfant. Ne pas choisir à sa place.
+    if re.fullmatch(r"(?:jarvis[ ,]+)?(?:r?ajoute[rz]?) (?:[\w'-]+ ){1,4}"
+                    r"(?:comme membre (?:du foyer|de la famille)|au foyer|[àa] la famille|dans (?:le foyer|la famille))\W*", t):
+        refus = _refus_gestion()
+        if refus:
+            return refus
+        return ("Pour ajouter une personne au foyer, il faut préciser le type de profil. "
+                "Par exemple, « crée un profil pour Camille » ou « crée un profil enfant pour Camille ».")
     parle_de_profil = re.search(r"\bprofils?\b", t)
     if parle_de_profil:
         if _SUPPRIMER.search(t) or _CREER.search(t):
