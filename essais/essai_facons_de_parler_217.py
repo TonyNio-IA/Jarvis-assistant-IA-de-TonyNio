@@ -102,6 +102,13 @@ for q in ["arrête de m'écouter cinq minutes", "arrête de m'écouter quand je 
 for q, exemple in [("baisse un peu", "baisse le son"), ("monte encore", "monte le son"), ("baisse-moi ça un tout petit peu", "baisse le son"), ("ferme ça", "ferme Chrome"), ("monte ça", "monte le son")]:
     traitee, r, effets = moteur(q)
     verifier(traitee and r == f"Que veux-tu que je fasse exactement ? Dis par exemple : {exemple}." and not effets, f"sans rien avant : « {q} » → une question, aucune action", (r, effets))
+# Même avec une fenêtre au premier plan, sans cible on n'en ferme aucune.
+from unittest.mock import patch
+import jarvis_fenetres as fenetres
+with patch.object(fenetres, "active", return_value=12345), patch.object(fenetres, "fermer") as fermeture:
+    traitee, r, effets = moteur("ferme ça")
+    verifier(traitee and "Que veux-tu que je fasse" in r and not effets and not fermeture.called,
+             "cible ambiguë, fenêtre active : question sans fermeture", (r, effets))
 for q, attendu in [("baisse le son un peu", "Volume"), ("monte le son", "Volume"), ("ferme la fenêtre", None), ("coupe le son", "coupé")]:
     traitee, r, _ = moteur(q)
     verifier(traitee and "Que veux-tu que je fasse" not in r and (attendu is None or attendu in r), f"« {q} » : réponse habituelle", r)

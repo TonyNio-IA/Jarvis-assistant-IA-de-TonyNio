@@ -695,6 +695,12 @@ def commande(t):
         m = re.search(motif, t)
         if not m:
             continue
+        if action is fermer:
+            # La conversation a déjà résolu les références connues. Une référence
+            # encore vague ne désigne pas nécessairement la fenêtre au premier plan.
+            from jarvis_comprendre import _VERBE_SEUL
+            if _VERBE_SEUL.fullmatch(t):
+                return None
         hwnd, nom = _cible(t, SEUIL_FERMER if action is fermer else SEUIL)
         if hwnd is None and nom is None and action is agrandir and re.search(r"\bplein écran\b", t) \
                 and re.search(_SITE_OU_NAVIGATEUR, t):
@@ -710,7 +716,7 @@ def commande(t):
                 re.search(r"à gauche|à droite|en haut|en bas", t).group(0)]
             placer(hwnd, cote)
             return verifier_action(placer, hwnd, nom, f"C'est fait, {nom} est {'en ' + cote if cote in ('haut', 'bas') else 'à ' + cote}.", cote)
-        # « ferme » tout seul ne ferme rien : il faut dire quoi (« la fenêtre », « ça », un nom d'application)
+        # « ferme » tout seul ne ferme rien : il faut dire quoi (« la fenêtre », un nom d'application)
         if action is fermer and hwnd == active() and not re.search(
                 r"\b(fenêtre|ça|ca|cela|application|appli)\b", t) and trouver_nom(t, SEUIL_FERMER) is None:
             return None

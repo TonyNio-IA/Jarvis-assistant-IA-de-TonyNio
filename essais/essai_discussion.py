@@ -57,7 +57,13 @@ def tourner(secondes, nom=None):
 
 # --- Position : le réacteur ne bouge pas, la fenêtre a grandi vers le haut
 x, y = aff._position()
-verifier("position reprise : réacteur au même endroit", (x, y) == (300, 400 - aff.haut), f"{x},{y}")
+# Même ancrage si le panneau tient, sinon le bord visible le plus proche.
+largeur = jarvis_affichage.user32.GetSystemMetrics(0)
+hauteur = jarvis_affichage.user32.GetSystemMetrics(1)
+attendu = (min(300, max(0, largeur - aff.w)), min(max(0, 400 - aff.haut), max(0, hauteur - aff.h)))
+verifier("position reprise : ancrage dans les bornes de l'écran", (x, y) == attendu, f"{x},{y} attendu {attendu}")
+verifier("panneau entièrement visible sur un écran suffisant",
+         0 <= x and 0 <= y and x + min(aff.w, largeur) <= largeur and y + min(aff.h, hauteur) <= hauteur)
 verifier("position réécrite au nouveau format", open(r.FICHIER_POSITION).read() == "%d,%d,2" % (x, y))
 aff2_valeurs = [int(v) for v in open(r.FICHIER_POSITION).read().split(",")]
 verifier("format relu sans nouveau décalage", len(aff2_valeurs) == 3)
