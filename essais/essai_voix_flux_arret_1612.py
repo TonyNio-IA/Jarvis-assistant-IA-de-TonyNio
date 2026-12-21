@@ -182,6 +182,24 @@ if hasattr(F, "MAX_SON_S"):
     time.sleep(0.5)
     verifier(not fils_voix(), f"service sans fin : plus aucun fil de la voix ({fils_voix()})")
 
+# 5. Sortie débranchée : plus de callback ni de signal de fin du pilote.
+class SortieFigee:
+    def __init__(self, **kwargs):
+        self.arretee = False
+    def __enter__(self):
+        return self
+    def __exit__(self, *args):
+        verifier(self.arretee, "sortie figée : arrêt explicite")
+    def abort(self):
+        self.arretee = True
+
+sd.OutputStream = SortieFigee
+F.DELAI_SORTIE_FIGEE = 0.15
+SCENARIO.update(morceaux=10, panne_apres=None, pause=0.005)
+debut = time.monotonic()
+jouer(lambda: time.monotonic() - debut > 3)
+verifier(F.derniere["incomplete"] and "sortie audio" in F.derniere["cause"], "sortie figée : cause repérée")
+
 print(f"{ok} / {total} essais réussis.")
 sys.stdout.flush()
 os._exit(0 if ok == total else 1)

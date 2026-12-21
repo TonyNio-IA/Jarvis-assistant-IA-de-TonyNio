@@ -797,6 +797,10 @@ def _couleurs_theme(palettes=None, nom=None):
     return list(disponibles.get(nom) or disponibles["vice city"])
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=256)
 def _rgb(h):
     h = h.lstrip("#")
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
@@ -1128,7 +1132,14 @@ def _construire():
 
     def titre(texte, sous=""):
         fin_masque()
-        tk.Label(page, text=texte, bg=PANNEAU, fg=TEXTE, font=(HUD, 17)).pack(anchor="w", padx=22, pady=(18, 0))
+        if texte == "Aide":
+            import jarvis_discord
+            entete = tk.Frame(page, bg=PANNEAU)
+            entete.pack(fill="x", padx=22, pady=(18, 0))
+            jarvis_discord.bouton(tk, entete)
+            tk.Label(entete, text=texte, bg=PANNEAU, fg=TEXTE, font=(HUD, 17)).pack(side="left")
+        else:
+            tk.Label(page, text=texte, bg=PANNEAU, fg=TEXTE, font=(HUD, 17)).pack(anchor="w", padx=22, pady=(18, 0))
         if sous:
             tk.Label(page, text=sous, bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(2, 8))
 
@@ -2014,7 +2025,7 @@ def _construire():
         lancer()
 
     def carte_mode_leger():
-        """Mode léger (petits PC) : automatique, toujours ou jamais. Pris en compte au prochain démarrage."""
+        """Mode léger (petits PC) : automatique, toujours ou jamais. Pris en compte sans redémarrage."""
         import json as _json
         fichier = jarvis_config.chemin("mode_leger.json")
         try:
@@ -2040,20 +2051,11 @@ def _construire():
 
         def changer(nom):
             cle = next(k for k, v in noms.items() if v == nom)
+            from jarvis_leger import choisir, actif as est_leger
             try:
-                with open(fichier, encoding="utf-8") as f:
-                    d = _json.load(f)
-                d = d if isinstance(d, dict) else {}
-            except (OSError, ValueError):
-                d = {}
-            d["choix"] = cle
-            if cle == "jamais":
-                d["actif"] = False
-            try:
-                with open(fichier, "w", encoding="utf-8") as f:
-                    _json.dump(d, f, ensure_ascii=False)
-                note.configure(text="Le réacteur change dans quelques secondes ; le reste au prochain démarrage de Jarvis "
-                                    "(dis « Jarvis, redémarre »).")
+                resultat = choisir(fichier, cle)
+                note.configure(text="Mode léger " + ("activé" if est_leger(resultat) else "désactivé")
+                               + ". Le réacteur et les commandes suivent ce choix dans quelques secondes.")
             except OSError:
                 note.configure(text="Je n'ai pas pu enregistrer ce choix.")
         choix(cadre, noms.get(etat.get("choix", "auto"), "Automatique"), list(noms.values()), changer).pack(
@@ -3056,6 +3058,7 @@ def _construire():
             for s in etat["segs"]:
                 cv.delete(s)
             etat["segs"] = []
+            etat["teintes"] = {}
             etat["dim"] = (w, h)
             x0, y0, x1, y1 = 2, 2, w - 3, h - 3
             cote = [x1 - x0, y1 - y0, x1 - x0, y1 - y0]
@@ -3150,6 +3153,9 @@ def _construire():
             allume = absent if etat["genre"] == "gemini" else lueur["obsidian_absent"]
             try:
                 visible = bool(cv.winfo_ismapped())
+                if visible:
+                    haut = cv.winfo_rooty() - toile.winfo_rooty()
+                    visible = haut < toile.winfo_height() and haut + cv.winfo_height() > 0
             except Exception:
                 visible = False
             if allume and visible:
@@ -3167,9 +3173,14 @@ def _construire():
                     col = base
                     for tete, sens, cc, larg in tetes:
                         d_ = ((tete - pos) if sens > 0 else (pos - tete)) % 1.0
-                        col = _melange(col, cc, max(0.0, 1.0 - d_ / larg) ** 1.5)
-                    cv.itemconfigure(s, fill=_hex(col))
+                        if d_ < larg:
+                            col = _melange(col, cc, (1.0 - d_ / larg) ** 1.5)
+                    teinte = _hex(col)
+                    if etat["teintes"].get(s) != teinte:
+                        cv.itemconfigure(s, fill=teinte)
+                        etat["teintes"][s] = teinte
             elif not allume and etat.get("eteint") is not True:      # c'est fait : le contour redevient calme
+                etat["teintes"] = {}
                 for s in etat["segs"]:
                     cv.itemconfigure(s, fill=_hex(_melange(_rgb(PANNEAU), _rgb(accent["c"]), 0.35)))
             etat["eteint"] = not allume
@@ -3217,6 +3228,10 @@ def _construire():
                 if calme["n"] % 30 == 0:
                     print(f"MESURE animation : {1000 * calme['total'] / calme['n']:.1f} ms par image", flush=True)
 
+    cercle_apercu = [(math.cos(k * math.pi / 24), math.sin(k * math.pi / 24),
+                      math.sin(k * math.pi / 8), math.cos(k * math.pi / 8),
+                      math.sin(k * 5 * math.pi / 24), math.cos(k * 5 * math.pi / 24)) for k in range(49)]
+
     def prochaine_image():
         return max(66, int(calme["cout"] * 1000 * 4))
 
@@ -3261,14 +3276,20 @@ def _construire():
             tic["cle_entete"] = cle_entete
             entete_fixe(tuple(int(v_) for v_ in couleur))
         largeur = max(10, entete.winfo_width())
-        entete.delete("anim")
         bas = px(70)
-        entete.create_line(24, bas, largeur - 24, bas, fill=_hex(_melange(_rgb(FOND), couleur, 0.45)), tags="anim")
+        if tic.get("ligne_entete") != (largeur, bas, FOND, _hex(couleur)):
+            tic["ligne_entete"] = (largeur, bas, FOND, _hex(couleur))
+            if "ligne" not in tic:
+                tic["ligne"] = entete.create_line(0, 0, 0, 0, tags="anim")
+                tic["reflet"] = entete.create_line(0, 0, 0, 0, width=2, tags="anim")
+            entete.coords(tic["ligne"], 24, bas, largeur - 24, bas)
+            entete.itemconfigure(tic["ligne"], fill=_hex(_melange(_rgb(FOND), couleur, 0.45)))
+            entete.itemconfigure(tic["reflet"], fill=_hex(_melange(couleur, (255, 255, 255), 0.4)))
         a = _module("jarvis_affichage")
         vitesse = float(getattr(a, "VITESSE_REFLET", 174)) if a else 174.0
         longueur = float(getattr(a, "LONGUEUR_REFLET", 160)) if a else 160.0
-        x = 24 + (t * vitesse) % (largeur - 48)
-        entete.create_line(max(24, x - longueur), bas, x, bas, fill=_hex(_melange(couleur, (255, 255, 255), 0.4)), width=2, tags="anim")
+        x = 24 + (t * vitesse) % max(1, largeur - 48)
+        entete.coords(tic["reflet"], max(24, x - longueur), bas, x, bas)
         # Évite le dessin et les animations de la projection sur les autres pages.
         if not apercu.winfo_ismapped():
             racine.after(prochaine_image(), animer)
@@ -3309,11 +3330,12 @@ def _construire():
         for i in range(6):
             base = r * (0.72 + 0.045 * i)
             pts = []
-            for k in range(49):
-                ang = k * math.pi / 24
-                rr = base * (1 + 0.035 * math.sin(3 * ang + t * (0.8 + 0.15 * i) + i)
-                             + 0.025 * math.sin(5 * ang - t * (0.6 + 0.1 * i) + 2 * i))
-                pts += [cx + rr * math.cos(ang), cy + rr * math.sin(ang)]
+            p3, p5 = t * (0.8 + 0.15 * i) + i, -t * (0.6 + 0.1 * i) + 2 * i
+            a3, b3 = 0.035 * math.cos(p3), 0.035 * math.sin(p3)
+            a5, b5 = 0.025 * math.cos(p5), 0.025 * math.sin(p5)
+            for x0, y0, s3, c3, s5, c5 in cercle_apercu:
+                rr = base * (1 + s3 * a3 + c3 * b3 + s5 * a5 + c5 * b5)
+                pts.extend((cx + rr * x0, cy + rr * y0))
             c_fil = _degrade(palette, t / cycle + i / 6 * len(palette))
             apercu.create_line(*pts, fill=_hex(_melange(_rgb(FOND), c_fil, 0.45 + 0.08 * i)), width=1)
         for i in range(3):

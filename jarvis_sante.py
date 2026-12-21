@@ -50,7 +50,7 @@ def phrase_reprise():
     if not isinstance(infos, dict) or time.time() - float(infos.get("quand", 0)) > REPRISE_MAX:
         return None
     if infos.get("cause") == "micro":
-        return "Le micro ne répondait plus, je me suis relancé. Tout est reparti."
+        return "Le micro ne répondait plus, je me suis relancé. Je vérifie le micro."
     if infos.get("cause") == "mise_a_jour":       # relancé depuis le PC après des améliorations (tests/redemarrer_jarvis.py)
         return "Je me suis relancé avec les dernières améliorations. Je t'écoute."
     if infos.get("cause") == "retour":            # la nouvelle version ne démarrait pas : le gardien a remis l'ancienne
@@ -60,7 +60,7 @@ def phrase_reprise():
                     "Tout marche comme avant, et j'attends la version suivante.")
         return "La nouvelle version ne démarrait pas sur ce PC : je suis revenu à la version d'avant."
     if infos.get("cause") == "blocage":           # affichage figé pendant 5 minutes : le gardien a relancé Jarvis
-        return "J'étais figé, je me suis relancé. Tout est reparti."
+        return "J'étais figé, je me suis relancé. Je vérifie l'écoute."
     if infos.get("cause") == "exterieur":         # arrêté depuis le Gestionnaire des tâches (ou un autre programme)
         return "On m'a arrêté depuis l'extérieur, je me suis relancé. Tout est reparti."
     return "J'ai rencontré un souci et je me suis relancé tout seul. Tout est reparti."

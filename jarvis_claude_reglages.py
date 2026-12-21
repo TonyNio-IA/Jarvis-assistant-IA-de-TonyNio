@@ -102,29 +102,61 @@ def installer():
     return True, "Claude Code est installé."
 
 
+def noter_session(relie):
+    """Mettre à jour la session du lanceur sans déduire le niveau d’abonnement."""
+    import sys
+    _EN_CACHE.update(relie=bool(relie), quand=time.time())
+    compte = getattr(sys.modules.get("jarvis_claude"), "_compte", None)
+    if isinstance(compte, dict):
+        # Une reconnexion vocale se fait dans ce processus. Son ancien état
+        # « déconnecté » bloquerait encore les questions pendant cinq minutes.
+        compte["quand"] = 0.0
+
+
 def connecter(annuler=lambda: False):
     """Ouvre la page de connexion de Claude et attend que le compte soit relié. Renvoie (réussi, message simple)."""
     if not installe():
         return False, "Claude Code n'est pas encore installé."
+    if annuler():
+        return False, "Connexion annulée."
+    aide = (" Si aucun navigateur ne s’ouvre, lancer « claude auth login --claudeai » dans le Terminal Windows "
+            "et autoriser Claude Code avec le compte existant. Aucun nouvel achat nécessaire pour un compte Pro.")
     try:
         p = subprocess.Popen([CLAUDE_EXE, "auth", "login", "--claudeai"], creationflags=_SANS_FENETRE,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except Exception as erreur:
-        return False, f"La connexion n'a pas pu démarrer ({erreur})."
-    fin = time.time() + DELAI_CONNEXION_S
+    except OSError as erreur:
+        # Ne pas journaliser de chemin personnel ou de lien de connexion.
+        return False, f"Impossible de démarrer Claude Code (erreur système {erreur.errno})." + aide
+    fin = time.monotonic() + DELAI_CONNEXION_S
+    annule = False
     try:
-        while time.time() < fin and not annuler() and p.poll() is None:
+        while p.poll() is None and time.monotonic() < fin:
+            annule = annuler()
+            if annule:
+                break
             time.sleep(1.0)
     finally:
-        if p.poll() is None:
+        code = p.poll()
+        if code is None:
             try:
                 p.terminate()
-            except Exception:
+                p.wait(timeout=2)
+            except (OSError, subprocess.TimeoutExpired):
                 pass
-    if connecte():
+    if annule:
+        return False, "Connexion annulée."
+    relie = connecte()
+    noter_session(relie)
+    if relie:
         return True, "Claude est relié à ton compte."
-    return False, ("La connexion n'a pas abouti. Il faut un abonnement Claude (Pro ou supérieur) : "
-                   "tu peux en prendre un sur claude.ai, puis réessayer.")
+    if code is None:
+        raison = "Délai de connexion dépassé."
+    elif code:
+        raison = f"Échec de connexion de Claude Code (code {code})."
+    else:
+        raison = "La connexion de Claude Code n’a pas pu être confirmée."
+    print(raison)
+    return False, raison + aide
 
 
 def deconnecter():
@@ -135,7 +167,9 @@ def deconnecter():
         _lancer([CLAUDE_EXE, "auth", "logout"], 30)
     except Exception:
         pass
-    return not connecte()
+    relie = connecte()
+    noter_session(relie)
+    return not relie
 
 
 TEXTES = {
@@ -145,7 +179,7 @@ TEXTES = {
                "des textes. Il faut un abonnement Claude (Pro ou supérieur) : prends-le sur claude.ai, puis clique "
                "sur « Installer Claude ». Tu préfères un autre assistant (Gemini, Mistral, ChatGPT…) ? Ouvre la page « Assistants IA » des réglages."),
     "deconnecte": ("Claude est installé, mais pas relié à ton compte.",
-                   "Clique sur « Connecter mon compte » : ton navigateur s'ouvre sur la page de connexion de Claude. "
+                   "La session de l’application Claude et celle de Claude Code sont distinctes. Clique sur « Connecter mon compte ». "
                    "Connecte-toi avec le compte de ton abonnement et accepte l'autorisation. Ton mot de passe ne "
                    "passe jamais par Jarvis."),
     "connecte": ("✓ Claude est relié à ton compte.",

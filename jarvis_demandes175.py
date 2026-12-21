@@ -1028,6 +1028,13 @@ def installer_programme(s):
     import threading
     if _installation["id"]:
         import jarvis_commandes, jarvis_permissions
+        if re.match(r"^(?:jarvis )?(?:oui|non|ok|annule|stop|j'autorise|je confirme)\b", s) and not (_OUI.match(s) or _NON.match(s)):
+            _installation["id"] = None
+            return ("Cette réponse n’est pas une confirmation claire. J’annule sans rien installer. "
+                    "Il faut redemander le logiciel souhaité puis répondre simplement oui ou non.")
+        if (_OUI.match(s) and not 0 <= time.time() - _installation["quand"] < 90):
+            _installation["id"] = None
+            return "La confirmation a expiré. Il faut redemander le logiciel à installer."
         if (not 0 <= time.time() - _installation["quand"] < 90
                 or _installation.get("sujet") is not jarvis_commandes._dernier_sujet_confirmation
                 or not _installation.get("session")
@@ -1056,7 +1063,7 @@ def installer_programme(s):
             return f"J'installe {nom}. Ça peut prendre quelques minutes ; je ne te dérange plus avec ça."
         if _NON.match(s):
             _installation["id"] = None
-            return "D'accord, je n'installe rien."
+            return "D'accord, je n'installe rien. Pour réessayer, il faut redemander le logiciel souhaité."
     lanceur = _JEU_SUR_LANCEUR.match(s)
     if lanceur and not (_installation["id"] and time.time() - _installation["quand"] < 90):
         nom = _LANCEURS_JEU[lanceur.group(1)]
@@ -1124,6 +1131,7 @@ def installer_programme(s):
     if (not session or session != jarvis_permissions.session_historique()
             or sujet is not jarvis_commandes._dernier_sujet_confirmation):
         return "Je ne peux pas confirmer le profil actif. Je n’installe rien."
+    jarvis_permissions.annuler_installation()
     _installation.update(id=trouve[1], nom=trouve[0], quand=time.time(), session=session,
                          sujet=sujet)
     return (f"J'ai trouvé « {trouve[0]} ». Je l'installe avec winget, le gestionnaire officiel de Windows ? "

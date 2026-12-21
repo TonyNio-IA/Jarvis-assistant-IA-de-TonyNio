@@ -36,8 +36,19 @@ class _FauxProcessus:
         return lambda *a, **k: (b"", b"")
 
 
+def _fausse_execution(*a, **k):
+    # Quand WMI est indisponible, platform interroge « ver » en mode texte.
+    # Respecter aussi le mode binaire par défaut, sans lancer le moindre processus.
+    lances.append(str(a[0] if a else k.get("args")))
+    texte = k.get("text") or k.get("universal_newlines") or k.get("encoding") or k.get("errors")
+    vide = "" if texte else b""
+    return subprocess.CompletedProcess(a, 0, vide, vide)
+
+
 subprocess.Popen = _FauxProcessus
-subprocess.run = lambda *a, **k: (lances.append(str(a[0] if a else "")), subprocess.CompletedProcess(a, 0, b"", b""))[1]
+subprocess.run = _fausse_execution
+verifie("sortie texte demandée par platform", subprocess.check_output("ver", text=True) == "")
+verifie("sortie binaire par défaut", subprocess.check_output("ver") == b"")
 subprocess.call = lambda *a, **k: lances.append(str(a[0] if a else "")) or 0
 os.startfile = lambda *a, **k: lances.append(str(a[0]))
 webbrowser.open = lambda *a, **k: lances.append("web " + str(a[0])) or True

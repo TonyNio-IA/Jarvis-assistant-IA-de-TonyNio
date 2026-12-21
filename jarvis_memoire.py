@@ -115,7 +115,10 @@ _PAS_UN_THEME = set("toujours jamais quand comme faire avoir etre peut faut dans
 # Avant les mots-clés : « aller à la piscine » est du sport, pas le jardin (la piscine de la maison reste dans « Jardin »)
 _AVANT_TOUT = (("Sport", r"\b(?:va|vont|vais|vas|allons|allez|aller|fait|fais|font|faire)\s+(?:[àa] la |la |de la |du )?"
                          r"(?:piscine|natation|nage)\b|\bpiscine (?:municipale|intercommunale)\b|\bcours de (?:natation|nage)\b|"
-                         r"\bnager\b"),)
+                         r"\bnager\b"),
+               # 2.18 : une chose À FAIRE (« n'oublie pas de sortir le plat », « il faut que j'appelle Paul demain ») est un
+               # rappel, pas un souvenir sur la cuisine ou le travail : voir est_a_faire
+               ("Rappels", r"^\W*(?:n'oublie(?:z)? (?:pas|jamais)|pense(?:z)? [àa]|rappelle[- ]moi)\b|\b[àa] ne pas oublier\b"),)
 SEUIL_THEME_AUTO = 3       # Jarvis crée un thème quand au moins 3 souvenirs de « Autre » parlent de la même chose
 
 
@@ -124,6 +127,8 @@ def categorie(texte):
     for nom, mots in _AVANT_TOUT:
         if re.search(mots, texte, re.I):
             return nom
+    if est_a_faire(texte):
+        return "Rappels"
     for nom, mots in CATEGORIES:
         if re.search(r"\b(?:" + mots + r")\b", texte, re.I):
             return nom
@@ -1098,6 +1103,28 @@ _A_FAIRE = re.compile(r"^(?:de |d')(?:ne (?:pas|plus|jamais) )?(?:(?:me|te|se|no
                       r"[a-zàâçéèêëîïôûùü-]{2,}(?:er|ir|re)\b", re.I)
 
 
+# 2.18 : « retiens que je dois appeler Paul demain », « il faut que j'appelle le plombier ce soir » : une obligation avec un
+# moment (jour, heure, délai) est aussi une chose À FAIRE. Sans moment (« je dois porter des lunettes »), c'est un souvenir.
+_A_FAIRE_OBLIGATION = re.compile(r"^(?:je dois|je vais devoir|il me faut|il faut que (?:je|j')\s*|faut que (?:je|j')\s*)"
+                                 r"\s*(?:ne (?:pas|plus|jamais) )?[a-zà-ÿ'-]{3,}", re.I)
+_MOMENT = re.compile(r"\b(?:\d{1,2} ?h(?:eures?)?(?: ?\d{2})?|\d{1,2}:\d{2}|dans \d+ ?(?:minutes?|min|heures?|jours?)|"
+                     r"dans (?:une|un|deux|trois|quelques) (?:minutes?|heures?|jours?)|midi|minuit)\b", re.I)
+
+
+def est_a_faire(texte):
+    """Vrai pour une chose à faire (un rappel) et non un fait à savoir : « de sortir le plat dans 20 minutes »,
+    « n'oublie pas de… », « je dois appeler Paul demain ». Lecture seule, rien n'est écrit."""
+    t = " ".join(str(texte or "").replace("’", "'").split()).strip(" .!?")
+    t = re.sub(r"^(?:que |qu')", "", t, flags=re.I)
+    if not t:
+        return False
+    if _A_FAIRE.match(t):
+        return True
+    if re.match(r"^(?:n'oublie(?:z)? (?:pas|jamais)|pense(?:z)? [àa]) ", t, re.I):
+        return True
+    return bool(_A_FAIRE_OBLIGATION.match(t) and (_PASSAGER.search(t) or _MOMENT.search(t)))
+
+
 def appliquer_balises(reponse, *, bilan=None):
     """Claude peut finir sa réponse par « RETENIR: ... » ou « OUBLIER: ... » :
     la mémoire est mise à jour et ces lignes sont retirées de ce que Jarvis dit."""
@@ -1346,7 +1373,7 @@ def _commande_gouts(texte):
             try:
                 n = __import__("jarvis_initiative").oublier()
             except Exception:
-                n = 0
+                return "dire", "Je n’ai pas pu effacer les habitudes de ce profil. Les préférences sont inchangées."
             if n:
                 notes = (f"J'ai effacé les {n} moments que j'avais notés pour tes habitudes sur ce profil." if n > 1 else
                          "J'ai effacé le moment que j'avais noté pour tes habitudes sur ce profil.")
@@ -1610,7 +1637,7 @@ def commande(brut, deja_rappel=False):
         fait = m.group(1).strip(" .!?")
         if len(fait.split()) < 2:
             return None
-        if _A_FAIRE.match(fait) and not deja_rappel:
+        if est_a_faire(fait) and not deja_rappel:      # 2.18 : « je dois appeler Paul demain » aussi
             return "rappel", fait
         secret = _sans_secret(fait)[1]
         r = retenir(fait)

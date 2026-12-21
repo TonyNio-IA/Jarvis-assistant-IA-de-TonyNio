@@ -330,6 +330,39 @@ def premier_essai_forcee():
     return _forcee_essais <= 1
 
 
+
+_dernier_motif = ("", 0.0)
+
+
+def suivre_attente(activite, ecrites, points, mode_jeu):
+    """Diagnostic borné, sans contenu de demande ni titre de fenêtre."""
+    global _dernier_motif
+    if not (disponible and forcee) or _forcee_lancee:
+        _dernier_motif = ("", 0.0)
+        return
+    maintenant = time.time()
+    precedent, date = _dernier_motif
+    if precedent and 0 <= maintenant - date < 10:
+        return
+    if maintenant < _repousse_jusqua:
+        raison = "report demandé"
+    elif maintenant - _activite_tablette < CALME_TABLETTE:
+        raison = "activité tablette"
+    elif maintenant - activite < calme_requis():
+        raison = "activité récente"
+    elif not ecrites.empty() or not points.empty():
+        raison = "demande en attente"
+    elif mode_jeu():
+        raison = "mode jeu"
+    elif _preavis_le and maintenant - _preavis_le < PREAVIS_S:
+        raison = "préavis en cours"
+    else:
+        raison = "conditions réunies"
+    if raison != precedent or not 0 <= maintenant - date < 300:
+        _noter("Mise à jour forcée :", raison)
+        _dernier_motif = (raison, maintenant)
+
+
 def forcee_en_attente():
     _rearmer_forcee()
     return bool(disponible and forcee and not _forcee_lancee
@@ -1484,6 +1517,7 @@ def nouveautes_de(version, notes=None, maximum=3):
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
 # Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
+    "2.18": "J’adapte mieux mes animations à ton ordinateur. Si ton micro se déconnecte, tu peux continuer au clavier. Pour rejoindre la communauté, dis-moi simplement « ouvre ton Discord ». Tu peux toujours contacter mon créateur depuis l’assistance.",
     "2.17": "Ma mise à jour est terminée. J’ai été entièrement repensé pour mieux te comprendre, m’adapter à tes habitudes et t’aider à piloter ton ordinateur. Découvre ma nouvelle interface et mes deux nouveaux réacteurs. Mes voix ont désormais chacune leur personnalité. Henri conserve son humour pince-sans-rire, tandis que Denise apporte douceur et complicité. Pour découvrir toutes mes nouveautés, demande-moi simplement : « Quoi de neuf ? »",
     # 2.16 (18/12/2026, choix de TonyNio : « le texte de l'annonce, c'est les nouveautés ») : les nouveautés de la 2.16 ;
     # la forme « vous » est dans phrase_de_version
@@ -1577,6 +1611,8 @@ def phrase_de_version(depuis, actuelle):
     version = max(franchies, key=_nombres)
     if version in ("2.02", "2.06", "2.07", "2.08") and "2.0" in franchies:
         version = "2.0"               # qui arrive d'avant Jarvis 2 entend d'abord la grande nouvelle (Jarvis 2)
+    if version == "2.18":
+        return "J’adapte mieux mes animations à votre ordinateur. Si votre micro se déconnecte, vous pouvez continuer au clavier. Pour rejoindre la communauté, dites-moi simplement « ouvre le Discord de Jarvis ». Vous pouvez toujours contacter mon créateur depuis l’assistance." if _vous() else PHRASES_DE_VERSION["2.18"]
     if version == "2.17":
         return "Ma mise à jour est terminée. J’ai été entièrement repensé pour mieux vous comprendre, m’adapter à vos habitudes et vous aider à piloter votre ordinateur. Découvrez ma nouvelle interface et mes deux nouveaux réacteurs. Mes voix ont désormais chacune leur personnalité. Henri conserve son humour pince-sans-rire, tandis que Denise apporte douceur et complicité. Pour découvrir toutes mes nouveautés, demandez-moi simplement : « Quoi de neuf ? »" if _vous() else PHRASES_DE_VERSION["2.17"]
     if version == "2.16":

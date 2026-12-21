@@ -223,6 +223,10 @@ def plein_ecran(soi=None):
         return False
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=256)
 def _rgb(c):
     return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
 
@@ -424,7 +428,15 @@ def _projection_astra():
     g.surfarray.blit_array(fond,g.surfarray.pixels_red(bg))
     del bg
 
+    cercle = [(cos(a), .39 * sin(a)) for a in T]
+    intensite = np.arange(256)
+    niveaux = [0,12,39,119,175,219,248,255]
+    cle_palette = None
+    phases = th * 4
+    teinte_or = np.array(gold)[None,:]
+
     def tracer(t,gx,gy,amplitude,tons,eclat):
+        nonlocal cle_palette
         scr.blit(fond,(0,0))
         mx,my=cx+gx*4,cy+gy*4
         rx=.24*sin(t*.71)+.13*(my-cy)/650
@@ -438,8 +450,8 @@ def _projection_astra():
             return p[:,:2]*((138+amplitude*18)/(1+.18*z))[:,None]+(cx,cy),z
         pts,z=project(P)
         data=g.surfarray.pixels3d(scr)
-        lum=np.clip(.68-z*.47,.11,1.0)*(.8+.2*np.sin(th*4+t*2))
-        col=np.array(gold)[None,:]*lum[:,None]
+        lum=np.clip(.68-z*.47,.11,1.0)*(.8+.2*np.sin(phases+t*2))
+        col=teinte_or*lum[:,None]
         ij=pts.astype(int)
         data[ij[:,0],ij[:,1]]=np.maximum(data[ij[:,0],ij[:,1]],col.astype('uint8'))
         del data
@@ -476,7 +488,7 @@ def _projection_astra():
             if z[k]<0:
                 p=pts[k];add(gem if i%4==0 else dot,*p);g.draw.circle(scr,white,p,2)
                 for q in (k+7,k+41):
-                    if np.linalg.norm(pts[q]-p)<99:line(gold,p,pts[q])
+                    if math.dist(pts[q], p) < 99:line(gold,p,pts[q])
         for i in range(3):
             radius=158+i*8
             for j in range(6):
@@ -491,7 +503,8 @@ def _projection_astra():
         add(core,cx,cy);add(flare,cx,cy);add(star,cx,cy)
         for i in range(3):
             rr=25+i*10+4*sin(2*t+i)
-            p=[(cx+rr*cos(a)*cos(t+i)-rr*.39*sin(a)*sin(t+i),cy+rr*cos(a)*sin(t+i)+rr*.39*sin(a)*cos(t+i)) for a in T]
+            u, v = rr * cos(t+i), rr * sin(t+i)
+            p=[(cx+u*x-v*y,cy+v*x+u*y) for x,y in cercle]
             poly(white if not i else gold,p)
         add(beam,cx,427);add(base,cx,487);add(torch,cx,487)
         for n in range(32):
@@ -510,11 +523,12 @@ def _projection_astra():
         for j in range(6):
             rr=80+22*j
             g.draw.ellipse(scr,dim if j%2 else gold,(cx-rr,487-rr*.135,2*rr,rr*.27),1)
-        points = np.array([(0,0,0),(0,0,0),np.array(tons[2])*.23,np.array(tons[0])*.72,*tons,(255,251,235)])
-        intensite = np.arange(256)
-        niveaux = [0,12,39,119,175,219,248,255]
-        palette = np.stack([np.interp(intensite,niveaux,v) for v in points.T],1)
-        couche.set_palette((palette*min(1,max(0,eclat))).astype(int).tolist())
+        cle = (tuple(tuple(c) for c in tons), min(1,max(0,eclat)))
+        if cle != cle_palette:
+            points = np.array([(0,0,0),(0,0,0),np.array(tons[2])*.23,np.array(tons[0])*.72,*tons,(255,251,235)])
+            palette = np.stack([np.interp(intensite,niveaux,v) for v in points.T],1)
+            couche.set_palette((palette*cle[1]).astype(int).tolist())
+            cle_palette = cle
         g.surfarray.blit_array(couche,g.surfarray.pixels_red(scr)[:,90:524])
         cadre.blit(couche,(0,0))
         return cadre
@@ -1116,6 +1130,13 @@ class Affichage:
                 self._clic_menu(ev.pos)                    # menu ouvert : on choisit, ou on le referme
             elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE and getattr(self, "_menu_ouvert", None):
                 self._menu_ouvert = None
+            elif (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and getattr(self, "_zone_discord", None)
+                  and self._zone_discord.collidepoint(ev.pos)):
+                self._appui_discord = self._zone_discord
+            elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1 and getattr(self, "_appui_discord", None):
+                zone, self._appui_discord = self._appui_discord, None
+                if zone == self._zone_discord and zone.collidepoint(ev.pos):
+                    __import__("jarvis_discord").clic()
             elif (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and getattr(self, "_zone_soutien", None) is not None
                   and self._zone_soutien.collidepoint(ev.pos)):
                 self._appui_soutien = True                 # 2.14 : la pastille « Soutenir Jarvis » (pas la saisie)
@@ -1187,6 +1208,13 @@ class Affichage:
         if self._holo_actif() != getattr(self, "_holo_vu", HOLO):
             try:
                 self._changer_echelle(self._echelle)
+                if not self._holo_actif():
+                    # Les tampons Holo ne servent plus tant que le mode léger est actif.
+                    for cle in ("_lum", "_verre", "_holo_lignes", "_holo_surface", "_holo_fixe", "_holo_tampon",
+                                "_holo_ombre", "_holo_globe_gris", "_holo_globe_tampon", "_holo_calque_reacteur",
+                                "_holo_masque_reacteur", "_cache_lueurs", "_poids_lueurs", "_base_lueurs",
+                                "_sprites_holo_poses", "_poids_sprites"):
+                        self.__dict__.pop(cle, None)
             except Exception as erreur:
                 print("Mode Holo :", erreur)
         if abs(voulue - self._echelle) > 0.01:
@@ -1368,7 +1396,9 @@ class Affichage:
         self._holo_doux = self._holo_actif() and self._douce
         if ASTRA and self._holo_actif():
             if getattr(self, '_astra', None) is None:
-                for cle in ('_holo_fixe','_holo_tampon','_holo_ombre','_holo_globe_gris','_holo_globe_tampon'):
+                for cle in ("_holo_fixe", "_holo_tampon", "_holo_ombre", "_holo_globe_gris", "_holo_globe_tampon",
+                            "_holo_calque_reacteur", "_holo_masque_reacteur", "_sprites_holo_poses", "_poids_sprites",
+                            "_cache_lueurs", "_poids_lueurs", "_base_lueurs", "_halo_etendu", "_halo_reduit", "_cle_halo"):
                     self.__dict__.pop(cle, None)
                 self._astra = _projection_astra()
             self._temps_astra = getattr(self, '_temps_astra', 0.) + dt * (
@@ -1416,8 +1446,11 @@ class Affichage:
                                      [(4, 0.6, ph * 0.7), (7, 0.4, -ph * 1.1)])
             c_fond, c_bord = couche(0.12, 0.4), couche(0.3, 0.55)
             c_fil, c_coeur = couche(0.45, 0.75), couche(0.68, 0.95)
-            pygame.draw.polygon(surf, teinte(0.03 * c_fond), contour)
-            aaligne(surf, teinte(0.22 * eclat * c_fond), True, contour)
+            # Pygame parcourt les séquences point par point. Convertir en bloc une seule fois
+            # évite de reconstruire des milliers de petits tableaux pour chaque trait.
+            bord_liste = contour.tolist()
+            pygame.draw.polygon(surf, teinte(0.03 * c_fond), bord_liste)
+            aaligne(surf, teinte(0.22 * eclat * c_fond), True, bord_liste)
             for k in range(1, 7):
                 pygame.draw.circle(surf, teinte((0.03 + k * 0.022 * eclat) * c_fond), (cx, cy), R * (7 - k) / 7)
 
@@ -1438,8 +1471,9 @@ class Affichage:
                 phi = f * 2.2
                 pts = self._filament(cx, cy, R * (0.925 - 0.014 * f), ondulation,
                                      [(4, 0.6, ph * 0.7 + phi), (7, 0.4, -ph * 1.1 + 2 * phi)])
-                ligne(surf, teinte(0.12 * eclat * c_bord), True, pts[::fin], max(2, int(3 * s)))
-                aaligne(surf, teinte((0.35 + 0.2 * math.sin(t * 0.8 + phi)) * eclat * c_bord), True, pts[::fin])
+                trace = pts[::fin].tolist()
+                ligne(surf, teinte(0.12 * eclat * c_bord), True, trace, max(2, int(3 * s)))
+                aaligne(surf, teinte((0.35 + 0.2 * math.sin(t * 0.8 + phi)) * eclat * c_bord), True, trace)
 
             # Filaments intérieurs, qui tournent en sens inverse
             for f in range(src.NB_FILAMENTS_INT if c_fil > 0 else 0):
@@ -1447,8 +1481,9 @@ class Affichage:
                 pts = self._filament(cx + gx * 0.5, cy + gy * 0.5, R0 * (0.50 + 0.03 * f), amplitude * 0.8,
                                      [(2, 0.6, -ph * 0.8 + phi), (4, 0.4, ph * 0.5 + 2 * phi)])
                 force = (0.35 + 0.15 * math.sin(t * 0.9 + phi)) * eclat * c_fil
-                ligne(surf, teinte(0.3 * force), True, pts[::fin], max(2, int(3 * s)))
-                aaligne(surf, teinte(force), True, pts[::fin])
+                trace = pts[::fin].tolist()
+                ligne(surf, teinte(0.3 * force), True, trace, max(2, int(3 * s)))
+                aaligne(surf, teinte(force), True, trace)
 
             # Poussière lumineuse à l'intérieur de l'anneau
             for q in self.poussiere:
@@ -1502,8 +1537,9 @@ class Affichage:
                 pts = self._filament(cx, cy, R0 * (1 + decal), amp_f,
                                      [(3, 0.55, ph * 1.3 + phi), (5, 0.30, -ph * 0.9 + 2 * phi),
                                       (2, 0.15, ph * 0.6 + 3 * phi)])
-                ligne(surf, teinte(0.3 * force), True, pts[::fin], max(2, int(4 * s)))
-                aaligne(surf, teinte(force), True, pts[::fin])
+                trace = pts[::fin].tolist()
+                ligne(surf, teinte(0.3 * force), True, trace, max(2, int(4 * s)))
+                aaligne(surf, teinte(force), True, trace)
                 idx = self.idx_points[f]
                 scints = 0.5 + 0.5 * np.sin(t * 4 + idx * 0.7 + phi)
                 for i, scint in zip(idx.tolist(), scints.tolist()):
@@ -1556,19 +1592,25 @@ class Affichage:
             # Halo : le dessin est réduit puis agrandi (ce qui le rend flou) et ajouté par-dessus
             if HALO:
                 zone = self._zone
-                petit = pygame.transform.smoothscale(surf.subsurface(zone), self._halo_petit)
+                cle_halo = (self._halo_petit, zone.size, surf.get_masks(), surf.get_bitsize())
+                if getattr(self, "_cle_halo", None) != cle_halo:
+                    self._halo_reduit = pygame.Surface(self._halo_petit, 0, surf)
+                    self._halo_etendu = pygame.Surface(zone.size, 0, surf)
+                    self._cle_halo = cle_halo
+                petit = pygame.transform.smoothscale(surf.subsurface(zone), self._halo_petit, self._halo_reduit)
                 petit.fill((150, 150, 150), special_flags=pygame.BLEND_MULT)      # halo adouci
-                surf.blit(pygame.transform.smoothscale(petit, zone.size), zone, special_flags=pygame.BLEND_ADD)
+                pygame.transform.smoothscale(petit, zone.size, self._halo_etendu)
+                surf.blit(self._halo_etendu, zone, special_flags=pygame.BLEND_ADD)
                 # ... puis tout ce qui dépasse du contour redevient transparent
                 self._masque.fill(CLE)
-                pygame.draw.polygon(self._masque, (255, 0, 255), contour - (zone.x, zone.y))
+                pygame.draw.polygon(self._masque, (255, 0, 255), (contour - (zone.x, zone.y)).tolist())
                 surf.blit(self._masque, zone)
-                aaligne(surf, teinte(0.22 * eclat), True, contour)
+                aaligne(surf, teinte(0.22 * eclat), True, bord_liste)
             if holo_fond is not None:
-                pygame.draw.polygon(holo_fond, CLE, contour)
+                pygame.draw.polygon(holo_fond, CLE, bord_liste)
                 surf.blit(holo_fond, (0, 0))
             if self._holo_actif() and c_fond > 0.05 and self._fermeture is None:
-                self._holo_bord(surf, teinte, blanc, eclat * c_fond, t, contour, cx, cy)
+                self._holo_bord(surf, teinte, blanc, eclat * c_fond, t, bord_liste, cx, cy)
             elif RELIEF and c_fond > 0.05:
                 self._biseau_disque(surf, contour, cx, cy, R, fond, blanc, eclat, c_fond, s)
             if REFLET_REACTEUR and naissance >= 1:           # le reflet fait aussi le tour du cercle du réacteur
@@ -1653,6 +1695,19 @@ class Affichage:
             self._mode_fenetre(False)             # Windows a refusé : ancienne méthode, pour de bon
         pygame.display.flip()
 
+    def _retenir_image(self, cache, cle, img, compteur, maximum, limite_mo):
+        """Éviction progressive en octets, même en haute résolution. Aucun changement de dessin."""
+        taille = img.get_pitch() * img.get_height()
+        limite = limite_mo * 1024 * 1024
+        if taille > limite:
+            return
+        poids = getattr(self, compteur, 0) + taille
+        while cache and (poids > limite or len(cache) >= maximum):
+            ancienne = cache.pop(next(iter(cache)))
+            poids -= ancienne.get_pitch() * ancienne.get_height()
+        setattr(self, compteur, poids)
+        cache[cle] = img
+
     def _lueur_holo(self, cible, x, y, rx, ry, couleur):
         """Une tache de lumière ovale au dégradé très doux (images gardées en mémoire)."""
         rx, ry = max(2, int(rx)), max(2, int(ry))
@@ -1661,15 +1716,17 @@ class Affichage:
         cache = self.__dict__.setdefault("_cache_lueurs", {})
         img = cache.get(cle)
         if img is None:
-            if len(cache) > 300:
-                cache.clear()
             base = self.__dict__.setdefault("_base_lueurs", {}).get(couleur)
             if base is None:
                 base = pygame.Surface((128, 128))
                 for r in range(64, 0, -1):
                     pygame.draw.circle(base, tuple(int(v * (1 - r / 64) ** 2.2) for v in couleur), (64, 64), r)
+                # La palette tourne en permanence, les dégradés ne doivent pas s'accumuler.
+                if len(self._base_lueurs) >= 96:
+                    self._base_lueurs.pop(next(iter(self._base_lueurs)))
                 self._base_lueurs[couleur] = base
-            img = cache[cle] = pygame.transform.smoothscale(base, (2 * rx, 2 * ry))
+            img = pygame.transform.smoothscale(base, (2 * rx, 2 * ry))
+            self._retenir_image(cache, cle, img, "_poids_lueurs", 300, 16)
         cible.blit(img, img.get_rect(center=(int(x), int(y))), special_flags=pygame.BLEND_ADD)
 
     def _police_hud(self, taille):
@@ -1942,11 +1999,9 @@ class Affichage:
         cle = (nom, rx, ry, couleur)
         img = cache.get(cle)
         if img is None:
-            if len(cache) > 240:
-                cache.clear()
             img = pygame.transform.smoothscale(self._sprite_holo(nom, fonction), (2 * rx, 2 * ry))
             img.fill(couleur, special_flags=pygame.BLEND_MULT)
-            cache[cle] = img
+            self._retenir_image(cache, cle, img, "_poids_sprites", 240, 8)
         cible.blit(img, img.get_rect(center=(int(x), int(y))), special_flags=pygame.BLEND_ADD)
 
     def _holo_bord(self, surf, teinte, blanc, eclat, t, contour, cx, cy):
@@ -2658,6 +2713,11 @@ class Affichage:
         mil = (pts + sui) / 2 - (cx, cy)
         norme = np.hypot(mil[:, 0], mil[:, 1])
         norme[norme == 0] = 1.0
+        traces = []
+        for ret, poids in ((0.986, 1.0), (0.964, 0.55)):
+            serie = ((pts - (cx, cy)) * ret + (cx, cy)).tolist()
+            serie.append(serie[0])
+            traces.append((serie, poids))
         for sens, (dx, dy) in ((1, (-0.707, -0.707)), (-1, (0.707, 0.707))):
             inte = np.clip(((mil[:, 0] * dx + mil[:, 1] * dy) / norme - 0.2) / 0.7, 0.0, 1.0)
             niveau = np.ceil(inte * 3).astype(int)               # 0 : rien, 1 à 3 : de plus en plus fort
@@ -2666,23 +2726,15 @@ class Affichage:
                 if not actif.any():
                     continue
                 force = lv / 3.0
-                for ret, poids in ((0.986, 1.0), (0.964, 0.55)):
+                # Frontières des segments consécutifs, communes aux deux traits.
+                bornes = np.flatnonzero(np.diff(actif, prepend=False, append=False)).tolist()
+                for serie, poids in traces:
                     if sens == 1:
                         couleur = _melange_ent(fond, blanc, 0.85 * force * poids * c_fond * eclat)
                     else:
                         couleur = _melange_ent(fond, (0, 0, 0), 1.0 * force * poids * c_fond)
-                    # on trace d'un seul coup chaque série de segments qui se suivent
-                    debut = None
-                    for k in range(n_c + 1):
-                        on = k < n_c and actif[k]
-                        if on and debut is None:
-                            debut = k
-                        elif not on and debut is not None:
-                            serie = [pts[m % n_c] for m in range(debut, k + 1)]
-                            serie = [(cx + (x - cx) * ret, cy + (y - cy) * ret) for x, y in serie]
-                            if len(serie) > 1:
-                                pygame.draw.aalines(surf, couleur, False, serie)
-                            debut = None
+                    for a, b in zip(bornes[::2], bornes[1::2]):
+                        pygame.draw.aalines(surf, couleur, False, serie[a:b+1])
         rg = R * 0.86                                  # reflet de verre : un croissant lumineux en haut
         for i in range(2):
             r2 = rg - i * 1.5 * s
@@ -2891,6 +2943,10 @@ class Affichage:
                     print("Bandeau de soutien :", erreur)
             return CHAINE_YOUTUBE
         case = int(place / DUREE_IDEE)
+        if case == 2 and numero % 5 == 2:
+            import jarvis_soutien
+            if jarvis_soutien.bandeau_autorise():
+                return __import__("jarvis_discord").BANDEAU
         if case % 3 == 0:
             return INVITE_SAISIE
         return "Essaie : « " + random.Random(numero * 5 + case).choice(IDEES) + " »"
@@ -2948,6 +3004,7 @@ class Affichage:
         pygame.draw.lines(surf, teinte(1.0), False, [(x0, y1 - e), (x0, y1), (x0 + e, y1)], ep)
         self._reflet(surf, teinte, blanc, contour, time.time(), decalage=1.7)
         self._zone_discussion = pygame.Rect(int(x0), int(y0), int(x1 - x0), int(y1 - y0))
+        self._zone_discord = None
         self._zone_soutien = None                  # 2.14 : la pastille « Soutenir Jarvis » (seulement quand elle est vue)
 
         largeur = x1 - x0 - 22 * s
@@ -2983,6 +3040,10 @@ class Affichage:
         else:
             rappel = self._texte_rappel()
             texte_invite = rappel or self._invite()
+            import jarvis_discord
+            if not rappel and texte_invite == jarvis_discord.BANDEAU:
+                jarvis_discord.dessiner(pygame, self, surf, cx, (y0 + y1) / 2, x1 - x0, y1 - y0)
+                return
             if not rappel and texte_invite in _PHRASES_SOUTIEN():
                 self._bandeau_soutien(surf, teinte, blanc, x0, y0, x1, y1, cx, maintenant, texte_invite)
                 return
@@ -3314,12 +3375,17 @@ class Affichage:
 
     def lancer(self):
         src = self.src
+        from jarvis_leger import ChargeDurable, actif as est_leger
+        charge = ChargeDurable("affichage")
+        fichier_leger = jarvis_claude.MODE_LEGER_FICHIER
         horloge = pygame.time.Clock()
         while True:
+            debut_image = time.perf_counter()
             src.battre()                           # le gardien voit que l'affichage vit toujours
             self._evenements()
             self.image()
             self._montrer()
+            cout_image = time.perf_counter() - debut_image
             maintenant = time.time()
             if (self._fermeture is not None and self._quitter
                     and maintenant - self._fermeture > DUREE_FERMETURE + 0.1):
@@ -3349,7 +3415,7 @@ class Affichage:
             if maintenant - getattr(self, "_leger_regarde", 0) > 2:
                 self._leger_regarde = maintenant
                 try:
-                    date_leger = os.path.getmtime(os.path.join(src.DOSSIER, "mode_leger.json"))
+                    date_leger = os.path.getmtime(fichier_leger)
                 except OSError:
                     date_leger = None
                 if date_leger != getattr(self, "_leger_date", None):
@@ -3358,14 +3424,23 @@ class Affichage:
             if leger_relire or maintenant - getattr(self, "_leger_vu", 0) > 30:
                 self._leger_vu = maintenant
                 try:
-                    with open(os.path.join(src.DOSSIER, "mode_leger.json"), encoding="utf-8") as f:
+                    with open(fichier_leger, encoding="utf-8") as f:
                         etat_leger = json.load(f)
                     # « Toujours » : ancien réacteur tout de suite ; « Jamais » : réacteur holographique tout de suite ;
                     # « Automatique » : ce que Jarvis a décidé d'après la puissance du PC
-                    choix_leger = etat_leger.get("choix")
-                    self._leger_fichier = choix_leger == "toujours" or (choix_leger != "jamais" and bool(etat_leger.get("actif")))
+                except FileNotFoundError:
+                    etat_leger = {}
                 except (OSError, ValueError):
-                    self._leger_fichier = False
+                    etat_leger = None  # Conserver le dernier choix valide pendant un remplacement du fichier.
+                if isinstance(etat_leger, dict):
+                    self._leger_fichier = est_leger(etat_leger)
+            if maintenant - self.t0 > DUREE_NAISSANCE + 1 and self._fermeture is None and not _mode_jeu_actif():
+                # Ne pas compter le sommeil de la boucle, ni exiger 60 i/s au repos.
+                budget = 1.0 / max(images, 1)
+                changement = charge.observer(fichier_leger, debut_image, cout_image > 1.35 * budget,
+                                              cout_image < 0.8 * budget)
+                if changement is not None:
+                    self._leger_fichier = changement
             # 2.04 : le mode jeu prend la même allure sobre, sans toucher à mode_leger.json
             self._leger = bool(getattr(self, "_leger_fichier", False)) or _mode_jeu_actif()
             if self._leger:

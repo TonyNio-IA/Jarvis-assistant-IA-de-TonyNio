@@ -140,6 +140,23 @@ for q in ["à quelle heure je dois partir", "quand est-ce que je pars en vacance
           "apprends-moi l'anglais", "quelles sont mes habitudes", "à quelle heure je me lève d'habitude", "propose-moi un film", "quand je lance un jeu mets le mode jeu"]:
     verifier(I.commande(q) is None, f"« {q} » : laissé au reste de Jarvis", I.commande(q))
 
+# 9. Un refus du disque ne doit pas produire un accord fictif ni programmer de routine.
+from unittest.mock import patch
+PROFIL[0] = "alix"
+demande("quelle est la météo", a(7, 8))
+avant = I._lire()
+with patch.object(I.jarvis_donnees, "ecrire_json_ou_erreur", side_effect=OSError("disque fictif plein")):
+    for phrase in ("arrête d'apprendre mes habitudes", "tu peux apprendre mes habitudes",
+                   "arrête tes propositions", "tu peux de nouveau me proposer des choses"):
+        r = I.commande(phrase)
+        verifier("pas pu enregistrer" in r, "échec d’écriture signalé : " + phrase, r)
+    r, effets = moteur("oublie mes habitudes")
+    verifier("pas pu effacer" in r and not effets, "aucun effacement annoncé à tort", r)
+    with patch.object(I, "habitude", return_value=("08:00", [0, 1, 2], "matin")):
+        r = demande("quelle est la météo", a(8, 8))
+        verifier(not r and not ATTENTE, "écriture refusée : aucune proposition ni attente", r)
+verifier(I._lire() == avant, "aucune modification des profils après les écritures refusées")
+
 print(f"\n{sum(ok)} réussis, {len(ok) - sum(ok)} ratés.")
 sys.stdout.flush()
 os._exit(0 if all(ok) else 1)

@@ -1427,7 +1427,7 @@ function Installer-Obsidian($dossier) {
     $exe = Join-Path $env:LOCALAPPDATA 'Programs\Obsidian\Obsidian.exe'
     if (Test-Path -LiteralPath $exe) { Bon "Obsidian déjà installé."; return }
     if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
-        Attention "Obsidian n'a pas pu être installé (le gestionnaire winget de Windows manque) : Jarvis réessaiera tout seul plus tard."
+        Attention "Obsidian est facultatif. Jarvis continue sans lui. Pour l'installer automatiquement, installez ou mettez à jour le Programme d'installation d'application (winget) depuis le Microsoft Store puis relancez Jarvis."
         return
     }
     $avant = Raccourcis-Obsidian
@@ -1841,6 +1841,12 @@ function Installer($dossierExistant) {
     Dire '  ------------------------------------------------------------' 'Cyan'
     if (-not $env:JARVIS_SANS_LANCEMENT) {
         Start-Process -FilePath (Join-Path $dossier 'Jarvis.lnk')
+        if (-not $AUTO -and -not $maj) {
+            try {
+                $invitation = Join-Path $dossier 'jarvis_discord.py'
+                Start-Process -FilePath $pythonw -ArgumentList ('"' + $invitation + '" ' + $nouvelleVersion) -WorkingDirectory $dossier
+            } catch { Dire "Invitation Discord indisponible." }
+        }
         Dire "  Jarvis démarre (le premier lancement prend une minute ou deux : il prépare sa reconnaissance vocale)." 'Green'
     }
     try { Copy-Item -LiteralPath $JOURNAL -Destination (Join-Path $dossier 'installation.log') -Force } catch {}

@@ -199,6 +199,7 @@ _RAPPORTE = re.compile(_DEBUT + r"(?:(?:il|elle|on|tu|vous|ils|elles|nous|je|(?:
                        r"(?:vient|viens|viennent) de (?:dire|demander))|j'ai (?:dit|entendu|lu))\b")
 _ACTION_DANS_ENONCE = re.compile(r"\b(?:" + _RACINES + r")\b")
 _PERSONNE = re.compile(_DEBUT + r"(?:je (?:vais |suis en train de )?|j'(?:ai d[ée]cid[ée] d')?)(?:" + _RACINES + r")\b")
+_JE_CHERCHE = re.compile(_DEBUT + r"(?:je|j')\s*(?:cherche|recherche)\b(?!\s+(?:pas|plus|jamais)\b)")
 _PANNE = re.compile(_DEBUT + r"(?:[\w'-]+ ){1,6}ne s(?:e |')(?:" + _RACINES + r") (?:plus|pas|jamais)\b")
 _COMMENTAIRE = re.compile(_DEBUT + r"(?:ouvrir|fermer|lancer|installer|d[ée]marrer) [^,;!?]+? "
                           r"(?:est|semble|reste) (?:parfois |trop |tr[èe]s |vraiment )?"
@@ -313,6 +314,10 @@ def enonce_sans_ordre(texte):
     if (re.match(r"^(?:jarvis[ ,]+)?je (?:lance|mets|joue) (?:la musique|le g[ée]n[ée]rique|la chanson|le morceau)\b", t)
             and re.search(r"\b(?:g[ée]n[ée]rique|chanson|morceau|musique) (?:de |du |des |d').+", t)
             and not re.search(r"\b(?:moi|seul|seule|pas|sans|jamais|non|demain|hier|souvent|quand|pendant|puis|ensuite|mais|si|ne|et)\b|[;?!]", t)):
+        return None
+    # 2.18 : « je cherche pour les années 80 et non 50 » est une DEMANDE (« je cherche » = « trouve-moi »), pas une
+    # personne qui fait l'action elle-même : ne pas abandonner, la phrase suit son chemin (jarvis_demandes218).
+    if _JE_CHERCHE.match(t):
         return None
     if _PERSONNE.match(t) or _INITIATIVE.match(t):
         return "D'accord, je laisse la main."

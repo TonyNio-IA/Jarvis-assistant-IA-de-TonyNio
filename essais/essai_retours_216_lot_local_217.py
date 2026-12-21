@@ -64,6 +64,12 @@ D._premier_resultat = faux_resultat
 D._winget = lambda *a, **k: (_ for _ in ()).throw(AssertionError("winget ne doit jamais être lancé dans l'essai"))
 D._vous = lambda: False
 class _Permis:
+    accord = None
+
+    @classmethod
+    def annuler_installation(cls):
+        cls.accord = None
+
     session_historique = staticmethod(lambda: ("session fictive", "profil test"))
     niveau = staticmethod(lambda quoi: "demander")
 sys.modules["jarvis_permissions"] = _Permis
@@ -74,7 +80,9 @@ def installer(p):
 for p, attendu in (("installe-moi vlc", "vlc"), ("installe l'application de discord", "discord"),
                    ("télécharge discord et installe-le", "discord"), ("installe vlc<unk", "vlc"),
                    ("tu peux installer vlc s'il te plaît", "vlc")):
+    _Permis.accord = "ancien choix"
     r = installer(p) or ""
+    verifier(_Permis.accord is None, "ancien accord annulé avant la nouvelle confirmation", p)
     verifier(recherches[:1] == [attendu] and "J'ai trouvé" in r and "oui pour confirmer" in r,
              f"« {p} » : cherche « {attendu} » et demande confirmation", f"{recherches} {r}")
 for p in ("installe antigravity qui est dans téléchargement", "installe le fichier que j'ai téléchargé dans mes téléchargements",

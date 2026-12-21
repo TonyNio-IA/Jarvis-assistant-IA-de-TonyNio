@@ -172,6 +172,13 @@ def commande(t, relancer=None):
             return reponse
     except Exception as erreur:
         print("Sites personnels :", erreur)
+    try:                                              # 2.18 : compréhension locale (années 80, fermer, ton application, micro…)
+        import jarvis_demandes218
+        reponse = jarvis_demandes218.commande(t, relancer)
+        if reponse:
+            return reponse
+    except Exception as erreur:
+        print("Demandes 2.18 :", type(erreur).__name__, erreur)
     reponse = _demandes_0612(t, relancer)
     if reponse:
         return reponse

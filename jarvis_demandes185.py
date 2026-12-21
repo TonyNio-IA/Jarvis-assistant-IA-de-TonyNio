@@ -321,11 +321,60 @@ def _plus_de_titre(ancien):
     return jarvis_personnalite.plus_de_titre(ancien)
 
 
+# Les questions de mode d’emploi n’exécutent aucune action. En particulier, on
+# ne modifie ni le prénom du profil ni le mode nuit pour ces demandes.
+_AIDE_RENOMMER_APPLI = re.compile(
+    r"^(?:non[, ]+)?(?:je (?:te disais|vous disais|veux que tu me dises|voudrais savoir) |"
+    r"(?:peux-tu|tu peux|pouvez-vous) (?:me )?(?:dire|expliquer) |(?:explique|dis)[- ]moi )?"
+    r"(?:comment (?:(?:je peux|puis-je|faire pour|est-ce que je peux|on peut) )?|je (?:veux|voudrais) )"
+    r"(?:(?:changer|modifier) le nom (?:d'|de )|renommer )"
+    r"(?:un|une|mon|ma|le|la|l') ?(?:logiciel|appli(?:cation)?|programme|raccourci)"
+    r"(?: (?:sur|sous) windows(?: [0-9]+)?)?(?:[, ]+(?:dis[- ]moi |explique[- ]moi )?comment faire)?$")
+_AIDE_ACCENT = re.compile(
+    r"^(?:est-ce que )?(?:tu (?:peux|sais)|peux-tu|sais-tu|vous pouvez|pouvez-vous) "
+    r"(?:parler (?:avec |sans )?(?:(?:un|son|mon|l') ?)?accent|(?:changer|imiter|prendre) "
+    r"(?:ton |mon |un |l'|son |d')accent)(?: (?:quebecois|francais|anglais|canadien))?$")
+
+
+_AIDE_CLAUDE = re.compile(
+    r"(?=.*\bclaude\b)(?=.*\b(?:reconnect\w*|connect\w*|connexion|deconnect\w*|relier|autorisation)\b)"
+    r".*\b(?:aide\w*|guide\w*|explique\w*|impossible|echec|probleme|deja|comment me|je n'arrive|ne marche pas)\b")
+_AIDE_MICRO = re.compile(
+    r"(?=.*\bmicro(?:phone)?\b(?![- ]ondes))"
+    r".*\b(?:aide\w*|guide\w*|depann\w*|probleme|comment (?:regler|activer|configurer|reparer))\b")
+
+
 def reecrire(texte):
     """("relancer", phrase connue) ou ("dire", réponse), ou None si la phrase ne concerne pas ce module."""
     t = _propre(texte)
     if not t or len(t) > 160:
         return None
+    guide = _sans_politesse(_sa(t)) if "nom" in t or "accent" in t else ""
+    if _AIDE_RENOMMER_APPLI.fullmatch(guide):
+        return ("dire", "Pour changer le nom affiché sur le Bureau Windows, sélectionner le raccourci de "
+                "l’application, appuyer sur F2, écrire le nouveau nom puis valider avec Entrée. "
+                "Seul le raccourci change de nom. Ne pas renommer le fichier du programme.")
+    if _AIDE_ACCENT.fullmatch(guide):
+        return ("dire", "Je peux changer de voix entre Henri et Denise et ajuster mon débit. "
+                "Je ne peux pas imiter un accent à la demande.")
+    if "claude" in t and _AIDE_CLAUDE.match(_sa(t)):
+        return ("dire", "Claude Code a sa propre connexion, même si l’application Claude est ouverte. "
+                "Dans mes réglages, aller dans Assistants puis Connecter mon compte. "
+                "Autoriser Claude Code dans le navigateur avec le compte existant. Si rien ne s’ouvre, "
+                "lancer « claude auth login --claudeai » dans le Terminal Windows. "
+                "Si le compte est déjà relié, relancer Jarvis puis tester une question.")
+    if "micro" in t and _AIDE_MICRO.match(_sa(t)):
+        # Une question de panne doit conserver le diagnostic réel du signal.
+        # Ce chemin ne fait que lire les mesures, sans ouvrir de fenêtre.
+        import jarvis_commandes_base as base
+        if base._ENTREE_AUDIO.search(t) and (base._PANNE_ENTREE.search(t) or base._NIVEAU_ENTREE.search(t)):
+            diagnostic = base.commande_choix_micro(t)
+            if diagnostic:
+                return ("dire", diagnostic + " Pour sélectionner une autre entrée, écrire « change de micro ».")
+        return ("dire", "Dans les paramètres Windows, ouvrir Système puis Son. Sous Entrée, "
+                "sélectionner le bon micro et vérifier que la jauge bouge en parlant. "
+                "Vérifier aussi l’accès des applications de bureau au microphone dans les paramètres "
+                "de confidentialité. Dans Jarvis, écrire « change de micro » pour choisir la bonne entrée.")
     tel_quel = str(texte or "").replace("’", "'").lower().strip(" .!?;:,")
     t = t.replace("ajour", "à jour").replace(" a jour", " à jour")
     for fonction in (_musique, _voix):
@@ -424,21 +473,22 @@ def _relier_claude(relancer):
         if jarvis_enfant.actif() or jarvis_extras.invite():       # enfant ou invité : les règles des réglages s'appliquent
             return relancer("ouvre tes réglages") if relancer else None
     except Exception:
-        pass
+        return "Impossible de vérifier les droits du profil pour connecter Claude."
     try:
         import jarvis_claude_reglages as CR
         if CR.installe():
             if CR.connecte(delai=8):
-                return _tu("Claude est déjà relié à ton compte : c'est lui qui répond à tes questions.",
-                           "Claude est déjà relié à votre compte : c'est lui qui répond à vos questions.")
+                CR.noter_session(True)
+                return _tu("Claude Code est déjà relié à ton compte. Si Claude ne répond pas, relance Jarvis.",
+                           "Claude Code est déjà relié à votre compte. Si Claude ne répond pas, relancez Jarvis.")
             import threading as _th
             _th.Thread(target=CR.connecter, daemon=True, name="connecter-claude").start()
-            return _tu("Claude est déjà installé : j'ouvre sa page de connexion dans ton navigateur. Connecte-toi avec ton "
-                       "compte Claude ; il faut un abonnement Pro ou supérieur. Ensuite, je passe par lui tout seul.",
-                       "Claude est déjà installé : j'ouvre sa page de connexion dans votre navigateur. Connectez-vous avec "
-                       "votre compte Claude ; il faut un abonnement Pro ou supérieur. Ensuite, je passe par lui tout seul.")
+            return ("Je lance la connexion de Claude Code. Si le navigateur s’ouvre, autoriser "
+                    "Claude Code avec le compte existant. Sinon, aller dans mes réglages, "
+                    "Assistants, puis Connecter mon compte pour vérifier la connexion.")
     except Exception as erreur:
-        print("Relier Claude :", erreur)
+        print("Relier Claude :", type(erreur).__name__)
+        return "Impossible de vérifier Claude Code. Dans mes réglages, consulter la page Assistants."
     if relancer is None:
         return None
     _local.profondeur = 1

@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.17**
+**Français : [README.md](README.md)** · **Current version: 2.18**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,14 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.18
+
+- **Display** — Automatic mode reassesses the hardware when selected. Always and Never still take priority.
+- **Microphone** — Keyboard input stays available while Jarvis retries a disconnected microphone.
+- **Support** — Clearer Claude connection guidance. Built-in support remains available without Discord.
+- **Community** — A Discord invitation opens after the update. Find it again under Help or say “Jarvis, ouvre ton Discord”. Joining is optional.
+- **Updates** — Diagnostics explain why a required update is waiting without recording the request text.
 
 ## New in 2.17
 

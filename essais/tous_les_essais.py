@@ -158,8 +158,6 @@ PYTHON = os.path.join(RACINE, "python-env", "Scripts", "python.exe")
 if not os.path.exists(PYTHON):
     PYTHON = sys.executable
 import tempfile
-# Les essais n'écrivent JAMAIS dans le vrai journal des rapports (sinon de fausses demandes partent dans le vrai rapport du PC)
-JOURNAL_ESSAI = os.path.join(tempfile.mkdtemp(prefix="jarvis-essais-"), "rapports_journal.jsonl")
 DOSSIER_ADRESSES = tempfile.mkdtemp(prefix="jarvis-tchat-adresses-")      # un fichier d'adresse du Tchat par essai
 # Seul essai qui parle exprès au VRAI dépôt Google : il y envoie un rapport, un message et un questionnaire sous un numéro
 # de PC tiré au hasard, puis efface tout (« Effacer mes données »). Il garde son propre journal, dans un dossier provisoire.
@@ -336,6 +334,8 @@ def _recu_avant_coupure(erreur):
 
 
 def _lancer(commande, delai=420):
+    # Un dossier temporaire par lancement isole aussi les habitudes, même lors des relances.
+    JOURNAL_ESSAI = os.path.join(tempfile.mkdtemp(prefix="jarvis-essais-"), "rapports_journal.jsonl")
     debut = time.time()
     coupe = False
     try:

@@ -720,7 +720,7 @@ class Reacteur:
 def boucle_jarvis():
     try:
         jarvis_claude.main()
-        print("(Jarvis s'arrête de lui-même, sans erreur : le gardien va le relancer.)")
+        print("(Jarvis s'arrête de lui-même : le gardien va le relancer.)")
     except Exception as erreur:
         import traceback
         print("Erreur Jarvis :", erreur)

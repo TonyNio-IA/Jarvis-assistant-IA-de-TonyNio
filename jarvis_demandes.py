@@ -182,29 +182,20 @@ _ENERGIE = re.compile(r"\b(?:mode|economie|economiseur|econome|economiser)\b.{0,
 
 def _choix_leger(choix):
     """Écrit le choix du mode léger (« toujours » / « auto ») sans perdre le reste de mode_leger.json."""
-    fichier = jarvis_config.chemin("mode_leger.json")
-    try:
-        with open(fichier, encoding="utf-8") as f:
-            d = json.load(f)
-        if not isinstance(d, dict):
-            d = {}
-    except Exception:
-        d = {}
-    d["choix"] = choix
-    with open(fichier, "w", encoding="utf-8") as f:
-        json.dump(d, f)
+    from jarvis_leger import choisir
+    choisir(jarvis_config.chemin("mode_leger.json"), choix)
 
 
 def energie(s):
     if re.search(r"\b(?:desactive|enleve|arrete|quitte|coupe|sors du|sortir du)\b.{0,6}\b(?:le )?mode leger\b|"
                  r"\b(?:repasse|reviens) en mode normal\b", s):
         _choix_leger("jamais")
-        return ("C'est noté : je quitte le mode léger au prochain démarrage et je ne le reprendrai plus tout seul. "
+        return ("C'est noté : je quitte le mode léger dans quelques secondes et je ne le reprendrai plus tout seul. "
                 "Si ce PC est lent, mes réponses le seront aussi.")
     if re.search(r"\b(?:active|passe en|mets[- ]toi en|passe[- ]toi en)\b.{0,6}\bmode leger\b", s):
         _choix_leger("toujours")
-        return _tv("C'est noté : mode léger au prochain démarrage. Pour l'enlever, dis « désactive le mode léger ».",
-                   "C'est noté : mode léger au prochain démarrage. Pour l'enlever, dites « désactive le mode léger ».")
+        return _tv("C'est noté : mode léger dans quelques secondes. Pour l'enlever, dis « désactive le mode léger ».",
+                   "C'est noté : mode léger dans quelques secondes. Pour l'enlever, dites « désactive le mode léger ».")
     if not _ENERGIE.search(s):
         return None
     # sans précision, la demande s'adresse à Jarvis ; elle vise Windows si elle parle du PC, de la batterie ou de l'écran
@@ -214,10 +205,10 @@ def energie(s):
         except Exception as erreur:
             print("Mode léger :", erreur)
             return None
-        return _tv("C'est noté : je passe en mode léger au prochain démarrage, avec une animation plus sobre et des "
+        return _tv("C'est noté : je passe en mode léger dans quelques secondes, avec une animation plus sobre et des "
                    "commandes simples qui partent plus vite. Pour revenir comme avant, dis « désactive le mode léger », "
                    "ou va dans mes réglages, onglet Système.",
-                   "C'est noté : je passe en mode léger au prochain démarrage, avec une animation plus sobre et des "
+                   "C'est noté : je passe en mode léger dans quelques secondes, avec une animation plus sobre et des "
                    "commandes simples qui partent plus vite. Pour revenir comme avant, dites « désactive le mode léger », "
                    "ou allez dans mes réglages, onglet Système.")
     try:

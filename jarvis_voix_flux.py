@@ -17,6 +17,7 @@ import time
 
 import numpy as np
 
+DELAI_SORTIE_FIGEE = 12.0  # aucun échantillon lu, y compris si le pilote omet le signal de fin
 DEBUT_S = 0.35            # secondes de son d'avance avant de commencer à jouer (le réseau ne doit pas trouer la phrase)
 ATTENTE_MAX_S = 8.0       # sans premier son au bout de ce temps : on abandonne (l'ancienne méthode prend le relais)
 ESSAIS = 3                # le service n'a renvoyé aucun son : nouvel essai (voir recevoir)
@@ -196,7 +197,16 @@ def jouer(texte, voix, vitesse, freq, choisir_sortie, sortie_niveau, interruptio
             lecteur = sd.OutputStream(samplerate=freq, channels=1, dtype="int16",
                                       callback=rappel, finished_callback=lecture["termine"].set)
         with lecteur:
+            progression = 0
+            dernier_son = time.monotonic()
             while not lecture["termine"].wait(0.03):
+                if lecture["pos"] != progression:
+                    progression, dernier_son = lecture["pos"], time.monotonic()
+                elif time.monotonic() - dernier_son >= DELAI_SORTIE_FIGEE:
+                    derniere.update(incomplete=True, cause="sortie audio sans progression")
+                    print("Voix en direct :", derniere["cause"])
+                    lecteur.abort()
+                    return False
                 if interruption is not None and interruption():
                     lecteur.abort()
                     return True

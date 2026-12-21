@@ -1543,6 +1543,8 @@ def _commande_ouvrir(t, _relance=None):
     if _motif_fixe(r"^\W*(?:jarvis\W+)?(?:comment|pourquoi|quand|où)\b").match(t[:m.start()] + (m.group(1) or "")):
         return "Pour ouvrir une application, dis par exemple : Jarvis, ouvre Chrome. Ça marche avec toutes les applications installées sur ton PC."
     reste = m.group(2)
+    if re.fullmatch(r"\s*(?:juste|seulement)\s+(?:l'appli(?:cation)?|le logiciel|le programme)\s+discord\W*", reste):
+        reste = " l'application discord"
     plateforme = re.fullmatch(
         r"(?:jarvis[ ,]+)?(?:(?:est-ce que )?(?:tu peux|peux-tu|pourrais-tu|vous pouvez|pouvez-vous) )?"
         r"(?:ouvre[rs]?|ouvrir|lance[rs]?|démarrer?)(?:[- ]moi)? (?:le jeu |mon jeu )?(.{1,100}?) "
@@ -2169,6 +2171,7 @@ _PRECHAUFFAGE_COMMANDES = (
     "jarvis_actualites", "jarvis_agenda_ui", "jarvis_alertes", "jarvis_annonces", "jarvis_appareils", "jarvis_audio_choix",
     "jarvis_boutons", "jarvis_box", "jarvis_chat", "jarvis_cle_api", "jarvis_coffre", "jarvis_complements",
     "jarvis_contexte", "jarvis_decisions", "jarvis_demandes0412", "jarvis_demandes185", "jarvis_demandes207",
+    "jarvis_demandes218", "jarvis_discord",
     "jarvis_departements", "jarvis_disque", "jarvis_documents", "jarvis_dossier_rapports", "jarvis_faits",
     "jarvis_guide_ia", "jarvis_ia_locale", "jarvis_imprimante3d", "jarvis_initiative", "jarvis_intentions", "jarvis_jeux",
     "jarvis_liste_dictee", "jarvis_logiciels", "jarvis_mails_ui", "jarvis_manque", "jarvis_mission", "jarvis_mode_jeu",
@@ -3473,6 +3476,14 @@ def commande_instantanee(textes, annoncer=None):
                 _derniere_locale.update(texte="", quand=0.0)
                 DERNIER_MODULE["nom"] = "maison"
                 return _habiller(resultat_piece)
+        if not confirmation_en_attente():
+            import jarvis_discord
+            premier = next((b for b in textes if b), "")
+            if "discord" in premier.lower() and jarvis_discord.demande(premier):
+                _derniere_locale.update(texte="", quand=0.0)
+                DERNIER_MODULE["nom"] = "discord"
+                return _habiller("J’ouvre l’invitation au serveur Discord de Jarvis." if jarvis_discord.ouvrir()
+                                 else "Je ne peux pas ouvrir l’invitation Discord pour le moment.")
         try:                                     # 2.14 : le soutien volontaire (jarvis_soutien) : demandes directes,
             import jarvis_soutien                # refus ponctuel ou permanent, questions sur le créateur ou la gratuité
             avant = _attente

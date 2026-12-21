@@ -65,6 +65,7 @@ ETAPES = {
     "suite_liste": ("la correction de la dernière liste", "jarvis_pratique"),
     "jeux": ("les jeux et leurs autorisations", "jarvis_jeux"),
     "mode_jeu": ("le mode jeu", "jarvis_mode_jeu"),
+    "discord": ("l’invitation au serveur Discord officiel de Jarvis", "jarvis_discord"),
     "telegram": ("le réglage de Telegram (« connecte Telegram »)", "jarvis_telegram_ui"),
     "placement": ("la place de Jarvis à l'écran (« mets-toi en haut à droite »)", "jarvis_placement"),
     "decisions": ("tes décisions notées (et leurs contradictions)", "jarvis_decisions"),

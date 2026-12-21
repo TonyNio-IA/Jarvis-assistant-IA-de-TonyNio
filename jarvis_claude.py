@@ -160,7 +160,7 @@ def _qui_a_repondu(nom_assistant=None):
     return "secours"
 
 
-VERSION = "2.17"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.18"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -196,7 +196,7 @@ MICRO_INOUVRABLE = ("Je n'arrive pas à ouvrir le micro, et je ne sais pas encor
                     "qu'aucune application d'appel ne le garde ; sinon regarde Paramètres, Confidentialité et sécurité, "
                     "Microphone. Tu peux m'écrire ici en attendant.")
 _PERIPHERIQUE_INVALIDE = re.compile(r"-99(?:96|97)\b|invalid (?:input |output )?device|invalid number of channels|"
-                                    r"device unavailable|-9985\b", re.I)
+                                    r"device unavailable|-9985\b|error querying device -?[0-9]+\b", re.I)
 
 
 def message_micro_inouvrable(erreur, cause):
@@ -358,6 +358,9 @@ WHISPER_OPTIONS = {"without_timestamps": True, "repetition_penalty": 1.1, "no_re
 # Mode léger : sur un PC lent, les commandes connues partent sans attendre Whisper. Mesuré le 21/11/2026 sur un petit portable :
 # 14 à 17 s par phrase avec les réglages normaux (2 à 4 s sur un PC de bureau récent). Jarvis le décide tout seul
 # d'après ses trois dernières retranscriptions, et s'en souvient (mode_leger.json, à effacer pour revenir au normal).
+import jarvis_leger
+from jarvis_donnees import ecrire_json_ou_erreur
+
 MODE_LEGER_FICHIER = jarvis_config.chemin("mode_leger.json")
 WHISPER_LENT = 7.0                  # secondes de calcul (médiane des 3 dernières phrases) au-delà : mode léger
 WHISPER_TRES_LENT = 10.0            # deux phrases de suite au-delà : mode léger sans attendre la troisième
@@ -393,8 +396,7 @@ def _ecrire_mode_leger(**changements):
     precedent = bool(d.get("actif"))
     d.update(changements)
     try:
-        with open(MODE_LEGER_FICHIER, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False)
+        ecrire_json_ou_erreur(MODE_LEGER_FICHIER, d)
         if precedent != bool(d.get("actif")) and d.get("choix", "auto") == "auto":
             rapport("diagnostic", "mode_leger", changements.get("raison", "lenteur") if d["actif"] else "normal")
     except OSError:
@@ -462,7 +464,7 @@ def _retour_mode_normal(calcul):
     sont gardées à part (« retour ») : celles qui avaient décidé le mode léger (« secondes ») ne changent pas."""
     global MODE_LEGER_ACTIF
     etat = etat_mode_leger()
-    if etat.get("choix") == "toujours" or etat.get("raison") in ("memoire", "processeur") or not etat.get("actif"):
+    if etat.get("choix") == "toujours" or etat.get("raison") in ("memoire", "processeur", "affichage", "ecoute") or not etat.get("actif"):
         return False
     retour = [float(x) for x in (etat.get("retour") or []) if isinstance(x, (int, float))][-(RETOUR_NORMAL_NB - 1):]
     retour.append(float(calcul))      # 3,49 s ne doit pas devenir 3,5 avant la comparaison
@@ -480,6 +482,29 @@ def _retour_mode_normal(calcul):
 
 
 _etat_pc_avant = {"charge": None, "memoire": None}      # 2.17 : rempli juste avant chaque reconnaissance précise
+
+
+_charge_ecoute = jarvis_leger.ChargeDurable("ecoute")
+_prochain_controle_leger = 0.0
+
+
+def _synchroniser_mode_leger(file_audio):
+    """Décision partagée, même si aucune phrase ne termine sa reconnaissance."""
+    global _prochain_controle_leger, MODE_LEGER_ACTIF
+    maintenant = time.monotonic()
+    if maintenant < _prochain_controle_leger:
+        return
+    _prochain_controle_leger = maintenant + 0.5
+    retard = file_audio.qsize() * BLOC_AUDIO / SAMPLE_RATE
+    transition = None
+    if not _mode_jeu_actif():
+        transition = _charge_ecoute.observer(MODE_LEGER_FICHIER, maintenant, retard >= 0.8, retard <= 0.2)
+    if transition is not None:
+        rapport("diagnostic", "mode_leger", "ecoute" if transition else "normal")
+    etat = jarvis_config.lire_json(MODE_LEGER_FICHIER, None, signaler=False)
+    if isinstance(etat, dict) and jarvis_leger.actif(etat) != MODE_LEGER_ACTIF:
+        MODE_LEGER_ACTIF = jarvis_commandes.MODE_LEGER = jarvis_leger.actif(etat)
+        _durees_whisper.clear()
 
 
 def noter_duree_whisper(calcul):
@@ -527,18 +552,32 @@ def pc_lent(mesures):
 try:                                    # décidé lors d'un lancement précédent, ou choisi dans les réglages
     _etat_leger = etat_mode_leger()
     _choix_leger = _etat_leger.get("choix", "auto")
+    # Le matériel reste connu en mode manuel afin que le retour en automatique
+    # puisse immédiatement reprendre la même décision, y compris sans micro.
+    if petit_pc():
+        _materiel = "memoire"
+    elif processeur_modeste():
+        _materiel = "processeur"
+    else:
+        _materiel = None
+    if _etat_leger.get("materiel") != _materiel:
+        _ecrire_mode_leger(materiel=_materiel)
+    if _choix_leger == "auto" and _etat_leger.get("raison") in ("memoire", "processeur", "affichage", "ecoute"):
+        if _etat_leger.get("raison") != _materiel:
+            _ecrire_mode_leger(raison=None, actif=False)
+            _etat_leger["actif"] = False
     if _choix_leger == "toujours" or (_choix_leger != "jamais" and _etat_leger.get("actif")):
         _appliquer_mode_leger()
         print("Mode léger (PC lent) : les commandes simples partent sans attendre Whisper."
               + (" (choisi dans les réglages)" if _choix_leger == "toujours" else ""))
     elif _choix_leger == "jamais":
         print("Mode léger : désactivé dans les réglages.")
-    elif petit_pc():                    # moins de 7 Go de mémoire : mode léger sans attendre de mesures (1.74)
+    elif _materiel == "memoire":        # moins de 7 Go de mémoire : mode léger sans attendre de mesures (1.74)
         _appliquer_mode_leger()
         _ecrire_mode_leger(actif=True, raison="memoire", depuis=time.strftime("%d/%m/%Y %H:%M"))
         print(f"Mode léger (petit PC : {memoire_totale_go():.1f} Go de mémoire) : les commandes simples partent sans "
               "attendre Whisper. Pour le retirer : « désactive le mode léger ».")
-    elif processeur_modeste():          # Celeron, Atom... : mode léger d'emblée, donc l'ancien réacteur (1.85)
+    elif _materiel == "processeur":     # Celeron, Atom... : mode léger d'emblée, donc l'ancien réacteur (1.85)
         _appliquer_mode_leger()
         _ecrire_mode_leger(actif=True, raison="processeur", depuis=time.strftime("%d/%m/%Y %H:%M"))
         print(f"Mode léger (processeur modeste : {nom_processeur() or 'inconnu'}) : les commandes simples partent sans "
@@ -1882,11 +1921,11 @@ def chercher_reveil(resultat, audio):
     global reveil_par_whisper
     reveil_par_whisper = False
     phrase = resultat.get("text", "").lower()
-    m = re.match(r"\s*jarvis\b(.*)", phrase)
+    m = re.match(r"\s*(?:d[ -]?)?jarvis\b(.*)", phrase)
     if m:
         return m.group(1).strip()
     # « Bonjour Jarvis », « Merci Jarvis »... (2.15) : une salutation naturelle devant son nom
-    m = re.match(r"\s*" + SALUTATIONS_REVEIL + r"\W+jarvis\b(.*)", phrase)
+    m = re.match(r"\s*" + SALUTATIONS_REVEIL + r"\W+(?:d[ -]?)?jarvis\b(.*)", phrase)
     if m:
         return m.group(1).strip()
     mots = resultat.get("result") or []
@@ -4323,7 +4362,7 @@ class _MicroRobuste:
         debut = time.time()
         message = True
         while True:
-            _patienter(6)
+            _patienter(30 if time.time() - debut >= MICRO_ABANDON else 6)
             try:
                 sd._terminate()
                 sd._initialize()
@@ -4360,6 +4399,7 @@ class _MicroRobuste:
     def rouvrir(self, reinitialiser, attente):
         """Ferme et rouvre le micro (en réinitialisant PortAudio si demandé). Renvoie un bloc de son, ou None."""
         self.fermer()
+        self.peripherique_indisponible = False
         if reinitialiser:
             try:
                 sd._terminate()
@@ -4378,6 +4418,7 @@ class _MicroRobuste:
         except queue.Empty:
             return None
         except Exception as erreur:
+            self.peripherique_indisponible = bool(_PERIPHERIQUE_INVALIDE.search(str(erreur)))
             print("(Micro : réouverture impossible :", erreur, ")")
             return None
 
@@ -4461,7 +4502,8 @@ def _essayer_micro_de_secours(micro):
 def _retablir_micro():
     """Le micro ne répond plus : 3 essais pour le retrouver, puis les autres micros branchés (micro de secours). Sans
     succès, « Aucun micro détecté » reste affiché environ 2 minutes au-dessus du réacteur (en continuant d'essayer).
-    Renvoie un bloc de son, ou None si le micro reste muet (Jarvis s'arrête alors et le gardien le relance, comme
+    Si le pilote signale une entrée invalide, rester disponible au clavier jusqu’au retour du micro.
+    Renvoie un bloc de son, ou None si le flux reste muet (Jarvis s'arrête alors et le gardien le relance, comme
     avant)."""
     micro = _micro_actif
     if micro is None:
@@ -4481,8 +4523,11 @@ def _retablir_micro():
     sous_titre(MICRO_MESSAGE)
     debut = time.time()
     message = True
+    # Une entrée invalide ne se répare pas en tuant le processus. Garder la discussion
+    # et les alertes disponibles. Un changement de périphérique écourte _patienter.
+    attente_longue = False
     while True:
-        _patienter(6)
+        _patienter(30 if attente_longue else 6)
         bloc = micro.rouvrir(True, 2)
         if bloc is not None:
             print("(Micro retrouvé.)")
@@ -4493,6 +4538,16 @@ def _retablir_micro():
         if message and duree >= MICRO_MESSAGE_DUREE:
             sous_titre("")
             message = False
+        if duree >= MICRO_ABANDON and getattr(micro, "peripherique_indisponible", False):
+            if not attente_longue:
+                print("(Micro indisponible : poursuite au clavier, surveillance du branchement.)")
+                etat("erreur", "Micro indisponible")
+            attente_longue = True
+            continue
+        if attente_longue:
+            # L'entrée redevient valide : donner une nouvelle chance au flux de démarrer.
+            debut, attente_longue = time.time(), False
+            continue
         if duree >= MICRO_ABANDON and time.time() - derniere_activite >= 60:
             sous_titre("")
             return None             # Jarvis s'arrête, le gardien le relance : PortAudio repart de zéro
@@ -4711,6 +4766,9 @@ def main():
     bilan = jarvis_maj.bilan_au_demarrage()       # après une mise à jour lancée par Jarvis : a-t-elle réussi ?
     if bilan:
         point_pret.put((bilan, None))
+        if bilan.startswith("Mise à jour terminée :"):
+            import jarvis_discord
+            threading.Thread(target=jarvis_discord.apres_succes, args=(VERSION,), daemon=True).start()
     # Relancé après un plantage, une perte du micro ou un redémarrage forcé ? Jarvis ne le dit plus à voix haute :
     # il écrit seulement « Je redémarre. » dans la fenêtre de discussion (la cause reste dans le journal)
     reprise = jarvis_sante.phrase_reprise()
@@ -4762,6 +4820,8 @@ def main():
         """Sans micro : les demandes écrites, les rappels, les alertes et les mises à jour forcées sont traités."""
         _battre_ecoute()
         preavis = None
+        if jarvis_maj.disponible and jarvis_maj.forcee:
+            jarvis_maj.suivre_attente(derniere_activite, demandes_ecrites, point_pret, _mode_jeu_actif)
         if (jarvis_maj.forcee_en_attente() and time.time() - derniere_activite >= jarvis_maj.calme_requis()
                 and demandes_ecrites.empty() and point_pret.empty() and not _mode_jeu_actif()):
             preavis = jarvis_maj.preavis_a_dire()          # P2 : une minute avant, avec « dis attends »
@@ -4829,6 +4889,7 @@ def main():
             while True:
                 data, premier_son_recu = _prochain_bloc(audio_queue, debut_ecoute, premier_son_recu)
                 _battre_ecoute()
+                _synchroniser_mode_leger(audio_queue)
                 if data is None:               # le micro n'a encore rien envoyé : on attend encore, sans relancer Jarvis
                     continue
                 rapport("ecoute_bloc", BLOC_AUDIO / SAMPLE_RATE, niveau_micro, micro_coupe)     # le micro capte-t-il ?
@@ -4837,6 +4898,8 @@ def main():
                 # Mise à jour forcée publiée sur GitHub : installée sans question, dès le démarrage de Jarvis,
                 # sinon après vingt secondes de veille
                 # (personne ne parle à Jarvis, aucune demande en cours)
+                if jarvis_maj.disponible and jarvis_maj.forcee:
+                    jarvis_maj.suivre_attente(derniere_activite, demandes_ecrites, point_pret, _mode_jeu_actif)
                 if (jarvis_maj.forcee_en_attente() and time.time() - derniere_activite >= jarvis_maj.calme_requis()
                         and demandes_ecrites.empty() and point_pret.empty() and not _mode_jeu_actif()):
                     preavis = jarvis_maj.preavis_a_dire()  # P2 : une minute avant, avec « dis attends »
@@ -5080,6 +5143,9 @@ def main():
     except Exception as error:
         rapport("arret_principal", error, _phase_audio[0])
         etat("erreur")
+        # Laisser le lanceur distinguer la panne d'une sortie volontaire.
+        if __name__ != "__main__":
+            raise
         print("\nErreur :", error)
 
 

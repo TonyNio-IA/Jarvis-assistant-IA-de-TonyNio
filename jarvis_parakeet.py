@@ -330,6 +330,8 @@ _VOCABULAIRE = (
 
 def corriger(texte):
     texte = " ".join((texte or "").split())
+    # Prononciation anglophone, D séparé ou élidé par la transcription, en tête seulement.
+    texte = re.sub(r"^(\W*)d(?:['’ -]\s*)?jarvis(?:se|s|e)?\b", r"\1Jarvis", texte, flags=re.I)
     if _JARVIS_SEUL.match(texte):
         return "Jarvis"
     texte = _JARVIS_DEBUT.sub("Jarvis, ", texte)

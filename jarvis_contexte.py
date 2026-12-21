@@ -256,6 +256,23 @@ _METEO_REPRISE = re.compile(r"^(?:je (?:voulais|veux) dire|je (?:parlais|parle) 
                             r"(?:pour\s+|a\s+|au\s+|aux\s+|sur\s+)?([a-z][a-z' \-]{1,28})$")
 _METEO_CHEZ_SOI = re.compile(r"^(?:et\s+)?(?:pour\s+|a\s+|de\s+)?(?:ici|chez (?:moi|nous)|la maison|(?:ma|notre) ville|"
                              r"(?:mon|notre) domicile)$")
+# 2.18 : une ville dite SEULE après la météo (« Lyon ? », « et Nantes », « Lyon plutôt ») ; seulement quand un sujet météo
+# est en mémoire (voir _suite_meteo) et jamais pour un mot de conversation (« merci », « super », « pourquoi »…)
+# Une expression libre de deux ou trois mots est souvent une autre commande.
+# Hors des formes explicites « à ... », limiter les noms composés aux préfixes géographiques.
+_METEO_VILLE_SEULE = re.compile(r"^(?:et\s+)?((?:(?:saint|sainte|mont|le|la|les|new|san|fort|port|grand|grande) )?[a-z][a-z'\-]+)$")
+_METEO_FIN_PLUTOT = re.compile(r"\s+(?:plutot|alors|s'il te plait|s'il vous plait|stp|svp)$")
+_PAS_UNE_VILLE_SEULE = re.compile(
+    r"\b(?:merci|super|parfait|genial|salut|bonjour|bonsoir|compris|voila|exact|exactement|pourquoi|comment|quoi|quand|combien|"
+    r"stop|arrete|annule|pause|reprends|continue|encore|aussi|peut etre|jarvis|musique|son|volume|micro|photos?|mails?|"
+    r"photographie|capture|copie|note|traduis|ecoute|eteindre|ecran|camera|heure|mails|rappels|discord|aide|google|chrome|youtube|firefox|spotify|tele|television|rappel|rappelle|minuteur|reglages|parametres|suivant|precedent|quitte|retour|annuler|attends|pardon|salut|derniere|question|suivante|recommence|ordinateur|windows|diagnostic|programme|clavier|"
+    r"bonne|idee|okay|nickel|top|cool|tiens|ah|oh|euh|hein|serieux|bravo|dac|daccord|"
+    r"meteo|temperature|pluie|vent|neige|soleil|chaud|froid|date|heure|jour|nuit|soir|matin|semaine|mois|annee|"
+    r"ouvre|ferme|mets?|lance|coupe|eteins|allume|cherche|montre|affiche|dis|donne|va|vas|fais|fait|"
+    r"je|tu|il|elle|on|nous|vous|ils|elles|ca|cela|ce|ceci|celui|celle|moi|toi|lui|"
+    r"est|suis|es|sont|etait|sera|pas|plus|moins|tres|trop|bien|mal|mieux|peu|beaucoup|"
+    r"un|une|des|du|de|et|ou|mais|donc|car|que|qui|si|comme|avec|sans|pour|dans|sur|sous|"
+    r"lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b")
 _L_AUTRE = re.compile(r"^(?:non\s+)?(?:pas (?:celui|celle)(?:\s*-?\s*la|\s+la)\s+)?(?:c'est\s+)?l'autre(?:\s+(?:alors|plutot))?$|"
                       r"^l'autre(?:\s+alors)?$")
 
@@ -331,6 +348,7 @@ def _suite_meteo(p, jour_meteo):
     connue = _n(sujet.get("ville") or "")
     lieu = re.sub(r"^(?:(?:je |euh )?non[ ,]+(?:plutot[ ,]+)?|plutot[ ,]+)", "", p)
     repris = lieu != p
+    lieu = _METEO_FIN_PLUTOT.sub("", lieu)             # 2.18 : « non, à Lyon plutôt », « Lyon alors »
 
     def phrase(jour, ville):
         jour = "" if jour == "aujourd'hui" else jour.replace("apres demain", "après-demain").replace("apres", "après")
@@ -363,6 +381,11 @@ def _suite_meteo(p, jour_meteo):
     if not ville and sujet:
         m = _METEO_REPRISE.match(lieu)
         if m:
+            ville = m.group(1).strip()
+    if not ville and sujet:
+        # 2.18 : la ville dite seule (« Lyon ? », « et Nantes »), seulement juste après la météo ; « non, Lyon » aussi
+        m = _METEO_VILLE_SEULE.match(lieu)
+        if m and not _PAS_UNE_VILLE_SEULE.search(m.group(1)) and _n(m.group(1)) != connue:
             ville = m.group(1).strip()
     if not ville or ville in _PAS_UNE_VILLE or len(ville.split()) > 3 \
             or re.search(r"\b(?:demain|hier|aujourd'hui|heure|soir|matin|semaine|ca|cela|rien|tout|toi|moi|vrai|faux|bon|bien|oui|non|merci|ok|accord|pareil|chose|autre)\b", ville):

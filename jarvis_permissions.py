@@ -194,18 +194,45 @@ def autorise(categorie, verbes=None):
 def retirer_autorisations():
     d = _lire()
     d.pop("autorisations", None)
+    d.pop("dernier_refus", None)
     _ecrire(d)
 
 
-def _noter_refus(categorie, verbes=None):
+def annuler_installation():
+    """Un nouveau sujet d'installation ou profil invalide tout accord ponctuel précédent."""
     d = _lire()
-    d["dernier_refus"] = {"categorie": categorie, "ts": time.time(), "verbes": list(verbes or [])}
+    refus = d.get("dernier_refus") or {}
+    droits = d.get("autorisations") or {}
+    suppression = False
+    if refus.get("categorie") == "installation":
+        del d["dernier_refus"]
+        suppression = True
+    if isinstance(droits.get("installation"), dict) and droits["installation"].get("empreinte"):
+        del droits["installation"]
+        suppression = True
+    if suppression:
+        _ecrire(d)
+
+
+def _noter_refus(categorie, verbes=None, commande=None):
+    d = _lire()
+    refus = {"categorie": categorie, "ts": time.time(), "verbes": list(verbes or [])}
+    d["dernier_refus"] = refus
+    if categorie == "installation" and commande:
+        refus["empreinte"] = _empreinte(commande)
+        # Afficher seulement un nom de paquet, jamais la commande brute ni ses paramètres privés.
+        paquet = re.search(r"\b(?:winget(?:\.exe)?|pip3?)\s+install\s+(?:--id[ =]+)?[\"']?([\w][\w.-]*)", commande, re.I)
+        if paquet:
+            refus["paquet"] = paquet[1][:90]
+        droits = d.get("autorisations", {})
+        if isinstance(droits.get(categorie), dict) and droits[categorie].get("empreinte"):
+            droits.pop(categorie)
     _ecrire(d)
 
 
 def refus_recent():
     r = _lire().get("dernier_refus") or {}
-    if r.get("categorie") in CATEGORIES and time.time() - float(r.get("ts", 0) or 0) < REFUS_RECENT_S:
+    if r.get("categorie") in CATEGORIES and 0 <= time.time() - float(r.get("ts", 0) or 0) < REFUS_RECENT_S:
         return r["categorie"]
     return None
 
@@ -370,6 +397,7 @@ def changer_session():
     global _session
     _session = object()
     _annulations.clear()
+    annuler_installation()
 
 
 _proprietaire_annulations = None
@@ -461,6 +489,26 @@ def renommer_annulable(chemin, nouveau_nom):
 # ---------- le contrôle (appelé par le garde-fou de Claude) ----------
 
 
+def _empreinte(commande):
+    import hashlib
+    return hashlib.sha256(commande.encode("utf-8")).hexdigest()
+
+
+def _installation_autorisee(commande, verbes):
+    """Un accord oral vaut pour une seule tentative de la commande identique, même entre processus."""
+    import jarvis_fichier_partage
+    with jarvis_fichier_partage.verrou(str(FICHIER), delai=2):
+        d = _lire()
+        droit = d.get("autorisations", {}).get("installation")
+        if not isinstance(droit, dict) or not droit.get("empreinte"):
+            return autorise("installation", verbes)
+        if droit["empreinte"] != _empreinte(commande) or not autorise("installation", verbes):
+            return False
+        del d["autorisations"]["installation"]
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER, d, indent=1)
+        return True
+
+
 def decision(commande):
     """None si la commande peut partir, sinon la raison du refus donnée à Claude."""
     familles = classer(commande)
@@ -481,8 +529,10 @@ def decision(commande):
                 noter("claude", f, commande, "bloque")
                 return (f"Bloqué par Jarvis : le mode enfant ou invité est actif, et personne ne peut y autoriser {nom}. "
                         f"Ne le fais pas et n'essaie pas autrement. Dis simplement que ce n'est pas possible pour l'instant.")
-            if not autorise(f, verbes.get(f)):
-                _noter_refus(f, verbes.get(f))
+            permis = (_installation_autorisee(commande, verbes.get(f)) if f == "installation"
+                      else autorise(f, verbes.get(f)))
+            if not permis:
+                _noter_refus(f, verbes.get(f), commande)
                 noter("claude", f, commande, "bloque")
                 return (f"Jarvis demande d'abord l'accord de l'utilisateur pour {nom}. N'exécute pas cette commande pour "
                         f"l'instant. Dis-lui en une ou deux phrases, sans lire de code, ce que tu veux faire et pourquoi, et "
@@ -521,12 +571,49 @@ def _liste():
                        " Pour en changer, dites par exemple « interdisez les installations ».")
 
 
+def _accord_installation(s, refus):
+    import jarvis_fichier_partage
+    with jarvis_fichier_partage.verrou(str(FICHIER), delai=2):
+        d = _lire()
+        if d.get("dernier_refus") != refus:
+            return "La demande a changé. Je n’autorise rien."
+        del d["dernier_refus"]
+        paquet = _simple(refus.get("paquet", ""))
+        logiciels = {paquet, paquet.split(".")[-1]} if paquet else set()
+        accord = re.fullmatch(r"(?:(?:oui|ok|d'accord)\W+)?(?:je t'autorise|je vous autorise|j'autorise|autorise)"
+                              r"(?: (?:a |de )?(?:l'installation|installer|cette installation|le telechargement|"
+                              r"telecharger|l'installer|le telecharger)(?:(?: de)? ([\w.-]+))?)?", s)
+        if _restreint() or niveau("installation") != "confirmer":
+            _ecrire(d)
+            return "Je ne peux pas accepter cette autorisation dans ce mode."
+        if not 0 <= time.time() - refus["ts"] < REFUS_RECENT_S:
+            _ecrire(d)
+            return "La confirmation a expiré. Il faut redemander l’installation."
+        if not accord or (accord[1] and accord[1] not in logiciels):
+            _ecrire(d)
+            return ("J’annule cette demande, sans installer quoi que ce soit. Pour réessayer, "
+                    "redemande-moi le logiciel souhaité puis confirme uniquement par « oui, j’autorise ».")
+        d.setdefault("autorisations", {})["installation"] = {
+            "jusqua": time.time() + AUTORISATION_S, "verbes": refus["verbes"], "empreinte": refus["empreinte"]}
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER, d, indent=1)
+        noter("local", "installation", "accord ponctuel pour une tentative", "autorise")
+        return ("Accord valable une seule fois pendant trois minutes, uniquement pour cette commande. "
+                "Il faut maintenant redemander la même action.")
+
+
 def commande(t, demander_confirmation=None):
     """La réponse à dire, ou None si la phrase ne concerne pas les permissions."""
     s = _simple(t)
     s = re.sub(r"^(?:jarvis\W+)", "", s)
     if not s or len(s.split()) > 25:
         return None
+    if re.match(r"^(?:oui|non|annule|stop|ok|d'accord|je t'autorise|je vous autorise|j'autorise|autorise)\b", s):
+        refus = _lire().get("dernier_refus") or {}
+        if refus.get("categorie") == "installation" and refus.get("empreinte"):
+            try:
+                return _accord_installation(s, refus)
+            except OSError:
+                return "Je n’ai pas pu enregistrer cet accord. Aucune installation lancée."
     # « oui, j'autorise » : juste après un refus de ma part
     # 13/12/2026 (Drive, PC 7ae507 : « Oui, j'autorise l'installation de Kokoro » redit dix fois) : l'accord donné avec
     # le nom de ce qu'on installe est le même accord, pour la même action refusée (jamais plus large), et seulement

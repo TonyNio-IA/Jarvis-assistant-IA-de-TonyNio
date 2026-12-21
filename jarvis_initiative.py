@@ -90,6 +90,7 @@ def _ecrire(d):
         return True
     except OSError as e:
         print("Initiative :", e)
+        return False
 
 
 def _profil():
@@ -269,9 +270,11 @@ def apres(phrase, reponse, demander_confirmation, enfant=False, invite=False):
         clin = ""
         if not proposition and d.get("actif", True) and profil != "_" and _profil() == profil:
             clin = _clin(p, cat, vus, ts, reponse)
-        ecrit = _ecrire(d)
+        # Une écriture ratée ne doit déclencher ni proposition ni confirmation.
+        if _profil() != profil or not _ecrire(d):
+            return ""
     if not proposition:
-        return clin if ecrit else ""
+        return clin
     heure, jours, moment = proposition
     nom = _nom_routine(cat, moment)
     texte = _texte(cat, heure, jours, moment)
@@ -391,7 +394,8 @@ def oublier(profil=None):
             p.pop("sujet_clin", None)
             p.pop("dernier_clin", None)
             p["vus"], p["phrases"] = {}, {}
-            _ecrire(d)
+            if not _ecrire(d):
+                raise OSError("Impossible d’effacer les habitudes de ce profil.")
         return n
 
 
@@ -415,7 +419,8 @@ def _habitudes(n):
         with _verrou:
             d = _lire()
             d.setdefault("profils", {}).setdefault(profil, {})["observer"] = observer
-            _ecrire(d)
+            if _profil() != profil or not _ecrire(d):
+                return "Je n'ai pas pu enregistrer ce réglage. Le suivi des habitudes reste inchangé."
         if not observer:
             return ("Entendu, je ne note plus vos habitudes sur ce profil. Ce que j'avais déjà noté reste sur ce PC : dites « oublie mes "
                     "habitudes » pour l'effacer." if vous else
@@ -458,14 +463,16 @@ def commande(t):
         with _verrou:
             d = _lire()
             d["actif"] = False
-            _ecrire(d)
+            if not _ecrire(d):
+                return "Je n'ai pas pu enregistrer ce réglage. Les propositions restent inchangées."
         return ("Entendu, je ne vous proposerai plus rien de moi-même." if _vous() else
                 "D'accord, je ne te proposerai plus rien de moi-même.")
     if _REMETTRE.search(n):
         with _verrou:
             d = _lire()
             d["actif"] = True
-            _ecrire(d)
+            if not _ecrire(d):
+                return "Je n'ai pas pu enregistrer ce réglage. Les propositions restent inchangées."
         return ("Très bien : quand je remarquerai une habitude, je vous proposerai de m'en occuper."
                 if _vous() else "D'accord : quand je remarquerai une habitude, je te proposerai de m'en occuper.")
     return None
