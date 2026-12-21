@@ -10,7 +10,9 @@ $f="$env:TEMP\Installer-Jarvis.bat"; iwr https://github.com/TonyNio-IA/Jarvis-as
 
 **Ton Jarvis est resté sur une ancienne version (par exemple 1.47) et ne se met plus à jour tout seul ?** Colle la même ligne dans le Terminal, puis choisis « Mettre à jour » : tes réglages, profils et souvenirs sont gardés, et Jarvis passe directement à la dernière version. Ensuite, les mises à jour se font de nouveau toutes seules.
 
-<p align="center"><img src="docs/jarvis.gif" alt="Le réacteur de Jarvis : veille, écoute, réponse, rappel, mode discret" width="320"></p>
+<p align="center"><img src="docs/jarvis.gif" alt="Jarvis écoute, réfléchit, répond puis revient en veille" width="320"></p>
+
+*Démonstration avec texte et valeurs de jauges simulés.*
 
 **▶ Nouveau : installer une IA gratuite sur ton PC (sans Internet) et la brancher à Jarvis, en vidéo (6 min) : [le tuto pas à pas](https://youtu.be/IaNQV7UTMT8)**
 
@@ -743,6 +745,12 @@ Jarvis s'adapte à ce que tu utilises, au lieu de demander Chrome et iCloud.
 
 ## Nouveau en 1.29 : un nouveau look, et la tablette pour les enfants
 
+**Association depuis le PC** · Exemple fictif. Utilise uniquement le code affiché par ton propre PC.
+
+<p align="center"><img src="docs/tablette_association.png" alt="Étapes sur la tablette" width="620"></p>
+
+*Aperçu historique de l’interface Android (Jarvis 1.29). La présentation peut varier.*
+
 <p align="center"><img src="docs/tablette.png" alt="Jarvis sur la tablette : veille, réponse, atelier de calcul, devine l'animal, réglages, thèmes" width="100%"></p>
 
 **Sur la tablette** (application 1.15) :
@@ -759,7 +767,7 @@ Jarvis s'adapte à ce que tu utilises, au lieu de demander Chrome et iCloud.
 **Sur le PC** :
 
 <p align="center">
-<img src="docs/pc_reacteur.png" alt="Le réacteur holographique du PC : discussion, météo, heure, date et jauges" width="40%">
+<img src="docs/pc_reacteur.png" alt="Le réacteur holographique du PC : discussion, heure, date et jauges" width="40%">
 <img src="docs/pc_menu.png" alt="Le menu du clic droit, aux couleurs du réacteur : micro, réglages, aide" width="40%">
 </p>
 
@@ -794,6 +802,8 @@ Voir [Jarvis sur la tablette](#jarvis-sur-la-tablette).
 - **Compréhension** : « c'est quoi mon prochain rendez-vous ? » répond tout de suite ; plusieurs phrases mal entendues sont mieux comprises ; une phrase qui parle de la télé ne lance plus de musique sur le PC.
 
 ## Nouveau en 1.25 : la maison, l'agenda et les mails
+
+*Réseau et mot de passe fictifs. Utilise le QR code de ton propre PC.*
 
 <p align="center"><img src="docs/wifi_invite_qr.png" alt="Le QR code du Wi-Fi invité : les invités le scannent avec l'appareil photo du téléphone" width="360"></p>
 
@@ -872,7 +882,7 @@ Pour avoir la météo de chez toi, dis-lui une fois : « **Jarvis, ma ville est*
 
 <a id="desinstaller"></a>**Désinstaller :** dans les réglages de Jarvis, onglet « À propos », clique sur « Désinstaller Jarvis… » (ou relance l'installateur et choisis « Désinstaller »). Une première fenêtre te demande quoi faire de tes fichiers personnels (réglages, profils et voix, mémoire, rappels, notes, listes) : les garder dans un dossier « Jarvis - fichiers personnels » sur le Bureau, ou les supprimer, avec si tu veux une copie compressée. Une dernière fenêtre liste tout ce qui va être retiré : le dossier de Jarvis, ses raccourcis (Bureau et démarrage de Windows), son repère dans le registre, ses fichiers temporaires, ainsi que Python, Claude Code et les composants Microsoft Visual C++. Ces trois derniers sont cochés d'office : **décoche ceux que tu utilises pour autre chose**. Rien n'est supprimé tant que tu n'as pas écrit « confirmer ». Si tu réinstalles Jarvis plus tard, l'installateur te propose de reprendre les fichiers gardés.
 
-**Si ton antivirus refuse le fichier .exe :** télécharge à la place [Installer-Jarvis.bat](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/latest/download/Installer-Jarvis.bat). Il fait exactement la même installation, sans l'icône du réacteur. Le code des deux est lisible dans le dossier `installateur` du projet.
+**Alerte antivirus** — Ne force pas l’installation. Note le nom de la détection et demande de l’aide sans partager tes données personnelles.
 
 <details>
 <summary>Installation à la main (pour les curieux)</summary>
