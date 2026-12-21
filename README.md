@@ -1,8 +1,8 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.18**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.18** · [Guide pratique](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/wiki) · [Discord de Jarvis](https://discord.gg/7y6fTYR5VP)
 
-**Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
+**Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant ton accord dans la fenêtre. Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
 ```
 $f="$env:TEMP\Installer-Jarvis.bat"; iwr https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/latest/download/Installer-Jarvis.bat -OutFile $f; Start-Process $f
@@ -22,7 +22,7 @@ $f="$env:TEMP\Installer-Jarvis.bat"; iwr https://github.com/TonyNio-IA/Jarvis-as
 
 **▶ Tout ce qu'il sait faire, en vidéo (20 min) : [J'ai créé mon propre JARVIS : tout ce qu'il sait faire](https://www.youtube.com/watch?v=xOM06Lr_elk)** · la première démo (6 min) : [Je parle à mon PC et il m'obéit](https://www.youtube.com/watch?v=3Xd91q7618U)
 
-**Jarvis est un assistant vocal en français pour Windows 10 et 11.** Tu dis « Jarvis », il comprend ta demande, y répond à voix haute et agit sur ton PC : ouvrir une application, gérer les fenêtres, lancer de la musique, poser un rappel, lire ou traduire un texte copié, décrire ce qui est à l'écran. Les demandes simples sont traitées sur le PC en une seconde ; les autres sont confiées à Claude.
+**Jarvis est un assistant vocal en français pour Windows 10 et 11.** Tu dis « Jarvis », il comprend ta demande, y répond à voix haute et agit sur ton PC : ouvrir une application, gérer les fenêtres, lancer de la musique, poser un rappel, lire ou traduire un texte copié, décrire ce qui est à l'écran. Jarvis traite de nombreuses commandes sur le PC. Les questions plus complexes peuvent être confiées à un assistant configuré.
 
 Un réacteur animé, toujours visible dans un coin de l'écran, montre ce qu'il fait : il écoute, il réfléchit, il répond.
 
@@ -60,6 +60,11 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Assistance** — Des indications plus précises aident à reconnecter Claude. L’assistance intégrée reste disponible sans compte Discord.
 - **Communauté** — L’invitation Discord s’ouvre après la mise à jour. Pour la retrouver, ouvrez Aide ou dites « Jarvis, ouvre ton Discord ». Rejoindre le serveur reste facultatif.
 - **Mises à jour** — Le diagnostic indique ce qui retarde une installation obligatoire, sans enregistrer le contenu de la demande.
+
+- **Météo** — Après « Quel temps fait-il à Paris ? », tu peux enchaîner avec « Et Nantes ? » ou rectifier avec « Lyon plutôt ».
+- **Mémoire et rappels** — Jarvis distingue mieux une information à retenir, comme « je dois porter des lunettes », d’une tâche à faire à une heure précise.
+- **Fermeture des programmes** — « Ferme tous les programmes en cours » annonce les fenêtres concernées et attend ton accord. Les modes enfant et invité bloquent cette action.
+- **Commandes incomplètes** — Si tu dis « Ouvre une… », Jarvis te demande quel fichier, site ou programme ouvrir. Pour choisir une autre entrée audio, écris « change de micro ».
 
 ## Nouveau en 2.17
 
@@ -811,9 +816,9 @@ Voir [Jarvis sur la tablette](#jarvis-sur-la-tablette).
 
 **En vidéo :** [le tutoriel complet, de A à Z (13 min)](https://youtu.be/yesA0x9CbMM), avec un chapitre par étape : installation, quoi faire si Windows bloque le fichier, premiers mots, assistants, « Apprends ma voix », mises à jour (et si tu es bloqué en 1.47), assistance et désinstallation.
 
-### Méthode recommandée : une ligne à coller dans le Terminal (marche sur tous les PC)
+### Méthode recommandée : une ligne à coller dans le Terminal
 
-$\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ Windows bloque souvent un petit programme gratuit téléchargé par le navigateur. Cette méthode évite ce blocage, sans rien désactiver : c'est celle qui réussit sur tous les PC.
+
 
 1. Appuie sur la touche Windows + X, puis choisis **Terminal** (ou **Windows PowerShell**).
 2. Copie cette ligne, colle-la dans la fenêtre (clic droit), puis appuie sur Entrée :
@@ -822,7 +827,7 @@ $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous 
 $f="$env:TEMP\Installer-Jarvis.bat"; iwr https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/latest/download/Installer-Jarvis.bat -OutFile $f; Start-Process $f
 ```
 
-3. La fenêtre d'installation de Jarvis s'ouvre : continue à « Dans la fenêtre d'installation », plus bas. Rien n'est installé avant que tu cliques sur « Installer ».
+3. La fenêtre d'installation de Jarvis s'ouvre : continue à « Dans la fenêtre d'installation », plus bas. Rien n'est installé avant ton accord dans la fenêtre.
 
 **Avant de coller la ligne, vérifie :**
 - que tu l'as copiée depuis cette page officielle (`github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio`), ou depuis le fichier « Lisez-moi-si-Windows-bloque.txt » joint aux versions de cette page ;
@@ -834,18 +839,20 @@ Ne colle jamais dans le Terminal une commande reçue par message, par mail ou tr
 - `iwr https://github.com/…/releases/latest/download/Installer-Jarvis.bat -OutFile $f` télécharge l'installateur de la dernière version publiée sur cette page, dans le dossier temporaire de Windows (`$f`) ;
 - `Start-Process $f` l'ouvre. C'est exactement le même fichier que celui des versions publiées : tu peux lire tout son contenu ici, dans [`installateur/Installer-Jarvis.bat`](installateur/Installer-Jarvis.bat).
 
-Ça marche parce que le fichier est téléchargé par Windows lui-même, sans la marque « venu d'Internet » que le navigateur ajoute. Ne désactive pas le Contrôle intelligent des applications : une fois désactivé, Windows ne permet plus de le réactiver sans réinitialiser le PC.
+Conserve les protections de Windows. Vérifie la source avant de lancer un fichier.
 
 ### Autre méthode : le fichier Installer-Jarvis.exe
 
 1. **Télécharge l'installateur : [Installer-Jarvis.exe](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/latest/download/Installer-Jarvis.exe)** (environ 250 Ko).
-2. **Double-clique dessus.** Windows affiche sans doute un écran bleu « Windows a protégé votre ordinateur » : c'est normal pour un petit programme gratuit qui n'est pas signé par un éditeur payant. Clique sur **Informations complémentaires**, puis sur **Exécuter quand même**.
+2. Vérifie le fichier avant de le lancer. Si une alerte apparaît, interromps l’installation et vérifie le message.
 
-<a id="bloque-par-windows"></a>**Si Windows affiche « Contrôle intelligent des applications a bloqué un fichier potentiellement dangereux » :** c'est une protection de Windows 11 (elle n'est pas active sur tous les PC). Elle laisse passer les programmes que Microsoft connaît déjà, ou ceux signés avec un certificat payant. Jarvis n'est ni l'un ni l'autre : c'est un projet personnel et gratuit. Ce blocage ne veut pas dire que le fichier est dangereux, et il n'y a pas de bouton « Exécuter quand même ». Dans ce cas, utilise la méthode recommandée ci-dessus : elle ne passe pas par le navigateur et ne désactive rien.
+<a id="bloque-par-windows"></a>**Blocage par Windows** — Ne désactive pas les protections. Compare l’empreinte SHA-256 du fichier avec celle de la publication officielle. En cas de doute, demande de l’aide avant de continuer.
 
 ### Dans la fenêtre d'installation
 
-1. **Réponds aux questions** : ton prénom, ta ville et son code postal, la voix de Jarvis (homme ou femme), s'il te tutoie ou te vouvoie, et si tu veux utiliser ton abonnement Claude (l'installateur explique ce qu'il apporte ; tu pourras le relier plus tard). La case « rapport technique » est cochée : elle aide à corriger Jarvis, tu peux la décocher. Ensuite, l'installation se fait toute seule (une dizaine de minutes, selon ta connexion et ton PC). La fenêtre indique l'étape en cours (par exemple « Étape 2 sur 3 ») et sa barre avance à chaque étape terminée ; l'étape « Jarvis » est la plus longue. Si quelque chose bloque, un message dit quoi faire. Elle met en place :
+*Exemple sans Claude, progression simulée.*
+
+1. **Réponds aux questions** : ton prénom, ta ville et son code postal, la voix de Jarvis (homme ou femme), s'il te tutoie ou te vouvoie, et si tu veux utiliser ton abonnement Claude (l'installateur explique ce qu'il apporte ; tu pourras le relier plus tard). Lis les conditions. Le rapport minimal est technique. Le rapport complet inclut aussi des échanges avec Jarvis. Choisis le bouton correspondant ou annule. Tu peux modifier ce choix dans **Vie privée**. Ensuite, l'installation se fait toute seule (10 à 20 minutes environ, selon ta connexion et ton PC). La fenêtre indique l'étape en cours (par exemple « Étape 2 sur 3 ») et sa barre avance à chaque étape terminée ; l'étape « Jarvis » est la plus longue. Si quelque chose bloque, un message dit quoi faire. Elle met en place :
    - Python 3.14 (depuis python.org), dans ton dossier personnel ;
    - les composants Microsoft Visual C++ : Windows demande ton autorisation, réponds **Oui** (dans la fenêtre de l'installateur, cette consigne est écrite en vert) ;
    - Jarvis, ses modules (y compris ceux de la PlayStation 5), son modèle vocal et celui qui reconnaît qui parle, dans `C:\Jarvis` ;
