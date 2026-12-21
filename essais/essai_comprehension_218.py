@@ -41,6 +41,9 @@ def enregistreur():
 for phrase in ("Je cherche pour les années 80 et non 50", "je cherche les années 80", "Jarvis, je cherche de la musique des années 80"):
     verifier(N.enonce_sans_ordre(phrase) is None, f"« {phrase} » n'est plus abandonné", str(N.enonce_sans_ordre(phrase)))
     verifier(N.commande(phrase) is None, f"« {phrase} » : aucune négation ni abandon", str(N.commande(phrase)))
+for constat in ("Je cherche.", "Je cherche déjà", "Je cherche sur Internet.", "Je cherche les clés moi-même"):
+    verifier(N.enonce_sans_ordre(constat) == "D'accord, je laisse la main.",
+             "autonomie respectée pour " + constat, str(N.enonce_sans_ordre(constat)))
 verifier(N.enonce_sans_ordre("je vais chercher mes clés") == "D'accord, je laisse la main.",
          "« je vais chercher » garde « je laisse la main » (inchangé)", str(N.enonce_sans_ordre("je vais chercher mes clés")))
 verifier(N.commande("n'éteins pas la télé") == "D'accord, je ne le fais pas.", "les négations restent faites (« n'éteins pas la télé »)")

@@ -315,10 +315,12 @@ def enonce_sans_ordre(texte):
             and re.search(r"\b(?:g[ée]n[ée]rique|chanson|morceau|musique) (?:de |du |des |d').+", t)
             and not re.search(r"\b(?:moi|seul|seule|pas|sans|jamais|non|demain|hier|souvent|quand|pendant|puis|ensuite|mais|si|ne|et)\b|[;?!]", t)):
         return None
-    # 2.18 : « je cherche pour les années 80 et non 50 » est une DEMANDE (« je cherche » = « trouve-moi »), pas une
-    # personne qui fait l'action elle-même : ne pas abandonner, la phrase suit son chemin (jarvis_demandes218).
+    # Ne sortir du constat personnel que pour une demande de décennie reconnue.
+    # Une simple annonce de recherche doit rester locale, sans délégation à une IA.
     if _JE_CHERCHE.match(t):
-        return None
+        from jarvis_demandes218 import _DECENNIE
+        if _DECENNIE.fullmatch(t):
+            return None
     if _PERSONNE.match(t) or _INITIATIVE.match(t):
         return "D'accord, je laisse la main."
     m = _RAPPORTE.match(t)
