@@ -1788,6 +1788,15 @@ def commande(t, enfant=False, invite=False):
     Renvoie la réponse à dire, ou None si la phrase ne parle pas de l'accès de la tablette."""
     global _reglage_fin
     t = t.replace("’", "'")
+    if re.search(r"\btablettes?\b", t, re.I) and re.search(
+            r"\b(?:impossible|probl[eè]me|[ée]chec|(?:n')?arrive[sz]? (?:pas|plus)|(?:ne )?(?:se )?connecte[sz]? (?:pas|plus)|"
+            r"(?:ne )?(?:marche|fonctionne|veut) (?:pas|plus)|d[ée]connect[ée]e?|connexion (?:impossible|refus[ée]e))\b", t, re.I):
+        if enfant or invite:
+            return "Demande à un adulte de vérifier la connexion de la tablette."
+        return ("Vérifie que la tablette et le PC sont sur le même réseau de la maison, hors réseau invité. "
+                "Sur le PC, demande « montre le QR code de la tablette » puis scanne le nouveau code. "
+                "Si la connexion échoue encore, vérifie que le pare-feu autorise Jarvis sur le réseau privé. "
+                "Ne partage pas ce QR code.")
     if re.search(r"\b(?:qr|q r|code)\b", t) and re.search(
             r"\b(?:wi[ -]?fi|r[ée]seau|box|freebox|livebox|bbox|ne|pas|jamais)\b", t):
         return None

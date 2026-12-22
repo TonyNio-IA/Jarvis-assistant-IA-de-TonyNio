@@ -344,6 +344,22 @@ def executer(reponse, executer_commande, bloque=False, confirmer=None, lecture_e
             classees = [x for x in classees if x[2] != "infos"]
             if not classees:
                 return texte, ""
+    if demande and not bloque:
+        # Une IA ne peut pas inventer l'ordre à partir d'une transcription ambiguë.
+        ordre = _simple(demande)
+        for commande, niveau, sorte in classees:
+            cible = _simple(commande)
+            if re.match(r"^(?:ferme[rzs]?|quitte[rzs]?)\b", cible):
+                if (not re.search(r"\b(?:ferme[rzs]?|quitte[rzs]?)\b", ordre)
+                        or not demandee_par(commande, demande)
+                        or re.search(r"\b(?:ne|pas|jamais|sans|sauf|pourquoi|comment)\b", ordre)):
+                    return "", "Que faut-il fermer exactement ? Je n’ai rien fermé."
+            annulation = re.search(r"\bannul\w*\b", cible)
+            if sorte in ("arrêt du PC", "suppression", "corbeille") or annulation:
+                if (not demandee_par(commande, demande)
+                        or re.search(r"\b(?:ne|pas|jamais|sans|sauf|pourquoi|comment)\b", ordre)
+                        or (annulation and not re.search(r"\bannul\w*\b", ordre))):
+                    return "", "Quelle action faut-il faire exactement ? Je n’ai rien modifié."
     if lecture_exterieure and not bloque:
         avant = classees
         classees = [(c, n, s) if (n != "sure" or demandee_par(c, demande)) else (c, "sensible", "action après une lecture "
@@ -355,6 +371,8 @@ def executer(reponse, executer_commande, bloque=False, confirmer=None, lecture_e
         for _c, _niveau, sorte in classees:
             _signaler("action bloquée après un contenu extérieur", sorte)
         return texte, REFUS_EXTERIEUR
+    classees = [(c, "sensible", "annulation") if re.search(r"\bannul\w*\b", _simple(c))
+                 else (c, n, s) for c, n, s in classees]
     groupe = [x for x in classees if x[1] in ("sensible", "inconnue")] if confirmer else []
     if groupe:                         # les commandes qui posent leur propre question attendent le même accord
         groupe = [x for x in classees if x[1] != "sure"]
@@ -393,4 +411,6 @@ def executer(reponse, executer_commande, bloque=False, confirmer=None, lecture_e
         accord, dire = ("votre", "Dites") if vous else ("ton", "Dis")
         detail = ", puis ".join(f"« {c} »" for c in a_faire)
         resultats.append(f"Avant de faire ça, il me faut {accord} accord : {detail}. {dire} oui pour confirmer.")
+    if any("Je n'ai pas réussi à faire" in r for r in resultats):
+        texte = ""
     return texte, " ".join(resultats)

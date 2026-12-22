@@ -1046,6 +1046,20 @@ def _compliment_vous(texte):
         .replace("Ta curiosité", "Votre curiosité").replace("Continue", "Continuez")
 
 
+def _conseil_capture(hote, instant):
+    # L'aide se poursuit tant que les questions se suivent, sans stocker leur texte.
+    dernier, tour = getattr(hote, "_aide_capture", (None, 0))
+    if dernier is None or not 0 <= instant - dernier <= 180:
+        tour = 0
+    conseils = (
+        "Dans les paramètres Son de Windows, sous Entrée, vérifier le micro choisi et la jauge en parlant.",
+        "Vérifier le bouton de coupure du casque et le gain du micro, sans changer le volume des haut-parleurs.",
+        "Faire un essai avec l’Enregistreur de sons de Windows pour comparer avec ce que je reçois.",
+    )
+    hote._aide_capture = (instant, tour + 1)
+    return conseils[tour] if tour < len(conseils) else ""
+
+
 def _diagnostic_capture():
     """Lecture passive, valable également quand la question est tapée au clavier."""
     import sys, time
@@ -1063,9 +1077,18 @@ def _diagnostic_capture():
         return "Je n'ai pas reçu de bloc audio récent. Vérifions le micro sélectionné et les autorisations Windows."
     faible = getattr(sys.modules.get("jarvis_conversation"), "derniere_voix_faible", None)
     aide = ""
-    if faible is not None and 0 <= instant - faible <= 30:
-        aide = (" La voix captée est faible. Dans les paramètres Son de Windows, sous Entrée, "
-                "vérifier le micro choisi et son niveau en parlant près du micro.")
+    niveaux = getattr(hote, "_niveaux_capture", ())
+    recents = [n for t, n in niveaux.copy() if 0 <= instant - t <= 10] if niveaux else []
+    crete = max(recents, default=0)
+    # Repère d'assistance uniquement. Une pièce silencieuse ne prouve pas une panne.
+    if len(recents) >= 10 and 0 < crete <= 0.08:
+        pourcent = f"{100 * crete:.1f}".replace(".", ",") if crete >= 0.001 else "moins de 0,1"
+        aide = _tu(" Ton micro capte très faiblement.", " Votre micro capte très faiblement.")
+        aide += f" Le pic récent atteint {pourcent} % du signal maximal. Ce chiffre ne mesure pas le volume réglé dans Windows."
+    elif faible is not None and 0 <= instant - faible <= 30:
+        aide = " La voix captée est faible."
+    if aide and signal is not None and 0 <= instant - signal <= 10:
+        aide = (aide + " " + _conseil_capture(hote, instant)).rstrip()
     if perte is not None and 0 <= instant - perte <= 30:
         return "Je reçois du son, mais j'ai détecté des pertes audio dans les 30 dernières secondes." + aide
     if aide and signal is not None and 0 <= instant - signal <= 10:

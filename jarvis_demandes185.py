@@ -370,6 +370,8 @@ def reecrire(texte):
         if base._ENTREE_AUDIO.search(t) and (base._PANNE_ENTREE.search(t) or base._NIVEAU_ENTREE.search(t)):
             diagnostic = base.commande_choix_micro(t)
             if diagnostic:
+                if "faible" in diagnostic:
+                    return ("dire", diagnostic)
                 return ("dire", diagnostic + " Pour sélectionner une autre entrée, écrire « change de micro ».")
         return ("dire", "Dans les paramètres Windows, ouvrir Système puis Son. Sous Entrée, "
                 "sélectionner le bon micro et vérifier que la jauge bouge en parlant. "
@@ -482,7 +484,22 @@ def _relier_claude(relancer):
                 return _tu("Claude Code est déjà relié à ton compte. Si Claude ne répond pas, relance Jarvis.",
                            "Claude Code est déjà relié à votre compte. Si Claude ne répond pas, relancez Jarvis.")
             import threading as _th
-            _th.Thread(target=CR.connecter, daemon=True, name="connecter-claude").start()
+            import jarvis_profils
+            origine = jarvis_profils.actif()
+            def relier():
+                def interdit():
+                    return jarvis_enfant.actif() or jarvis_extras.invite() or jarvis_profils.actif()!=origine
+                try:
+                    ok, message = CR.connecter(interdit)
+                except Exception:
+                    ok = False
+                if not interdit():
+                    import jarvis_claude
+                    message = ("Claude Code est relié." if ok else
+                               "Je n’ai pas pu confirmer la connexion de Claude Code. "
+                               "Ouvre mes réglages, puis Assistants et Connecter mon compte pour voir les étapes.")
+                    jarvis_claude.point_pret.put((message, not ok))
+            _th.Thread(target=relier, daemon=True, name="connecter-claude").start()
             return ("Je lance la connexion de Claude Code. Si le navigateur s’ouvre, autoriser "
                     "Claude Code avec le compte existant. Sinon, aller dans mes réglages, "
                     "Assistants, puis Connecter mon compte pour vérifier la connexion.")

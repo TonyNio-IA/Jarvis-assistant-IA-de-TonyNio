@@ -267,7 +267,7 @@ def _supprimer(ident):
                     sortie.flush()
                     os.fsync(sortie.fileno())
                 commandes._ecrire_rappels(restants)
-            profils.pop(ident)
+            auteur_retire = profils.pop(ident).get("auteur_memoire") or ident
             try:
                 _ecrire(profils)
             except Exception:
@@ -276,6 +276,12 @@ def _supprimer(ident):
                 raise
     except (OSError, ValueError):
         return "Je n’ai pas pu terminer la suppression du profil. Vérifie ses rappels avant de réessayer."
+    try:
+        import jarvis_liaison
+        if jarvis_liaison.ACTIF:
+            jarvis_liaison.profil_supprime(auteur_retire)
+    except Exception as erreur:
+        print("Profils (retrait Discord non enregistré) :", type(erreur).__name__)
     try:                                            # sa boîte mail et son agenda ne restent pas dans le coffre de Windows
         import jarvis_agenda
         import jarvis_coffre
@@ -285,6 +291,11 @@ def _supprimer(ident):
             jarvis_coffre.retirer(nom)
     except Exception as erreur:
         print("Profils (comptes du profil supprimé) :", erreur)
+    try:                                            # 2.19 : son association Home Assistant (adresse et jeton chiffrés) non plus
+        import jarvis_maison
+        jarvis_maison.oublier(ident)
+    except Exception as erreur:
+        print("Profils (maison du profil supprimé) :", type(erreur).__name__)
     dossier = os.path.join(DOSSIER, ident)
     try:                                            # 2.17 : ses tournures apprises partent avec ses fichiers (sinon un
         import jarvis_apprentissage                 # nouveau profil du même prénom en héritait)

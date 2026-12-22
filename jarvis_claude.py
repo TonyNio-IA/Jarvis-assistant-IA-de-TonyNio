@@ -160,7 +160,7 @@ def _qui_a_repondu(nom_assistant=None):
     return "secours"
 
 
-VERSION = "2.18"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.19"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -1006,9 +1006,63 @@ def _micros_de_secours():
     return resultat
 
 
+_incidents_micro = collections.deque(maxlen=128)
+_dernier_rappel = None
+_veille_precedente = None
+_debut_zero = None
+
+
+def _incident_micro(genre, erreur=None, **mesures):
+    flux = getattr(_micro_actif, "flux", None)
+    index = getattr(flux, "device", None)
+    if genre != "sortie" and type(index) is int:
+        mesures["index"] = index
+    if erreur is not None:
+        code = re.search(r"(?<!\d)-(?:99\d\d|10000)\b", str(erreur))
+        if code:
+            mesures["portaudio"] = int(code.group())
+    mesures.setdefault("heure_ms", round(time.time() * 1000))
+    mesures.setdefault("phase", _phase_audio[0])
+    rapport("incident_audio", type=genre, niveau_pct=round(100 * niveau_micro), **mesures)
+
+
+def _veille_windows():
+    # Différence entre temps depuis le démarrage et temps passé éveillé.
+    import ctypes
+    actif = ctypes.c_ulonglong()
+    noyau = ctypes.windll.kernel32
+    if noyau.QueryUnbiasedInterruptTime(ctypes.byref(actif)):
+        ticks = noyau.GetTickCount64
+        ticks.restype = ctypes.c_ulonglong
+        return ticks() - actif.value // 10000
+
+
+def _suivre_micro():
+    global _veille_precedente
+    pause = None
+    try:
+        actuel = _veille_windows()
+        if actuel is not None and _veille_precedente is not None:
+            pause = max(0, actuel - _veille_precedente)
+        _veille_precedente = actuel
+    except Exception:
+        pass
+    if pause is not None and pause >= 500:
+        _incident_micro("reprise", veille_ms=pause)
+        # Après veille, Windows peut conserver les mêmes noms avec des flux invalides.
+        _relecture_audio.set()
+    while _incidents_micro:
+        heure, phase, intervalle, nature = _incidents_micro.popleft()
+        mesures = {} if pause is None else {"veille_ms": pause}
+        if intervalle is not None:
+            mesures["intervalle_ms"] = intervalle
+        _incident_micro(nature, heure_ms=heure, phase=phase, **mesures)
+
+
 def audio_callback(indata, frames, time_info, status):
     global niveau_micro, spectre_micro, _crete_spectre
-    global sons_perdus, sons_perdus_total, sons_jetes
+    global sons_perdus, sons_perdus_total, sons_jetes, _dernier_rappel
+    precedent, _dernier_rappel = _dernier_rappel, time.monotonic()
     if status:
         # 17/12/2026 : on COMPTE seulement. Écrire dans le journal depuis ici (disque, antivirus) retardait le rappel,
         # donc faisait perdre encore du son, donc une ligne de plus : sur certains PC le journal n'était qu'une
@@ -1016,6 +1070,8 @@ def audio_callback(indata, frames, time_info, status):
         if status.input_overflow:
             sons_perdus += 1
             sons_perdus_total += 1
+            intervalle = None if precedent is None else round((_dernier_rappel - precedent) * 1000)
+            _incidents_micro.append((round(time.time() * 1000), _phase_audio[0], intervalle, "debordement"))
         else:
             _autres_statuts[0] += 1
             _autres_statuts[1] = status
@@ -1026,6 +1082,7 @@ def audio_callback(indata, frames, time_info, status):
         try:
             audio_queue.get_nowait()
             sons_jetes += 1
+            _incidents_micro.append((round(time.time() * 1000), _phase_audio[0], None, "file"))
         except queue.Empty:
             pass
     audio_queue.put(octets)
@@ -1214,6 +1271,7 @@ def _ranger_pertes(maintenant=None, total=None):
 # État de la capture observée, sans contenu audio, mis à jour hors du rappel.
 _etat_capture = (None, None, None)
 _compteur_capture = 0
+_niveaux_capture = collections.deque(maxlen=110)  # dix secondes environ, sans audio
 
 
 def _noter_capture(niveau, instant, total):
@@ -1221,6 +1279,11 @@ def _noter_capture(niveau, instant, total):
     bloc, signal, perte = _etat_capture
     if bloc is None or instant - bloc > 3:
         signal = perte = None
+        _niveaux_capture.clear()
+    if micro_coupe:
+        _niveaux_capture.clear()
+    else:
+        _niveaux_capture.append((instant, niveau))
     if total > _compteur_capture:
         perte = instant
     _compteur_capture = total
@@ -1229,7 +1292,7 @@ def _noter_capture(niveau, instant, total):
 
 def _calculer_spectre():
     """Niveau et spectre du micro pour l'animation du réacteur, dix fois par seconde, hors du rappel du micro."""
-    global niveau_micro, spectre_micro, _crete_spectre
+    global niveau_micro, spectre_micro, _crete_spectre, _debut_zero
     while True:
         time.sleep(0.1)
         try:
@@ -1242,6 +1305,7 @@ def _calculer_spectre():
             pass
         try:
             _signaler_pertes()
+            _suivre_micro()
         except Exception:
             pass
         octets, _pour_spectre[0] = _pour_spectre[0], b""
@@ -1252,6 +1316,13 @@ def _calculer_spectre():
             niveau_micro = float(np.abs(bloc).max())
             instant = time.monotonic()
             _noter_capture(niveau_micro, instant, sons_perdus_total + sons_jetes)
+            if niveau_micro or micro_coupe:
+                _debut_zero = None
+            elif _debut_zero is None:
+                _debut_zero = instant
+            elif _debut_zero > 0 and instant - _debut_zero >= 30:
+                _incident_micro("zero", intervalle_ms=round((instant - _debut_zero) * 1000))
+                _debut_zero = -1  # Ne jamais contourner un éventuel bouton de confidentialité.
             _ajuster_priorite(instant, audio_queue.qsize(),
                                _charge_soutenue(time.time()) or _memoire_sous_pression(instant))
             bandes = jarvis_voix.bandes_spectre(bloc[None, :], SAMPLE_RATE)[0]
@@ -1671,6 +1742,20 @@ _BAVARDAGE = re.compile(r"^\W*(?:bon|ok|okay|alors|euh|voilà|voila|donc|ah|oh|b
 
 SUITE_RESSEMBLANCE_MIN = 0.5      # en dessous, les deux écoutes n'ont pas entendu la même phrase
 SUITE_MOTS_MIN = 4                # les phrases plus courtes ne sont pas jugées (trop peu de mots pour comparer)
+
+
+def _mot_isole_incertain(demande, textes):
+    """Après exclusion des commandes, nombres et réponses courtes attendues."""
+    mot = _normaliser(demande)
+    return (not mot or jarvis_conversation.bruit_probable(mot)
+            or len(textes) < 2 or any(_normaliser(t) != mot for t in textes[:2]))
+
+
+def _reverifier_sans_appel(texte):
+    """Deuxième écoute utile même pour une commande rapide sans mot d'appel."""
+    return (len(texte.split()) >= SUITE_MOTS_MIN
+            and not jarvis_commandes.confirmation_en_attente()
+            and not jarvis_accueil.en_attente_de_reponse())
 
 
 def _suite_incoherente(textes):
@@ -2237,6 +2322,10 @@ class ClaudeContinu:
                     continue
                 self.dernier_usage = time.time()
                 reponse = str(donnees.get("result") or "").strip()
+                incident = jarvis_conversation.erreur_outil(reponse)
+                if incident:
+                    rapport("erreur", "claude", texte="Réponse technique d’outil masquée")
+                    return incident, True
                 if donnees.get("is_error") or not reponse:
                     print("Claude (erreur) :", _erreur_claude_sans_identifiant(donnees))
                     if _cle_en_cause(ligne):
@@ -2308,7 +2397,7 @@ SANS_CLAUDE = ("Pour cette demande, j'ai besoin de Claude, qui n'est pas install
                "Si tu ne veux plus entendre cette explication, dis « ne me le répète plus ».")
 SANS_CLAUDE_SILENCE = "Je ne peux pas faire ça sans Claude."
 # Gemini est déjà branché : cette demande est une action sur le PC, que seul Claude peut faire (pas de rappel Gemini)
-SANS_CLAUDE_ACTION = ("Cette demande est une action sur ton PC : seul Claude peut la faire, et il n'est pas installé. "
+SANS_CLAUDE_ACTION = ("Je n'ai pas reconnu de commande locale pour cette demande. "
                       "Je réponds quand même aux commandes immédiates : l'heure, la météo, les minuteurs, les fenêtres, "
                       "l'ouverture des applications. Pour ajouter Claude, ouvre mes Réglages, onglet Assistants.")
 _derniers_messages = {}
@@ -2380,7 +2469,7 @@ _MSG_COMPTE = {     # état : (complet tu, complet vous, court tu, court vous)
 def etat_compte_claude(force=False):
     """« absent », « deconnecte », « sans_abonnement », « ok », ou « » si on ne sait pas. Gardé 5 minutes.
     Rien n'est gardé ni affiché du compte lui-même."""
-    if not force and _compte["quand"] and time.time() - _compte["quand"] < 300:
+    if not force and _compte["quand"] and time.time() - _compte["quand"] < (300 if _compte["etat"] == "ok" else 45):
         return _compte["etat"]
     etat = ""
     try:
@@ -2391,7 +2480,7 @@ def etat_compte_claude(force=False):
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                                encoding="utf-8", errors="replace")
             d = json.loads(r.stdout or "{}")
-            if not isinstance(d, dict) or "loggedIn" not in d:
+            if not isinstance(d, dict) or not isinstance(d.get("loggedIn"), bool):
                 etat = ""                       # réponse illisible : on ne conclut rien
             elif not d.get("loggedIn"):
                 etat = "deconnecte"
@@ -2399,7 +2488,7 @@ def etat_compte_claude(force=False):
                 etat = "ok"                     # clé d'API ou autre fournisseur : pas d'abonnement à vérifier
             else:
                 abo = str(d.get("subscriptionType") or "").strip().lower()
-                etat = "sans_abonnement" if abo in ("", "free", "none", "null") else "ok"
+                etat = "" if abo in ("", "none", "null") else ("sans_abonnement" if abo == "free" else "ok")
     except Exception as erreur:
         print("Compte Claude (vérification) :", type(erreur).__name__, erreur)
     _compte.update(quand=time.time(), etat=etat)
@@ -2450,7 +2539,7 @@ def _gemini_branche():
 
 SANS_CLAUDE_COURT = ("Je ne sais pas encore faire ça sans Claude. Dis « qu'est-ce que tu sais faire » pour la liste, "
                      "ou « branche Gemini » pour brancher une IA gratuite.")
-SANS_CLAUDE_COURT_ACTION = "Je ne sais pas faire ça sans Claude : c'est une action sur ton PC."
+SANS_CLAUDE_COURT_ACTION = "Je n’ai pas reconnu cette commande. Essaie « qu’est-ce que tu sais faire »."
 
 
 # --- Secours : un autre assistant, seulement si Claude est absent, déconnecté ou à sa limite -------------
@@ -2745,8 +2834,8 @@ def _raison_assistants(module):
                  else " Pour les vérifier, dis : ouvre les assistants.")
         texte = raison + suite
     else:
-        texte = ("Vos assistants ne peuvent pas répondre pour le moment. Dites : ouvre les assistants." if vous
-                 else "Tes assistants ne peuvent pas répondre pour le moment. Dis : ouvre les assistants.")
+        texte = raison + (" Dites « ouvre les assistants »." if vous else " Dis « ouvre les assistants ».")
+    texte += " Les minuteurs et le bilan du PC restent disponibles."
     if vous:
         texte = texte.replace("Tes assistants", "Vos assistants").replace("ton accord", "votre accord")
         texte = texte.replace("(vérifie Internet", "(vérifiez Internet")     # 2.17 : la raison « injoignable » restait au tutoiement
@@ -2839,6 +2928,10 @@ def _demander_a_claude_une_fois(demande, consignes=CONSIGNES, delai=DELAI_MAX_CL
             return proposer_un_assistant(message_limite()), True
         return "Claude ne m'a pas répondu.", True
     reponse = str(donnees.get("result") or "").strip()
+    incident = jarvis_conversation.erreur_outil(reponse)
+    if incident:
+        rapport("erreur", "claude", texte="Réponse technique d’outil masquée")
+        return incident, True
     if donnees.get("is_error") or not reponse:
         print("Claude (erreur) :", _erreur_claude_sans_identifiant(donnees))
         if _cle_en_cause(sortie):
@@ -2899,6 +2992,10 @@ def _demander_mission_une_fois(demande, consignes, delai=DELAI_MAX_CLAUDE, outil
             return "Tu as atteint la limite d'utilisation de Claude pour le moment.", True
         return "Claude ne m'a pas répondu.", True
     reponse = str(donnees.get("result") or "").strip()
+    incident = jarvis_conversation.erreur_outil(reponse)
+    if incident:
+        rapport("erreur", "claude", texte="Réponse technique d’outil masquée")
+        return incident, True
     if donnees.get("is_error") or not reponse:
         print("Claude (mission, erreur) :", _erreur_claude_sans_identifiant(donnees))
         if _cle_en_cause(sortie):
@@ -3234,7 +3331,7 @@ _stats_interruption = {"int_blocs": 0, "int_sautes": 0, "int_silences": 0, "int_
 
 def _bloc_silencieux(data):
     try:
-        return int(np.abs(np.frombuffer(data, dtype=np.int16)).max()) < SEUIL_SILENCE_BLOC
+        return int(np.abs(np.frombuffer(data, dtype=np.int16), dtype=np.int32).max()) < SEUIL_SILENCE_BLOC
     except Exception:
         return False
 
@@ -3521,8 +3618,13 @@ def _traiter_corps(demande, recognizer):
         if reponse:
             _apres_echange(interrompu)
         interrompu = _poser_question_accueil(reponse, interrompu)
-        if not interrompu and jarvis_locuteur.guide_demande():     # « apprends ma voix » : phrase par phrase
-            interrompu = apprendre_voix_guidee(recognizer)
+        if jarvis_locuteur.guide_demande():
+            try:
+                if not interrompu:
+                    interrompu = apprendre_voix_guidee(recognizer)
+            finally:
+                if jarvis_locuteur._guide["profil"] is not None:
+                    jarvis_locuteur.annuler_guide()
         preparer_ecoute(recognizer)
         return interrompu
 
@@ -3542,6 +3644,22 @@ def _traiter_corps(demande, recognizer):
         preparer_ecoute(recognizer)
         return False
 
+    propre = _normaliser(derniers_textes[0] if derniers_textes else demande)
+    if (propre == "oui" and not jarvis_commandes.confirmation_en_attente()
+            and not jarvis_accueil.en_attente_de_reponse() and not (derniere_reponse or "").rstrip().endswith("?")):
+        interrompu = parler("Quelle demande faut-il confirmer ?")
+        preparer_ecoute(recognizer)
+        return interrompu
+    if (not jarvis_commandes.confirmation_en_attente() and not jarvis_accueil.en_attente_de_reponse()
+            and not ((derniere_reponse or "").rstrip().endswith("?") and len(propre.split()) <= 3)
+            and (jarvis_conversation.bruit_probable(propre)
+                 or (not _demande_ecrite and propre.isalpha() and propre not in ("oui", "non")
+                     and len(derniers_textes) > 1 and _normaliser(derniers_textes[1]) != propre))):
+        rapport("faux_reveil", "fragment sans commande")
+        interrompu = parler("Je n’ai pas compris. Pouvez-vous reformuler ?" if jarvis_personnalite.vouvoiement()
+                            else "Je n’ai pas compris. Peux-tu reformuler ?")
+        preparer_ecoute(recognizer)
+        return interrompu
     _noter_intention(derniers_textes, demande, None, "ia")
     etat("traitement")
     # Claude travaille pendant que Jarvis parle : on ne perd pas de temps
@@ -3775,6 +3893,8 @@ def _traiter_ecrit_corps(demande, recognizer):
     try:
         if _STOP_SEUL.fullmatch(demande):
             sous_titre("")
+        elif _report_maj_demande(demande):
+            etat("reponse")
         elif est_politesse(demande) and not jarvis_commandes.confirmation_en_attente():
             etat("reponse")
             speak(phrase_variee(REMERCIEMENTS))
@@ -4006,6 +4126,9 @@ def conversation(demande, recognizer):
             etat("ecoute")
             demande = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE, bip_au_debut=True)
             continue
+        if _report_maj_demande(demande):
+            preparer_ecoute(recognizer)
+            break
         if _ATTENDS_SEUL.fullmatch(demande) and not jarvis_commandes.confirmation_en_attente():
             print("« " + demande + " » : j'attends la suite.")
             bip(attendre=False)
@@ -4023,6 +4146,9 @@ def conversation(demande, recognizer):
         if (nombre_de_mots(demande) < MOTS_MINIMUM and not jarvis_commandes.confirmation_en_attente()
                 and not re.match(r"\W*(bonjour|bonsoir|salut)\W*$", demande, re.I)
                 and not jarvis_commandes.mot_court(demande)
+                and not jarvis_accueil.en_attente_de_reponse()
+                and not (derniere_reponse or "").rstrip().endswith("?")
+                and not re.fullmatch(r"temp[ée]rature|\d+", _normaliser(demande))
                 and not DEMANDE_REDEMARRAGE.search(demande.lower())):
             print("Demande trop courte :", demande)
             try:
@@ -4032,6 +4158,11 @@ def conversation(demande, recognizer):
             if video:              # une vidéo qui dit « Jarvis » : on ne répond rien, plutôt que « tu peux répéter ? »
                 print("(Le PC joue du son : sans doute une vidéo, retour en veille sans rien dire.)")
                 rapport("faux_reveil", "son du PC", demande)
+                preparer_ecoute(recognizer)
+                etat("veille")
+                return
+            if _mot_isole_incertain(demande, derniers_textes):
+                rapport("faux_reveil", "mot isolé non reconnu")
                 preparer_ecoute(recognizer)
                 etat("veille")
                 return
@@ -4076,8 +4207,7 @@ def conversation(demande, recognizer):
         # (pas juste après une question d'accueil : une seule question à la fois)
         if (not jarvis_commandes.confirmation_en_attente() and not jarvis_accueil.en_attente_de_reponse()
                 and not _mode_jeu_actif() and jarvis_maj.a_annoncer()):
-            jarvis_commandes.demander_confirmation("maj")
-            if parler(jarvis_maj.annonce()):
+            if _proposer_maj():
                 break
         elif (not jarvis_commandes.confirmation_en_attente() and not jarvis_accueil.en_attente_de_reponse()):
             try:                           # une annonce signée, dite une seule fois, après une réponse (jamais en pleine question)
@@ -4217,11 +4347,25 @@ def _micro_par_defaut(winmm):
 _audio_vu = {"liste": None, "quand": 0.0, "revoir": 0.0}
 
 
+_relecture_audio = threading.Event()
+
+
+def _sortie_invalide(erreur):
+    _relecture_audio.set()
+    _incident_micro("sortie", erreur)
+
+
+jarvis_voix.signaler_sortie_invalide = _sortie_invalide
+
+
 def _peripheriques_changes():
     """Vrai (une fois) quand un micro, un casque ou un haut-parleur vient d'être branché ou débranché.
     Regardé au plus une fois par seconde ; vrai aussi 3 s après un changement (Windows met parfois un instant
     à choisir le nouvel appareil par défaut)."""
     maintenant = time.time()
+    if _relecture_audio.is_set():
+        _relecture_audio.clear()
+        return True
     if maintenant - _audio_vu["quand"] < 1.0:
         return False
     _audio_vu["quand"] = maintenant
@@ -4317,6 +4461,7 @@ def _prochain_bloc(file_audio, debut, deja_recu):
                 _prochain_bloc.attente_dite = True
                 print("(Le micro n'a encore rien envoyé : j'attends encore un peu, Windows est peut-être occupé.)")
             return None, False
+        _incident_micro("absence")
         bloc = _retablir_micro()                       # 3 essais pour le retrouver, puis le message
         if bloc is not None:
             return bloc, True
@@ -4350,6 +4495,7 @@ class _MicroRobuste:
         """Windows voit un micro mais refuse de l'ouvrir (confidentialité, autre application, pilote) : avant, Jarvis
         s'arrêtait et le gardien le relançait toutes les 7 secondes, sans fin. Maintenant il reste ouvert, dit pourquoi
         (la fenêtre de discussion marche) et réessaie tout seul, jusqu'à ce que le micro s'ouvre."""
+        _incident_micro("refus", erreur)
         print("Micro impossible à ouvrir :", erreur)
         try:
             rapport("ecoute", "micro_refuse")
@@ -4399,6 +4545,8 @@ class _MicroRobuste:
     def rouvrir(self, reinitialiser, attente):
         """Ferme et rouvre le micro (en réinitialisant PortAudio si demandé). Renvoie un bloc de son, ou None."""
         self.fermer()
+        precedent = _dernier_rappel
+        _niveaux_capture.clear()
         self.peripherique_indisponible = False
         if reinitialiser:
             try:
@@ -4414,10 +4562,16 @@ class _MicroRobuste:
         try:
             self.flux = _ouvrir_micro()
             self.flux.start()
-            return audio_queue.get(timeout=attente)
+            bloc = audio_queue.get(timeout=attente)
+            mesures = {} if precedent is None else {"intervalle_ms": round((time.monotonic() - precedent) * 1000)}
+            _incident_micro("retour", **mesures)
+            return bloc
         except queue.Empty:
+            self.fermer()
             return None
         except Exception as erreur:
+            _incident_micro("refus", erreur)
+            self.fermer()
             self.peripherique_indisponible = bool(_PERIPHERIQUE_INVALIDE.search(str(erreur)))
             print("(Micro : réouverture impossible :", erreur, ")")
             return None
@@ -4612,6 +4766,47 @@ def _mode_jeu_actif():
         return False
 
 
+def _report_maj_demande(demande):
+    if not _ATTENDS_SEUL.fullmatch(demande):
+        return False
+    if jarvis_commandes.confirmation_en_attente() or jarvis_accueil.en_attente_de_reponse():
+        return False
+    reponse = jarvis_maj.reponse_au_preavis(demande)
+    if not reponse:
+        return False
+    _annoncer_maj(reponse)
+    return True
+
+
+def _proposer_maj():
+    if jarvis_maj.annonces_ecrites() or _mode_jeu_actif():
+        # Sans question prononcée, un simple « oui » ne vaut pas accord.
+        sous_titre(jarvis_maj.annonce(ecrit=True), reponse=True)
+        return False
+    jarvis_commandes.demander_confirmation("maj")
+    return _annoncer_maj(jarvis_maj.annonce())
+
+
+def _maj_hors_micro():
+    if _mode_jeu_actif() or jarvis_commandes.confirmation_en_attente() or jarvis_accueil.en_attente_de_reponse():
+        return
+    echec = jarvis_maj.echec_a_dire()
+    if echec:
+        _annoncer_maj(echec)
+    elif jarvis_maj.a_annoncer():
+        # Sans micro, une commande écrite explicite remplace le oui oral.
+        _annoncer_maj(jarvis_maj.annonce(ecrit=True))
+
+
+def _annoncer_maj(texte, *, affiche=False):
+    """Les annonces spontanées respectent la préférence sans couper les réponses demandées."""
+    if not affiche:
+        sous_titre(texte, reponse=True)
+    if jarvis_maj.annonces_ecrites() or _mode_jeu_actif():
+        return False
+    return parler(texte)
+
+
 def _prochaine_parole():
     """La prochaine phrase de la file point_pret à dire maintenant, ou None. En mode jeu, ce qui n'est ni un rappel
     ni une alerte est mis de côté et sera dit à la fin du mode jeu (2.04)."""
@@ -4632,6 +4827,11 @@ def _prochaine_parole():
                 continue
         except Exception as erreur:
             print("Mode jeu (file) :", erreur)
+        if sorte == "maj":
+            sous_titre(texte, reponse=True)
+            if jarvis_maj.annonces_ecrites() or _mode_jeu_actif():
+                return None
+            sorte = None
         return texte, sorte
     return None
 
@@ -4765,7 +4965,7 @@ def main():
     threading.Thread(target=claude.demarrer, daemon=True).start()   # Claude prêt d'avance
     bilan = jarvis_maj.bilan_au_demarrage()       # après une mise à jour lancée par Jarvis : a-t-elle réussi ?
     if bilan:
-        point_pret.put((bilan, None))
+        point_pret.put((bilan, "maj"))
         if bilan.startswith("Mise à jour terminée :"):
             import jarvis_discord
             threading.Thread(target=jarvis_discord.apres_succes, args=(VERSION,), daemon=True).start()
@@ -4775,7 +4975,7 @@ def main():
     if reprise:
         print(f"(Relance : {reprise})")
         if "je suis revenu à la version" in reprise:      # retour à la version d'avant : ça, il faut le dire
-            point_pret.put((reprise, None))
+            point_pret.put((reprise, "maj"))
     else:
         try:                                       # « dis-moi bonjour à chaque ouverture » (1.74)
             import jarvis_demandes
@@ -4814,7 +5014,7 @@ def main():
     def _dire_forcee(texte):
         """La mise à jour forcée est annoncée à voix haute au premier essai seulement, pas à chaque nouvel essai."""
         if jarvis_maj.premier_essai_forcee():
-            parler(texte)
+            _annoncer_maj(texte)
 
     def hors_micro():
         """Sans micro : les demandes écrites, les rappels, les alertes et les mises à jour forcées sont traités."""
@@ -4828,7 +5028,7 @@ def main():
             if preavis:
                 etat("reponse")
                 sous_titre(preavis, reponse=True)
-                parler(preavis)
+                _annoncer_maj(preavis, affiche=True)
         if (not preavis and jarvis_maj.forcee_en_attente()
                 and time.time() - derniere_activite >= jarvis_maj.calme_requis()
                 and demandes_ecrites.empty() and point_pret.empty() and not _mode_jeu_actif()
@@ -4839,6 +5039,8 @@ def main():
                    "Je m'arrête quelques minutes, puis je redémarre tout seul." + jarvis_maj.avertissement_windows())
             print("Mise à jour forcée :", jarvis_maj.installer())
             etat("erreur", "Mise à jour en cours")
+        if not preavis and not jarvis_maj.lancee and demandes_ecrites.empty() and point_pret.empty():
+            _maj_hors_micro()
         suivant = _prochaine_parole() if not point_pret.empty() else None
         if suivant:
             texte, erreur = suivant
@@ -4866,7 +5068,7 @@ def main():
         sous_titre("Je redémarre.", reponse=True)
     avec_claude = os.path.exists(CLAUDE_EXE)       # Jarvis installé sans Claude : commandes immédiates seulement
     print(f"\nJARVIS version {VERSION} EST EN ÉCOUTE PERMANENTE "
-          f"({'relié à Claude' if avec_claude else 'sans Claude : commandes immédiates, et un autre assistant si tu en as branché un'}).")
+          f"({'Claude installé, liaison à vérifier' if avec_claude else 'sans Claude : commandes immédiates, et un autre assistant si tu en as branché un'}).")
     print("Dis : « Jarvis », puis ta demande.\n")
 
     tampon = bytearray()             # audio de la phrase en cours
@@ -4886,6 +5088,7 @@ def main():
         with _MicroRobuste():
             debut_ecoute = time.time()
             premier_son_recu = False
+            avis_ecoute = time.monotonic() + 15
             while True:
                 data, premier_son_recu = _prochain_bloc(audio_queue, debut_ecoute, premier_son_recu)
                 _battre_ecoute()
@@ -4906,7 +5109,7 @@ def main():
                     if preavis:
                         etat("reponse")
                         sous_titre(preavis, reponse=True)
-                        parler(preavis)
+                        _annoncer_maj(preavis, affiche=True)
                         tampon.clear()
                         etat("veille")
                         continue
@@ -4923,11 +5126,11 @@ def main():
                     continue
 
                 # Windows a refusé de lancer l'installateur de la mise à jour : on le dit, au lieu de se taire
-                phrase_echec = jarvis_maj.echec_a_dire()
+                phrase_echec = None if _mode_jeu_actif() else jarvis_maj.echec_a_dire()
                 if phrase_echec:
                     etat("reponse")
                     sous_titre(phrase_echec, reponse=True)
-                    parler(phrase_echec)
+                    _annoncer_maj(phrase_echec, affiche=True)
                     etat("veille")
                     continue
 
@@ -4957,6 +5160,14 @@ def main():
                     traiter_ecrit(demandes_ecrites.get(), recognizer)
                     tampon.clear()
                     continue
+
+                # Une seule indication, uniquement si aucune demande ou réponse n'a eu lieu.
+                if avis_ecoute is not None and time.monotonic() >= avis_ecoute:
+                    avis_ecoute = None
+                    if not micro_coupe and derniere_activite <= debut_ecoute and not tampon and not _mode_jeu_actif():
+                        indication = jarvis_parakeet.avis_preparation()
+                        if indication:
+                            sous_titre(indication, reponse=True)
 
                 # Micro coupé (« coupe le micro », ou le menu du réacteur) : rien n'est écouté ; les demandes écrites,
                 # les rappels et les alertes passent toujours
@@ -5019,7 +5230,7 @@ def main():
 
                 # Dans le silence, la reconnaissance vocale se repose
                 if ECONOMIE_SILENCE:
-                    crete = float(np.abs(np.frombuffer(data, dtype=np.int16)).max()) / 32768.0
+                    crete = float(np.abs(np.frombuffer(data, dtype=np.int16), dtype=np.int32).max()) / 32768.0
                     cretes.append(crete)
                     if len(cretes) % 10 == 0:      # le seuil suit le bruit de fond de la pièce
                         seuil_son = min(SEUIL_SON_MAX, max(SEUIL_SON_MIN, 2 * float(np.percentile(cretes, 20))))
@@ -5102,9 +5313,11 @@ def main():
                     continue
                 phrase, resultat = jarvis_nom_appel.adapter(phrase, resultat)   # l'autre nom d'appel devient « jarvis »
 
+                sans_appel = False
                 demande = chercher_reveil(resultat, audio_phrase)
                 if demande is None and not _mode_jeu_actif() and jarvis_conversation.sans_nom(phrase, son_pc_rapide, _bavardage):
                     print("(Mode conversation : demande entendue sans « Jarvis ».)")
+                    sans_appel = True
                     demande = phrase
                 if demande is None:
                     continue
@@ -5114,8 +5327,17 @@ def main():
                 if demande:
                     derniers_textes[:] = [demande]
                     # Retranscription précise de toute la phrase, sans le mot « Jarvis »
-                    if not reveil_par_whisper and not sans_whisper(demande):
+                    if not reveil_par_whisper and (not sans_whisper(demande)
+                            or (sans_appel and _reverifier_sans_appel(demande))):
                         brut = transcrire(audio_phrase, phrase)
+                        if (sans_appel and _suite_incoherente([brut, phrase])
+                                and not jarvis_commandes.confirmation_en_attente()
+                                and not jarvis_accueil.en_attente_de_reponse()):
+                            rapport("faux_reveil", "conversation incohérente")
+                            remonter_son()
+                            tampon.clear()
+                            etat("veille")
+                            continue
                         precise = retirer_nom(brut) if brut else None
                         demande = combiner(precise, demande) if precise else demande
                 else:

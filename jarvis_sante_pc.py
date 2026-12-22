@@ -799,6 +799,14 @@ def commande(t):
         return virus()
     if est_batterie_sante(s):
         return batterie_sante()
+    if (re.fullmatch(r"(?:pourquoi ca rame|analyse (?:mon|ce|le) (?:pc|ordinateur)(?: par toi[- ]meme)?)[ ?.!]*", s)
+            or (re.search(r"\b(?:jeu|jeux|fivem|five m)\b", s)
+                and re.search(r"\b(?:lent[es]*|rame[nt]*|lag(?:ue)?|saccad\w*|bugu?e[nt]*|bug|freeze\w*|se fige\w*)\b", s)
+                and not re.search(r"\b(?:wi[- ]?fi|reseau|internet)\b", s))):
+        try:
+            return bilan()
+        except (psutil.Error, OSError, ValueError, ZeroDivisionError, TypeError):
+            return "Le bilan du PC est incomplet. Impossible de déterminer la cause des lenteurs."
     if _GPU_PLUTOT.search(s) or _RAM_POUR_JOUER.search(s):
         return gpu_et_memoire()
     if _DEMARRAGE_RETIRER.search(s):

@@ -252,7 +252,7 @@ with patch.object(B, 'operateur', lambda attendre=False: OP["v"]), patch.object(
             r = B.commande(q, relancer=relancer) or ""
             verifier(nom in r and "Freebox" in r and "connecte-toi" not in r, f"{cle}, « {q} » : limite de {nom}, pas « connecte-toi à la Freebox »", r)
         r = B.commande("qu'est-ce que tu sais faire avec ma box") or ""
-        verifier(nom in r and "débit" in r and "rien piloter" in r, f"{cle} : capacités réelles", r)
+        verifier(nom in r and "débit" in r and "mot de passe" in r and "connecte-toi à la box" in r, f"{cle} : capacités réelles", r)
         verifier(B.commande("quels appareils je peux piloter") is None, f"{cle}, « quels appareils je peux piloter » : pas la box")
     OP["v"] = "sfr"
     r = B.commande("redémarre la livebox") or ""

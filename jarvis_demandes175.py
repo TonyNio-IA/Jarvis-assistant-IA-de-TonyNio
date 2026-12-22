@@ -703,6 +703,50 @@ def choix_fichier(s):
 
 
 
+def nom_compose(phrase):
+    """Avant le découpage en commandes, une seule cible de document ou de dossier."""
+    texte = phrase.lower().replace("’", "'").strip(" .!?")
+    m = re.fullmatch(r"(?:jarvis[, ]+)?(?:ouvre|ouvrir|affiche)(?:[- ]moi)? (?:le |la |mon |ma |mes |les )?"
+                     r"(?:(fichier|document|dossier|pdf) )?([^,;!?]{1,60}) et ([^,;!?]{1,60})", texte)
+    if not m:
+        return None
+    genre, gauche, droite = m.groups()
+    lieu = _LIEU_DIT.search(droite)
+    dans = _norm_nom(lieu[1]) if lieu else None
+    if lieu:
+        droite = droite[:lieu.start()].strip()
+    import jarvis_multi
+    if jarvis_multi._DEBUT_VERBE.match(droite) or re.search(r"\b(?:puis|ensuite|sauf|sans|pas|jamais|non|plutôt)\b", texte):
+        return None
+    if not genre and not re.search(r"\b(?:devis|factures?|contrats?|courriers?|lettres?|documents?|tableaux?|cv|dossiers?)\b", gauche):
+        return None
+    from jarvis_permissions import refus_documents_windows
+    refus = refus_documents_windows()
+    if refus:
+        return refus
+    import jarvis_complements
+    titre = gauche + " et " + droite
+    _choix_fichier["liste"] = []
+    candidats = []
+    for score, chemin, dossier in chercher_par_nom(titre, genre, dans=dans):
+        base, ext = os.path.splitext(os.path.basename(chemin))
+        if not dossier and ext.lower() not in jarvis_complements._DOCUMENTS:
+            continue
+        if genre == "pdf" and ext.lower() != ".pdf":
+            continue
+        if _norm_nom(os.path.basename(chemin) if dossier else base) == _norm_nom(titre):
+            candidats.append((score, chemin, dossier))
+    if not candidats:
+        return "Je ne trouve pas ce nom complet. S’agit-il d’un seul document ou de deux demandes ? Je n’ai rien ouvert."
+    if len(candidats) == 1 and candidats[0][2]:
+        chemin = candidats[0][1]
+        if (not _sensible(chemin) and os.path.isdir(chemin)
+                and os.path.normcase(os.path.realpath(chemin)) == os.path.normcase(os.path.abspath(chemin))
+                and not refus_documents_windows()):
+            return _ouvrir_chemin(chemin)
+    return _proposer(titre, candidats[:3], True)
+
+
 def ouvrir_par_nom(s):
     m = _OUVRIR_NOM.match(s)
     if not m:
@@ -827,7 +871,7 @@ def blague_et_lenteur(s):
         except Exception as erreur:
             print("Blague locale (1.75) :", erreur)
             return None
-    if _LENT.search(s) and len(s) < 120 and not re.search(r"\b(?:pc|ordinateur|ordi|windows|internet|wifi|connexion|box|telephone|tele|application|appli|site|navigateur|chrome)\b", s):
+    if _LENT.search(s) and len(s) < 120 and not re.search(r"\b(?:pc|ordinateur|ordi|windows|internet|wifi|connexion|box|telephone|tele|application|appli|site|navigateur|chrome|jeu|jeux|partie|fivem|five m|gta|fortnite|minecraft)\b", s):
         return ("Ce que je fais sur ton PC (heure, volume, ouvrir une application…) est presque instantané. Quand ta demande passe par "
                 "Claude, il faut compter une dizaine de secondes, parfois plus si son service est chargé.")
     return None

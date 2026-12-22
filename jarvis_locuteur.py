@@ -551,6 +551,12 @@ def commande(t, demander_confirmation=None):
     actif = jarvis_profils.actif() or ""
     prenom = jarvis_profils.prenom_actif()
     if re.search(r"\b(apprends|apprend|apprendre|enregistre|m[ée]morise|retiens)\b", t):
+        if re.search(r"\b(?:pas|jamais|sans|aucun|aucune|exemple|répète|repete)\b|[«»]", t):
+            return "Je ne démarre pas d’apprentissage vocal."
+        if _guide["profil"] is not None:
+            if _guide["profil"] == actif:
+                return "L’apprentissage de ta voix est déjà en cours."
+            return "Un apprentissage est déjà en cours sur un autre profil."
         if not disponible():
             _noter("sans_modele")
             return ("Il me manque le petit modèle des empreintes de voix. Pour l'ajouter, relance l'installateur de Jarvis "

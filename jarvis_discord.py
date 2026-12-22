@@ -84,7 +84,8 @@ def bouton(tk, cadre):
     b.pack(side="right")
 
     def ajuster(e):
-        largeur = max(60, e.width - 95)
+        titre = max((x.winfo_reqwidth() for x in cadre.winfo_children() if x != b), default=0)
+        largeur = max(60, e.width - titre - logo.width() - 42)
         if str(b.cget("wraplength")) != str(largeur):
             b.configure(wraplength=largeur)
 

@@ -22,7 +22,10 @@ import time
 
 _PS5 = re.compile(r"\b(?:ps ?5|ps ?cinq|p s 5|playstation(?: ?5| cinq)?|play ?station(?: ?5| cinq)?|pé ?s ?5)\b")
 _QUESTION = re.compile(r"\b(?:allum[ée]e?s?|[ée]teinte?s?|en veille|en marche|marche|tourne|[ée]tat|est-ce que|est-ce qu'|"
-                       r"qui joue|on joue|quelqu'un joue|joue encore|toujours)\b")
+                       r"qui joue|on joue|quelqu'un joue|joue encore|toujours|"
+                       r"(?:d[ée]tectes|vois|trouves)[- ]tu|tu (?:d[ée]tectes|vois|trouves)|"
+                       r"(?:d[ée]tectez|voyez|trouvez)[- ]vous|vous (?:d[ée]tectez|voyez|trouvez)|"
+                       r"est(?:[- ]elle)? connect[ée]e?)\b")
 _ORDRE = re.compile(r"\b(?:allume|allumer|[ée]teins|[ée]teindre|lance|lancer|mets|ouvre|d[ée]marre|coupe)\b")
 _PAS_UN_NOM = {"ps5", "ps", "pro", "playstation", "play", "station", "slim", "sony", "console", "digital"}
 _memo = {"quand": 0.0, "liste": []}
@@ -303,7 +306,8 @@ def commande(t, confirmer=None, enfant=False):
     reponse = _commande_action(t, confirmer, enfant)
     if reponse:
         return reponse
-    if not _QUESTION.search(t):
+    acces = re.search(r"\b(?:as[- ]tu|tu as|avez[- ]vous|vous avez) acc[eè]s (?:[àa] |au )(?:la |ma |ta )?(?:ps ?5|playstation ?5)\b", t)
+    if not _QUESTION.search(t) and not acces:
         return None
     if _ORDRE.search(t) and not re.search(r"\best-ce qu", t):
         return None                                    # « lance un jeu sur la PS5 » : Jarvis ne sait pas le faire

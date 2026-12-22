@@ -282,6 +282,18 @@ def commande(t):
         titre = m.group("titre").strip(" -'’")
         if titre:
             titre = titre[:1].upper() + titre[1:]
+            if titre.casefold() in {"command", "commande", "comment", "commandes"}:
+                import jarvis_commandes, jarvis_extras, jarvis_enfant
+                profil = _profil()
+                def appliquer():
+                    if _profil() != profil or jarvis_extras.invite() or jarvis_enfant.actif():
+                        return "Le profil ne permet pas cette modification."
+                    _regler(titre=titre)
+                    return f"Très bien, {titre}."
+                if jarvis_extras.invite() or jarvis_enfant.actif():
+                    return "Je ne change pas le prénom dans ce mode."
+                jarvis_commandes.demander_confirmation(appliquer)
+                return f"J’ai entendu « {titre} ». Est-ce bien le prénom à utiliser ?"
             _regler(titre=titre)
             return f"Très bien, {titre}."
     if _SANS_HUMOUR.search(tm):

@@ -146,6 +146,8 @@ def suite(t):
     c1, c2 = _choix["options"]
     n = _norme(t)
     n1, n2 = _norme(c1), _norme(c2)
+    # Le verbe commun ne suffit pas si l'utilisateur nomme un autre appareil.
+    n, n1, n2 = (re.sub(r"\bwi fi\b", "wifi", x) for x in (n, n1, n2))
     choisie = None
     if n in (n1, n2):
         choisie = c1 if n == n1 else c2
@@ -155,10 +157,14 @@ def suite(t):
         choisie = c2
     else:
         d1, d2 = _distinctifs(n1, n2), _distinctifs(n2, n1)
+        mots_choix = re.sub(r"^(?:(?:oui|non|plutot|vas y|alors|la|le|celle|celui) )+", "", n)
+        mots_choix = re.sub(r" (?:un peu|plutot)$", "", mots_choix)
         a = max([difflib.SequenceMatcher(None, m, x).ratio() for m in n.split() for x in d1] or [0.0])
         b = max([difflib.SequenceMatcher(None, m, x).ratio() for m in n.split() for x in d2] or [0.0])
         # « active » et « désactive » se ressemblent : on prend le mot qui colle le mieux, de nettement
-        if max(a, b) >= 0.8 and abs(a - b) >= 0.1:
+        if (max(a, b) >= 0.8 and abs(a - b) >= 0.1
+                and all(any(difflib.SequenceMatcher(None, mot, cible).ratio() >= 0.8
+                            for cible in (n1 if a > b else n2).split()) for mot in mots_choix.split())):
             choisie = c1 if a > b else c2
     if choisie:
         executer = _choix["executer"]

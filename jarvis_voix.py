@@ -266,6 +266,10 @@ def _decoder(fichier):
     return np.concatenate(morceaux).astype(np.int16)
 
 
+# Si le micro est géré par Jarvis, seul son propriétaire peut relancer PortAudio.
+signaler_sortie_invalide = None
+
+
 def _jouer_sd(echantillons, freq, quoi="voix"):
     """sd.play sur la sortie choisie dans les Reglages (1.85) : "voix" ou "sons" (bips, carillons, alertes).
     Rien de choisi, appareil debranche ou refus : la sortie de Windows, comme avant."""
@@ -360,6 +364,9 @@ def _jouer_echantillons(echantillons, freq=FREQ, interruption=None):
     except sd.PortAudioError as erreur:
         # la sortie son a changé depuis le lancement (casque débranché, enceinte Bluetooth...) : la liste des
         # appareils est relue, puis un second essai (vu le 30/11 : « Invalid device », Jarvis muet)
+        if signaler_sortie_invalide is not None:
+            signaler_sortie_invalide(erreur)
+            raise   # le lecteur bascule sur la voix Windows pour cette phrase
         print("Sortie son introuvable (", erreur, ") : nouvel essai avec la sortie actuelle de Windows.")
         try:
             sd._terminate()
@@ -393,6 +400,11 @@ def _jouer_echantillons(echantillons, freq=FREQ, interruption=None):
             time.sleep(0.03)
         sd.wait()
         return False
+    except sd.PortAudioError as erreur:
+        # Le casque peut disparaître après le début de la lecture.
+        if signaler_sortie_invalide is not None:
+            signaler_sortie_invalide(erreur)
+        raise
     finally:
         niveau = 0.0
         spectre = None
@@ -649,6 +661,10 @@ def speak(texte, interruption=None, toujours=False):
         try:
             _morceau(texte)
             return _jouer_echantillons(son_pret, interruption=interruption)
+        except sd.PortAudioError:
+            # Refaire la synthèse ne réparera pas une sortie débranchée.
+            voix_windows(texte)
+            return False
         except Exception as erreur:
             print("Lecture directe impossible :", erreur)
 
@@ -704,8 +720,12 @@ def speak(texte, interruption=None, toujours=False):
                 voix_windows(" ".join(morceaux[deja_dit:]))
                 return False
             _morceau(morceaux[deja_dit] if deja_dit < len(morceaux) else "")
-            if _jouer_echantillons(son, interruption=interruption):
-                return True
+            try:
+                if _jouer_echantillons(son, interruption=interruption):
+                    return True
+            except sd.PortAudioError:
+                voix_windows(" ".join(morceaux[deja_dit:]))
+                return False
             deja_dit += 1
     finally:
         arret.set()

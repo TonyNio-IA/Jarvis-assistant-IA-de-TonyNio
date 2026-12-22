@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.18**
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.19**
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée, elle marche sur tous les PC)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant que tu cliques sur « Installer ». Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -52,6 +52,18 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.19
+
+- **Microphone** — Jarvis tente de reprendre l’écoute au retour de veille et signale un niveau de micro trop faible pendant le test du micro.
+- **Diagnostic local** — Jarvis peut consulter les mesures disponibles sur le PC et le Wi-Fi, et précise ce qu’il ne peut pas mesurer.
+- **Assistance** — Si la connexion à Claude échoue, Jarvis explique comment la refaire avec votre compte Claude existant. Un bouton Discord complète le contact direct avec le créateur.
+- **Relier son PC à Discord** — Facultatif : dans Réglages, Aide, « Relier mon Discord » (ou « Jarvis, relie mon Discord ») donne un code à coller sur le serveur Discord de Jarvis. Le créateur retrouve alors votre PC quand vous demandez de l’aide. « Jarvis, oublie mon Discord » annule la liaison.
+- **Commandes vocales** — Une phrase qui cite seulement « active le mode léger » ou « active le mode invité » ne change plus rien. La liste de courses attend vos articles, redemande si la réponse est incomplète et s’arrête sur « annule ».
+- **Mémoire** — Jarvis peut corriger un prénom dans un souvenir récent et demande confirmation en cas de doute.
+- **Maison** — Dites « Jarvis, configure Home Assistant » : un guide pas à pas s’ouvre (adresse, jeton repéré dès qu’il est copié, choix des appareils), pour un profil adulte. L’adresse locale habituelle (http://…:8123) est acceptée. Les appareils de chauffage, de cuisson, d’accès et de sécurité ne sont pas proposés.
+- **Box Internet** — Avec une box SFR, une Livebox ou une Bbox, Jarvis peut lire l’état de la connexion ou les appareils connectés et redémarrer la box après confirmation. Dites « Jarvis, connecte-toi à la box » : un guide pas à pas explique où trouver le mot de passe de la box. Première version, variable selon le modèle.
+- **Mises à jour** — Dans Réglages → À propos → Mises à jour, la case « Annoncer les mises à jour à voix haute », cochée par défaut, peut être décochée : les annonces automatiques restent affichées, sans la voix.
 
 ## Nouveau en 2.18
 
@@ -1206,6 +1218,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.19 | Reprise du micro, diagnostic local, aide Claude, Discord (bouton et liaison du PC), guide vocal Home Assistant et box Internet |
 | 2.18 | Mode léger automatique, continuité au clavier, aide Claude et communauté Discord |
 | 2.17 | Profils de navigateur, commandes en plusieurs échanges, pause du micro et choix des fichiers |
 | 2.16 | Réglages sans erreur d'image, soutien et mémoire mieux compris, micro refusé expliqué |

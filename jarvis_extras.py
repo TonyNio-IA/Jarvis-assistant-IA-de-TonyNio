@@ -587,9 +587,17 @@ def concerne_invite(t):
 
 def commande_invite(t):
     global redemarrer_claude
+    t = t.lower().strip(" .?!,")
     if not concerne_invite(t):
         return None
-    if re.search(r"\b(d[ée]sactive|enl[eè]ve|arr[eê]te|coupe|quitte|sors|stop|fin du)\b", t):
+    if re.fullmatch(r"(?:jarvis[, ]+)?(?:(?:est.ce que )?(?:tu es|es.tu|on est|tu es toujours) en (?:mode (?:invit[ée]s?|visiteurs?))|(?:est.ce que )?le mode invit[ée] (?:est.il |est )?activ[ée])", t):
+        return "Le mode invité est activé." if _invite["actif"] else "Le mode invité n'est pas activé."
+    if not re.fullmatch(
+            r"(?:jarvis[, ]+)?(?:(?:peux.tu|tu peux|je voudrais|merci de) )?"
+            r"(?:(?:active|activez|activer|mets|mettez|passe|passez|mets.toi|d[ée]sactive|enl[eè]ve|arr[eê]te|coupe|quitte|sors|stop|fin)"
+            r" (?:en |le |du |en tant que )?)?mode (?:invit[ée]s?|visiteurs?)(?:,? s.il te pla[iî]t)?", t):
+        return None
+    if re.search(r"\b(d[ée]sactive|enl[eè]ve|arr[eê]te|coupe|quitte|sors|stop|fin)\b", t):
         if not _invite["actif"]:
             return "Le mode invité n'est pas activé."
         import jarvis_contexte

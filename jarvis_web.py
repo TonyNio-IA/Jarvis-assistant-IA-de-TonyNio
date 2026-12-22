@@ -277,13 +277,32 @@ _RECHERCHES_SITE = [
 
 
 def _quoi_propre(quoi):
-    quoi = re.sub(r"^(?:des |de la |du |de l'|d'|les |le |la |l'|un |une )", "", quoi.strip(" .,!?"))
+    quoi = re.sub(r"^(?:des |de la |du |de l'|d'|les |le |la |l'|un |une )", "", quoi.strip(" :.,!?"))
     quoi = re.sub(r"\b(?:s'il te pla[i\u00ee]t|stp)\b", "", quoi).strip(" .,!?")
     return quoi
 
 
+def nom_youtube_epele(texte):
+    """Recoller seulement un nom entièrement épelé, jamais les mots d'un titre."""
+    if re.fullmatch(r"[a-z0-9](?:\s+[a-z0-9]){2,31}", texte, re.I | re.ASCII):
+        return "".join(texte.split())
+    return texte
+
+
+def _ouvrir_recherche(adresse, quoi, nom):
+    if nom == "YouTube":
+        quoi = nom_youtube_epele(quoi)
+    try:
+        ouvrir_devant(adresse.format(urllib.parse.quote(quoi)))
+    except OSError:
+        return "Windows n’a pas pu ouvrir la page de recherche."
+    return f"J’ai demandé au navigateur d’ouvrir la recherche de {quoi} sur {nom}."
+
+
 def commande_recherche(t):
     t = t.replace("\u2019", "'")
+    if re.fullmatch(r"tapes? sur google[ :,]+.+", t):
+        t = re.sub(r"^tapes? sur google[ :,]+", "cherche sur google ", t)
     for motif in _RECHERCHES_SITE:
         m = motif.match(t)
         if not m:
@@ -294,8 +313,7 @@ def commande_recherche(t):
         site = m.group("site").strip()
         for motif_site, nom, adresse in _SITES:
             if re.fullmatch(_SITE, site) and re.fullmatch(r"(?:le |la |l')?(?:site )?(?:" + motif_site + r")(?: \.fr| point fr)?", site):
-                ouvrir_devant(adresse.format(urllib.parse.quote(quoi)))
-                return f"Je cherche {quoi} sur {nom}."
+                return _ouvrir_recherche(adresse, quoi, nom)
     m = _RECHERCHE.match(t.replace("'", "'"))
     if not m:
         return None
@@ -305,8 +323,7 @@ def commande_recherche(t):
             quoi = re.sub(r"^(?:des |de la |du |de l'|les |le |la |l'|un |une )", "", m.group("quoi").strip())
             if not quoi or re.fullmatch(r"(?:le |un )?fichiers?|documents?", quoi):
                 return None
-            ouvrir_devant(adresse.format(urllib.parse.quote(quoi)))
-            return f"Je cherche {quoi} sur {nom}."
+            return _ouvrir_recherche(adresse, quoi, nom)
     return None
 
 

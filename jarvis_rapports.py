@@ -210,6 +210,7 @@ def choisir_niveau(n):
         if n in ("technique", "complet"):
             d["accord_reponses"] = True     # 1.75 : a vu que les réponses aux demandes confiées à Claude ou en erreur partent
         if n == "aucun":
+            d.pop("liens219", None)
             d.setdefault("refuse_le", time.time())
         _ecrire()
     print("(Rapports : niveau choisi :", n + ".)")
@@ -1545,8 +1546,14 @@ def _vider_ecoute(force=False):
         infos = {k: (round(_ecoute[k]) if k.endswith("_s") else int(_ecoute[k])) for k in _CLES_ECOUTE if _ecoute.get(k)}
         niveau_max = round(float(_ecoute["niveau_max"]), 4)
         pertes = {k: _ecoute["perte_" + k] for k in _PHASES_PERTE if _ecoute.get("perte_" + k)}
+        incidents = list(_ecoute.get("incidents_audio", ()))
+        ecartes = _ecoute.get("incidents_audio_ecartes", 0)
         _ecoute.clear()
         _ecoute.update(niveau_max=0.0, depuis=time.time())
+    if incidents and _diagnostic_complet():
+        infos["incidents_audio"] = incidents
+        if ecartes:
+            infos["incidents_audio_ecartes"] = ecartes
     if pertes and _diagnostic_complet():
         infos["pertes_capture"] = pertes
     if not infos:
@@ -1684,6 +1691,23 @@ def _diagnostic_complet():
         return not jarvis_extras.invite() and not jarvis_enfant.actif()
     except Exception:
         return False
+
+
+def _incident_audio_valide(d):
+    # Aucun nom, chemin, identifiant matériel, message d'erreur ni extrait sonore.
+    return (type(d) is dict and d.get("type") in ("debordement", "absence", "refus", "retour", "reprise", "zero", "file", "sortie")
+            and d.get("phase") in _PHASES_PERTE
+            and set(d) <= {"type", "phase", "heure_ms", "index", "portaudio", "intervalle_ms", "veille_ms", "niveau_pct"}
+            and all(type(v) is int and -10000 <= v < 10**13 for k, v in d.items() if k not in ("type", "phase")))
+
+
+def incident_audio(**mesures):
+    if _incident_audio_valide(mesures) and _diagnostic_complet():
+        with _verrou:
+            file = _ecoute.setdefault("incidents_audio", collections.deque(maxlen=128))
+            if len(file) == file.maxlen:
+                _ecoute["incidents_audio_ecartes"] = _ecoute.get("incidents_audio_ecartes", 0) + 1
+            file.append(mesures)
 
 
 def perte_capture(phase, nombre):
@@ -1862,6 +1886,12 @@ def _chronologie(ev):
             ligne["origine"] = "tablette" if e.get("origine") == "tablette" else "pc"
         elif genre == "ecoute":
             ligne.update({k: nombre(e[k]) for k in _CLES_ECOUTE + ("niveau_max",) if k in e})
+            ecartes = e.get("incidents_audio_ecartes")
+            if type(ecartes) is int and 0 < ecartes < 10**12:
+                ligne["incidents_audio_ecartes"] = ecartes
+            incidents = e.get("incidents_audio")
+            if type(incidents) is list:
+                ligne["incidents_audio"] = [d for d in incidents[-128:] if _incident_audio_valide(d)]
             pertes = e.get("pertes_capture")
             if isinstance(pertes, dict):
                 ligne.update({"pertes_" + k: nombre(pertes[k]) for k in _PHASES_PERTE if k in pertes})
@@ -1974,10 +2004,16 @@ def construire_rapport():
             rapport["arrets_principaux"] = {"nombre": len(incidents), "derniers": [
                 {k: e.get(k) for k in ("t", "classe", "ligne", "phase")} for e in incidents[-8:]]}
             pertes = collections.Counter()
+            ecartes = 0
             for e in par_genre["ecoute"]:
+                n = e.get("incidents_audio_ecartes")
+                if type(n) is int and 0 < n < 10**12:
+                    ecartes += n
                 detail = e.get("pertes_capture")
                 if isinstance(detail, dict):
                     pertes.update({k: detail[k] for k in _PHASES_PERTE if type(detail.get(k)) is int and detail[k] > 0})
+            if ecartes:
+                rapport["ecoute"]["incidents_audio_ecartes"] = ecartes
             if pertes:
                 rapport["ecoute"]["pertes_capture"] = dict(pertes)
         rapport["journal_fin"] = journal_pour_rapport(50)   # 1.85 : les 50 dernières lignes du journal, nettoyées
@@ -1986,6 +2022,9 @@ def construire_rapport():
         rapport["parakeet"] = jarvis_parakeet.bloc_rapport()     # (« ecoute » est déjà le bilan du micro, 1.68)
     except Exception as erreur:
         rapport["parakeet"] = {"erreur": type(erreur).__name__}
+    if valeur("liens219") and niveau() in ("technique", "complet"):
+        import jarvis_liaison
+        rapport["discord219"] = jarvis_liaison.exporter(valeur("liens219"))
     if ignores:
         rapport["evenements_ignores"] = ignores           # trop nombreux : seuls les plus récents de leur sorte sont là
     if niveau() in ("complet", "technique"):
@@ -2142,15 +2181,25 @@ def _envoyer_rapport(force):
             return False
         octets = os.path.getsize(JOURNAL) if os.path.exists(JOURNAL) else 0
         rapport, n = construire_rapport()
+        retraits = {(x["ref"], x["date"]) for x in rapport.get("discord219", []) if not x["actif"]}
+        attente = any(x.get("retrait_en_attente") and (x["ref"], x["date"]) in retraits
+                      for x in (valeur("liens219") or {}).values())
     seulement_ecoute = n > 0 and n == (rapport.get("ecoute") or {}).get("periodes", 0)
-    if not n and not force:
+    if not n and not force and not attente:
         return False
-    if seulement_ecoute and not force and time.time() - valeur("dernier_rapport_envoye", 0) < RAPPORT_ECOUTE_APRES:
+    if seulement_ecoute and not force and not attente and time.time() - valeur("dernier_rapport_envoye", 0) < RAPPORT_ECOUTE_APRES:
         return False                                    # rien d'autre que l'écoute : un bilan par jour suffit
     ok = _envoyer(rapport)
     with _verrou:
         if ok:
             regler("dernier_rapport", time.time())
+            if attente:
+                liens = valeur("liens219") or {}
+                for x in liens.values():
+                    if not x["actif"] and (x["ref"], x["date"]) in retraits:
+                        x.pop("retrait_en_attente", None)
+                if liens:
+                    regler("liens219", liens)
             regler("dernier_rapport_envoye", time.time())
             _retirer_envoyes(octets)                    # ce qui a été noté pendant l'envoi reste pour le prochain
             print(f"(Rapports : rapport envoyé, {n} événements.)")

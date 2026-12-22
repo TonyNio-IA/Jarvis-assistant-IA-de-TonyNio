@@ -187,6 +187,10 @@ def _choix_leger(choix):
 
 
 def energie(s):
+    if re.search(r"\b(?:mode leger|mode normal|economie d.energie)\b", s) and (
+            re.search(r"[«»\"]|\b(?:note|ecris|repete|rappelle|exemple|phrase|comment|pourquoi|dis|dit|si|ne|pas)\b", s)
+            or re.search(r"\b(?:je|il|elle|on) (?:passe|active|desactive|quitte|reviens)\b", s)):
+        return None
     if re.search(r"\b(?:desactive|enleve|arrete|quitte|coupe|sors du|sortir du)\b.{0,6}\b(?:le )?mode leger\b|"
                  r"\b(?:repasse|reviens) en mode normal\b", s):
         _choix_leger("jamais")

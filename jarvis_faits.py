@@ -21,6 +21,8 @@ _SALUTS = re.compile(r"^\W*(?:salem|salam|salam aleykoum|salamalec|merhaba|selam
 
 def commande(t):
     t = str(t or "").lower().replace("’", "'").strip()
+    if re.fullmatch(r"google[, ]+c'est quoi[ ?!.]*", t):
+        return "Google est notamment un moteur de recherche. Il permet de trouver des pages sur Internet."
     if _SALUTS.match(t):
         return "Bonjour ! Je parle français. Dis-moi ce que tu veux, par exemple : quelle heure est-il ?"
     nom = _NOM.search(t)
@@ -48,6 +50,12 @@ def commande(t):
 def bruit(t):
     """Tout à la fin des commandes locales (rien d'autre n'a compris) : un mot isolé, sans IA pour répondre."""
     t = str(t or "").lower().replace("’", "'").strip()
+    if re.fullmatch(r"(?:quoi|ah+|comment|et|voil[àa]|bon|dans)[ ?!.]*", t):
+        return "Je n’ai pas compris. Peux-tu répéter ?"
+    if re.match(r"^(?:quant (?:un|une)|forme seul)\b", t):
+        import jarvis_conversation
+        if jarvis_conversation.bruit_probable(t.strip(" .!?")):
+            return "Je n’ai pas compris. Peux-tu répéter ?"
     if _bruit_court(t):
         return "Je n'ai pas bien compris. Redis-moi ta demande, par exemple : quelle heure est-il ?"
     return None

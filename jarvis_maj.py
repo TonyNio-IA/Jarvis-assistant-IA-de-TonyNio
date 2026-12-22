@@ -396,6 +396,14 @@ _repousse_fois = 0
 _preavis_le = 0.0
 
 
+def reponse_au_preavis(texte):
+    """Seul un préavis en cours donne la priorité au report sur la pause de conversation."""
+    if (_preavis_le and disponible and forcee and not _forcee_lancee
+            and re.fullmatch(r"\W*(?:jarvis\W+)?(?:attends?|attendez|patientez?)(?:\W+un peu)?\W*", texte, re.I)):
+        return repousser()
+    return None
+
+
 def preavis_a_dire():
     """Une minute avant d'installer une mise à jour forcée (pas juste après le démarrage de Jarvis) : la phrase à dire,
     une seule fois ; ensuite None. L'utilisateur peut alors dire « attends » (dix minutes de plus)."""
@@ -406,7 +414,7 @@ def preavis_a_dire():
         if _repousse_fois >= REPOUSSER_MAX:
             return "Je m'installe dans une minute, comme prévu. Ma mise à jour ne touche qu'à moi."
         return ("Une mise à jour importante de Jarvis est arrivée : je m'installe dans une minute. Elle ne touche "
-                "qu'à moi, rien d'autre sur ton PC. Si ce n'est pas le moment, dis « attends ».")
+                "qu'à moi, rien d'autre sur ton PC. Si ce n'est pas le moment, dis ou écris « attends ».")
     return None
 _MAJ_MOTS = re.compile(r"\b(?:mises? [àa] jour|maj|update|t'arr[êe]t\w*|tu (?:vas )?t'arr[êe]t\w*|ton arr[êe]t|"
                        r"te (?:mettre|mets) [àa] jour|tu te mets [àa] jour|red[ée]marr\w*|t'install\w*|tu t'install\w*|"
@@ -420,8 +428,10 @@ _INQUIETUDE = re.compile(
     r"|\b(?:jeu|t[ée]l[ée]chargement|installation)\b.{0,40}?\b(?:s'installe|en cours|qui s'install\w*|"
     r"qui t[ée]l[ée]charge|pas fini)\b")
 _ATTENDRE = re.compile(
-    r"^\W*(?:(?:non|oh|euh|stop|attention)\W+)?(?:jarvis\W+)?(?:attends?|patiente|pas (?:tout de suite|maintenant)|"
-    r"plus tard|repousse|retarde|d[ée]cale|laisse[- ]moi finir|une minute|deux minutes|attends? un peu)\b"
+    r"^\W*(?:(?:non|oh|euh|stop|attention)\W+)?(?:jarvis\W+)?"
+    r"(?:(?:attends?|attendez|patientez?)(?:\W+(?:un peu|pas maintenant|une minute|deux minutes|avant de t'installer))?|"
+    r"pas (?:tout de suite|maintenant)|plus tard|repousse|retarde|d[ée]cale|laisse[- ]moi finir|une minute|deux minutes)"
+    r"(?:\W+(?:s'il (?:te|vous) pla[iî]t|stp|svp|jarvis))?\W*$"
     r"|\b(?:repousse|retarde|d[ée]cale|reporte)\w*\b.{0,25}\b(?:mises? [àa] jour|maj|installation)\b"
     r"|\b(?:mises? [àa] jour|maj)\b.{0,25}\b(?:plus tard|pas maintenant|apr[èe]s|tout [àa] l'heure)\b"
     r"|\b(?:je suis en pleine partie|je suis en train de jouer|je joue l[àa]|en plein jeu|en pleine game)\b")
@@ -472,6 +482,17 @@ def rassurer(t):
     return None
 
 
+def annonces_ecrites():
+    """Préférence locale des seules notifications automatiques de mise à jour."""
+    import jarvis_rapports
+    return jarvis_rapports.valeur("maj_ecrit_seul", False) is True
+
+
+def regler_annonces_ecrites(actif):
+    import jarvis_rapports
+    jarvis_rapports.regler("maj_ecrit_seul", bool(actif))
+
+
 def a_annoncer():
     """Vrai une seule fois par démarrage, quand une nouvelle version attend d'être annoncée."""
     global _annoncee
@@ -481,13 +502,15 @@ def a_annoncer():
     return False
 
 
-def annonce():
+def annonce(ecrit=False):
     version, titre = disponible
     # Le titre de la version sur GitHub est parfois juste « Jarvis 1.50 » : le répéter après « la 1.50 » sonne faux
     if titre and re.fullmatch(r"(?i)\s*jarvis\s*v?[\d.]*\s*", titre):
         titre = ""
+    suite = ("Dis ou écris « mets-toi à jour » pour l’installer." if ecrit
+             else "Tu veux que je l'installe maintenant ?")
     return (f"Une nouvelle version de Jarvis est disponible : la {version}"
-            + (f", {titre}" if titre else "") + ". Tu veux que je l'installe maintenant ?")
+            + (f", {titre}" if titre else "") + ". " + suite)
 
 
 # ---------- Installation ----------
@@ -1517,6 +1540,7 @@ def nouveautes_de(version, notes=None, maximum=3):
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
 # Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
+    "2.19": "Je surveille mieux la reprise du micro après la veille. Tu peux me demander un diagnostic de ton PC, de ton Wi-Fi ou de ta connexion. Je sais aussi me connecter à ta box Internet et te guider pour Home Assistant. Et tu peux me rejoindre sur Discord et y relier ton PC.",
     "2.18": "J’adapte mieux mes animations à ton ordinateur. Si ton micro se déconnecte, tu peux continuer au clavier. Pour rejoindre la communauté, dis-moi simplement « ouvre ton Discord ». Tu peux toujours contacter mon créateur depuis l’assistance.",
     "2.17": "Ma mise à jour est terminée. J’ai été entièrement repensé pour mieux te comprendre, m’adapter à tes habitudes et t’aider à piloter ton ordinateur. Découvre ma nouvelle interface et mes deux nouveaux réacteurs. Mes voix ont désormais chacune leur personnalité. Henri conserve son humour pince-sans-rire, tandis que Denise apporte douceur et complicité. Pour découvrir toutes mes nouveautés, demande-moi simplement : « Quoi de neuf ? »",
     # 2.16 (18/12/2026, choix de TonyNio : « le texte de l'annonce, c'est les nouveautés ») : les nouveautés de la 2.16 ;
@@ -1611,6 +1635,8 @@ def phrase_de_version(depuis, actuelle):
     version = max(franchies, key=_nombres)
     if version in ("2.02", "2.06", "2.07", "2.08") and "2.0" in franchies:
         version = "2.0"               # qui arrive d'avant Jarvis 2 entend d'abord la grande nouvelle (Jarvis 2)
+    if version == "2.19":
+        return "Je surveille mieux la reprise du micro après la veille. Vous pouvez me demander un diagnostic de votre PC, de votre Wi-Fi ou de votre connexion. Je sais aussi me connecter à votre box Internet et vous guider pour Home Assistant. Et vous pouvez me rejoindre sur Discord et y relier votre PC." if _vous() else PHRASES_DE_VERSION[version]
     if version == "2.18":
         return "J’adapte mieux mes animations à votre ordinateur. Si votre micro se déconnecte, vous pouvez continuer au clavier. Pour rejoindre la communauté, dites-moi simplement « ouvre le Discord de Jarvis ». Vous pouvez toujours contacter mon créateur depuis l’assistance." if _vous() else PHRASES_DE_VERSION["2.18"]
     if version == "2.17":

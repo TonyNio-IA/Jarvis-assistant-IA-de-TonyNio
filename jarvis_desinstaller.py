@@ -820,6 +820,11 @@ def ouvrir(parent=None):
                     jarvis_coffre.tout_retirer()
                 except Exception as erreur:
                     print("Désinstallation (coffre de Windows) :", erreur)
+                try:                              # 2.19 : ni les associations Home Assistant (adresse et jeton chiffrés)
+                    import jarvis_maison
+                    jarvis_maison.oublier()
+                except Exception as erreur:
+                    print("Désinstallation (maison) :", type(erreur).__name__)
             etat.configure(text="Jarvis s'arrête. Une fenêtre montre la suite, puis un message te dira que c'est fini.")
             f.update_idletasks()
             lancer(commande)

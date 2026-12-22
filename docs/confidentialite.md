@@ -92,3 +92,16 @@ Dans les Réglages (Aide, partie « Assistance »), ou en disant « Jarvis, envo
 - Une réponse s'affiche et est dite une fois à voix haute (si l'interrupteur des notifications est activé), puis reste dans l'onglet.
 - Depuis la 2.02, le créateur peut joindre à sa réponse une fiche d'aide (par exemple pour débloquer une mise à jour) : elle s'ouvre dans le Bloc-notes sur votre PC et y reste (« rouvre la note de Tonynio » pour la relire). Si elle contient la ligne d'installation, celle-ci est aussi copiée dans le presse-papiers. Rien n'est lancé tout seul : c'est vous qui choisissez de suivre la fiche.
 - « Effacer ma conversation » l'efface sur votre PC et chez le créateur. « Effacer mes données » (Réglages, Vie privée, partie Rapports) l'efface aussi. Limites : 1 500 caractères par message, 30 messages par jour. Rien en mode enfant ni invité.
+
+## Relier mon Discord
+
+Dans Aide ou Assistance, un adulte hors mode invité peut demander une liaison par profil.
+Accepter envoie immédiatement un rapport selon le niveau choisi, avec une référence aléatoire
+et une empreinte du code. Vous avez 30 minutes pour coller ce code sur Discord. Ne le publiez jamais.
+L'empreinte reste jointe aux rapports pendant 7 jours au plus, le temps que le créateur valide.
+Le bot reçoit cette référence et cette empreinte dans un salon privé. Il y inscrit la demande
+avec votre identifiant et votre pseudo Discord pour validation par le créateur. Celui-ci peut
+alors associer les rapports de ce PC à votre compte. Le rôle Bêta-testeur dépend du volontariat
+sur au moins un PC lié. Délier dans Jarvis transmet le retrait au Centre par rapport.
+Si les rapports sont coupés avant réception, utilisez Délier tous mes PC sur Discord ou contactez
+le créateur pour retirer l'association. Couper les rapports seul ne prévient pas le Centre.

@@ -142,6 +142,8 @@ def consigne(longue=False):
               "pas possible pour le moment. N'écris jamais qu'une action est faite : c'est la ligne FAIRE qui la fait.")
     try:                                             # Jarvis 2 : l'assistant demande à Jarvis d'agir (lignes FAIRE:)
         import jarvis_actions_ia
+        texte += ("Réponds factuellement. N'invente ni lieu, ni souvenir, ni accès à un appareil. "
+                  "Ne propose et n'annonce aucune action sur un appareil. Seul Jarvis peut en confirmer le résultat. ")
         texte += jarvis_actions_ia.consigne()
         import jarvis_memoire                        # Jarvis 2 : et il retient ce qui compte (lignes RETENIR:)
         texte += jarvis_memoire.CONSIGNE_SPONTANEE
@@ -457,6 +459,8 @@ def _pourquoi_pause(c):
             return "est injoignable (le programme sur ce PC est-il ouvert ?)"
         return "est injoignable (vérifie Internet et son adresse)"
     if "trop de temps" in e:
+        if sur_ce_pc(c):
+            return "met trop de temps à répondre. Un modèle plus léger peut aider sur ce PC"
         return "met trop de temps à répondre"
     if "problème en ce moment" in e:
         return "a un problème en ce moment"
@@ -771,6 +775,15 @@ def sans_fausse_action(demande, reponse):
     r = str(reponse or "")
     d = str(demande or "")
     normal = r.replace("’", "'").strip()
+    if not re.search(r"\b(?:traduis|traduire|reformule|rédige|corrige|répète|imagine|raconte)\b", d, re.I):
+        if re.search(r"\b(?:souhaitez-vous|voulez-vous|veux-tu|tu veux) que j(?:e |')"
+                     r"(?:lance|ouvre|allume|ferme|supprime|éteigne|annule|envoie|l'allume)\b", normal, re.I):
+            return "Je ne peux pas proposer cette action sans vérifier qu'elle est disponible."
+        # 2.19 : une demande d'action garde sa réponse habituelle, avec les exemples (plus bas) ; le reste est refusé ici
+        if not (_DEMANDE_ACTION.search(d) and _FAUSSE_ACTION.search(r)) and (_FAUSSE_ACTION.search(normal) or re.search(
+                r"\b(?:j'ai (?:tout à fait |bien )?(?:accès|annulé|envoyé|transmis)|message transmis|"
+                r"je (?:vous |te )?préviendrai|je lance|je supprime|je ferme|j'éteins)\b", normal, re.I)):
+            return "Je ne peux pas confirmer cette action ou cet accès sans résultat vérifié."
     if (_PRETENTION.search(normal) and not re.search(r"\b(?:traduis|traduire|reformule|rédige|corrige|répète|imagine|raconte)\b", d, re.I)
             and not re.search(r"\b(?:si|quand)\s+(?:ta|ton|votre|la|le)\b", normal, re.I)):
         return "Je ne peux pas confirmer cette action. Je n'ai pas de résultat vérifié."

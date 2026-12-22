@@ -236,6 +236,19 @@ def resume_court():
         return "inconnu"
 
 
+def avis_preparation():
+    """Une indication visuelle en cas d'attente, sans afficher de texte d'erreur brut."""
+    if pret() or not actif():
+        return ""
+    if str(etat["message"]).startswith("indisponible"):
+        if etat.get("etape") == "telechargement":
+            return "Téléchargement de l’écoute précise interrompu. Je réessaierai au prochain démarrage."
+        return "L’écoute précise n’a pas démarré. Vous pouvez toujours m’écrire."
+    if etat.get("etape") == "telechargement":
+        return "Je télécharge l’écoute précise en arrière-plan. Vous pouvez déjà me parler."
+    return "Je prépare l’écoute précise sur ce PC. Vous pouvez déjà me parler."
+
+
 def bloc_rapport():
     """Le bloc « Écoute » des rapports technique et complet : des informations techniques seulement, jamais une phrase
     de l'utilisateur."""
@@ -247,6 +260,12 @@ def bloc_rapport():
         bloc["depuis_h"] = round((time.time() - float(suivi["debut"])) / 3600, 1)
     if suivi.get("raison"):
         bloc["raison"] = str(suivi["raison"])[:80]
+    if etat.get("etapes"):
+        bloc["etapes_s"] = dict(etat["etapes"])
+        bloc["etape"] = etat["etape"]
+        bloc["deja_pret_avant"] = etat["deja_pret_avant"]
+        if etat["etape"] != "pret" and not str(etat["message"]).startswith("indisponible"):
+            bloc["en_cours_s"] = round(time.monotonic() - etat["repere"], 1)
     if etat.get("duree_chargement") is not None:
         bloc["chargement_s"] = etat["duree_chargement"]
     if str(etat.get("message") or "").startswith("indisponible"):
@@ -260,24 +279,44 @@ def charger():
     if not actif():
         etat["message"] = "désactivé dans config.json"
         return
-    debut = time.time()
+    # chargement_s conserve le total historique, téléchargement éventuel compris.
+    debut = repere = time.monotonic()
+    etapes = {}
+    etat.update(duree_chargement=None, etapes=etapes, etape="presence",
+                repere=repere, deja_pret_avant=bool(_suivi().get("pret_le")))
+    def passer(suite):
+        nonlocal repere
+        maintenant = time.monotonic()
+        etapes[etat["etape"]] = round(maintenant - repere, 3)
+        repere = maintenant
+        etat.update(etape=suite, repere=repere)
     try:
         if not present():
+            passer("telechargement")
             etat["message"] = f"téléchargement {_mo(_deja_recu())}/{TOTAL_MO} Mo"
             _telecharger()
+        passer("verification")
+        for fichier in FICHIERS:
+            if not os.path.getsize(os.path.join(DOSSIER, fichier)):
+                raise IOError("fichier de modèle vide")
+        passer("imports")
         etat["message"] = "chargement"
         import onnxruntime as ort
         import onnx_asr
         options = ort.SessionOptions()
         options.intra_op_num_threads = FILS
+        passer("chargement")
         m = onnx_asr.load_model(NOM, DOSSIER, quantization="int8", sess_options=options)
+        passer("initialisation")
         m.recognize(np.zeros(TAUX, dtype=np.float32), sample_rate=TAUX)      # mise en route (le 1er passage est lent)
+        passer("pret")
         modele = m
-        etat["duree_chargement"] = round(time.time() - debut, 1)
+        etat["duree_chargement"] = round(repere - debut, 1)
         etat["message"] = "prêt"
-        print(f"Reconnaissance précise (Parakeet) prête en {time.time() - debut:.0f} s ({FILS} fils).")
+        print(f"Reconnaissance précise (Parakeet) prête en {repere - debut:.0f} s ({FILS} fils).")
         _noter_suivi(pret_le=time.time(), raison="")
     except Exception as erreur:
+        passer(etat["etape"])
         modele = None
         etat["message"] = f"indisponible : {type(erreur).__name__}: {str(erreur)[:150]}"
         print("Parakeet indisponible, Whisper reste utilisé :", erreur)

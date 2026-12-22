@@ -110,6 +110,8 @@ def commande(t):
             return None                                  # « enlève les œufs de la liste » : la commande habituelle
         m = _AJOUTE_SEUL.match(t.lower()) or None
         quoi = m.group("quoi") if m else t
+        if re.fullmatch(r"\W*(?:un|une|des|du|de|le|la|les)\W*", _norm(quoi)):
+            return "Quel article veux-tu ajouter ?"
         if _PAS_DES_COURSES.search(n) or len(n) > 160 or (not m and _PAS_UN_ARTICLE.search(n)):
             return None                                  # une autre demande : on la laisse passer (la dictée continue)
         etat["dernier"] = etat["contexte"] = maintenant

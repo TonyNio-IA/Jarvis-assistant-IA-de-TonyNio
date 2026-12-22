@@ -276,9 +276,13 @@ def demarrer_verification():
 def noter_dit(texte):
     """Garde ce que Jarvis est en train de dire : le micro risque de le réentendre."""
     global _dernier_dit
+    maintenant = time.time()
+    # Une reprise après une longue pause ne doit pas réactiver les anciens mots.
+    if not 0 <= maintenant - _dernier_dit <= FENETRE_ECHO:
+        _recents.clear()
     if texte and texte.strip():
         _recents.append(texte)
-    _dernier_dit = time.time()
+    _dernier_dit = maintenant
 
 
 def _texte_recent(dit=""):
@@ -599,8 +603,47 @@ def sans_nom(phrase, son_du_pc, bavardage):
 
 # ----- Réponse dite au fur et à mesure -----
 
+_TECHNIQUE = re.compile(r"PreToolUse|hook error|jarvis_garde_jeux\.py|tool_use_error|No such tool available", re.I)
+
+
+def erreur_outil(texte):
+    if not _TECHNIQUE.search(texte):
+        return None
+    if re.search(r"demande d.abord l.accord", texte, re.I):
+        try:
+            import jarvis_permissions as droits
+            categorie = droits.refus_recent()
+            nom = droits.CATEGORIES.get(categorie, {}).get("nom")
+            if nom and nom in texte and not droits._restreint():
+                return f"Faut-il autoriser {nom} ? Pour confirmer, dire « oui, j’autorise »."
+        except Exception:
+            pass
+        return "Cette action est bloquée. Quelle opération précise faut-il autoriser ?"
+    return "Claude n’a pas pu utiliser l’outil demandé. Je ne peux pas confirmer le résultat."
+
+
+def bruit_probable(texte):
+    """Fragments sans demande, après les commandes et les réponses locales."""
+    if re.fullmatch(r"quoi|ah+|comment|et|voilà|voila|euh+|o+h+ quelle \w+", texte):
+        return True
+    # Débuts de phrase tronqués, sans interrogation ni verbe de demande.
+    if re.match(r"^(?:quant (?:un|une)|forme seul)\b", texte) and len(texte.split()) >= 6:
+        return not re.search(r"\b(?:peux|pourrais|pourquoi|comment|quel\w*|dis|explique|cherche)\b", texte)
+    mots = texte.split()
+    if len(mots) in (2, 3) and (mots[0] == "a" or "wurde" in mots):
+        import jarvis_reparation
+        if jarvis_reparation.pret():
+            return all(not jarvis_reparation._connu(m, set()) for m in mots if len(m) > 3) and any(
+                len(m) > 6 for m in mots)
+        # Aucun chargement synchrone sur le chemin de la voix.
+        return "wurde" in mots or bool(re.fullmatch(r"a [a-z]{3,}mata", texte))
+    return False
+
+
 def _lisible(tout, termine):
     """La partie de la réponse qu'on peut dire : sans les lignes internes (RETENIR : …), même à moitié écrites."""
+    if _TECHNIQUE.search(tout):
+        return ""
     balise = _BALISE.search(tout)
     if balise:
         return tout[:balise.start()]

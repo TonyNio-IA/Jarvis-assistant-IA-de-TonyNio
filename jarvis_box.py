@@ -291,6 +291,16 @@ def capacites(cle):
     if cle == "free":
         return ("Avec la Freebox, une fois que tu m'y as connecté : les appareils connectés, l'état de la connexion, les "
                 "appels reçus et le Wi-Fi invité. Je ne sais pas la redémarrer. " + _DEBIT_TOUJOURS)
+    relier = ("une fois que tu m'as donné son mot de passe (dis « connecte-toi à la box », je te guide pas à pas). "
+              "C'est une première version : dis-moi si quelque chose ne marche pas. ")
+    if cle == "sfr":                                 # 2.19 (jarvis_box_locale)
+        return ("Avec la box SFR : l'état de la connexion et les appareils connectés (modèles NB4 à NB6), et le "
+                "redémarrage " + relier + _DEBIT_TOUJOURS)
+    if cle == "orange":
+        return ("Avec la Livebox : l'état de la connexion ; les appareils connectés et le redémarrage " + relier
+                + _DEBIT_TOUJOURS)
+    if cle == "bouygues":
+        return ("Avec la Bbox : les appareils connectés et le redémarrage " + relier + _DEBIT_TOUJOURS)
     if cle in NOMS:
         return (f"Avec {NOMS[cle]}, je ne sais rien piloter pour l'instant : ni appareils connectés, ni redémarrage, ni "
                 "Wi-Fi invité. " + _DEBIT_TOUJOURS)
@@ -350,6 +360,13 @@ def acces_local(t, restreint):
         if operateur() == "free" or "freebox" in s:
             import jarvis_freebox
             return jarvis_freebox.commande("quels appareils sont connectés à la freebox") or "Relie d'abord la Freebox à Jarvis."
+        try:                                         # 2.19 : la box donne elle-même la liste (jarvis_box_locale)
+            import jarvis_box_locale
+            lue = jarvis_box_locale.commande("appareils connectes", operateur())
+            if lue:
+                return lue
+        except Exception as erreur:
+            print("Box (lecture locale) :", type(erreur).__name__)
         return "Je ne peux pas confirmer la liste depuis ce PC. Dis « ouvre la page du routeur » puis consulte les appareils connectés."
     cible = page["box"].replace(" ","")
     attendu = {"lightbox":"orange","livebox":"orange","bbox":"bouygues","freebox":"free"}.get(cible)
@@ -366,7 +383,7 @@ def acces_local(t, restreint):
     return "Je ne trouve pas de passerelle locale unique pour ouvrir la page du routeur."
 
 
-def commande(t, annoncer=None, relancer=None, mesure=None):
+def commande(t, annoncer=None, relancer=None, mesure=None, confirmer=None):
     """La phrase à dire, ou None si la demande ne parle ni du débit ni de la box.
     annoncer(texte) : pour dire le résultat du test quand il est prêt ; relancer(phrase) : redonne une phrase à Jarvis."""
     s = _simple(t)
@@ -449,6 +466,13 @@ def commande(t, annoncer=None, relancer=None, mesure=None):
         return None                                       # opérateur inconnu : comme avant
     if parle_de_freebox and cle != "free":
         return (f"D'après ta connexion, tu as {NOMS[cle]}, pas une Freebox. Si je me trompe, dis-moi : j'ai une Freebox.")
+    try:                                             # 2.19 : box SFR, Livebox, Bbox : état, appareils, redémarrage, guide
+        import jarvis_box_locale
+        lue = jarvis_box_locale.commande(s, cle, confirmer)
+        if lue:
+            return lue
+    except Exception as erreur:
+        print("Box (lecture locale) :", type(erreur).__name__)
     _noter(cle)
     return (f"Tu as {NOMS[cle]} : je ne sais pas encore la piloter, pour l'instant je ne pilote que la Freebox. "
             "Je peux quand même tester le débit : il suffit de me demander « teste le débit ».")

@@ -184,9 +184,11 @@ def lire(sortie=None, existe=True, erreur=None):
 
 for abo in ("pro", "max", "ultra", "team", "enterprise", "Pro"):
     verifier(lire(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "subscriptionType": abo})) == "ok", f"abonnement {abo} : ok")
-for abo in ("free", None, ""):
-    verifier(lire(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "subscriptionType": abo})) == "sans_abonnement",
-             f"abonnement {abo!r} : compte gratuit")
+verifier(lire(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "subscriptionType": "free"})) == "sans_abonnement",
+         "abonnement 'free' : compte gratuit")
+for abo in (None, ""):                       # 2.19 : formule non indiquée : on ne conclut rien (jamais « gratuit » à tort)
+    verifier(lire(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "subscriptionType": abo})) == "",
+             f"abonnement {abo!r} : inconnu, on ne dit pas « gratuit » à tort")
 verifier(lire(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "subscriptionType": "nouvelle_formule"})) == "ok",
          "formule inconnue : on ne dit pas « gratuit » à tort")
 verifier(lire(json.dumps({"loggedIn": False})) == "deconnecte", "pas connecté")

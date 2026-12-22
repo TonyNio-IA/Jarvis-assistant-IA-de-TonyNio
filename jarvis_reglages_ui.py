@@ -1132,11 +1132,16 @@ def _construire():
 
     def titre(texte, sous=""):
         fin_masque()
-        if texte == "Aide":
+        if texte in ("Aide", "Assistance"):
             import jarvis_discord
             entete = tk.Frame(page, bg=PANNEAU)
             entete.pack(fill="x", padx=22, pady=(18, 0))
             jarvis_discord.bouton(tk, entete)
+            import jarvis_liaison
+            if jarvis_liaison.ACTIF:
+                actions = ligne()
+                for nom, retrait in (("Relier mon Discord", False), ("Délier", True)):
+                    bouton(actions, nom, lambda r=retrait: jarvis_liaison.fenetre(page, r)).pack(side="left", padx=8, pady=4)
             tk.Label(entete, text=texte, bg=PANNEAU, fg=TEXTE, font=(HUD, 17)).pack(side="left")
         else:
             tk.Label(page, text=texte, bg=PANNEAU, fg=TEXTE, font=(HUD, 17)).pack(anchor="w", padx=22, pady=(18, 0))
@@ -2350,7 +2355,7 @@ def _construire():
         numero = jarvis_annonces.mon_numero()
         if numero:
             tk.Label(page, text=f"Votre numéro d'utilisateur : {numero}. C'est un numéro anonyme : il permet au créateur "
-                                "de vous répondre ici, sans savoir qui vous êtes.", bg=PANNEAU, fg=DISCRET, font=POLICE,
+                                "de vous répondre ici. Une liaison Discord volontaire associe votre pseudo à ce numéro.", bg=PANNEAU, fg=DISCRET, font=POLICE,
                      wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(4, 0))
         section("Notifications")
         cadre = ligne()
@@ -2788,7 +2793,7 @@ def _construire():
               ("Sauvegarde et restauration de mes données", "Système"),
               ("Paramètres par défaut : tout remettre comme à l'installation, réinitialiser", "Système"),
               ("Vitesse et performance de Jarvis", "Système"),
-              ("Mises à jour de Jarvis, version, nouveautés", "À propos"),
+              ("Mises à jour de Jarvis, version, nouveautés, annonce vocale, à voix haute, uniquement par écrit", "À propos"),
               ("Désinstaller Jarvis", "À propos"),
               ("Rapports envoyés au créateur, confidentialité, conditions d'utilisation, accord", "Rapports"),
               ("Effacer mes données envoyées", "Rapports"),
@@ -3240,6 +3245,12 @@ def _construire():
         if _fenetre.pop("a_fermer", False):        # « ferme tes réglages » (1.74)
             racine.destroy()
             return
+        if _fenetre.pop("guide_maison", False):    # 2.19 : « configure Home Assistant » : le guide s'ouvre tout seul
+            try:
+                import jarvis_maison_ui
+                jarvis_maison_ui.ouvrir(_ui)
+            except Exception as erreur:
+                print("Réglages (guide Home Assistant) :", type(erreur).__name__)
         if _fenetre["devant"]:
             _fenetre["devant"] = False
             racine.deiconify()

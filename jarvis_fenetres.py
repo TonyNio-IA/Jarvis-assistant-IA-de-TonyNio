@@ -618,7 +618,10 @@ def _fermer_onglet_nomme(nom):
     # le nom se compare au TITRE de l'onglet affiché, jamais au nom du programme
     candidats = [(hwnd, _noms(titre, programme)[1:]) for hwnd, titre, programme in fenetres()
                  if (programme or "").lower() in _NAVIGATEURS]
-    proches = [hwnd for hwnd, noms in candidats if max((ressemblance(nom, n) for n in noms if n), default=0.0) >= SEUIL_FERMER]
+    if nom.lower() == "netflix":
+        proches = [hwnd for hwnd, noms in candidats if re.search(r"\bnetflix\b", noms[0], re.I)]
+    else:
+        proches = [hwnd for hwnd, noms in candidats if max((ressemblance(nom, n) for n in noms if n), default=0.0) >= SEUIL_FERMER]
     hwnd = proches[0] if len(proches) == 1 else None
     if len(proches) > 1:
         devant = user32.GetForegroundWindow()
@@ -631,6 +634,9 @@ def _fermer_onglet_nomme(nom):
     premier_plan(hwnd)
     if _constate(lambda: user32.GetForegroundWindow() == hwnd) is not True:
         return "Je n'ai pas pu mettre cet onglet devant : je n'ai rien fermé."
+    if nom.lower() == "netflix" and (not re.search(r"\bnetflix\b", _texte(hwnd), re.I)
+                                     or user32.GetForegroundWindow() != hwnd):
+        return "L’onglet affiché a changé. Je n’ai rien fermé."
     _touche(0x11, 0x57)                                # Ctrl+W : l'onglet affiché, pas la fenêtre
     return f"Je ferme l'onglet {nom}."
 

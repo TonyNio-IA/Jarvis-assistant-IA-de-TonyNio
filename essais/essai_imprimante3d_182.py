@@ -80,8 +80,13 @@ verif("pas de carte Wi-Fi : câble", "câble" in w.commande("quel est mon wifi")
 w.lecteur = lambda: (_ for _ in ()).throw(OSError("x"))
 verif("erreur de lecture : phrase claire", "n'arrive pas" in w.commande("quel est mon wifi"))
 w.lecteur = lambda: NETSH_FR
+r = w.commande("le wifi est lent")       # 2.19 : diagnostic local, d'après ce que Windows indique (jamais inventé)
+verif("« le wifi est lent » : diagnostic local, avec le test de débit proposé", r and "débit" in r and "signal" in r.lower(), r)
+w.lecteur = lambda: NETSH_DECO
+verif("« le wifi est lent », Wi-Fi déconnecté : dit", "déconnectée" in (w.commande("le wifi est lent") or ""), w.commande("le wifi est lent"))
+w.lecteur = lambda: NETSH_FR
 for phrase in ("change le mot de passe du wifi", "quel est le mot de passe du wifi", "connecte-toi au wifi", "coupe le wifi",
-               "le wifi est lent", "ouvre les paramètres wifi"):
+               "ouvre les paramètres wifi"):
     verif(f"« {phrase} » : pas pour ce module", w.commande(phrase) is None, w.commande(phrase))
 print(f"{ok} / {ok + ko} essais réussis.")
 sys.exit(1 if ko else 0)

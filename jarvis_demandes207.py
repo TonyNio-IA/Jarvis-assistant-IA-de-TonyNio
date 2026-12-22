@@ -124,6 +124,10 @@ def _demandes_0612(t, relancer):
                    f"entre la prise murale et le PC. Pour ma propre consommation de mémoire et de processeur, demandez : "
                    f"combien tu consommes.")
     if _MICRO_OK_PAS_ENTENDU.search(t) and len(t.split()) <= 30:
+        import jarvis_local
+        diagnostic = jarvis_local._diagnostic_capture()
+        if "faible" in diagnostic or "coupée" in diagnostic:
+            return diagnostic
         debut = _tu("Ton micro marche : c'est donc mon écoute qu'il faut régler. ",
                     "Votre micro marche : c'est donc mon écoute qu'il faut régler. ")
         suite = _relance(relancer, "règle ton micro")

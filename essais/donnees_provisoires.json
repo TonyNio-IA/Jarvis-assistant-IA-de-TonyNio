@@ -66,7 +66,10 @@
   "essai_textes_coupes_reglages.py",
   "essai_tk_fils_184.py",
   "essai_variantes_sante_175.py",
-  "essai_vitesse_reglages.py"
+  "essai_vitesse_reglages.py",
+  "essai_audio_219.py",
+  "essai_interruption_bruit_219.py",
+  "essai_liaison_claude_219.py"
  ],
  "rates": {},
  "quand": "15/12/2026 13:11"

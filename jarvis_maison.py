@@ -34,11 +34,23 @@ _LISTE = re.compile(r"^(?:jarvis )?(?:quels?|liste les|affiche les) appareils? .
 _AVEC_PIECE = re.compile(r"\b(?:" + _TYPE + r") (?:du |de la |dans la |dans le |dans l'|de l'|des |d')")
 _PAS_LA_MAISON = re.compile(r"\b(?:pc|ordinateur|ordi|portable|ecran|clavier|souris|tour|boitier|connectees?|torche)\b")
 _ALLUME = ("on", "playing", "paused", "idle")
+# 2.19 : appareils que Jarvis ne pilote jamais (chauffage, cuisson, accès, sécurité, médical, froid, eau, gaz). Une seule
+# liste pour les réglages, l'outil d'association et l'exécution : prudente, elle écarte aussi quelques noms sans danger.
+INTERDIT = re.compile(r"chauff|radiat|chaudi|thermost|heat|boiler|poele|four|climat|serrur|alarme|"
+                      r"garage|portail|porte|lock|medical|oxygen|pompe|frigo|congel|aquarium|security|alarm|"
+                      r"stove|oven|kettle|bouilloire|repass|ironing|plaque|cuisini|cuisson|cooker|seche|dryer|"
+                      r"lave|washer|convect|soufflant|sauna|chemine|fireplace|cafetiere|coffee|toaster|grille|"
+                      r"friteuse|fryer|pump|fridge|freezer|cpap|respir|piscine|pool|cumulus|gaz|(?<![a-z])gas(?![a-z])")
 
 
 def normaliser(s):
     s = unicodedata.normalize("NFD", s.casefold().replace("’", "'"))
     return " ".join("".join(c for c in s if not unicodedata.combining(c)).strip(" .?!").split())
+
+
+def interdit(ident, nom=""):
+    """2.19 : vrai pour un appareil que Jarvis ne doit ni proposer ni piloter (identifiant et nom affiché)."""
+    return bool(INTERDIT.search(normaliser(str(ident) + " " + str(nom or ""))))
 
 
 # ---------- Diagnostic technique (2.17) ----------
@@ -123,19 +135,48 @@ def fichier(profil):
 def origine(url):
     from urllib.parse import urlsplit
     u = urlsplit(url)
-    if (u.scheme != "https" or not u.hostname or u.username is not None or u.password is not None
+    if (u.scheme not in ("https", "http") or not u.hostname or u.username is not None or u.password is not None
             or u.query or u.fragment or u.path not in ("", "/") or not re.fullmatch(r"[a-z0-9.-]+", u.hostname)):
-        raise ValueError("Adresse HTTPS attendue, sans chemin ni identifiants.")
+        raise ValueError("Adresse attendue : https://… ou, sur le réseau local, http://…:8123, sans chemin ni identifiants.")
+    if u.scheme == "http":
+        # 2.19 : la plupart des Home Assistant répondent en http sur le port 8123 du réseau local. Accepté seulement
+        # vers une adresse locale (le jeton y circule en clair) ; appel() revérifie l'adresse réellement jointe.
+        h = u.hostname
+        try:
+            local = _adresse_locale(h)
+        except ValueError:
+            local = "." not in h or h.endswith((".local", ".lan", ".home", ".internal", ".localdomain"))
+        if not local:
+            raise ValueError("En http, seule une adresse du réseau local est acceptée. Sinon, utilise https.")
+        return h, u.port or 8123
     return u.hostname, u.port or 443
+
+
+def _adresse_locale(ip):
+    """Vrai pour une adresse du réseau local ou de ce PC. ValueError si ce n'est pas une adresse IP."""
+    import ipaddress
+    a = ipaddress.ip_address(ip)
+    return a.is_private or a.is_loopback or a.is_link_local
+
+
+def _connexion(url):
+    """La connexion vers le serveur associé. En http : uniquement vers une adresse locale, vérifiée après résolution."""
+    import http.client
+    h, port = origine(url)
+    if not url.strip().lower().startswith("http://"):
+        import ssl
+        return http.client.HTTPSConnection(h, port, timeout=3, context=ssl.create_default_context())
+    import socket
+    adresses = sorted({i[4][0] for i in socket.getaddrinfo(h, port, type=socket.SOCK_STREAM)}, key=lambda a: (":" in a, a))
+    if not adresses or not all(_adresse_locale(a.split("%")[0]) for a in adresses):
+        raise OSError("Adresse hors du réseau local refusée en http.")
+    return http.client.HTTPConnection(adresses[0], port, timeout=3)
 
 
 def appel(cfg, chemin, donnees=None):
     """Serveur choisi lors de l'association. Pas de redirection, proxy ou nouvel essai d'écriture."""
     _verifier_contexte()
-    import http.client
-    import ssl
-    h, port = origine(cfg["url"])
-    client = http.client.HTTPSConnection(h, port, timeout=3, context=ssl.create_default_context())
+    client = _connexion(cfg["url"])
     try:
         client.request("GET" if donnees is None else "POST", "/api/" + chemin,
                        body=None if donnees is None else json.dumps(donnees).encode(),
@@ -164,6 +205,8 @@ def _etat(cfg, ident):
 @_suivi_erreur
 def _agir(cfg, alias, ident, domaine, allumer, n=None, vol=False):
     """(confirmé ou non, phrase). Un seul ordre, relu ensuite sur l'appareil."""
+    if domaine == "switch" and interdit(ident):   # 2.19 : une prise de chauffage associée avant le filtre reste refusée
+        return False, "Par sécurité, je ne pilote pas cet appareil. Je n'ai rien changé."
     action = "turn_on" if allumer else "turn_off"
     params = {"entity_id": ident}
     if n:
@@ -527,6 +570,26 @@ def _varier(cfg, alias, ident, monter, leger):
     return _agir(cfg, alias, ident, "light", True, _Niveau(("", str(voulu), "%")))[1]
 
 
+def oublier(profil=None):
+    """2.19 : efface l'association chiffrée (adresse et jeton) d'un profil supprimé, ou toutes à la désinstallation.
+    Rien pendant les essais (les vrais fichiers du PC ne sont jamais touchés). Ne lève jamais."""
+    try:
+        _verifier_contexte()
+        if profil is None:
+            dossier = Path(os.environ["LOCALAPPDATA"]) / "Jarvis" / "maison"
+            cibles = list(dossier.glob("*.bin")) if dossier.is_dir() else []
+        else:
+            cibles = [fichier(str(profil or ""))]
+        for cible in cibles:
+            try:
+                cible.unlink()
+            except FileNotFoundError:
+                pass
+        return True
+    except Exception:
+        return False
+
+
 def _empreinte_association(profil):
     # L'association chiffrée inclut aussi le serveur. Ne conserver ni clé ni adresse.
     import hashlib
@@ -713,7 +776,10 @@ def sans_association(texte):
     trouve = toutes or _ORDRE.fullmatch(base) or _REGLER.fullmatch(base) or _ETAT.fullmatch(t)
     if not trouve or _NOMS[trouve["objet"]] == "media_player" or _PAS_LA_MAISON.search(t):
         return None
-    if not toutes and trouve["piece"] and not _AVEC_PIECE.search(t):
+    piece_courte = (not toutes and _ORDRE.fullmatch(base) and
+                    re.fullmatch(r"(?:salon|bureau|cuisine|chambre|garage|entree|couloir|terrasse|jardin|salle de bain)",
+                                 trouve["piece"] or ""))
+    if not toutes and trouve["piece"] and not piece_courte and not _AVEC_PIECE.search(t):
         return None                                  # « la prise en charge de… » : pas une pièce
     try:
         import jarvis_mails
@@ -722,7 +788,8 @@ def sans_association(texte):
     except Exception:
         return None
     return ("Aucun appareil de la maison n'est associé à ce profil : je ne peux ni piloter ni consulter de lumière, "
-            "de ventilateur ou de prise pour l'instant. Je n'ai rien changé.")
+            "de ventilateur ou de prise pour l'instant. Je n'ai rien changé. "
+            "Pour en associer avec Home Assistant, la commande est « configure Home Assistant ».")
 
 
 def associer():
@@ -747,7 +814,7 @@ def _associer(etape):
     etape["adulte"] = True
     profil = str(jarvis_mails.profil_actif() or "")
     chemin = fichier(profil)
-    url = input("Adresse HTTPS de votre serveur Home Assistant (certificat valide) : ").strip()
+    url = input("Adresse de votre serveur Home Assistant (https://… ou, sur le réseau local, http://…:8123) : ").strip()
     origine(url)
     cfg = {"url": url, "jeton": getpass.getpass("Jeton Home Assistant : "), "appareils": {}}
     disponibles = sorted(e["entity_id"] for e in appel(cfg, "states")
@@ -755,10 +822,13 @@ def _associer(etape):
                              # 2.17 : capteurs de température (lecture seule), et aucun autre capteur
                              or (e["entity_id"].split(".")[0] == "sensor"
                                  and (e.get("attributes") or {}).get("device_class") == "temperature"))
-                         and e["state"] not in ("unknown", "unavailable"))
+                         and e["state"] not in ("unknown", "unavailable")
+                         # 2.19 : même filtre que les réglages, sur l'identifiant et le nom affiché
+                         and not interdit(e["entity_id"], (e.get("attributes") or {}).get("friendly_name")))
     for j, ident in enumerate(disponibles, 1):
         print(j, ident)
     print("Associez uniquement des appareils sans danger. Aucune serrure, chauffage, alarme ou prise critique.")
+    print("Les appareils dont le nom évoque le chauffage, la cuisson, un accès ou la sécurité ne sont pas proposés.")
     while True:
         choix = input("Numéro à ajouter, ou Entrée pour terminer : ").strip()
         if not choix:

@@ -636,6 +636,8 @@ def _commande_site(t):
     nom = (m.group(1) or m.group(2) or "").strip(" .!?")
     if not nom:
         return None
+    if re.fullmatch(r"pour (?:pouvoir )?(?:t[ée]l[ée]charger|installer)(?: (?:le programme|le logiciel|l'application|ça|ca))?", nom):
+        return "De quel logiciel s’agit-il ? Donne-moi son nom pour que je puisse chercher son site officiel."
     # 2.17 (objectifs 1/11) : le nom du service au milieu d'une description (« va sur la plateforme de streaming musical
     # Deezer », « va sur le site officiel de la CAF », « ouvre la page d'accueil de YouTube ») : avant, rien ou une
     # recherche Google « site d'officiel de la caf ». Un seul site connu cité : on l'ouvre ; plusieurs : rien de deviné.
@@ -1518,7 +1520,9 @@ def commande_choix_micro(t):
     Jarvis prend toujours le micro par défaut de Windows : il le nomme et ouvre les paramètres du son de Windows (sauf
     pour une simple question). Il suit tout de suite le nouveau micro choisi."""
     entree = _ENTREE_AUDIO.search(t)
-    panne = entree and _PANNE_ENTREE.search(t)
+    panne = (entree and _PANNE_ENTREE.search(t)) or re.search(
+        r"\btu (?:ne )?m'entends? (?:(?:toujours|encore) )?(?:pas|plus|mal)\b"
+        r"|\btu (?:ne )?r[ée]agis (?:pas|plus) (?:quand|lorsque) je t'appelle\b", t)
     niveau = entree and _NIVEAU_ENTREE.search(t)
     mobile = (entree and _motif_fixe(r"\b(?:mobile|t[ée]l[ée]phone|smartphone)\b").search(t)
               and _motif_fixe(r"\b(?:comme|en|pour) (?:un |le )?micro(?:phone)?\b").search(t))
@@ -1554,7 +1558,9 @@ def commande_choix_micro(t):
             return (actuel + " Le volume du micro se règle dans Paramètres, Système, Son, Entrée. "
                     "Vérifier le niveau en parlant normalement. Je n'ai modifié aucun volume.").strip()
         diagnostic = jarvis_local._diagnostic_capture()
-        if "sous Entrée" not in diagnostic:
+        if re.search(r"\b(?:s'affiche|appara[iî]t) (?:pas|plus)\b|\bintrouvable\b", t):
+            return (actuel + " " + diagnostic + " Une entrée absente de Windows doit d'abord être reconnectée ou reconnue par son pilote.").strip()
+        if "sous Entrée" not in diagnostic and "faible" not in diagnostic:
             diagnostic += (" Dans Paramètres, Système, Son, Entrée, vérifier le micro choisi et si la jauge bouge en parlant. "
                            "Si l'appareil est absent, vérifier sa connexion à Windows.")
         return (actuel + " " + diagnostic).strip()

@@ -744,6 +744,7 @@ def bloc_claude(ui):
 
         def travail():
             e = cr.etat()
+            cr.noter_session(e == "connecte")
             dans_fenetre(lambda: afficher(e, message))
         R.threading.Thread(target=travail, daemon=True).start()
 
@@ -798,11 +799,24 @@ def bloc_claude(ui):
     def connecter_claude():
         if not accord_claude():
             return
-        occupe("Ton navigateur s'ouvre sur la page de connexion de Claude : connecte-toi puis accepte "
-               "l'autorisation. J'attends (5 minutes au plus)…")
+        occupe("Connexion demandée. Si une page s’ouvre, autorise Claude Code avec ton compte existant.")
+        annulation = R.threading.Event()
+        termine = R.threading.Event()
+        def secours():
+            if termine.is_set():
+                return
+            t_message.configure(text="Aucune page ouverte ? Annule cette tentative puis lance "
+                                "« claude auth login --claudeai » dans le Terminal Windows. "
+                                "Une fois connecté, clique sur Actualiser. Aucun nouvel achat nécessaire.")
+            ui.bouton(boutons, "Annuler la tentative", annulation.set).pack(side="left", padx=2)
+        ui.racine.after(15000, lambda: vivante() and secours())
 
         def travail():
-            ok, message = cr.connecter()
+            try:
+                ok, message = cr.connecter(annulation.is_set)
+            except Exception:
+                ok, message = False, "Connexion impossible. Vérifie Claude Code puis clique sur Actualiser."
+            termine.set()
             fini(ok, message, redemarrer=ok)
         R.threading.Thread(target=travail, daemon=True).start()
 
@@ -1337,6 +1351,12 @@ def page_comptes(ui):
                   "Me guider pas à pas", jarvis_telegram_ui.ouvrir, True)
     except Exception as erreur:
         print("Réglages (Telegram) :", erreur)
+    ui.section("Home Assistant")
+    def maison():
+        import jarvis_maison_ui
+        jarvis_maison_ui.ouvrir(ui)
+    carte("Appareils de la maison", "Associe les appareils autorisés pour ce profil. Les appareils Tuya doivent "
+          "déjà apparaître dans Home Assistant.", "Configurer", maison, False)
     ui.section("Navigateur")
     try:
         import jarvis_web
@@ -1352,6 +1372,16 @@ def page_comptes(ui):
     ui.tk.Label(ui.page, text="À la voix : « relie mon agenda », « relie mes mails », « connecte Telegram ».", bg=R.PANNEAU, fg=R.DISCRET,
              font=R.POLICE, wraplength=ui.px(520), justify="left").pack(anchor="w", padx=22, pady=8)
 
+def _option_annonces_maj(ui):
+    import jarvis_maj
+    cadre = ui.ligne()
+    ui.interrupteur(cadre, not jarvis_maj.annonces_ecrites(),
+                    lambda actif: jarvis_maj.regler_annonces_ecrites(not actif)).pack(side="right", padx=12)
+    R._texte_souple(ui.tk.Label(cadre, text="Annoncer les mises à jour à voix haute",
+                                wraplength=ui.px(400), justify="left", anchor="w",
+                                bg=R.PANNEAU2, fg=R.TEXTE, font=R.POLICE))
+
+
 def page_a_propos(ui):
     ui.vider()
     ui.titre("À propos")
@@ -1360,6 +1390,7 @@ def page_a_propos(ui):
         ui.tk.Label(ui.page, text=texte, bg=R.PANNEAU, fg=R.TEXTE if texte.startswith("Jarvis") else R.DISCRET,
                  font=R.POLICE_TITRE if texte.startswith("Jarvis") else R.POLICE).pack(anchor="w", padx=22, pady=3)
     ui.section("Mises à jour")
+    _option_annonces_maj(ui)
     cadre = ui.ligne()
     etat = ui.tk.Label(cadre, text="Vérifie s'il existe une version plus récente sur GitHub.", bg=R.PANNEAU2, fg=R.TEXTE,
                     font=R.POLICE, wraplength=ui.px(330), justify="left")

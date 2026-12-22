@@ -82,7 +82,9 @@ _FERMER_EN_COURS = re.compile(
     r"(?:en cours(?: d'utilisation| d'ex[ée]cution| de fonctionnement)?|ouverte?s?|ouverts|actifs?|en utilisation|"
     r"utilis[ée]e?s?|qui tournent|lanc[ée]e?s?|ouvert)(?: (?:sur (?:le |mon |ce )?(?:pc|ordinateur|ordi)|maintenant|en ce moment))?"
     + _FIN)
-_FERMER_TOUT = re.compile(r"^" + _POLI + _PEUX + r"(?:ferme|fermes|fermez|fermer)(?:[- ]moi)? tout(?: maintenant)?" + _FIN)
+_FERMER_TOUT = re.compile(r"^" + _POLI + _PEUX + r"(?:ferme|fermes|fermez|fermer)(?:[- ]moi)? "
+                            r"(?:tout(?: maintenant)?|ce qui tourne|toutes les (?:penettes|planettes|fenettes|ven[êe]tres)|(?:tous les sites[, ]+(?:et )?)?toutes les applications"
+                            r"(?: et les fen[êe]tres)?(?: en fait)?)" + _FIN)
 
 # jamais touchés : Jarvis lui-même (déjà exclu par jarvis_fenetres), l'explorateur Windows, les consoles (un script y tourne)
 _PROTEGES = {"explorer", "python", "pythonw", "jarvis", "cmd", "powershell", "pwsh", "windowsterminal", "conhost",
@@ -163,6 +165,14 @@ def _fermeture_confirmee(avant, attente=1.5):
 
 def _fermer_en_cours(demander_confirmation):
     if _restreint():
+        try:
+            import jarvis_extras, jarvis_enfant
+            if jarvis_extras.invite():
+                return "Je ne ferme pas les programmes en mode invité."
+            if not jarvis_enfant.actif():
+                return "Je n’ai pas pu vérifier les autorisations. Je n’ai rien fermé."
+        except Exception:
+            return "Je n’ai pas pu vérifier les autorisations. Je n’ai rien fermé."
         return _tu("Je ne ferme pas les programmes dans ce mode : demande à un adulte.",
                    "Je ne ferme pas les programmes dans ce mode : demandez à un adulte.")
     try:
@@ -281,7 +291,10 @@ def _temperature(t, relancer):
     if _TEMP_AUTRE.search(t):
         return None                                        # le four, l'eau, la fièvre… : pas la météo
     if _TEMP_PC.search(t):
-        return _relance(relancer, "analyse mon pc")        # comme « analyse le processeur » : lecture seule
+        if re.search(r"\b(?:gpu|carte graphique|ram|disque|ssd|batterie)\b", t):
+            return "Je n’ai pas de mesure de température pour ce composant."
+        import jarvis_sante_pc
+        return jarvis_sante_pc.commande("température du processeur")
     jour = ""
     mj = re.search(r"\b(apr[èe]s[- ]demain|demain|ce soir|ce matin|cet apr[èe]s[- ]midi|cette nuit)\b", reste)
     if mj:
@@ -303,6 +316,85 @@ def _temperature(t, relancer):
     return _relance(relancer, phrase)
 
 
+def aide_locale(t):
+    if re.fullmatch(_POLI + r"comment (?:je peux |faire pour )?(?:mettre|lancer|écouter|ecouter) "
+                    r"(?:de la |la |ma )?musique(?: avec (?:toi|vous|jarvis))?" + _FIN, t):
+        return ("Pour écouter un morceau, indique son titre et le service, par exemple « mets du jazz sur YouTube ». "
+                "Pour les morceaux du PC, dis « mets ma musique ».")
+    if re.fullmatch(_POLI + r"(?:claude (?:code )?(?:ne )?se connecte (?:pas|plus)(?: correctement)?|"
+                    r"(?:je n'arrive pas|impossible) [àa] (?:me connecter [àa]|connecter) claude)" + _FIN, t):
+        return ("Dis « connecte Claude » pour ouvrir les réglages des assistants. Si le navigateur ne s’ouvre pas, "
+                "le guide de connexion indique la commande à lancer dans le Terminal Windows. "
+                "Les commandes locales restent disponibles.")
+
+
+def fermeture_ciblee(t, confirmer):
+    try:
+        return _fermeture_ciblee(t, confirmer)
+    except Exception:
+        return "Impossible de vérifier la fenêtre ciblée. Je ne peux pas confirmer sa fermeture."
+
+
+def _fermeture_ciblee(t, confirmer):
+    m = re.fullmatch(_POLI + _PEUX + r"(ferme[rzs]?|quitte[rzs]?|arr[êe]te[rzs]?|lose|los|close) (?:les |the )?"
+                     r"(netflix|sims?(?: [234])?|le jeu|(?:google )?chrome|google)" + _FIN, t)
+    if not m:
+        return None
+    if _restreint():
+        return "La fermeture n’est pas disponible avec ce profil."
+    import jarvis_fenetres as fenetres
+    import jarvis_contexte
+    profil = jarvis_contexte.profil_actuel()
+    netflix = m[2] == "netflix"
+    chrome = m[2] in ("google", "chrome", "google chrome")
+    jeu = m[2] == "le jeu"
+    def cibles():
+        if chrome:
+            return [(h, p) for h, titre, p in _fenetres() if (p or "").lower() == "chrome"]
+        if jeu:
+            import jarvis_jeux
+            actif = fenetres.active()
+            return [(h, p) for h, titre, p in _fenetres() if h == actif and p
+                    and p.lower() not in fenetres._NAVIGATEURS
+                    and (jarvis_jeux.nom_du_jeu(p) or re.fullmatch(r"ts[234](?:_x64|_dx9_x64|w)?", p, re.I))]
+        if netflix:
+            return [(h, p) for h, titre, p in _fenetres() if (p or "").lower() == "netflix"]
+        version = m[2][-1] if m[2][-1].isdigit() else "[234]"
+        return [(h, p) for h, titre, p in _fenetres()
+                if re.fullmatch(r"(?:ts|sims)" + version + r"(?:_x64|_dx9_x64|w)?(?:\.exe)?", p or "", re.I)]
+    avant = cibles()
+    def fermer():
+        if _restreint() or profil != jarvis_contexte.profil_actuel() or cibles() != avant:
+            return "La cible ou le profil a changé. Je n’ai rien fermé."
+        if not avant and netflix:
+            return fenetres._fermer_onglet_nomme("netflix")
+        if chrome:
+            return _fermeture_confirmee(avant)
+        h = avant[0][0]
+        fenetres.fermer(h)
+        return fenetres.verifier_action(fenetres.fermer, h, "la fenêtre", "La fenêtre est fermée.")
+    if not avant and not netflix:
+        if chrome:
+            return "Je ne vois pas de fenêtre Chrome ouverte. Je n’ai rien fermé."
+        if jeu:
+            return "Je n’identifie pas le jeu au premier plan. Quel jeu faut-il fermer ?"
+        return "Je ne vois pas Les Sims ouverts. Je n’ai rien fermé."
+    if len(avant) > 1 and not chrome:
+        return "Plusieurs fenêtres correspondent. Laquelle faut-il fermer ?"
+    if not netflix or m[1] in ("lose", "los", "close"):
+        if not confirmer:
+            return "La fermeture nécessite une confirmation."
+        confirmer(fermer)
+        if chrome:
+            cible = "Chrome et tous ses onglets"
+        elif jeu:
+            cible = "le jeu au premier plan"
+        else:
+            cible = ("Netflix" if avant else "l’onglet Netflix") if netflix else "Les Sims"
+        return f"Faut-il fermer {cible} ? Dis oui pour confirmer."
+    return fermer()
+
+
 def commande(t, relancer=None, demander_confirmation=None):
     """La réponse de Jarvis, ou None. t : la demande déjà nettoyée (minuscules, sans « Jarvis » au début)."""
     if getattr(_local, "profondeur", 0) or not t:
@@ -310,10 +402,21 @@ def commande(t, relancer=None, demander_confirmation=None):
     t = str(t).lower().replace("’", "'").strip()
     if len(t) > 160:
         return None
+    if re.fullmatch(_POLI + r"(?:(?:quel est )?(?:le )?(?:prix|tarif) de |combien co[uû]te )"
+                    r"(?:l'abonnement (?:à )?)?claude(?: pro| max)?(?: en euros?| en dollars?)?" + _FIN, t):
+        return "Je ne peux pas vérifier le tarif ni le taux de change en direct. Consulte les offres sur le site officiel de Claude."
+    if re.fullmatch(_POLI + _PEUX + r"(?:ajoute[rz]?|crée[rz]?|note[rz]?) (?:un |le )?rendez[- ]vous\b"
+                    r"[^?!;]{0,100}[.!]?", t) and not re.search(r"\b(?:rappel|rappelle|google|outlook|connecteur|pas)\b", t):
+        return "Je peux lire l’agenda local, mais je ne peux pas y ajouter de rendez-vous. Rien n’a été créé. Tu peux aussi me demander un rappel."
     if re.fullmatch(_POLI + _PEUX + r"(?:change[rz]?|modifie[rz]?|mettre|mets?) (?:la couleur (?:du|de mon|de ton|de ce) texte|(?:le|mon|ton) texte en (?:bleu|rouge|vert|jaune|rose|noir|blanc))(?: (?:de jarvis|en (?:bleu|rouge|vert|jaune|rose|noir|blanc)))?" + _FIN, t):
         return "De quel texte s’agit-il, celui de Jarvis ou celui d’un document ? Je n’ai rien modifié."
     if re.fullmatch(_POLI + _PEUX + r"(?:ouvre|lance) (?:le|la|les|un|une|mon|ma|ton|ta)" + _FIN, t):
         return "Quel fichier, site ou programme faut-il ouvrir ?"
+    if re.fullmatch(r"(?:devis|factures?|contrats?) et (?:devis|factures?|contrats?)[ .!?]*", t):
+        return "S’agit-il du nom d’un dossier ou d’un document à ouvrir ? Je n’ai rien ouvert."
+    aide = aide_locale(t)
+    if aide:
+        return aide
     reponse = _decennie(t, relancer)
     if reponse:
         return reponse

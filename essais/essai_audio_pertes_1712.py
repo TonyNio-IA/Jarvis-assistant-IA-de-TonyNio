@@ -34,7 +34,8 @@ verifier("audio_callback et _signaler_pertes existent", "audio_callback" in fonc
 
 def charger():
     """Un petit monde neuf : les deux fonctions du fichier, avec de faux compteurs et une fausse file."""
-    monde = {"sys": sys, "time": time, "queue": queue, "np": None, "audio_queue": queue.Queue(), "FILE_MICRO_MAX": 1200,
+    monde = {"_dernier_rappel": None, "_incidents_micro": [], "_phase_audio": ["veille"],
+             "sys": sys, "time": time, "queue": queue, "np": None, "audio_queue": queue.Queue(), "FILE_MICRO_MAX": 1200,
              "sons_perdus": 0, "sons_perdus_total": 0, "sons_jetes": 0, "_autres_statuts": [0, None],
              "_perte_signalee": [0, 0, 0.0], "DELAI_RESUME_PERTES": 5.0, "_pour_spectre": [b""],
              "niveau_micro": 0, "spectre_micro": None, "_crete_spectre": 4.0}

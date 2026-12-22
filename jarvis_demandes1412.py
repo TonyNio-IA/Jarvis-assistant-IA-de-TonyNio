@@ -281,6 +281,57 @@ def discord(s):
 _HOME_ASSISTANT = re.compile(r"\b(?:install\w*|mets?|mettre|telecharge\w*|ajoute\w*)\b.{0,40}\bhome ?assistant\b")
 
 
+# 2.19 : « configure Home Assistant », « connecte ma domotique », « ajoute une lampe connectée »… : le guide pas à pas
+_MAISON_OBJET = (r"(?:home ?assistant|(?:la |ma |de la )?domotique|(?:la |ma )?maison connect\w+|"
+                 r"(?:mes |les |des |un |une |mon |ma )?(?:appareils?|objets?|lampes?|lumi[eè]res?|ampoules?|prises?|volets?) "
+                 r"(?:connecte\w*|domotiques?|intelligent\w*|tuya)|tuya)")
+_CONFIGURER_MAISON = re.compile(r"\b(?:configur\w*|connect\w*|associ\w*|reli\w*|branch\w*|parametr\w*|regl\w*|"
+                                r"deconnect\w*|debranch\w*|dissoci\w*)\b.{0,30}\b" + _MAISON_OBJET + r"\b"
+                                r"|\b(?:ajout\w*|install\w*)\b.{0,20}\b(?!home ?assistant)" + _MAISON_OBJET + r"\b")
+
+
+# « ajoute ampoule connectée à la liste de courses », « rappelle-moi d'installer une prise connectée » : une liste, une note
+# ou un rappel, pas la configuration de la maison (comparaison 2.18 → 2.19 du 22/12/2026)
+_PAS_CONFIGURER_MAISON = re.compile(r"\b(?:listes?|courses|notes?|noter|rappel\w*|souvien\w*|panier|achat\w*|achet\w*|"
+                                    r"commande[rsz]?|memo|m[eé]mo|pense[- ]b[eê]te|agenda|calendrier)\b")
+
+
+def configurer_maison(s, ouvrir=None):
+    """Ouvre le guide Home Assistant (réglages, page Comptes). ouvrir : remplacé dans les essais (aucune fenêtre)."""
+    if _PAS_CONFIGURER_MAISON.search(s):
+        return None
+    if not _CONFIGURER_MAISON.search(s) or re.search(r"\b(?:ne|n|pas|jamais)\b", s.replace("pas à pas", "").replace("pas a pas", "").replace("'", " ")):
+        return None
+    try:
+        import jarvis_enfant
+        import jarvis_extras
+        if jarvis_enfant.actif() or jarvis_extras.invite():
+            return "Relier les appareils de la maison, c'est pour les adultes de la maison : demande à un parent."
+    except Exception:
+        return None
+    if ouvrir is None:
+        def ouvrir():
+            import sys
+            import jarvis_demandes
+            if not jarvis_demandes._ouvrir_reglages("Comptes"):
+                return False
+            fenetre = getattr(sys.modules.get("jarvis_reglages_ui"), "_fenetre", None)
+            if isinstance(fenetre, dict):
+                fenetre["guide_maison"] = True
+            return True
+    if not ouvrir():
+        return None
+    if re.search(r"\b(?:deconnect\w*|debranch\w*|dissoci\w*)\b", s):
+        return _tv("J'ouvre la fenêtre Home Assistant : clique sur « Déconnecter » pour retirer la connexion de ton profil.",
+                   "J'ouvre la fenêtre Home Assistant : cliquez sur « Déconnecter » pour retirer la connexion de votre profil.")
+    return _tv("J'ouvre le guide Home Assistant et je te guide pas à pas. Étape 1 : écris l'adresse de ton Home Assistant. "
+               "Étape 2 : clique sur « Créer un jeton » et copie-le, je le repère tout seul. Étape 3 : teste la connexion, "
+               "puis choisis tes appareils. Ensuite, tout se pilote à la voix.",
+               "J'ouvre le guide Home Assistant et je vous guide pas à pas. Étape 1 : écrivez l'adresse de votre Home "
+               "Assistant. Étape 2 : cliquez sur « Créer un jeton » et copiez-le, je le repère tout seul. Étape 3 : testez "
+               "la connexion, puis choisissez vos appareils. Ensuite, tout se pilote à la voix.")
+
+
 def home_assistant(s):
     if not _HOME_ASSISTANT.search(s):
         return None
@@ -447,7 +498,7 @@ def nom_en_plusieurs(s):
                "« Jarvis » marchera toujours.")
 
 
-_ORDRE = (secours, discord, home_assistant, plein_ecran, retiens_un_mot, nom_en_plusieurs)
+_ORDRE = (secours, discord, configurer_maison, home_assistant, plein_ecran, retiens_un_mot, nom_en_plusieurs)
 
 
 def commande(t, relancer=None, brut=None):

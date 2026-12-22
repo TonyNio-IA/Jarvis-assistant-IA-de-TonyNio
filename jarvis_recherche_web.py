@@ -443,15 +443,17 @@ def actualites(sujet):
 # 08/12/2026 (bilan des conversations) : « les actualités sportives », « quelles sont les actualités locales »,
 # « actualités de Niort », « faits divers dans les Deux-Sèvres » n'avaient jamais de réponse utile.
 _ACTU_GENRE = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:donne|dis|lis)[- ]moi |quelles sont |c'est quoi )?(?:les |des |l')?"
-                         r"(?:actualit[ée]s?|actus?|infos?|informations|nouvelles|news)\s+(?P<genre>sportives?|du sport|"
+                         r"(?:actualit[ée]s?|actus?|infos?|informations|nouvelles|news)\s+(?P<genre>sportives?|du sport|foot(?:ball)?|"
                          r"[ée]conomiques?|de l'[ée]conomie|politiques?|internationales?|people|culturelles?|"
                          r"technologiques?|high[- ]tech|locales?|r[ée]gionales?|de (?:ma|la) r[ée]gion|de (?:ma|la) ville|"
                          r"de chez moi|pr[èe]s de chez moi)(?:\s+(?:du jour|d'aujourd'hui|aujourd'hui))?\W*$")
 _FAITS_DIVERS = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:donne|dis|lis)[- ]moi |quels sont )?(?:les |des )?faits divers"
                            r"(?:\s+(?:dans|à|a|en|de|du|des|près de)\s+(?:les |la |le |l')?(?P<lieu>.{2,50}?))?\W*$")
-_ACTU_SANS_LES = re.compile(r"^\W*(?:jarvis\W+)?(?:actualit[ée]s?|actus?|infos?|nouvelles)\s+(?:de|du|des|d'|à|a|sur)\s+"
+_ACTU_SANS_LES = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:lance|ouvre) google (?:et|puis) )?"
+                            r"(?:(?:re)?cherche(?:[- ]moi)? |donne[- ]moi |quelles sont )?(?:les |des |l')?(?:derni[èe]res )?"
+                            r"(?:actualit[ée]s?|actus?|infos?|news|nouvelles)\s+(?:(?:de|du|des|à|a|sur)\s+|d'\s*)"
                             r"(?P<sujet>.{3,60}?)\W*$")
-_SUJETS_GENRE = {"sport": "sport", "econom": "économie", "polit": "politique", "intern": "international",
+_SUJETS_GENRE = {"foot": "football", "sport": "sport", "econom": "économie", "polit": "politique", "intern": "international",
                  "people": "people", "cultur": "culture", "techno": "technologie", "high": "technologie"}
 
 
@@ -477,6 +479,8 @@ def commande(t, enfant=False):
     """La phrase à dire, ou None si ce n'est pas une recherche de ce genre."""
     bas = str(t or "").lower().replace("’", "'").strip()
     sujet_direct = None
+    if bas.endswith(" sur google") and bas.startswith(("cherche ", "recherche ")):
+        return None  # le navigateur demandé conserve la priorité
     m = _ACTU_GENRE.match(bas)
     if m:
         sujet_direct = _sujet_genre(m.group("genre"))

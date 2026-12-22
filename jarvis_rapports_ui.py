@@ -31,7 +31,8 @@ POLICE = ("Segoe UI", 10)
 PAGE_INFO = "https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/blob/main/docs/confidentialite.md"
 
 EXPLICATION = ("Jarvis est fait par une seule personne, sur son temps libre. Pour savoir ce qui marche mal chez vous et "
-               "l'améliorer pour tout le monde, Jarvis peut lui envoyer un rapport toutes les heures, quand il y a du nouveau.")
+               "l'améliorer pour tout le monde, Jarvis peut lui envoyer un rapport toutes les heures, quand il y a du nouveau. "
+               "Relier votre pseudo Discord au PC demande un accord séparé dans Aide.")
 DETAIL = ("Rapport technique : les phrases mal comprises, les erreurs, les fonctions utilisées, les temps de réponse, "
           "les faux réveils, les demandes refaites ou annulées, les demandes confiées à une IA, la qualité du micro (son capté ou non, nombre de fois où « Jarvis » a été reconnu : des compteurs, jamais vos paroles), "
           "le matériel du PC, les réglages jamais faits, les assistants de secours branchés (le nom du service seulement), les appareils associés (sans leur nom), le type des appareils "
@@ -51,7 +52,9 @@ DETAIL = ("Rapport technique : les phrases mal comprises, les erreurs, les fonct
           "agenda n'y figure jamais : une réponse qui les lit est remplacée par une mention neutre.\n\n"
           "Avant l'envoi, les textes sont nettoyés : prénoms des profils, ville, adresses mail, numéros de téléphone et "
           "codes sont remplacés. Aucune voix n'est envoyée. Les rapports sont gardés 12 mois, puis effacés.\n\n"
-          "Dans tous les cas, un compteur anonyme (un numéro propre à ce PC, sans lien avec vous, la version de Jarvis et de Windows, et le "
+          "Sur accord séparé, un adulte peut relier ce numéro de PC à son pseudo et identifiant Discord. "
+          "Le rapport transporte une référence et une empreinte temporaire. Déliez avant de couper les rapports.\n\n"
+          "Dans tous les cas, un compteur (un numéro propre à ce PC, la version de Jarvis et de Windows, et le "
           "type de matériel : processeur, mémoire, carte graphique, portable ou fixe, et depuis la 1.76 deux indicateurs sans texte : le nombre de plantages et si un micro est branché, oui ou non, et depuis la 2.08 où en est l'installation de l'écoute Parakeet, en quelques mots comme « prête » ou « téléchargement 320/640 Mo ») sert à "
           "compter les utilisateurs ; il se coupe dans les réglages.\n\n"
           "Jarvis peut aussi recevoir des annonces ou des réponses du créateur (Réglages, rubrique « Aide »). "

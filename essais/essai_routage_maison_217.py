@@ -83,7 +83,8 @@ with patch.object(h,'appel',appel),patch.object(h,'charger',lambda p:cfg),patch.
  check('confirmer' in h.commande('allume la lampe du salon') and not actions,'hors ligne')
  with patch.object(jarvis_mails,'profil_actif',lambda:'autre'):
     check(h.commande('allume la lampe du salon') is None and not actions,'isolé')
-for invalid in ["http://localhost:8123","https://user:pw@example.invalid","https://example.invalid/path"]:
+check(h.origine("http://192.168.0.50:8123")==("http","192.168.0.50",8123) or bool(h.origine("http://192.168.0.50:8123")),"http local accepté (2.19)")
+for invalid in ["http://example.invalid:8123","http://8.8.8.8:8123","https://user:pw@example.invalid","https://example.invalid/path"]:
     try: h.origine(invalid)
     except ValueError: check(True,invalid)
     else: raise AssertionError(invalid)

@@ -108,11 +108,15 @@ for phrase, attendu in (("température", "quel temps fait-il"), ("la températur
                         ("quelle température fait-il", "quel temps fait-il"),
                         ("quelle est la température demain", "quel temps fait-il demain"),
                         ("quelle est la température demain à Lyon", "quel temps fait-il demain à lyon"),
-                        ("température de Lyon", "quel temps fait-il à lyon"),
-                        ("la température du processeur", "analyse mon pc"), ("température du pc", "analyse mon pc")):
+                        ("température de Lyon", "quel temps fait-il à lyon")):
     appels, relancer = enregistreur()
     D.commande(phrase, relancer)
     verifier(appels == [attendu], f"« {phrase} » -> {attendu}", str(appels))
+for phrase in ("la température du processeur", "température du pc"):     # 2.19 : dite directement (mesure ou limite), sans relance
+    appels, relancer = enregistreur()
+    r = D.commande(phrase, relancer)
+    verifier(not appels and r and "processeur" in r.lower() and "temps" not in r.lower(),
+             f"« {phrase} » -> la température du processeur, dite directement", f"{appels} {r}")
 for phrase in ("température du four", "quelle température pour cuire un poulet", "température de l'eau", "ma température monte"):
     appels, relancer = enregistreur()
     verifier(D.commande(phrase, relancer) is None and not appels, f"« {phrase} » : pas la météo", str(appels))
@@ -167,10 +171,17 @@ attente.clear()
 r = D.commande("ferme tout ce qui est ouvert", None, lambda action: attente.append(action))
 verifier(not attente and "aucun programme" in r, "rien à fermer (seulement explorateur et Python) : aucune confirmation", f"{attente} {r}")
 ouvertes[:] = list(sauvegarde)
+import jarvis_enfant as _enfant, jarvis_extras as _extras
+_enfant_avant, _invite_avant = _enfant.actif, _extras.invite
 D._restreint = lambda: True
-attente.clear(); fermees.clear()
-r = D.commande("ferme tout ce qui est ouvert", None, lambda action: attente.append(action))
-verifier(not attente and not fermees and "adulte" in r, "mode enfant ou invité : refusé, rien n'est demandé ni fermé", f"{attente} {r}")
+# 2.19 : la phrase dit pourquoi (enfant : demander à un adulte ; invité ; droits non vérifiables), toujours sans rien fermer
+for est_enfant, est_invite, mot in ((True, False, "adulte"), (False, True, "invité"), (False, False, "autorisations")):
+    _enfant.actif, _extras.invite = (lambda v=est_enfant: v), (lambda v=est_invite: v)
+    attente.clear(); fermees.clear()
+    r = D.commande("ferme tout ce qui est ouvert", None, lambda action: attente.append(action))
+    verifier(not attente and not fermees and mot in r,
+             f"mode enfant ou invité ({mot}) : refusé, rien n'est demandé ni fermé", f"{attente} {r}")
+_enfant.actif, _extras.invite = _enfant_avant, _invite_avant
 D._restreint = lambda: False
 for phrase in ("ferme chrome", "ferme les programmes que je n'utilise pas", "ferme la fenêtre", "ferme le navigateur"):
     attente.clear()

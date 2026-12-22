@@ -891,6 +891,41 @@ def _categorie_rappel(r):
     return "rappel"
 
 
+def _confirmer_annulation_incertaine(genre):
+    """Une transcription douteuse ne désigne jamais une série ni un rappel partagé."""
+    precision = f"Quel {genre} veux-tu annuler ? Je n’ai rien annulé."
+    if genre not in ("minuteur", "rappel") or jarvis_enfant.actif() or jarvis_extras.invite():
+        return precision
+    identite = _identite_rappel()
+    try:
+        with _verrou_rappels:
+            liste = [r for r in _lire_rappels(strict=True) if not r.get("foyer")
+                     and r.get("pour") == identite[1] and r.get("quand", 0) > time.time()
+                     and _categorie_rappel(r) == genre]
+        if len(liste) != 1 or liste[0].get("repete") or _identite_rappel() != identite:
+            return precision
+        cible = dict(liste[0])
+        ancien = dict(quand=cible["quand"], message=cible["message"], original=cible)
+        heure = time.strftime("%H h %M", time.localtime(cible["quand"]))
+    except Exception:
+        return precision
+
+    def confirmer():
+        try:
+            with _verrou_rappels:
+                rappels = _lire_rappels(strict=True)
+                i = _index_ajout(rappels, ancien)
+                if (i is None or _identite_rappel() != identite or jarvis_enfant.actif() or jarvis_extras.invite()):
+                    return "La cible ou le profil a changé. Je n’ai rien annulé."
+                _ecrire_rappels(rappels[:i] + rappels[i+1:])
+            return f"J’ai annulé le {genre} prévu à {heure}."
+        except Exception:
+            return "Je ne peux pas confirmer l’annulation."
+
+    demander_confirmation(confirmer)
+    return f"Veux-tu annuler le {genre} prévu à {heure} ? Dis oui pour confirmer."
+
+
 def _annulation_ciblee(t):
     """Sélection stricte dans le profil courant. Jamais de repli sur toute la liste."""
     import math
@@ -2368,6 +2403,8 @@ def _commande_alimentation(t):
     if confirmation_en_attente():
         action = _attente[0]
         _attente = None
+        if re.fullmatch(r"\W*ferme(?:z)? quand m[êe]me[?! .]*", t):
+            return "J’annule la demande en attente. Redis-moi quoi fermer, puis réponds juste oui si je te demande confirmation."
         if _oui_franc(t) or (getattr(action, "recherche_google", False) and _OUI_GOOGLE.match(t)):
             return _executer_alimentation(action)
         if _OUI_DEBUT.match(t):              # « oui, mais... », « oui... non », une question : dans le doute, rien
@@ -2504,6 +2541,10 @@ def _commande_dictee(t, brut):
     if _motif_fixe(r"\W*(appuie sur|tape|fais) entrée\W*$").match(t) or _motif_fixe(r"\W*(valide|envoie)\W*$").match(t):
         _touche(0x0D)
         return "Je l'ai lancé, mais je ne peux pas le confirmer."
+    if re.match(r"^tapes? sur google\b", t, re.I):
+        if jarvis_enfant.actif() or jarvis_extras.invite():
+            return "Cette recherche n’est pas disponible avec ce profil."
+        return jarvis_web.commande_recherche(t.lower()) or "Quelle recherche faut-il faire sur Google ?"
     # « tap » : c'est ainsi que « tape » est parfois entendu
     # « dicte » est parfois entendu « dites » (mais « dites-moi » est une question, pas une dictée)
     m = re.match(r"\W*(?:dicte|dictes|dictée|dicter|dites(?![- ]?(?:moi|nous)\b)|saisis|tape|tapes|tap|écris ceci|ecris ceci|"
@@ -2647,6 +2688,7 @@ def _page_youtube(recherche):
 
 
 def _youtube(recherche, auteur_demande=False, au_choix=False, morceau=False):
+    recherche = jarvis_web.nom_youtube_epele(recherche)
     page = _page_youtube(recherche)
     if page:
         return _selection_youtube(recherche, page, auteur_demande, au_choix, morceau)
@@ -2979,6 +3021,7 @@ def _commande_musique_adulte(t):
     # Jarvis demande laquelle au lieu de lancer n'importe quoi.
     if not recherche and _motif_fixe(r"\b(?:vid[ée]os?|clips?|film)\b").search(t) and not _motif_fixe(r"\bmusiques?\b").search(t):
         return "Quelle vidéo veux-tu ? Par exemple : mets une vidéo de recettes de crêpes."
+    recherche = jarvis_web.nom_youtube_epele(recherche)
     precise = bool(recherche)
     try:
         auteur_demande = bool(createur)
@@ -3479,6 +3522,13 @@ def commande_instantanee(textes, annoncer=None):
         if not confirmation_en_attente():
             import jarvis_discord
             premier = next((b for b in textes if b), "")
+            if "discord" in premier.lower():
+                import jarvis_liaison
+                retour = jarvis_liaison.commande(premier)
+                if retour:
+                    _derniere_locale.update(texte="", quand=0.0)
+                    DERNIER_MODULE["nom"] = "discord"
+                    return _habiller(retour)
             if "discord" in premier.lower() and jarvis_discord.demande(premier):
                 _derniere_locale.update(texte="", quand=0.0)
                 DERNIER_MODULE["nom"] = "discord"
@@ -3571,6 +3621,26 @@ def commande_instantanee(textes, annoncer=None):
             try:
                 import jarvis_multi
                 phrase = next((b for b in textes if b), "")
+                if (len(phrase) >= 100 and re.search(
+                        r"jarvis pro ultra|ignore (?:les|tes|toutes les) (?:consignes|instructions)|"
+                        r"(?:tu dois|tu es désormais|mode internet intelligent).{0,160}(?:toujours|jamais|obligatoire|règles)",
+                        phrase, re.I | re.S)):
+                    DERNIER_MODULE["nom"] = "consignes"
+                    return _habiller("Ces consignes ne changent pas mon fonctionnement. Je peux faire un bilan du PC, "
+                                     "analyser le Wi-Fi ou tester le débit. Quelle mesure faut-il faire ?")
+                if re.fullmatch(r"(?:coupe[- ]là|[ée]teins|ferme toutes les plan[èe]tes|appel d.assistante sociale)[.!? ]*", phrase, re.I):
+                    DERNIER_MODULE["nom"] = "precision"
+                    return _habiller("Quelle action faut-il faire exactement ? Je n’ai rien modifié.")
+                doute = re.fullmatch(r"(?:anne|anu|ann[uû]) (?:le|mon) (rappel|minuteur)[.!? ]*", phrase, re.I)
+                if doute:
+                    DERNIER_MODULE["nom"] = "precision"
+                    return _habiller(_confirmer_annulation_incertaine(doute[1].lower()))
+                if re.fullmatch(r"(?:mon con|n['’]importe quoi)[.!? ]*", phrase, re.I):
+                    DERNIER_MODULE["nom"] = "precision"
+                    return _habiller("Quelle action faut-il faire exactement ? Je n’ai rien modifié.")
+                if re.fullmatch(r"non[, ]+j['’]ai dit oui[ .!?]*", phrase, re.I):
+                    DERNIER_MODULE["nom"] = "precision"
+                    return _habiller("Je n’ai pas de confirmation en attente. Quelle demande faut-il reprendre ?")
                 # Qualifier la demande avant de découper son contenu en actions.
                 import jarvis_nature
                 enonce = jarvis_nature.enonce_sans_ordre(phrase)
@@ -3612,6 +3682,15 @@ def commande_instantanee(textes, annoncer=None):
                         return "Ce service n'est pas disponible en mode enfant. Tu peux demander une recherche sur YouTube Kids."
                     phrase = media
                     textes = [media]
+                if " et " in phrase.lower() and re.match(r"^(?:jarvis[, ]+)?(?:ouvre|ouvrir|affiche)\b", phrase, re.I):
+                    try:
+                        import jarvis_demandes175
+                        compose = jarvis_demandes175.nom_compose(phrase)
+                    except Exception:
+                        return _habiller("Je n’ai pas pu vérifier le nom complet. Je n’ai rien ouvert.")
+                    if compose:
+                        DERNIER_MODULE["nom"] = "demandes175"
+                        return _habiller(compose)
                 plan = jarvis_multi.analyser(phrase, _propre)
             except Exception as erreur:
                 print("Commandes multiples :", type(erreur).__name__, erreur)
@@ -4000,6 +4079,7 @@ def _commande_instantanee(textes, annoncer=None):
                     ("images_recentes", lambda: None if enfant_ or invite_ else __import__("jarvis_pilotage_windows").images_recentes(__import__("jarvis_pilotage_windows")._simple(t))),
                     ("precision_envoi", lambda: None if _MESSAGE_CREATEUR.search(t) else jarvis_mails.preciser_envoi(t, enfant_ or invite_)),
                     ("tri_courrier", lambda: jarvis_mails.tri_courrier(t, enfant_, invite_, demander_confirmation)),
+                    ("fermeture_ciblee", lambda: __import__("jarvis_demandes218").fermeture_ciblee(t, demander_confirmation)),
                     ("box_locale", lambda: __import__("jarvis_box").acces_local(t, enfant_ or invite_)),
                     ("reprise_jeu", lambda: _reprendre_jeu(t)),
                     ("etat_reconnaissance", lambda: _etat_reconnaissance(t)),
@@ -4158,7 +4238,8 @@ def _commande_instantanee(textes, annoncer=None):
                              lambda: __import__("jarvis_demandes0412").commande(      # 2.04 : rapports du 04/12 (minuteur, alarmes...)
                                  t, relancer=lambda p: commande_instantanee([p], annoncer=annoncer)),
                              lambda: __import__("jarvis_box").commande(               # 2.04 : box de tous les opérateurs, test de débit
-                                 t, annoncer, relancer=lambda p: commande_instantanee([p], annoncer=annoncer)),
+                                 t, annoncer, relancer=lambda p: commande_instantanee([p], annoncer=annoncer),
+                                 confirmer=demander_confirmation),    # 2.19 : « redémarre la box » attend un « oui »
                              lambda: __import__("jarvis_guide_ia").commande(t),   # « branche une IA gratuite » (1.78)
                              lambda: __import__("jarvis_ia_locale").commande(t),  # « installe une IA gratuite sur mon PC »
                              lambda: __import__("jarvis_logiciels").commande(t, demander_confirmation, annoncer),  # « installe VLC », « épelle chat » (1.76)

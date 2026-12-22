@@ -39,7 +39,7 @@ def connecte(delai=25):
     if not installe():
         return False
     try:
-        return bool(json.loads(_lancer([CLAUDE_EXE, "auth", "status"], delai).stdout or "{}").get("loggedIn"))
+        return json.loads(_lancer([CLAUDE_EXE, "auth", "status"], delai).stdout or "{}").get("loggedIn") is True
     except Exception:
         return False
 
@@ -56,10 +56,10 @@ _EN_CACHE = {"relie": None, "quand": 0.0, "en_cours": False}
 
 def relie_en_cache():
     """Jarvis 2 : Claude relié à un compte ? Sans jamais attendre (« claude auth status » prend 1 à 2 s) : la réponse est
-    demandée en arrière-plan et gardée 10 minutes ; False tant qu'elle n'est pas arrivée."""
+    demandée en arrière-plan et gardée 10 minutes si relié, 45 secondes sinon ; False tant qu'elle n'est pas arrivée."""
     if not installe():
         return False
-    if (_EN_CACHE["relie"] is None or time.time() - _EN_CACHE["quand"] > 600) and not _EN_CACHE["en_cours"]:
+    if (_EN_CACHE["relie"] is None or time.time() - _EN_CACHE["quand"] > (600 if _EN_CACHE["relie"] else 45)) and not _EN_CACHE["en_cours"]:
         _EN_CACHE["en_cours"] = True
 
         def demander():

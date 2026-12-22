@@ -710,6 +710,34 @@ DUREE_CORRECTION_COURTE = 60
 _CORRECTION_COURTE = re.compile(r"^\W*(?:non|ah non|en fait|pardon|plut[ôo]t)\b[\s,]+(?:non[\s,]+)?(?:c'est\s+|plut[ôo]t\s+)?(\S.*)$", re.I | re.S)
 
 
+def _rectification_nom(texte):
+    """Le pronom doit désigner le dernier fait du profil, jamais une recherche approximative."""
+    m = re.fullmatch(r"(?:ah )?non[ ,]+(?:il|elle) s'appelle ([^\W\d_]+(?:[-'][^\W\d_]+)?)\s*[.!]?", texte, re.I)
+    if not m or _invite() or _enfant():
+        return None
+    precise = "Quel souvenir dois-je corriger ? Précise le sujet et le nouveau nom."
+    with _verrou:
+        avant = _dernier_retenu.copy()
+        if not (0 <= time.time()-avant["quand"] <= DUREE_CORRECTION_COURTE and avant["auteur"] == _auteur()):
+            return precise
+        ancien = avant["texte"]
+        cible = re.fullmatch(r"(.+?\bs['’]appelle\s+)([^\W\d_]+(?:[-'][^\W\d_]+)?)[.!]?", ancien, re.I)
+        if not cible or re.search(r"\b(?:et|ou|appelle)\b", ancien[:ancien.lower().rfind("appelle")], re.I):
+            return precise
+        donnees = _charger()
+        indices = [i for i,f in enumerate(donnees["faits"]) if f["texte"] == ancien and _concerne(f)
+                   and _peut_toucher(f) and not _perime(f)]
+        if len(indices)!=1:
+            return precise
+        nouveau = cible[1]+m[1]
+        if nouveau.casefold()==ancien.casefold():
+            return "C'est déjà le nom que j'ai en mémoire."
+        if _retirer(donnees,indices[0],nouveau) is None:
+            return _ECRITURE_RATEE
+        _dernier_retenu.update(texte=nouveau,quand=time.time(),auteur=_auteur())
+        return _corriger_dit(ancien,nouveau)
+
+
 def _fin_remplacee(fragment):
     """Le souvenir tout juste retenu, sa fin remplacée par « fragment » ; None si ce n'est pas une correction de cette fin."""
     ancien = _dernier_retenu["texte"]
@@ -1602,6 +1630,9 @@ def commande(brut, deja_rappel=False):
             r = retenir(nouveau)
             return "dire", ("Je n'avais rien de proche en mémoire : c'est retenu." if r
                             else _ECRITURE_RATEE if r is None else "Je l'avais déjà retenu.")
+    correction_nom = _rectification_nom(texte)
+    if correction_nom:
+        return "dire", correction_nom
     m = _CORRECTION_SEULE.match(texte)
     if m and not _RETENIR.match(m.group(1)):
         nouveau = m.group(1).strip(" .!?")

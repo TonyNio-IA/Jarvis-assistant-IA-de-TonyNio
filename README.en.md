@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.18**
+**Français : [README.md](README.md)** · **Current version: 2.19**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -54,6 +54,18 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.19
+
+- **Microphone** — Jarvis tries to resume listening after sleep and warns when the microphone level is too low during the microphone test.
+- **Local diagnostics** — Jarvis can check the measurements available on the PC and Wi-Fi, and says what it cannot measure.
+- **Support** — If connecting to Claude fails, Jarvis explains how to sign in again with your existing Claude account. A Discord button complements direct contact with the creator.
+- **Link your PC to Discord** — Optional: in Settings, Help, “Relier mon Discord” (or say “Jarvis, relie mon Discord”) gives a code to paste on the Jarvis Discord server, so the creator can find your PC when you ask for help. “Jarvis, oublie mon Discord” removes the link.
+- **Voice commands** — A sentence that merely quotes “active le mode léger” or “active le mode invité” no longer changes anything. The shopping list waits for your items, asks again if the answer is incomplete and stops on “annule”.
+- **Memory** — Jarvis can correct a name in a recent memory and asks for confirmation when unsure.
+- **Home** — Say “Jarvis, configure Home Assistant”: a step-by-step guide opens (address, token detected as soon as it is copied, device selection), for an adult profile. The usual local address (http://…:8123) is accepted. Heating, cooking, access and security devices are not offered.
+- **Internet box** — With an SFR box, a Livebox or a Bbox, Jarvis can read the connection status or the connected devices and restart the box after confirmation. Say “Jarvis, connecte-toi à la box”: a step-by-step guide explains where to find the box password. First version, depends on the box model.
+- **Updates** — In Réglages → À propos → Mises à jour, the “Annoncer les mises à jour à voix haute” box, ticked by default, can be unticked: automatic update notices stay on screen, without the voice.
 
 ## New in 2.18
 
