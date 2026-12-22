@@ -2,7 +2,7 @@
 
 **Français : [README.md](README.md)** · **Current version: 2.19**
 
-**To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
+**To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
 ```
 $f="$env:TEMP\Installer-Jarvis.bat"; iwr https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/latest/download/Installer-Jarvis.bat -OutFile $f; Start-Process $f
@@ -12,7 +12,9 @@ $f="$env:TEMP\Installer-Jarvis.bat"; iwr https://github.com/TonyNio-IA/Jarvis-as
 
 This line downloads the installer of the latest release published on this page (the same file as [`installateur/Installer-Jarvis.bat`](installateur/Installer-Jarvis.bat), which you can read) and opens it; nothing is installed before you click "Installer". Only paste it if you copied it from this official page and it contains a single address starting with `https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/`. Never paste into the Terminal a command received by message or email or found on another site: it is a common trick to install malware.
 
-<p align="center"><img src="docs/jarvis.gif" alt="The Jarvis reactor: idle, listening, answering, reminder, compact mode" width="320"></p>
+<p align="center"><img src="docs/jarvis.gif" alt="Jarvis listening, processing, answering and returning to standby" width="320"></p>
+
+*Demonstration with sample text and gauges.*
 
 **▶ New: install a free AI on your PC (no Internet needed) and connect it to Jarvis, on video (6 min, in French): [the step-by-step tutorial](https://youtu.be/IaNQV7UTMT8)**
 
@@ -24,7 +26,7 @@ This line downloads the installer of the latest release published on this page (
 
 **▶ Everything it can do, on video (20 min, in French): [I built my own JARVIS: everything it can do](https://www.youtube.com/watch?v=xOM06Lr_elk)** · the first demo (6 min): [watch on YouTube](https://www.youtube.com/watch?v=3Xd91q7618U)
 
-**Jarvis is a voice assistant for Windows 10 and 11 that speaks and understands French.** Say "Jarvis", then your request: it answers aloud and acts on your PC. It opens apps, manages windows, plays music, sets reminders, reads or translates copied text, and describes what is on screen. Simple requests are handled on the PC in about a second; everything else is sent to Claude.
+**Jarvis is a voice assistant for Windows 10 and 11 that speaks and understands French.** Say "Jarvis", then your request: it answers aloud and acts on your PC. It opens apps, manages windows, plays music, sets reminders, reads or translates copied text, and describes what is on screen. Many commands run locally. For more complex questions, Jarvis can use a configured assistant. Online services such as weather require Internet access.
 
 An animated reactor sits in a corner of the screen and shows what Jarvis is doing: listening, thinking, answering.
 
@@ -74,6 +76,11 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Support** — Clearer Claude connection guidance. Built-in support remains available without Discord.
 - **Community** — A Discord invitation opens after the update. Find it again under Help or say “Jarvis, ouvre ton Discord”. Joining is optional.
 - **Updates** — Diagnostics explain why a required update is waiting without recording the request text.
+
+- **Weather** — After asking about Paris, follow up with “Et Nantes ?” or correct the city with “Lyon plutôt”.
+- **Memory and reminders** — Jarvis better distinguishes facts to remember from tasks with a deadline.
+- **Closing apps** — “Ferme tous les programmes en cours” lists eligible windows and asks for confirmation. Child and guest modes block this action.
+- **Incomplete commands** — Jarvis asks what to open if the target is missing. Type “change de micro” to select another audio input.
 
 ## New in 2.17
 
@@ -726,6 +733,12 @@ Jarvis adapts to what you use, instead of requiring Chrome and iCloud.
 
 ## New in 1.29: a new look, and the tablet for children
 
+**Pairing from the PC** · Example only. Use the code displayed on your own PC.
+
+<p align="center"><img src="docs/tablette_association.png" alt="Tablet setup" width="620"></p>
+
+*Earlier Android interface (1.29). The layout may differ.*
+
 <p align="center"><img src="docs/tablette.png" alt="Jarvis on the tablet: standby, answer, sums workshop, guess the animal, settings, themes" width="100%"></p>
 
 **On the tablet** (app 1.15):
@@ -742,7 +755,7 @@ Jarvis adapts to what you use, instead of requiring Chrome and iCloud.
 **On the PC**:
 
 <p align="center">
-<img src="docs/pc_reacteur.png" alt="The PC's holographic reactor: chat, weather, time, date and gauges" width="40%">
+<img src="docs/pc_reacteur.png" alt="The PC's holographic reactor: chat, time, date and gauges" width="40%">
 <img src="docs/pc_menu.png" alt="The right-click menu, in the reactor's colours: microphone, settings, help" width="40%">
 </p>
 
@@ -776,6 +789,8 @@ Jarvis adapts to what you use, instead of requiring Chrome and iCloud.
 
 ## New in 1.25: the home, the calendar and mails
 
+*Example network and password. Use the QR code on your own PC.*
+
 <p align="center"><img src="docs/wifi_invite_qr.png" alt="The guest Wi-Fi QR code: guests scan it with their phone camera" width="360"></p>
 
 - **TV and Apple TV**: « allume la télé », « mets France 2 », « monte le son de la télé », « lance Netflix sur l'Apple TV », « qu'est-ce qui passe sur l'Apple TV ? ». See [The home](#the-home).
@@ -797,9 +812,9 @@ Jarvis adapts to what you use, instead of requiring Chrome and iCloud.
 
 **On video:** [the full tutorial, from A to Z (13 min, in French)](https://youtu.be/yesA0x9CbMM), one chapter per step: installation, what to do if Windows blocks the file, first words, assistants, voice learning, updates (and what to do if you are stuck on 1.47), support and uninstalling.
 
-### Recommended method: one line to paste into the Terminal (works on every PC)
+### Recommended method: one line to paste into the Terminal
 
-$\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}$ Windows often blocks a small free program downloaded by the browser. This method avoids that block without turning anything off.
+
 
 1. Press the Windows key + X, then choose **Terminal** (or **Windows PowerShell**).
 2. Copy this line, paste it into the window (right-click), then press Enter:
@@ -808,7 +823,7 @@ $\color{limegreen}{\textsf{\textbf{(recommended method, it works on every PC)}}}
 $f="$env:TEMP\Installer-Jarvis.bat"; iwr https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/latest/download/Installer-Jarvis.bat -OutFile $f; Start-Process $f
 ```
 
-3. The Jarvis installation window opens: continue at "In the installation window" below. Nothing is installed until you click « Installer ».
+3. The Jarvis installation window opens: continue at "In the installation window" below. Nothing is installed until you accept the terms and select a reporting level.
 
 **Before pasting the line, check:**
 - that you copied it from this official page (`github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio`), or from the « Lisez-moi-si-Windows-bloque.txt » file attached to the releases of this page;
@@ -821,13 +836,15 @@ Never paste into the Terminal a command received by message or email, or found o
 ### Other method: the Installer-Jarvis.exe file
 
 1. **Download the installer: [Installer-Jarvis.exe](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/latest/download/Installer-Jarvis.exe)** (about 250 KB).
-2. **Double-click it.** Windows will probably show a blue screen, "Windows protected your PC": this is normal for a small free program that is not signed by a paid publisher. Click **More info**, then **Run anyway**.
+2. Check the file before running it. If a warning appears, stop and review the message.
 
-<a id="blocked-by-windows"></a>**If Windows shows "Smart App Control blocked a file that may be unsafe":** this Windows 11 protection (not active on every PC) only lets through programs Microsoft already knows, or those signed with a paid certificate. Jarvis is neither: it is a free personal project. The block does not mean the file is dangerous, and there is no "Run anyway" button. In that case, use the recommended method above. Do not turn Smart App Control off: once off, Windows does not let you turn it back on without resetting the PC.
+<a id="blocked-by-windows"></a>**Blocked by Windows** — Keep protections enabled. Compare the SHA-256 checksum with the official release. If in doubt, ask for help before proceeding.
 
 ### In the installation window
 
-1. **Answer the questions** (in French): your first name, your town and its postal code, Jarvis's voice (male or female), informal or formal address, and whether you want to use your Claude subscription (the installer explains what it adds; you can link it later). The "technical report" box is checked: it helps fix Jarvis, and you can uncheck it. Then setup runs by itself (about ten minutes, depending on your connection and PC). The window shows the current step (for example « Étape 2 sur 3 », step 2 of 3) and its bar moves on each finished step; the « Jarvis » step is the longest. If something goes wrong, a message says what to do. It installs:
+*Example without Claude, simulated progress.*
+
+1. **Answer the questions** (in French): your first name, your town and its postal code, Jarvis's voice (male or female), informal or formal address, and whether you want to use your Claude subscription (the installer explains what it adds; you can link it later). Read the terms. The minimal report is technical. The full report also includes conversations with Jarvis. Select the corresponding button or cancel. You can change this later in **Vie privée**. Then setup runs by itself (about 10 to 20 minutes, depending on your connection and PC). The window shows the current step (for example « Étape 2 sur 3 », step 2 of 3) and its bar moves on each finished step; the « Jarvis » step is the longest. If something goes wrong, a message says what to do. It installs:
    - Python 3.14 (from python.org), in your user folder;
    - the Microsoft Visual C++ components: Windows asks for your permission, answer **Yes** (in the installer window this instruction is written in green);
    - Jarvis, its modules (PlayStation 5 included), its speech model and the one that recognises who is speaking, in `C:\Jarvis`;
@@ -847,7 +864,7 @@ To get your local weather, say once: "**Jarvis, ma ville est** …" followed by 
 
 <a id="uninstall"></a>**Uninstall:** in Jarvis's settings, « À propos » tab, click « Désinstaller Jarvis… » (or run the installer again and choose « Désinstaller »). A first window asks what to do with your personal files (settings, profiles and voices, memory, reminders, notes, lists): keep them in a « Jarvis - fichiers personnels » folder on the desktop, or delete them, with a compressed copy if you wish. A last window lists everything that will be removed: the Jarvis folder, its shortcuts (desktop and Windows startup), its registry marker, its temporary files, plus Python, Claude Code and the Microsoft Visual C++ components. These last three are ticked by default: **untick the ones you use for something else**. Nothing is deleted until you type « confirmer ». If you install Jarvis again later, the installer offers to restore the kept files.
 
-**If your antivirus rejects the .exe file:** download [Installer-Jarvis.bat](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/latest/download/Installer-Jarvis.bat) instead. It runs exactly the same setup, without the reactor icon. The code of both is readable in the project's `installateur` folder.
+**Antivirus alert** — Stop the installation. Note the detection name and ask for help without sharing personal information.
 
 <details>
 <summary>Manual installation (for the curious)</summary>
