@@ -452,7 +452,7 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
 <div id="hors" style="display:none;position:fixed;top:0;left:0;right:0;z-index:60;padding:10px 16px;text-align:center;font-size:16px;background:#7a2a22;color:#fff">Jarvis ne r&eacute;pond pas : le PC est-il allum&eacute; et sur le m&ecirc;me Wi-Fi ?</div>
 <div class="panneau" id="p_partage">
  <h2>Rapports envoy&eacute;s par Jarvis</h2>
- <p class="petit">C'est un r&eacute;glage du PC de la maison. Les noms, villes, adresses mail et num&eacute;ros sont remplac&eacute;s avant l'envoi ; aucune voix n'est envoy&eacute;e.</p>
+ <p class="petit">C'est un r&eacute;glage du PC de la maison. Les noms, villes, adresses mail et num&eacute;ros sont remplac&eacute;s avant l'envoi. Avec le rapport complet, un court extrait audio des demandes rat&eacute;es peut &ecirc;tre joint ; sinon aucune voix n'est envoy&eacute;e.</p>
  <button class="ligne" type="button" id="n_aucun"><span class="lib">Rien : aucun rapport</span></button>
  <button class="ligne" type="button" id="n_technique"><span class="lib">Technique : erreurs, temps de r&eacute;ponse, qualit&eacute; du micro, et seulement les demandes confi&eacute;es &agrave; une IA ou en erreur</span></button>
  <button class="ligne" type="button" id="n_complet"><span class="lib">Complet : la m&ecirc;me chose, plus les conversations</span></button>

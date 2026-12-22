@@ -1540,6 +1540,7 @@ def nouveautes_de(version, notes=None, maximum=3):
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
 # Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
+    "2.20": "Je sais maintenant couper complètement mon micro, et t’aider à lire ce qui est affiché à l’écran avec tes différents assistants. Tu peux aussi ouvrir et changer plusieurs réglages de ton PC à la voix. Les rapports complets ont été modifiés : tout est expliqué dans les réglages, page Rapports. Pour le reste, demande-moi : quoi de neuf ?",
     "2.19": "Je surveille mieux la reprise du micro après la veille. Tu peux me demander un diagnostic de ton PC, de ton Wi-Fi ou de ta connexion. Je sais aussi me connecter à ta box Internet et te guider pour Home Assistant. Et tu peux me rejoindre sur Discord et y relier ton PC.",
     "2.18": "J’adapte mieux mes animations à ton ordinateur. Si ton micro se déconnecte, tu peux continuer au clavier. Pour rejoindre la communauté, dis-moi simplement « ouvre ton Discord ». Tu peux toujours contacter mon créateur depuis l’assistance.",
     "2.17": "Ma mise à jour est terminée. J’ai été entièrement repensé pour mieux te comprendre, m’adapter à tes habitudes et t’aider à piloter ton ordinateur. Découvre ma nouvelle interface et mes deux nouveaux réacteurs. Mes voix ont désormais chacune leur personnalité. Henri conserve son humour pince-sans-rire, tandis que Denise apporte douceur et complicité. Pour découvrir toutes mes nouveautés, demande-moi simplement : « Quoi de neuf ? »",
@@ -1635,6 +1636,8 @@ def phrase_de_version(depuis, actuelle):
     version = max(franchies, key=_nombres)
     if version in ("2.02", "2.06", "2.07", "2.08") and "2.0" in franchies:
         version = "2.0"               # qui arrive d'avant Jarvis 2 entend d'abord la grande nouvelle (Jarvis 2)
+    if version == "2.20":
+        return "Je sais maintenant couper complètement mon micro, et vous aider à lire ce qui est affiché à l’écran avec vos différents assistants. Vous pouvez aussi ouvrir et changer plusieurs réglages de votre PC à la voix. Les rapports complets ont été modifiés : tout est expliqué dans les réglages, page Rapports. Pour le reste, demandez-moi : quoi de neuf ?" if _vous() else PHRASES_DE_VERSION[version]
     if version == "2.19":
         return "Je surveille mieux la reprise du micro après la veille. Vous pouvez me demander un diagnostic de votre PC, de votre Wi-Fi ou de votre connexion. Je sais aussi me connecter à votre box Internet et vous guider pour Home Assistant. Et vous pouvez me rejoindre sur Discord et y relier votre PC." if _vous() else PHRASES_DE_VERSION[version]
     if version == "2.18":

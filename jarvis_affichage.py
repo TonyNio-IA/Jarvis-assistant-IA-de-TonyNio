@@ -57,6 +57,7 @@ NB_GRADUATIONS = 72      # traits de la couronne extérieure (ils dessinent le s
 MODE_DISCRET = True      # en veille, le réacteur rétrécit et le panneau disparaît
 TAILLE_DISCRETE = 0.45   # taille du réacteur en veille (1 = taille normale)
 DELAI_DISCRET = 90       # secondes de veille avant de rétrécir (0 : jamais, le réacteur reste à sa taille)
+DELAI_PROFOND = 120      # 2.20 : secondes sans rien avant la veille profonde (IMAGES_VEILLE_PROFONDE)
 VITESSE_REFLET = 174      # vitesse du reflet de lumière qui fait le tour des panneaux et du réacteur (points/s)
 TOUR_REFLET_REACTEUR = 7.0   # secondes pour que le reflet fasse le tour du cercle du réacteur (vitesse régulière)
 NB_REFLETS = 2          # nombre de reflets sur chaque contour, répartis à égale distance
@@ -1031,7 +1032,7 @@ class Affichage:
             except Exception as erreur:
                 print("Fenêtre de message indisponible :", erreur)
         elif choix == 4:
-            jarvis_claude.regler_micro(not jarvis_claude.micro_coupe)
+            jarvis_claude.regler_micro(not jarvis_claude.micro_coupe, total=True)   # 2.20 : par le menu, coupure entière
             print("(Micro coupé par le menu du réacteur.)" if jarvis_claude.micro_coupe else "(Micro rallumé par le menu.)")
         elif choix == 2:
             print("(Arrêt demandé par le menu du réacteur.)")
@@ -1256,6 +1257,9 @@ class Affichage:
             if e in ("veille", "pause"):
                 titre = "Alerte météo"
         self._micro_coupe = bool(getattr(jarvis_claude, "micro_coupe", False)) and e in ("veille", "pause")
+        # 2.20 : coupure entière : le rappel « clic droit pour rallumer » reste affiché tout le temps, quel que soit l'état
+        self._micro_total = bool(getattr(jarvis_claude, "micro_coupe", False)
+                                 and getattr(jarvis_claude, "micro_total", False))
         if self._micro_coupe:
             titre = "Micro coupé"
         elif e == "erreur" and getattr(jarvis_claude, "raison_erreur", ""):
@@ -1619,8 +1623,10 @@ class Affichage:
             self._couronne(surf, teinte, blanc, eclat, e, t, dt, cx, cy, Rext)
             self._holo_reacteur(surf, teinte, blanc, eclat, t, cx, cy, Rext)
             self._holo(surf, teinte, blanc, eclat, t, cx, cy, Rext, "avant")
-        if getattr(self, "_micro_coupe", False) and naissance >= 1:
+        if (getattr(self, "_micro_coupe", False) or getattr(self, "_micro_total", False)) and naissance >= 1:
             self._badge_micro(surf, teinte, blanc, cx + R * 0.62, cy + R * 0.62, max(7.0, R * 0.16))
+            if getattr(self, "_micro_total", False) and not self._en_alerte:
+                self._bandeau_micro(surf, teinte, blanc, cx, cy + R * 0.50, min(surf.get_width() - 8 * self.s, R * 2.4))
         if self._en_alerte and naissance >= 1 and self._k > 0.6:
             self._bandeau_rappel(surf, teinte, blanc, cx, cy + R * 0.58, R * 1.5)
         self._zone_compacte = None
@@ -2407,6 +2413,30 @@ class Affichage:
         barre = _melange_ent((235, 80, 80), (255, 190, 190), 0.8 * niveau)
         pygame.draw.line(surf, barre, (x - r * 0.55, y - r * 0.55), (x + r * 0.55, y + r * 0.55), ep + 1)
 
+    # 2.20 (TonyNio) : micro entièrement coupé : Jarvis n'entend plus rien, donc le réacteur dit lui-même comment rallumer.
+    TEXTES_MICRO_COUPE = ("Clic droit sur le réacteur pour le rallumer", "Clic droit pour le rallumer", "Clic droit : rallumer")
+
+    def _bandeau_micro(self, surf, teinte, blanc, cx, cy, largeur_max):
+        """Coupure entière : une pastille fixe « Micro coupé » et, dessous, comment le rallumer (la phrase la plus longue
+        qui tient dans la largeur ; sur un très petit réacteur, « Micro coupé » seul)."""
+        s = self.s
+        grand, petit = self.police_titre, self.police_compacte
+        lignes = [self._texte(grand, "Micro coupé", blanc)]
+        for texte in self.TEXTES_MICRO_COUPE:
+            if petit.size(texte)[0] <= largeur_max - 20 * s:
+                lignes.append(self._texte(petit, texte, blanc))
+                break
+        lw = max(i.get_width() for i in lignes) + 18 * s
+        lh = sum(i.get_height() for i in lignes) + 6 * s + 2 * s * (len(lignes) - 1)
+        boite = pygame.Rect(int(cx - lw / 2), int(cy - lh / 2), int(lw), int(lh))
+        rayon = int(min(lh / 2, 9 * s))
+        pygame.draw.rect(surf, self.fond, boite, border_radius=rayon)
+        pygame.draw.rect(surf, teinte(0.85), boite, max(1, int(1.5 * s)), border_radius=rayon)
+        y = boite.top + 3 * s
+        for image in lignes:
+            surf.blit(image, image.get_rect(midtop=(boite.centerx, int(y))))
+            y += image.get_height() + 2 * s
+
     def _bandeau_rappel(self, surf, teinte, blanc, cx, cy, largeur_max):
         """Pendant qu'un rappel sonne : une pastille avec son texte, posée sur le bas du réacteur."""
         texte = (getattr(self.src, "texte_actuel", "") or "").strip()
@@ -2459,6 +2489,29 @@ class Affichage:
                 pts = [(cx + (i / 10 * 2 - 1) * r * (1 - 0.15 * j),
                         cy + dy * r + 0.18 * r * math.sin(i / 10 * 2 * math.pi)) for i in range(11)]
                 pygame.draw.lines(surf, couleur, False, pts, epais)
+
+    def _veille_profonde(self, maintenant):
+        """2.20 : vrai quand ralentir encore le dessin ne se voit pas : veille, réacteur rétréci, rien depuis deux
+        minutes, aucun son du PC, et le cœur ne suit pas la souris. Au moindre doute : faux, l'allure habituelle."""
+        regard, avant = self._regard, getattr(self, "_regard_avant", None)
+        self._regard_avant = regard
+        immobile = avant is not None and math.hypot(regard[0] - avant[0], regard[1] - avant[1]) < 0.2
+        return (self.src.etat_actuel in ("veille", "pause") and self._forme <= 0.02 and immobile
+                and self._musique <= 0.02 and jarvis_claude.niveau_musique <= 0.01
+                and maintenant - max(self._dernier_actif, getattr(self, "_dernier_eveil", 0.0), self.t0) > DELAI_PROFOND)
+
+    def _attendre_profond(self, debut, duree):
+        """Attend l'image suivante par petits pas et rend la main dès qu'il se passe quelque chose : le réveil du
+        réacteur est aussi rapide qu'avant, même au ralenti. Vrai si l'attente a été écourtée."""
+        texte = self.src.texte_depuis
+        while True:
+            reste = duree - (time.perf_counter() - debut)
+            if reste <= 0:
+                return False
+            time.sleep(min(0.04, reste))
+            if (self.src.etat_actuel not in ("veille", "pause") or self.src.texte_depuis != texte
+                    or jarvis_claude.niveau_musique > 0.01 or pygame.event.peek()):
+                return True
 
     def _suivre_regard(self, cx, cy, R, dt):
         """Décalage du cœur vers la souris quand elle s'approche du réacteur (sinon il revient au centre)."""
@@ -3445,4 +3498,7 @@ class Affichage:
             self._leger = bool(getattr(self, "_leger_fichier", False)) or _mode_jeu_actif()
             if self._leger:
                 images = min(images, 20 if actif else 10)
+            if self._veille_profonde(maintenant) and not actif:
+                if self._attendre_profond(debut_image, 1.0 / src.IMAGES_VEILLE_PROFONDE):
+                    images = src.IMAGES_ACTIF          # il se passe quelque chose : image suivante tout de suite
             horloge.tick(images)

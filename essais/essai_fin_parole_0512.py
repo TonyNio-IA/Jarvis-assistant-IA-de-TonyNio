@@ -40,6 +40,7 @@ for n in ast.parse(source).body:
         code.append(ast.get_source_segment(source, n))
     if isinstance(n, ast.FunctionDef) and n.name in ("ecouter_demande", "_nom_seul"):
         code.append(ast.get_source_segment(source, n))
+code.insert(0, "def _extrait_explicite(oui):\n    pass")      # 2.20 : accroche de l'audio des demandes ratées, sans effet ici
 
 VOIX = np.full(1600, 3000, dtype=np.int16).tobytes()       # 0,1 s « avec voix »
 SILENCE = bytes(3200)                                       # 0,1 s de silence

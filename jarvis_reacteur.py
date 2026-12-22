@@ -99,6 +99,7 @@ AFFICHER_SYSTEME = True # processeur, mémoire et réseau sous le réacteur
 IMAGES_ACTIF = 60       # images par seconde quand Jarvis écoute, réfléchit ou répond
 IMAGES_VEILLE = 10      # images par seconde en veille (économise le processeur ; 10 suffit, 30/11/2026)
 IMAGES_VEILLE_LONGUE = 8  # après 30 secondes de veille : animation encore plus économe
+IMAGES_VEILLE_PROFONDE = 5  # 2.20 : réacteur rétréci, plus rien depuis 2 minutes, ni musique ni souris près de lui
 AFFICHAGE_RAPIDE = True # True = affichage pygame (60 images/s) ; False = ancien affichage (27 au plus)
 
 ETATS = {

@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.19**
+**Français : [README.md](README.md)** · **Current version: 2.20**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -56,6 +56,18 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.20
+
+- **Fully mute the microphone** — “Jarvis, coupe le micro” or right-click the reactor, then “Couper le micro”: Jarvis stops listening completely and never turns the microphone back on by itself. The reactor shows “Micro coupé”. To turn it back on: right-click the reactor.
+- **Screen reading with every assistant** — “Jarvis, qu’est-ce qu’il y a à l’écran ?” also works when Claude is unavailable, using another connected assistant that can read images (Gemini, for example). If none can, Jarvis explains why. “Ne regarde pas mon écran” is always respected.
+- **Jarvis offers to look** — For a question such as “c’est quoi ce message ?”, Jarvis first asks whether it may look at your screen. It only looks after you say yes.
+- **PC settings by voice** — “Jarvis, ouvre les paramètres du son”, “ouvre les réglages d’affichage”, “passe en performances élevées”, “duplique l’écran”, “étends l’écran”. Sensitive pages (sign-in options, installed apps, account) open only after a yes, never for a child profile or in guest mode. Jarvis never touches the antivirus, the registry or your files.
+- **Find a setting** — The settings search now finds every setting (“Discord”, “relier mon compte”, “micro”…), even with a typo.
+- **Discord link** — In Settings, Help, the state of your link is shown: “waiting for validation”, then “Discord linked” with your username.
+- **Understanding** — “Ferme complètement Discord”, “manque le volume”, “ouvre les paramètres de mon ordi” are better understood. When your city name is misheard, Jarvis suggests a nearby town and asks you to confirm.
+- **Lower usage** — When Jarvis has been idle for a while, it uses less processor time. It wakes up as fast as before.
+- **Privacy: audio of failed requests** — With the full report, and only with it, Jarvis may attach a clip of at most 10 seconds of a request it did not understand, carried out wrongly, or that you had to repeat, to improve voice understanding. At most 50 clips per PC per day; never for a child profile or in guest mode, and nothing is recorded while the microphone is muted; only for a request opened with the name “Jarvis”. A clip that is not kept is deleted after 7 days. With the technical report or “Nothing”, no voice is ever sent. Everything is explained in Settings → Privacy → Reports, where you can change your choice.
 
 ## New in 2.19
 
@@ -723,7 +735,7 @@ Jarvis adapts to what you use, instead of requiring Chrome and iCloud.
 
 ## New in 1.30: help improve Jarvis
 
-- **Reports, only with your consent**: on first launch, Jarvis asks whether it may send a daily technical report (misunderstood phrases, errors, response times, features used…) or a full report (with conversations). First names, city, emails and numbers are removed before sending; your voice is never sent. Everything can be changed or erased in the settings, "Rapports" section. An anonymous counter (a number specific to this PC, unrelated to you) counts users; it can be switched off too. Details: [docs/confidentialite.md](docs/confidentialite.md) (French).
+- **Reports, only with your consent**: on first launch, Jarvis asks whether it may send a daily technical report (misunderstood phrases, errors, response times, features used…) or a full report (with conversations). First names, city, emails and numbers are removed before sending. Since 2.20, the full report (and only it) may attach a short audio clip of failed requests, to improve voice understanding; with the technical report or "None", your voice is never sent. Everything can be changed or erased in the settings, "Rapports" section. An anonymous counter (a number specific to this PC, unrelated to you) counts users; it can be switched off too. Details: [docs/confidentialite.md](docs/confidentialite.md) (French).
 - **"Report a problem" and "Suggest an improvement"**: in the right-click menu and in the settings.
 - **A three-question survey**, once, after one week.
 - **The microphone muted for Jarvis only**: the Windows microphone stays on, and "**Jarvis, rallume ton micro**" turns it back on by voice.

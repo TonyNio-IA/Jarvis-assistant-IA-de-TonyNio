@@ -977,6 +977,12 @@ def page_rapports(ui):
     R._texte_souple(ui.tk.Label(cadre, text="Rapport toutes les heures, s'il y a du nouveau (technique : seulement la phrase et la "
                                        "réponse des demandes confiées à une IA ou en erreur ; complet : toutes les conversations)",
                            wraplength=ui.px(330), justify="left", anchor="w", bg=R.PANNEAU2, fg=R.TEXTE, font=R.POLICE))
+    # 2.20 (TonyNio) : la même ligne cliquable qu'à l'installation ; la page affichée, les conditions sont notées « vues »
+    lien = ui.tk.Label(ui.page, text=jarvis_rapports_ui.LIEN_CONDITIONS, bg=R.PANNEAU, fg=R.TEXTE, cursor="hand2",
+                       font=(R.POLICE[0], R.POLICE[1], "underline"), wraplength=ui.px(520), justify="left")
+    lien.pack(anchor="w", padx=22, pady=(2, 6))
+    lien.bind("<Button-1>", lambda e: jarvis_rapports_ui.ouvrir_conditions())
+    jarvis_rapports_ui.noter_conditions_vues()
     cadre = ui.ligne()
     ui.interrupteur(cadre, jarvis_rapports.valeur("compteur", True),
                  lambda v: jarvis_rapports.regler("compteur", bool(v))).pack(side="right", padx=12)

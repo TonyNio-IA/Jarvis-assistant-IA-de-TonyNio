@@ -47,13 +47,25 @@ _BALISE = re.compile(r"(?m)^\s*(?:[A-ZÉÈ_]{4,}|RETENIR|OUBLIER)\s*:")     # li
 
 _vad = None
 _verrou_vad = threading.Lock()
+# 2.20 : au démarrage, Whisper et la détection de voix importaient faster_whisper en même temps, chacun dans son fil :
+# Python arrêtait l'un des deux (« deadlock detected by _ModuleLock('faster_whisper.vad') ») et Whisper restait coupé
+# toute la session (vu chez 7 PC sur 10 en 2.19, et déjà en 2.17 et 2.18). Les deux imports passent par ce verrou.
+VERROU_IMPORT_WHISPER = threading.RLock()
+
+
+def importer_whisper():
+    """La classe WhisperModel, importée sous le verrou commun (jamais en même temps que la détection de voix)."""
+    with VERROU_IMPORT_WHISPER:
+        from faster_whisper import WhisperModel
+    return WhisperModel
 
 
 def _modele():
     global _vad
     with _verrou_vad:
         if _vad is None:
-            from faster_whisper.vad import get_vad_model        # Silero VAD, livré avec faster-whisper
+            with VERROU_IMPORT_WHISPER:
+                from faster_whisper.vad import get_vad_model        # Silero VAD, livré avec faster-whisper
             _vad = get_vad_model()
         return _vad
 

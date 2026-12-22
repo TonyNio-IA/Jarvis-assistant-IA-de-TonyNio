@@ -366,6 +366,7 @@ _ASSISTANTS = re.compile(r"\b(?:change|changer|ajoute|ajouter|retire|retirer|enl
                          r"|\bquels? assistants?\b.{0,25}\b(?:disponibles?|possibles?|utiliser|brancher)\b")
 _REGLAGES = re.compile(r"\b(?:ouvre|ouvrir|affiche|montre|va dans|vas dans|acces a)\b.{0,12}\b(?:ton|tes|le|les) "
                        r"(?:parametrage|parametres|reglages?|options)\b"
+                       r"(?!\s+(?:de |du |des |d'|d )(?!jarvis\b|toi\b|ton assistant\b))"   # 2.20 : « … de connexion » = Windows
                        r"|\b(?:ton|tes) (?:parametrage|reglages?|options)\b.{0,15}\b(?:ou|comment|stp|s'il te plait)\b")
 
 
@@ -384,6 +385,10 @@ _PAGES_PC = {
     "stockage": "storagesense", "applications par defaut": "defaultapps",
     "date et heure": "dateandtime", "date et de l'heure": "dateandtime",
     "mode avion": "network-airplanemode", "windows update": "windowsupdate",
+    # 2.20 : « ouvre les réglages d'affichage », « montre les réglages du wifi » ouvraient les réglages de Jarvis
+    "affichage": "display", "ecran": "display", "ecrans": "display", "luminosite": "display",
+    "wifi": "network-wifi", "wi-fi": "network-wifi", "wi fi": "network-wifi",
+    "alimentation": "powersleep", "eclairage nocturne": "nightlight",
 }
 _RUBRIQUE_PC = re.compile(
     r"\b(?:ouvre|ouvrir|lance|montre|affiche|vas? dans|acces a)(?:[- ]moi)? "

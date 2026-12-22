@@ -26,6 +26,77 @@ def profil():
     return "profil:" + p.auteur_memoire(ident) if ident else "principal"
 
 
+# 2.20 (TonyNio, 22/12/2026) : « Relier mon compte » restait proposé comme si rien n'était fait. Le PC ne savait pas
+# que sa liaison était validée : le Centre le lui dit maintenant par un message du créateur (page Assistance), que
+# Jarvis reconnaît ici. Rien de plus n'est envoyé : l'état reste dans le fichier des rapports de ce PC.
+_VALIDEE = re.compile(r"Liaison Discord validée\b.*?«\s*([^»]{1,40}?)\s*».*?\(réf\. ([0-9a-f]{6})\)", re.S)
+_QUESTION = re.compile(r"(?:jarvis )?(?:est ce que |dis moi si )?(?:(?:mon|ce|le) (?:pc|ordinateur|ordi|compte|profil|discord) "
+                       r"(?:est|est il|est elle) (?:bien |deja |toujours )?(?:relie|lie|associe|connecte)(?: (?:a|au|avec) "
+                       r"(?:mon |le |ton )?(?:compte |pc |jarvis )?(?:discord|jarvis))?|(?:suis je|je suis|est ce que je suis) "
+                       r"(?:bien |deja |toujours )?(?:relie|lie|connecte) (?:a|au) (?:mon )?discord|"
+                       r"(?:ou en est|c est fait|c est bon pour) (?:ma |la )?liaison (?:avec )?discord)")
+
+
+def noter_validations(messages):
+    """Parmi les messages du créateur, ceux qui annoncent une liaison validée pour un profil de ce PC (même référence,
+    message postérieur à la demande). Vrai si un état a changé. Une nouvelle demande ou un retrait repart de zéro."""
+    import jarvis_rapports as r
+    change = False
+    with r._verrou:
+        liens = dict(r.valeur("liens219") or {})
+        for m in messages or []:
+            if not isinstance(m, dict) or m.get("sens") != "c":
+                continue
+            trouve = _VALIDEE.search(str(m.get("texte") or ""))
+            if not trouve:
+                continue
+            for auteur, ligne in list(liens.items()):
+                if (isinstance(ligne, dict) and ligne.get("actif") and not ligne.get("valide")
+                        and str(ligne.get("ref") or "")[:6] == trouve[2]
+                        and float(m.get("date") or 0) >= float(ligne.get("date") or 0) - 120):
+                    liens[auteur] = dict(ligne, valide=True, pseudo=trouve[1].strip()[:40])
+                    change = True
+        if change:
+            r.regler("liens219", liens)
+    return change
+
+
+def etat(auteur=None):
+    """(« aucun » | « attente » | « relie », pseudo) pour le profil actif (ou celui donné)."""
+    try:
+        import jarvis_rapports as r
+        auteur = auteur or profil()
+        ligne = (r.valeur("liens219") or {}).get(auteur) if auteur else None
+        if not isinstance(ligne, dict) or not ligne.get("actif"):
+            return "aucun", ""
+        if ligne.get("valide"):
+            return "relie", str(ligne.get("pseudo") or "")
+        if 0 <= int(time.time()) - int(ligne.get("date") or 0) < ATTENTE:
+            return "attente", ""
+    except Exception:
+        pass
+    return "aucun", ""
+
+
+def question(texte):
+    """« Est-ce que mon PC est relié à Discord ? » : l'état réel, et quoi faire. None si ce n'est pas cette question."""
+    t = unicodedata.normalize("NFKD", str(texte).lower()).encode("ascii", "ignore").decode()
+    t = re.sub("[^a-z]+", " ", t).strip()
+    if not _QUESTION.fullmatch(t):
+        return None
+    if not profil():
+        return REFUS
+    genre, pseudo = etat()
+    if genre == "relie":
+        return ("Oui, ce PC est relié à Discord" + (f", au compte {pseudo}" if pseudo else "")
+                + ". Pour annuler, dites « Jarvis, oublie mon Discord ».")
+    if genre == "attente":
+        return ("Votre demande est envoyée, mais pas encore validée : le créateur valide les liaisons lui-même, parfois un "
+                "jour ou deux plus tard. Si vous n’avez pas encore collé votre code sur Discord, dites « Jarvis, relie mon "
+                "Discord » pour en avoir un nouveau.")
+    return "Non, ce PC n’est pas relié à Discord. C’est facultatif : pour le faire, dites « Jarvis, relie mon Discord »."
+
+
 def exporter(liens):
     maintenant = int(time.time())
     resultat = []
@@ -93,6 +164,9 @@ def action(texte):
 
 
 def commande(texte):
+    reponse = question(texte)                    # 2.20 : « est-ce que mon PC est relié à Discord ? »
+    if reponse:
+        return reponse
     retrait = action(texte)
     if retrait is None:
         return None

@@ -213,11 +213,13 @@ def _commande_ville(brut):
         return _VILLE_INCONNUE + f"Je ne trouve pas la ville {nom}. Redis-la-moi, par exemple : ma ville est Toulouse."
     # 08/12/2026 (bilan des conversations : « Papouasie » enregistré après une phrase mal entendue) : une ville trouvée
     # hors des pays francophones proches, sans code postal, est d'abord confirmée.
-    if not code and (choix.get("country_code") or "").upper() not in ("FR", "BE", "CH", "LU", "MC", "CA", "RE", "GP", "MQ",
-                                                                       "GF", "YT", "NC", "PF", "PM", "BL", "MF", "WF"):
+    if not code and (choix.get("a_confirmer") or (choix.get("country_code") or "").upper() not in ("FR", "BE", "CH", "LU", "MC", "CA", "RE", "GP", "MQ",
+                                                                       "GF", "YT", "NC", "PF", "PM", "BL", "MF", "WF")):
         pays = ", ".join(x for x in (choix.get("admin1"), choix.get("country")) if x)
         demander_confirmation(lambda: _enregistrer_ville(choix))
-        return f"J'ai trouvé {choix['name']}" + (f", {pays}" if pays else "") + ". C'est bien ta ville ? Dis oui."
+        # 2.20 : la question dit aussi comment préciser, pour ne pas rester bloqué sur une ville mal entendue
+        return (f"J'ai trouvé {choix['name']}" + (f", {pays}" if pays else "") + ". C'est bien ta ville ? Dis oui. "
+                "Sinon, redis-la-moi avec son code postal, par exemple : ma ville est Bourret, 82700.")
     return _enregistrer_ville(choix)
 
 
@@ -2171,7 +2173,7 @@ def _prechauffer_reponses():
     première demande « pour l'IA » charge (recherche, Wikipédia, assistants, liste des fenêtres) est préparé d'avance,
     en arrière-plan. Lecture seule : rien n'est ouvert, rien n'est envoyé."""
     for nom in ("jarvis_recherche", "jarvis_wikipedia", "jarvis_assistants", "jarvis_rapports_ui", "jarvis_demandes",
-                "jarvis_demandes175", "jarvis_demandes1412", "jarvis_caractere", "jarvis_parole", "jarvis_regles", "jarvis_modules"):
+                "jarvis_demandes175", "jarvis_demandes1412", "jarvis_demandes2212", "jarvis_demandes_pc220", "jarvis_caractere", "jarvis_parole", "jarvis_regles", "jarvis_modules"):
         try:
             _ceder_ecoute()
             __import__(nom)
@@ -4062,6 +4064,17 @@ def _commande_instantanee(textes, annoncer=None):
                 return refus_
     except Exception as erreur:
         print("Protection (2.17) :", erreur)
+    # 2.20 : « ouvre les réglages d'affichage / du wifi », « ouvre les options de connexion » : la page de Windows
+    # demandée (avant, une règle plus ancienne ouvrait les réglages de Jarvis, ou ne trouvait rien)
+    if not confirmation_en_attente():
+        try:
+            reponse = (__import__("jarvis_demandes_pc220").pages_precises(textes)
+                   or __import__("jarvis_demandes_pc220").page_windows(textes, demander_confirmation))
+            if reponse:
+                DERNIER_MODULE["nom"] = "reglages_pc"
+                return reponse
+        except Exception as erreur:
+            print("Réglages du PC (page) :", erreur)
     if not confirmation_en_attente():
         # Règles permanentes, jeux, et demandes vues dans les rapports (1.74) : avant tout le reste, sinon
         # « remets ma playlist au début » partait en musique et « ne clique jamais dans… » en deux demandes
@@ -4389,6 +4402,15 @@ def _commande_instantanee(textes, annoncer=None):
             return reponse
     except Exception as erreur:
         print("Compréhension élargie impossible :", erreur)
+    # 2.20 : réglages du PC que rien d'autre n'a compris (courant : fait ; sensible : refusé ou après un « oui »)
+    if not confirmation_en_attente():
+        try:
+            reponse = __import__("jarvis_demandes_pc220").repondre(textes, demander_confirmation)
+            if reponse:
+                DERNIER_MODULE["nom"] = "reglages_pc"
+                return reponse
+        except Exception as erreur:
+            print("Réglages du PC :", erreur)
     # une commande connue à un mot près (« monte le sang ») : « Tu voulais dire : monte le son ? », faite sur « oui »
     if not confirmation_en_attente():
         try:

@@ -201,6 +201,18 @@ _LIRE_SELECTION = (r"^\W*(?:jarvis\W+)?(?:lis|lis-moi|lire|relis|lit|lit-moi)(?:
                    r"le texte surligné|ce qui est sélectionné)\W*$")
 
 
+# 2.20 (relecture de Codex, B1) : une phrase qui INTERDIT de regarder (« ne regarde pas mon écran », « sans regarder
+# l'écran ») ne doit jamais déclencher une capture, ni pour Claude ni pour un autre assistant.
+_PAS_REGARDER = re.compile(r"\b(?:regarde\w*|capture\w*|lis\w*|montre\w*|envoie\w*|prends?|touche\w*)\s+(?:surtout\s+)?(?:pas|plus|jamais)\b"
+                           r"|\bsans (?:regarder|capturer|lire|toucher)\b|\bpas (?:besoin|la peine) de (?:regarder|lire)\b"
+                           r"|\b(?:interdit|interdiction|d[ée]fense) de regarder\b", re.I)
+
+
+def refuse(t):
+    """Vrai si la phrase interdit de regarder l'écran."""
+    return bool(_PAS_REGARDER.search((t or "").replace("’", "'")))
+
+
 def lecture_directe(t):
     """« lis ce que j'ai copié », « lis ça » (le texte sélectionné) : renvoie le texte à lire, ou None."""
     selection = bool(re.search(_LIRE_SELECTION, t.replace("’", "'")))
@@ -220,7 +232,7 @@ def lecture_directe(t):
 def complement(t):
     """Note ajoutée devant la demande pour Claude : capture d'écran et/ou texte copié. "" si rien à ajouter."""
     note = ""
-    if re.search(_ECRAN, t) and not re.search(r"\bcapture\b", t):
+    if re.search(_ECRAN, t) and not re.search(r"\bcapture\b", t) and not refuse(t):
         try:
             chemins, nom = capturer(bool(re.search(_TOUT_ECRAN, t)))
             quoi = f"de la fenêtre « {nom} »" if nom else "de tout l'écran"

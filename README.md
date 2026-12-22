@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.19** · [Guide pratique](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/wiki) · [Discord de Jarvis](https://discord.gg/7y6fTYR5VP)
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.20** · [Guide pratique](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/wiki) · [Discord de Jarvis](https://discord.gg/7y6fTYR5VP)
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant ton accord dans la fenêtre. Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -54,6 +54,18 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.20
+
+- **Couper complètement le micro** — « Jarvis, coupe le micro » ou un clic droit sur le réacteur, puis « Couper le micro » : Jarvis n’écoute plus du tout et ne se rallume jamais seul. Le réacteur affiche « Micro coupé ». Pour le rallumer : clic droit sur le réacteur.
+- **Lire l’écran avec tous les assistants** — « Jarvis, qu’est-ce qu’il y a à l’écran ? » fonctionne aussi quand Claude n’est pas disponible, avec un autre assistant branché qui sait lire les images (Gemini, par exemple). Si aucun ne le peut, Jarvis explique pourquoi. « Ne regarde pas mon écran » est toujours respecté.
+- **Jarvis propose de regarder** — Pour une question comme « c’est quoi ce message ? », Jarvis demande d’abord s’il peut regarder votre écran. Il ne regarde qu’après votre « oui ».
+- **Régler le PC à la voix** — « Jarvis, ouvre les paramètres du son », « ouvre les réglages d’affichage », « passe en performances élevées », « duplique l’écran », « étends l’écran ». Les pages sensibles (options de connexion, applications installées, compte) s’ouvrent seulement après « oui », jamais pour un profil enfant ni en mode invité. Jarvis ne touche jamais à l’antivirus, au registre ni à vos fichiers.
+- **Retrouver un réglage** — La loupe des réglages trouve maintenant tous les réglages (« Discord », « relier mon compte », « micro »…), même avec une faute de frappe.
+- **Liaison Discord** — Dans Réglages, Aide, l’état de votre liaison s’affiche : « en attente de validation », puis « Discord relié » avec votre pseudo.
+- **Compréhension** — « Ferme complètement Discord », « manque le volume », « ouvre les paramètres de mon ordi » sont mieux compris. Quand le nom de votre ville est mal entendu, Jarvis propose une commune proche et demande confirmation.
+- **Consommation** — Quand Jarvis est au repos depuis un moment, il utilise moins le processeur. Il se réveille aussi vite qu’avant.
+- **Vie privée : audio des demandes ratées** — Avec le rapport complet, et lui seul, Jarvis peut joindre un extrait de 10 secondes au plus d’une demande qu’il n’a pas comprise, qu’il a mal exécutée ou que vous avez dû répéter, pour améliorer la compréhension de la voix. Au plus 50 extraits par PC et par jour ; jamais pour un profil enfant ni en mode invité, et rien n’est enregistré quand le micro est coupé ; seulement pour une demande ouverte par le nom « Jarvis ». Un extrait non retenu est effacé au bout de 7 jours. Avec le rapport technique ou « Rien », aucune voix n’est envoyée. Tout est expliqué dans Réglages → Vie privée → Rapports, où vous pouvez changer de choix.
 
 ## Nouveau en 2.19
 
@@ -747,7 +759,7 @@ Jarvis s'adapte à ce que tu utilises, au lieu de demander Chrome et iCloud.
 
 ## Nouveau en 1.30 : aider à améliorer Jarvis
 
-- **Des rapports, seulement avec ton accord** : au premier lancement, Jarvis te demande s'il peut envoyer une fois par jour un rapport technique (phrases mal comprises, erreurs, temps de réponse, fonctions utilisées…) ou un rapport complet (avec les conversations). Les prénoms, la ville, les mails et les numéros sont retirés avant l'envoi ; la voix n'est jamais envoyée. Tout se change ou s'efface dans les réglages, rubrique « Rapports ». Un compteur anonyme (un numéro propre à ce PC, sans lien avec toi) compte les utilisateurs ; il se coupe aussi. Tout est expliqué dans [docs/confidentialite.md](docs/confidentialite.md).
+- **Des rapports, seulement avec ton accord** : au premier lancement, Jarvis te demande s'il peut envoyer une fois par jour un rapport technique (phrases mal comprises, erreurs, temps de réponse, fonctions utilisées…) ou un rapport complet (avec les conversations). Les prénoms, la ville, les mails et les numéros sont retirés avant l'envoi. Depuis la 2.20, le rapport complet (et lui seul) peut joindre un court extrait audio des demandes ratées, pour améliorer la compréhension de la voix ; avec le rapport technique ou « Rien », la voix n'est jamais envoyée. Tout se change ou s'efface dans les réglages, rubrique « Rapports ». Un compteur anonyme (un numéro propre à ce PC, sans lien avec toi) compte les utilisateurs ; il se coupe aussi. Tout est expliqué dans [docs/confidentialite.md](docs/confidentialite.md).
 - **« Signaler un problème » et « Proposer une amélioration »** : dans le menu du clic droit et dans les réglages.
 - **Un questionnaire de trois questions**, une seule fois, au bout d'une semaine.
 - **Le micro coupé seulement pour Jarvis** : « coupe ton micro » ne touche pas au micro de Windows, et « **Jarvis, rallume ton micro** » le rallume à la voix.
@@ -1235,6 +1247,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.20 | Micro coupé entièrement, lecture de l'écran avec tous les assistants, réglages du PC à la voix, recherche dans les réglages, audio des demandes ratées (rapport complet) |
 | 2.19 | Reprise du micro, diagnostic local, aide Claude, Discord (bouton et liaison du PC), guide vocal Home Assistant et box Internet |
 | 2.18 | Mode léger automatique, continuité au clavier, aide Claude et communauté Discord |
 | 2.17 | Profils de navigateur, commandes en plusieurs échanges, pause du micro et choix des fichiers |

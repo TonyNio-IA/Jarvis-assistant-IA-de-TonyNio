@@ -4,6 +4,7 @@
  * sauf « effacer » qui supprime uniquement les rapports portant le numéro anonyme de ce PC.
  *
  * Genres reçus (champ "genre") :
+ *   audio220      : extrait vocal séparé avec accord explicite, sans copie dans les rapports
  *   signal        : compteur anonyme (id, version, windows) -> tableau des utilisateurs
  *   rapport       : rapport technique ou complet            -> dossier Rapports
  *   probleme      : « Signaler un problème »                -> dossier Problèmes
@@ -58,7 +59,16 @@ function doPost(e) {
     var taille = Math.max(brut.length, Number(e && e.postData && e.postData.length) || 0);
     var plafondRapport = 2 * 1024 * 1024;
     if (taille > plafondRapport) return reponse({ok: false, raison: 'trop gros'});
-    var d = JSON.parse(brut);
+    var d;
+    try { d = JSON.parse(brut); } catch (ignore) { return reponse({ok:false,raison:'json'}); }
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return reponse({ok:false,raison:'json'});
+    if (d.genre === 'audio220') {
+      if (taille > 450000 || (/[^\x00-\x7f]/.test(brut) && Utilities.newBlob(brut).getBytes().length > 450000)) return reponse({ok:false,raison:'trop gros'});
+      try { return reponse(recevoirAudio220(d)); }
+      catch (ignore) { return reponse({ok:false,raison:'indisponible'}); }
+    }
+    if (Object.prototype.hasOwnProperty.call(d,'son') || Object.prototype.hasOwnProperty.call(d,'accord_audio'))
+      return reponse({ok:false,raison:'genre'});
     if (taille > TAILLE_MAX && !(d && d.genre === 'rapport' && d.niveau === 'complet'))
       return reponse({ok: false, raison: 'trop gros'});
     if (String(d.genre || '').indexOf('admin_') === 0) return reponse(chatAdmin(d));
@@ -66,7 +76,7 @@ function doPost(e) {
     if (id.length < 16) return reponse({ok: false, raison: 'id'});
     var genre = String(d.genre || '');
     if (genre === 'signal') return reponse(signal(id, d));
-    if (genre === 'effacer') return reponse(effacer(id));
+    if (genre === 'effacer') return reponse(effacer(id, d.id === id));
     if (genre === 'chat_envoyer') return reponse(chatEnvoyer(id, d));
     if (genre === 'chat_lire') return reponse(chatLire(id));
     if (genre === 'chat_vu') return reponse(chatVu(id));            // 05/12/2026 : l'utilisateur a vu le message
@@ -96,7 +106,11 @@ function doPost(e) {
       verrou.releaseLock();
     }
     signal(id, d);
-    return reponse(estDoublon ? {ok: true, doublon: true} : {ok: true});
+    var rep = estDoublon ? {ok: true, doublon: true} : {ok: true};
+    if (d.genre === 'rapport' && d.niveau === 'complet' && idAudio220(d.id) && versionAudio220(d.version)) {
+      try { if (dossierAudio220(true)) rep.audio220_disponible = true; } catch (ignore) {}
+    }
+    return reponse(rep);
   } catch (err) {
     return reponse({ok: false, raison: String(err).slice(0, 120)});
   }
@@ -351,6 +365,10 @@ function chatAdmin(d) {
     return {ok: true};
   }
   if (!chatCleValide(d.cle)) return {ok: false, raison: 'cle'};
+  if (genre.indexOf('admin_audio_') === 0) {
+    try { return adminAudio220(d); }
+    catch (ignore) { return {ok:false,raison:'indisponible'}; }
+  }
   var id = String(d.pc || '').replace(/[^a-f0-9]/gi, '').slice(0, 32);
   if (genre === 'admin_liste') return chatListe(d.tous === true);
   if (genre === 'admin_messages') return adminMessages();          // outil du créateur v4 : idées et problèmes
@@ -585,8 +603,10 @@ function signal(id, d) {
   return {ok: true, chat: !!PropertiesService.getScriptProperties().getProperty('chatpour_' + id)};
 }
 
-function effacer(id) {
-  var n = 0;
+function effacer(id, idExact) {
+  var n = 0, echecAudio = false;
+  try { if (idExact !== false) n = retirerAudio220(id); }
+  catch (ignore) { echecAudio = true; }
   var dossiers = racine().getFolders();
   while (dossiers.hasNext()) {
     var fichiers = dossiers.next().searchFiles('title contains "' + id + '"');
@@ -607,6 +627,7 @@ function effacer(id) {
     }
   } catch (e) {}
   try { n += chatEffacer(id).effaces; } catch (e) {}
+  if (echecAudio) return {ok:false,raison:'effacement audio indisponible'};
   return {ok: true, effaces: n};
 }
 
@@ -629,6 +650,8 @@ function nettoyer() {
     }
   }
   try { nettoyerOnglet(limiteMs); } catch (e) {}
+  try { retirerAudio220(null); }
+  catch (ignore) { throw new Error('Nettoyage audio indisponible'); }
 }
 
 function nettoyerFichier(x, limiteMs) {
@@ -883,3 +906,281 @@ function installerTaches() {
   ScriptApp.newTrigger('resumeHebdo').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(8).create();
   rangerMessages();
 }
+
+
+// Dépôt audio indépendant. Aucun fichier dans Rapports et aucune copie dans Sheets.
+var AUDIO220_NOM = /^a220_([a-f0-9]{16,32})_([a-f0-9]{32})_(incomprise|contestee|redite)_([0-9]{1,4}(?:\.[0-9]{1,4}){1,3})\.wav$/;
+function idAudio220(id) {
+  return typeof id === 'string' && /^[a-f0-9]{16,32}$/.test(id);
+}
+
+function versionAudio220(v) {
+  return typeof v === 'string' && /^[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}$/.test(v) &&
+    comparerVersions(v,'2.20') >= 0 && !sousVersionMin(v);
+}
+
+function priveAudio220(objet) {
+  var proprietaire = objet.getOwner();
+  var moi = Session.getEffectiveUser().getEmail();
+  return !!moi && proprietaire && proprietaire.getEmail() === moi && !objet.isTrashed() &&
+    objet.getSharingAccess() === DriveApp.Access.PRIVATE &&
+    objet.getEditors().length === 0 && objet.getViewers().length === 0;
+}
+
+function serviceAudio220() {
+  return typeof Drive !== 'undefined' && Drive.Files &&
+    typeof Drive.Files.list === 'function' && typeof Drive.Files.create === 'function' && typeof Drive.Files.get === 'function' &&
+    typeof Drive.Files.update === 'function' && typeof Drive.Files.remove === 'function';
+}
+
+function dossierAudio220(envoi) {
+  var p = PropertiesService.getScriptProperties();
+  if (envoi && (p.getProperty('AUDIO220_ACTIF') !== '1' || !serviceAudio220())) return null;
+  var id = p.getProperty('AUDIO220_DOSSIER');
+  if (!id) return null;
+  var dossier = DriveApp.getFolderById(id);
+  if (dossier.getName() !== 'Jarvis-Audio220' || !priveAudio220(dossier)) throw new Error('Dossier audio non privé');
+  var parents = dossier.getParents();
+  if (!parents.hasNext() || parents.next().getId() !== DriveApp.getRootFolder().getId() || parents.hasNext())
+    throw new Error('Dossier audio déplacé');
+  return dossier;
+}
+
+function wavAudio220(son) {
+  if (typeof son !== 'string' || son.length < 64 || son.length > 426728 ||
+      son.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(son)) return null;
+  var b;
+  try { b = Utilities.base64Decode(son); } catch (ignore) { return null; }
+  if (b.length < 46 || b.length > 320044 || b.length % 2 || Utilities.base64Encode(b) !== son) return null;
+  function u16(i) { return (b[i]&255) + (b[i+1]&255)*256; }
+  function u32(i) { return u16(i) + u16(i+2)*65536; }
+  function tag(i) { return String.fromCharCode(b[i],b[i+1],b[i+2],b[i+3]); }
+  if (tag(0)!=='RIFF' || u32(4)!==b.length-8 || tag(8)!=='WAVE' || tag(12)!=='fmt ' ||
+      u32(16)!==16 || u16(20)!==1 || u16(22)!==1 || u32(24)!==16000 ||
+      u32(28)!==32000 || u16(32)!==2 || u16(34)!==16 ||
+      tag(36)!=='data' || u32(40)!==b.length-44) return null;
+  return b;
+}
+
+function texteAudio220(v, max) {
+  return typeof v === 'string' && v.length <= 2*max && Array.from(v).length <= max;
+}
+
+// Ordre fixe pour comparer deux dépôts même si les clés JSON ont changé d'ordre.
+function descriptionAudio220(d) {
+  var c = d.contexte, contexte = {};
+  if (!texteAudio220(d.demande,500) || !texteAudio220(d.reponse,800) || !texteAudio220(d.action,120) ||
+      !c || typeof c !== 'object' || Array.isArray(c)) return null;
+  var cles = Object.keys(c).sort();
+  for (var i=0; i<cles.length; i++) {
+    var k=cles[i];
+    if (k === 'moteur' || k === 'micro') {
+      if (!texteAudio220(c[k],80)) return null;
+    } else if ((k !== 'bruit' && k !== 'duree') || !Number.isFinite(c[k])) return null;
+    contexte[k]=c[k];
+  }
+  return {demande:d.demande, reponse:d.reponse, action:d.action, contexte:contexte};
+}
+
+function lireDescription220(f) {
+  var d=JSON.parse(f.description), texte=descriptionAudio220(d);
+  if (!texte || !texteAudio220(d.correction,500)) throw new Error('Description audio invalide');
+  return {texte:texte, correction:d.correction};
+}
+
+var CHAMPS_AUDIO220 = 'id,name,parents,ownedByMe,mimeType,appProperties,trashed,shared,createdTime';
+function marqueAudio220(f, dossier) {
+  var p=f.appProperties;
+  return f.id && !f.trashed && f.ownedByMe === true && f.parents && f.parents.length === 1 &&
+    f.parents[0] === dossier.getId() && f.mimeType === 'audio/wav' && p &&
+    p.jarvisAudio220 === '1' && (p.valide === '0' || p.valide === '1');
+}
+
+// La liste ne télécharge aucun son. Pour les quotas on évite aussi de charger les textes.
+function inventaireAudio220(dossier, textes) {
+  var options={q:"'"+dossier.getId()+"' in parents and trashed = false", pageSize:1000,
+    fields:'nextPageToken,incompleteSearch,files('+CHAMPS_AUDIO220+(textes?',description':'')+')'};
+  var liste=[], total=0, pages=Object.create(null);
+  do {
+    var lot=Drive.Files.list(options);
+    if (lot.incompleteSearch || !Array.isArray(lot.files)) throw new Error('Liste audio incomplète');
+    lot.files.forEach(function(f) {
+      total++;
+      if (!f.appProperties || f.appProperties.jarvisAudio220!=='1') return;
+      if (!marqueAudio220(f,dossier)) throw new Error('Propriétés audio incohérentes');
+      var m=AUDIO220_NOM.exec(f.name), date=Date.parse(f.createdTime);
+      if (!m || !isFinite(date)) throw new Error('Métadonnées audio invalides');
+      liste.push({id:f.id, nom:f.name, pc:m[1], extrait:m[2], motif:m[3], version:m[4],
+                  date:date, valide:f.appProperties.valide==='1', description:f.description, partage:f.shared});
+    });
+    options.pageToken=lot.nextPageToken;
+    if (pages[options.pageToken]) throw new Error('Pagination interrompue');
+    pages[options.pageToken]=true;
+  } while (options.pageToken);
+  return {total:total, liste:liste};
+}
+
+// Relire la cible avant toute opération individuelle, y compris avant suppression.
+function cibleAudio220(dossier, x) {
+  var f=Drive.Files.get(x.id,{fields:CHAMPS_AUDIO220+',description'});
+  if (!marqueAudio220(f,dossier) || f.id!==x.id || f.name!==x.nom || !AUDIO220_NOM.test(f.name) ||
+      f.shared || !priveAudio220(DriveApp.getFileById(x.id))) throw new Error('Cible audio non vérifiable');
+  return f;
+}
+
+function sonAudio220(x) {
+  var f=DriveApp.getFileById(x.id);
+  if (f.getSize()>320044) throw new Error('Audio trop grand');
+  var son=Utilities.base64Encode(f.getBlob().getBytes());
+  if (!wavAudio220(son)) throw new Error('Audio illisible');
+  return son;
+}
+
+function recevoirAudio220(d) {
+  if (!idAudio220(d.id)) return {ok:false,raison:'id'};
+  if (d.accord_audio !== true) return {ok:false,raison:'accord'};
+  if (!versionAudio220(d.version)) return {ok:false,raison:'version'};
+  if (typeof d.extrait !== 'string' || !/^[a-f0-9]{32}$/.test(d.extrait)) return {ok:false,raison:'extrait'};
+  if (['incomprise','contestee','redite'].indexOf(d.motif)<0) return {ok:false,raison:'motif'};
+  if (Object.keys(d).length !== 11 || Object.keys(d).sort().join(',') !==
+      'accord_audio,action,contexte,demande,extrait,genre,id,motif,reponse,son,version')
+    return {ok:false,raison:'champs'};
+  if (PropertiesService.getScriptProperties().getProperty('AUDIO220_ACTIF') !== '1')
+    return {ok:false,raison:'indisponible'};
+  var texte=descriptionAudio220(d);
+  if (!texte) return {ok:false,raison:'texte'};
+  var b = wavAudio220(d.son);
+  if (!b) return {ok:false,raison:'wav'};
+  var verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(5000)) return {ok:false,raison:'occupe'};
+  try {
+    var dossier = dossierAudio220(true);
+    if (!dossier) return {ok:false,raison:'indisponible'};
+    var nom=['a220',d.id,d.extrait,d.motif,d.version].join('_')+'.wav';
+    var inventaire=inventaireAudio220(dossier,false), jour=0, pc=0, seuil=Date.now()-86400000;
+    var meme=null;
+    for (var i=0; i<inventaire.liste.length; i++) {
+      var x=inventaire.liste[i];
+      if (x.extrait===d.extrait) {
+        if (meme || x.nom!==nom) return {ok:false,raison:'conflit'};
+        meme=x;
+      }
+      if (x.date>seuil) { jour++; if (x.pc===d.id) pc++; }
+    }
+    if (meme) {
+      var existant=lireDescription220(cibleAudio220(dossier,meme));
+      if (JSON.stringify(existant.texte)!==JSON.stringify(texte) || sonAudio220(meme)!==d.son)
+        return {ok:false,raison:'conflit'};
+      return {ok:true,extrait:d.extrait,doublon:true};
+    }
+    if (inventaire.total>=5000 || jour>=2000 || pc>=50) return {ok:false,raison:'quota'};
+    texte.correction='';
+    var description=JSON.stringify(texte);
+    var cree=Drive.Files.create({name:nom,mimeType:'audio/wav',parents:[dossier.getId()],
+      appProperties:{jarvisAudio220:'1',valide:'0'},description:description},
+      Utilities.newBlob(b,'audio/wav',nom),{fields:'id'});
+    var cible={id:cree.id,nom:nom}, relu=cibleAudio220(dossier,cible);
+    if (relu.appProperties.valide!=='0' || relu.description!==description || sonAudio220(cible)!==d.son)
+      return {ok:false,raison:'indisponible'};
+    return {ok:true,extrait:d.extrait};
+  } finally { verrou.releaseLock(); }
+}
+
+// Date en millisecondes comme le chat. Curseur exclusif stable malgré les nouveaux arrivés.
+function listeAudio220(dossier,d) {
+  if (d.pc!==undefined && d.pc!=='' && !idAudio220(d.pc)) return {ok:false,raison:'id'};
+  var curseur=null;
+  if (d.page!==undefined && d.page!=='' && d.page!==null) {
+    curseur=typeof d.page==='string' && /^(\d{1,15}):([a-f0-9]{32})$/.exec(d.page);
+    if (!curseur) return {ok:false,raison:'page'};
+  }
+  var pcs=Object.create(null), lignes=[];
+  inventaireAudio220(dossier,true).liste.forEach(function(x) {
+    if (x.partage) throw new Error('Partage audio inattendu');
+    var p=pcs[x.pc]=pcs[x.pc] || {pc:x.pc,nombre:0,a_valider:0};
+    p.nombre++;
+    if (!x.valide) p.a_valider++;
+    if (d.pc && d.pc!==x.pc) return;
+    if (curseur && (x.date>Number(curseur[1]) || (x.date===Number(curseur[1]) && x.extrait<=curseur[2]))) return;
+    lignes.push(x);
+  });
+  lignes.sort(function(a,b) { return b.date-a.date || (a.extrait<b.extrait?-1:a.extrait>b.extrait?1:0); });
+  var extraits=lignes.slice(0,200).map(function(x) {
+    var contenu=lireDescription220(x), t=contenu.texte;
+    return {extrait:x.extrait,pc:x.pc,motif:x.motif,version:x.version,date:x.date,valide:x.valide,
+      demande:t.demande,reponse:t.reponse,action:t.action,contexte:t.contexte,correction:contenu.correction};
+  });
+  return {ok:true,pcs:Object.keys(pcs).sort().map(function(k){return pcs[k];}),extraits:extraits,
+          suite:lignes.length>200 ? lignes[199].date+':'+lignes[199].extrait : ''};
+}
+
+function supprimerAudio220(dossier,x) {
+  // Un échec de lecture n'est pas une preuve de disparition.
+  Drive.Files.remove(x.id);
+  var options={q:"'"+dossier.getId()+"' in parents and name = '"+x.nom+"'",
+               fields:'nextPageToken,incompleteSearch,files(id)',pageSize:1000};
+  var lot=Drive.Files.list(options);
+  if (lot.incompleteSearch || lot.nextPageToken || !Array.isArray(lot.files) ||
+      lot.files.some(function(f){return f.id===x.id;})) throw new Error('Suppression non confirmée');
+}
+
+function adminAudio220(d) {
+  // Appel uniquement depuis chatAdmin, après vérification de la clé existante.
+  if (typeof d.genre!=='string' || !/^admin_audio_(liste|son|valider|effacer)$/.test(d.genre)) return {ok:false,raison:'genre'};
+  if (d.genre!=='admin_audio_liste' && (typeof d.extrait!=='string' || !/^[a-f0-9]{32}$/.test(d.extrait)))
+    return {ok:false,raison:'extrait'};
+  if (d.genre==='admin_audio_valider' && d.correction!==undefined && !texteAudio220(d.correction,500))
+    return {ok:false,raison:'texte'};
+  var verrou=LockService.getScriptLock();
+  if (!verrou.tryLock(5000)) return {ok:false,raison:'occupe'};
+  try {
+    var dossier=dossierAudio220(false);
+    if (!dossier || !serviceAudio220()) return {ok:false,raison:'indisponible'};
+    if (d.genre==='admin_audio_liste') return listeAudio220(dossier,d);
+    var trouves=inventaireAudio220(dossier,false).liste.filter(function(x){return x.extrait===d.extrait;});
+    if (trouves.length!==1) return {ok:false,raison:trouves.length?'conflit':'introuvable'};
+    var x=trouves[0], f=cibleAudio220(dossier,x);
+    if (d.genre==='admin_audio_son') return {ok:true,extrait:x.extrait,son:sonAudio220(x)};
+    if (d.genre==='admin_audio_effacer') {
+      supprimerAudio220(dossier,x);
+    } else {
+      var contenu=lireDescription220(f), t=contenu.texte;
+      t.correction=d.correction===undefined ? contenu.correction : d.correction;
+      var description=JSON.stringify(t);
+      Drive.Files.update({description:description,appProperties:{jarvisAudio220:'1',valide:'1'}},
+                         x.id,null,{fields:'id'});
+      var apres=cibleAudio220(dossier,x);
+      if (apres.appProperties.valide!=='1' || apres.description!==description) return {ok:false,raison:'indisponible'};
+    }
+    return {ok:true,extrait:x.extrait};
+  } finally { verrou.releaseLock(); }
+}
+
+// Même suspendu, le dépôt assure les retraits. Inventorier avant de supprimer
+// pour ne pas déplacer les éléments d'une page Drive à l'autre pendant la lecture.
+function retirerAudio220(pc) {
+  var p=PropertiesService.getScriptProperties();
+  if (!p.getProperty('AUDIO220_DOSSIER')) {
+    if (p.getProperty('AUDIO220_ACTIF')==='1') throw new Error('Dossier audio absent');
+    return 0;
+  }
+  var dossier=dossierAudio220(false);
+  if (!dossier || !serviceAudio220()) throw new Error('Service audio absent');
+  var seuil=Date.now()-7*86400000, n=0, erreurs=0, verrou=LockService.getScriptLock();
+  var liste=inventaireAudio220(dossier,false).liste;
+  liste.forEach(function(x) {
+    if (pc===null ? x.valide || x.date>seuil : x.pc!==pc) return;
+    try {
+      verrou.waitLock(20000);
+      try {
+        var f=cibleAudio220(dossier,x);
+        if (pc===null && (f.appProperties.valide!=='0' || !(Date.parse(f.createdTime)<=seuil))) return;
+        supprimerAudio220(dossier,x);
+        n++;
+      } finally { verrou.releaseLock(); }
+    } catch (ignore) { erreurs++; }
+  });
+  if (erreurs) throw new Error('Effacement audio incomplet');
+  return n;
+}
+

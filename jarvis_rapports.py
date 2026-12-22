@@ -205,6 +205,7 @@ def choisir_niveau(n):
         d = _lire()
         d["niveau"] = n
         d["choisi_le"] = time.time()
+        d["choisi_version"] = _version_jarvis()     # 2.20 : sous quelles conditions le niveau a été choisi
         d.pop("par_defaut", None)
         d["bascule_165"] = True             # un choix fait par l'utilisateur n'est jamais rebasculé
         if n in ("technique", "complet"):
@@ -214,6 +215,11 @@ def choisir_niveau(n):
             d.setdefault("refuse_le", time.time())
         _ecrire()
     print("(Rapports : niveau choisi :", n + ".)")
+    if n != "complet":                        # 2.20 : plus de rapport complet, plus aucun extrait audio gardé
+        try:
+            __import__("jarvis_extraits").effacer()
+        except Exception as erreur:
+            print("(Rapports, audio :", type(erreur).__name__, ")")
     if n != "complet":
         tele = sys.modules.get("jarvis_tele")
         if tele and hasattr(tele, "revoquer_diagnostic"):
@@ -2061,6 +2067,9 @@ def ouvrir_relais(requete, timeout):
     return local.open(requete, timeout=timeout)
 
 
+_capacite_audio = threading.local()       # 2.20 : le dépôt vient-il d'annoncer qu'il reçoit l'audio des demandes ratées ?
+
+
 def _envoyer(donnees):
     """Envoie au dépôt. Trois essais espacés, puis abandon. Renvoie True si c'est parti."""
     corps = json.dumps(donnees, ensure_ascii=False).encode("utf-8")
@@ -2074,6 +2083,8 @@ def _envoyer(donnees):
             with ouvrir_relais(req, timeout=40) as r:
                 reponse_ = json.loads(r.read().decode("utf-8", "replace") or "{}")
             if reponse_.get("ok"):
+                if donnees.get("genre") == "rapport" and niveau() == "complet":
+                    _capacite_audio.ok = reponse_.get("audio220_disponible") is True
                 if reponse_.get("chat"):           # 1.82 : le créateur a écrit à ce PC (même sans message de sa part)
                     try:
                         import jarvis_chat
@@ -2189,7 +2200,20 @@ def _envoyer_rapport(force):
         return False
     if seulement_ecoute and not force and not attente and time.time() - valeur("dernier_rapport_envoye", 0) < RAPPORT_ECOUTE_APRES:
         return False                                    # rien d'autre que l'écoute : un bilan par jour suffit
+    _capacite_audio.ok = False
     ok = _envoyer(rapport)
+    try:                                            # 2.20 : ménage des extraits trop vieux, même si rien ne part
+        if os.path.isdir(__import__("jarvis_config").chemin("extraits")):
+            __import__("jarvis_extraits").purger()
+    except Exception as erreur:
+        print("(Rapports, audio :", type(erreur).__name__, ")")
+    if ok and getattr(_capacite_audio, "ok", False):    # 2.20 : les extraits audio en attente partent après le rapport
+        try:
+            envoyes = __import__("jarvis_extraits").envoyer(True)
+            if envoyes:
+                print(f"(Rapports : {envoyes} extrait(s) audio envoyé(s).)")
+        except Exception as erreur:
+            print("(Rapports, audio :", type(erreur).__name__, ")")
     with _verrou:
         if ok:
             regler("dernier_rapport", time.time())
@@ -2301,6 +2325,10 @@ def _dernieres_lignes_log(n=80):
 def effacer_mes_donnees():
     """Supprime sur le dépôt tout ce qui vient de ce PC et vide le journal local. Le numéro du PC reste le même
     (nouveau numéro au hasard seulement si Windows ne donne pas d'identifiant)."""
+    try:                                      # 2.20 : les extraits audio en attente sur le PC partent avec le reste
+        __import__("jarvis_extraits").effacer()
+    except Exception as erreur:
+        print("(Rapports, audio :", type(erreur).__name__, ")")
     ok = _envoyer({"genre": "effacer", "id": valeur("id")})
     _vider_journal()
     if ok:

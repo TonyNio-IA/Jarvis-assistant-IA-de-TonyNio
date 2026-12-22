@@ -43,7 +43,7 @@ appels = []
 jarvis_reglages_ui.ouvrir = lambda: appels.append(("reglages", jarvis_reglages_ui._fenetre.pop("page", None)))
 jarvis_rapports_ui.ouvrir_message = lambda genre: appels.append(("message", genre))
 jarvis_claude.oublier_conversation = lambda: appels.append(("nouvelle",))
-jarvis_claude.regler_micro = lambda coupe: appels.append(("micro", coupe))
+jarvis_claude.regler_micro = lambda coupe, total=False: appels.append(("micro", coupe))   # 2.20 : le menu demande la coupure entière
 jarvis_claude.remonter_son = lambda: None
 aff.fermer = lambda code=0, quitter=True: appels.append(("arret", code))
 souris = {"pos": (0, 0)}

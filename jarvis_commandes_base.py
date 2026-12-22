@@ -272,9 +272,37 @@ def _chercher_ville(nom, indice=""):
                 flou = None
             if flou:
                 return flou
-    if not resultats:
+    france = next((r for r in resultats if r.get("country_code") == "FR"), None)
+    if france:
+        return france
+    if not indice:
+        # 2.20 (rapports du 22/12/2026 : « ma ville et … » mal entendu, une ville des États-Unis proposée) : aucune ville
+        # française sous ce nom : on regarde si une commune française lui ressemble de près. Elle sera confirmée.
+        try:
+            proche = _commune_proche(nom)
+        except Exception:
+            proche = None
+        if proche:
+            return proche
+    return resultats[0] if resultats else None
+
+
+def _commune_proche(nom):
+    """La commune française dont le nom ressemble le plus au nom entendu (service public geo.api.gouv.fr), ou None si
+    aucune n'est assez proche ou si deux communes différentes se valent. Marquée « à confirmer » si le nom diffère."""
+    communes = _json("https://geo.api.gouv.fr/communes?fields=nom,centre,departement&boost=population&limit=5&nom="
+                     + urllib.parse.quote(nom))
+    notes = sorted(((jarvis_fenetres.ressemblance(nom, c.get("nom") or ""), c) for c in communes
+                    if isinstance(c, dict) and c.get("centre")), key=lambda x: x[0], reverse=True)
+    if not notes or notes[0][0] < 0.82:
         return None
-    return next((r for r in resultats if r.get("country_code") == "FR"), resultats[0])
+    if len(notes) > 1 and notes[0][0] - notes[1][0] < 0.04 and notes[0][1].get("nom") != notes[1][1].get("nom"):
+        return None
+    note, commune = notes[0]
+    lon, lat = commune["centre"]["coordinates"]
+    return {"name": commune["nom"], "latitude": lat, "longitude": lon,
+            "admin1": (commune.get("departement") or {}).get("nom") or "", "country": "France", "country_code": "FR",
+            "a_confirmer": note < 0.999}
 
 
 def _arrondi(x):
@@ -1152,6 +1180,10 @@ def _propre_calcul(brut):
         t = __import__("jarvis_demandes1412").normaliser(t)  # 14/12/2026 : « olama », « epi game », « mes pauses la vidéo »
     except Exception as erreur:
         print("Normalisation (14/12) :", erreur)
+    try:
+        t = __import__("jarvis_demandes2212").normaliser(t)  # 2.20 : « manque le volume », « ferme complètement Discord »…
+    except Exception as erreur:
+        print("Normalisation (22/12) :", erreur)
     return t
 
 
@@ -1232,10 +1264,13 @@ _MICRO_COMMENT = re.compile(r"^(?:comment|de quelle fa[çc]on|qu'est-ce qu'il fa
                             r"(?: le| ton| mon| la| ta)? (?:micro(?:phone)?|écoute)\b")
 
 
-_EXPLICATION_MICRO = ("Pour couper mon micro, fais un clic droit sur mon réacteur, puis « Couper le micro » : un petit "
-                      "micro barré s'affiche, et je n'écoute plus rien. Ton micro reste allumé pour le reste du PC. "
-                      "Pour me rallumer, dis « Jarvis, rallume le micro », ou clic droit sur le réacteur, puis "
-                      "« Rallumer le micro ».")
+_EXPLICATION_MICRO = ("Pour couper mon micro, dis « Jarvis, coupe le micro », ou fais un clic droit sur mon réacteur, puis "
+                      "« Couper le micro » : un petit micro barré s'affiche et je n'écoute plus du tout. Ton micro reste "
+                      "disponible pour le reste du PC. Pour me rallumer : clic droit sur le réacteur, puis "
+                      "« Rallumer le micro ». Je ne le rallume jamais de moi-même.")
+# 2.20 : phrase dite par Jarvis quand il coupe entièrement son micro (texte de TonyNio, 22/12/2026)
+RALLUMER_MICRO_COUPE = ("Si tu veux rallumer mon micro, il te faut faire clic droit sur mon réacteur et rallumer le micro. "
+                        "Je ne le rallumerai plus de moi-même.")
 
 
 _MICRO_RALLUMER = re.compile(r"^(?:rallume|allume|réactive|reactive|remets|active)(?: le| ton| mon)? micro\b"
@@ -1467,19 +1502,19 @@ def commande_micro(t):
             if jarvis_claude.pause_micro(secondes):
                 return f"Écoute en pause pendant {_duree_parlee(secondes)}. Pour reprendre avant, dis « Jarvis, rallume le micro »."
             return "Mon micro est déjà coupé. Je ne change pas la coupure en cours." if jarvis_claude.micro_coupe else "Impossible de programmer la pause. Je n’ai pas modifié le micro."
-        if getattr(jarvis_claude, "_pause_micro", None):
-            jarvis_claude.regler_micro(True)
-            return "Mon micro reste coupé. J'ai annulé la reprise automatique."
-        # 01/12/2026 (TonyNio) : « coupe le micro » coupe vraiment, puisque « rallume le micro » marche très bien ;
-        # si deux « rallume le micro » échouent, jarvis_claude affiche l'explication dans la fenêtre du haut
-        if jarvis_claude.micro_coupe:
-            return "Mon micro est déjà coupé. Pour me rallumer, dis « Jarvis, rallume le micro »."
-        jarvis_claude.regler_micro(True)
+        # 2.20 (TonyNio, 22/12/2026) : « coupe le micro » dit à la voix coupe ENTIÈREMENT, comme le clic droit : le micro
+        # de Windows est fermé, Jarvis n'entend plus rien, même pas « rallume le micro », et ne se rallume jamais seul.
+        # Il le dit avant (la phrase est de TonyNio) ; le réacteur affiche ensuite en permanence comment rallumer.
+        # Une pause avec durée (« coupe le micro dix minutes ») reste une pause : elle reprend seule.
+        if jarvis_claude.micro_coupe and getattr(jarvis_claude, "micro_total", False):
+            return "Mon micro est déjà entièrement coupé. " + RALLUMER_MICRO_COUPE
+        avant = jarvis_claude.micro_coupe
+        jarvis_claude.regler_micro(True, total=True)
         if not jarvis_claude.micro_coupe:
             return "J'ai essayé de couper mon micro, mais ça n'a pas marché."
-        print("(Micro coupé à la voix.)")
-        return ("C'est fait, je n'écoute plus. Pour me rallumer, dis « Jarvis, rallume le micro », "
-                "ou clic droit sur mon réacteur, puis « Rallumer le micro ».")
+        print("(Micro entièrement coupé à la voix.)")
+        return ("Mon micro reste coupé, entièrement cette fois. " if avant else "C'est fait, je n'écoute plus du tout. ") \
+            + RALLUMER_MICRO_COUPE
     if _MICRO_RALLUMER.search(t):
         deja = not jarvis_claude.micro_coupe
         jarvis_claude.regler_micro(False)

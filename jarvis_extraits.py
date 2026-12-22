@@ -1,11 +1,23 @@
-"""Extraits volontaires d'un tour micro (audio des demandes ratées). Jamais de recherche dans les anciens WAV.
+"""Audio des demandes ratées (2.20). Un court extrait (10 secondes au plus) d'une demande que Jarvis n'a pas comprise,
+a mal exécutée, ou qu'il a fallu répéter ou corriger, pour améliorer la compréhension de la voix.
 
-2.19 : module POSÉ MAIS ÉTEINT (décision de Tonynio du 21/12/2026 : mise en place en 2.19, confirmation et activation en 2.20).
-Tant que ACTIF vaut False : aucun accord ne peut être donné, rien n'est capturé, rien n'est gardé, rien n'est envoyé.
-Il n'est appelé par aucun autre module dans la 2.19. Prototype de Codex, gardé à part."""
+Décisions de TonyNio (22/12/2026) :
+- compris dans le rapport COMPLET, sans case à part ; rien tant que les conditions 2.20 n'ont pas été montrées ;
+- jamais pour un profil enfant ni en mode invité ; jamais micro coupé ni hors d'une demande (c'est jarvis_claude qui
+  ne donne à ce module que le son d'une demande faite à Jarvis) ;
+- 10 secondes par extrait, 50 extraits par PC et par jour ;
+- trois sortes de ratés : « incomprise », « contestee » (mal exécutée), « redite » (répétée ou corrigée) ;
+- le contexte technique (moteur, micro, bruit, durée) accompagne l'extrait.
+En plus (prudence) : une demande qui contient un sujet confidentiel (mot de passe, code, message, note, numéro…) n'est
+jamais gardée.
+
+En mémoire : au plus UN extrait (le dernier tour, 5 minutes), pour pouvoir le signaler si la personne répète. Les
+extraits à envoyer attendent dans un petit dossier du PC (48 heures au plus), et partent après un rapport complet
+accepté par le dépôt, seulement si le dépôt annonce qu'il les reçoit. Contrat : CONTRAT_AUDIO_220 (genre « audio220 »).
+Rien ne tourne en arrière-plan."""
 import base64
-import collections
 import json
+import os
 import re
 import secrets
 import struct
@@ -13,13 +25,21 @@ import threading
 import time
 import urllib.request
 
-ACTIF = False              # 2.19 : éteint. Ne passer à True qu'après la décision de la 2.20.
+ACTIF = True
+VERSION_CONDITIONS = "2.20"
+DUREE_MAX_S = 10
+OCTETS_MAX = DUREE_MAX_S * 16000 * 2          # 16 000 Hz, 16 bits, mono
+PAR_JOUR = 50
+GARDE_S = 48 * 3600                           # un extrait pas encore envoyé est effacé du PC après 48 heures
+DERNIER_S = 300                               # temps pendant lequel le tour précédent peut encore être signalé
+MOTIFS = ("incomprise", "contestee", "redite")
+PREFIXE_DEPOT = "https://script.google.com/macros/s/"   # seul genre de dépôt auquel un extrait peut partir
+PAR_ENVOI = 10                                # extraits envoyés au plus après un rapport
+DUREE_ENVOI_S = 60                            # temps laissé au plus à ces envois (le rapport n'attend pas davantage)
 _verrou = threading.RLock()
 _local = threading.local()
-_attente = collections.OrderedDict()
-_dernier = None
+_dernier = None                               # (accord, heure, wav, fiche) du dernier tour, pas encore déposé
 _generation = 0
-_CLE = "accord_extraits219"
 # Format canonique uniquement : aucun bloc de métadonnées ni son additionnel.
 _ENTETE = struct.Struct("<4sI4s4sIHHIIHH4sI")
 _CONFIDENTIEL = re.compile(
@@ -30,32 +50,28 @@ _CONFIDENTIEL = re.compile(
 _RATE = re.compile(r"^(?:désolé[,. ]+)?(?:je (?:ne (?:comprends|trouve) pas|n['’]ai pas (?:bien )?(?:compris|entendu|reconnu)|n['’]arrive pas)|aucune commande reconnue|commande inconnue)\b", re.I)
 
 
-def profil():
-    try:
-        import jarvis_liaison
-        return jarvis_liaison.profil()
-    except Exception:
-        return None
-
-
-def _contexte():
-    import jarvis_rapports as r
-    if r.niveau() != "complet":
-        return None
-    p = profil()
-    ident = r.valeur("id")
-    if p and isinstance(ident, str) and re.fullmatch("[0-9a-f]{16,32}", ident):
-        return p, ident
-    return None
+def dossier():
+    import jarvis_config
+    return jarvis_config.chemin("extraits")
 
 
 def _accord():
+    """(numéro du PC, génération) si un extrait peut être gardé maintenant, sinon None."""
     if not ACTIF:
         return None
     import jarvis_rapports as r
-    c = _contexte()
-    if c and r.valeur(_CLE) == list(c):
-        return c, _generation
+    if r.niveau() != "complet" or r.valeur("conditions_vues") != VERSION_CONDITIONS:
+        return None
+    try:
+        import jarvis_enfant
+        import jarvis_extras
+        if jarvis_enfant.actif() or jarvis_extras.invite():
+            return None
+    except Exception:
+        return None                           # profil illisible : dans le doute, rien
+    ident = r.valeur("id")
+    if isinstance(ident, str) and re.fullmatch("[0-9a-f]{16,32}", ident):
+        return ident, _generation
     return None
 
 
@@ -66,31 +82,59 @@ def actif():
         return False
 
 
+def _fichiers():
+    """Les extraits en attente sur le PC : liste de (heure, identifiant), les plus anciens d'abord."""
+    try:
+        d = dossier()
+        liste = []
+        for nom in os.listdir(d):
+            if re.fullmatch(r"[0-9a-f]{32}\.json", nom):
+                liste.append((os.path.getmtime(os.path.join(d, nom)), nom[:-5]))
+        return sorted(liste)
+    except OSError:
+        return []
+
+
+def _retirer(ident):
+    for suffixe in (".json", ".wav"):
+        try:
+            os.remove(os.path.join(dossier(), ident + suffixe))
+        except OSError:
+            pass
+
+
+def _tous():
+    """Tous les fichiers d'extraits du dossier (fiches et sons), avec leur date : liste de (heure, nom)."""
+    try:
+        d = dossier()
+        return [(os.path.getmtime(os.path.join(d, nom)), nom) for nom in os.listdir(d)
+                if re.fullmatch(r"[0-9a-f]{32}\.(?:json|wav)", nom)]
+    except OSError:
+        return []
+
+
+def oublier():
+    """Le tour en cours et le dernier tour gardé en mémoire sont abandonnés (micro coupé, changement de personne)."""
+    global _dernier
+    with _verrou:
+        _dernier = None
+        _local.tour = None
+
+
 def effacer():
+    """Tout oublier : le tour en cours, le dernier tour, et les extraits en attente sur le PC.
+    Renvoie True seulement si plus aucun fichier d'extrait ne reste."""
     global _generation, _dernier
     with _verrou:
         _generation += 1
         _dernier = None
-        _attente.clear()
         _local.tour = None
-    return True
-
-
-def autoriser(oui, *, attendu=None):
-    import jarvis_rapports as r
-    try:
-        c = _contexte() if oui is True and ACTIF else None
-        if oui is True and (not c or (attendu is not None and c[0] != attendu)):
-            return False
-        effacer()
-        r.regler(_CLE, list(c) if c else None)
-        with open(r.FICHIER, encoding="utf-8-sig") as f:
-            if json.load(f).get(_CLE) != (list(c) if c else None):
-                raise ValueError()
-        return actif() if c else not actif()
-    except Exception:
-        r.regler(_CLE, None)
-        return False
+        for _quand, nom in _tous():
+            try:
+                os.remove(os.path.join(dossier(), nom))
+            except OSError:
+                pass                              # un fichier résistant n'empêche pas d'effacer les autres
+        return not _tous()
 
 
 def sensible(texte):
@@ -104,10 +148,8 @@ def sensible(texte):
 
 
 def debut():
-    global _dernier
+    """Début d'un tour : rien n'est gardé du tour précédent s'il n'a pas été terminé."""
     _local.tour = None
-    with _verrou:
-        _dernier = None
     try:
         accord = _accord()
         if accord:
@@ -117,35 +159,103 @@ def debut():
 
 
 def capturer(wav_bytes):
+    """Le son de la demande en cours (WAV canonique). Coupé à 10 secondes. Renvoie True s'il est retenu pour ce tour."""
     try:
         tour = getattr(_local, "tour", None)
         _local.tour = None
         if not tour or tour[0] != _accord():
             return False
         n = len(wav_bytes) - 44
-        if n < 3200 or n > 320000 or n % 2:
+        if n < 3200 or n % 2:
             return False
-        if _ENTETE.unpack_from(wav_bytes) != (b"RIFF", n+36, b"WAVE", b"fmt ", 16, 1, 1,
-                                             16000, 32000, 2, 16, b"data", n):
+        if _ENTETE.unpack_from(wav_bytes) != (b"RIFF", n + 36, b"WAVE", b"fmt ", 16, 1, 1,
+                                              16000, 32000, 2, 16, b"data", n):
             return False
-        if not any(memoryview(wav_bytes)[44:]):
+        son = bytes(wav_bytes[44:44 + OCTETS_MAX])
+        if not any(son):
             return False
-        _local.tour = (tour[0], tour[1], bytes(wav_bytes))
+        m = len(son)
+        wav = _ENTETE.pack(b"RIFF", m + 36, b"WAVE", b"fmt ", 16, 1, 1, 16000, 32000, 2, 16, b"data", m) + son
+        _local.tour = (tour[0], tour[1], wav)
         return True
     except Exception:
         return False
 
 
+def _contexte_propre(contexte):
+    propre = {}
+    if isinstance(contexte, dict):
+        for cle in ("moteur", "micro"):
+            if isinstance(contexte.get(cle), str) and contexte[cle]:
+                propre[cle] = contexte[cle][:80]
+        for cle in ("bruit", "duree"):
+            v = contexte.get(cle)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < 1e6:
+                propre[cle] = round(float(v), 2)
+    return propre
+
+
+def _quota_du_jour(prendre=False):
+    """Vrai s'il reste de la place aujourd'hui (50 par jour). prendre=True : compte un extrait de plus."""
+    import jarvis_rapports as r
+    jour = time.strftime("%Y-%m-%d")
+    vu = r.valeur("audio220_jour")
+    n = int(vu[1]) if isinstance(vu, list) and len(vu) == 2 and vu[0] == jour and isinstance(vu[1], int) else 0
+    if n >= PAR_JOUR:
+        return False
+    if prendre:
+        r.regler("audio220_jour", [jour, n + 1])
+    return True
+
+
 def _purger():
+    """Retire le dernier tour trop ancien, tout fichier de plus de 48 heures, et les fichiers sans leur moitié (une
+    fiche sans son, un son sans fiche) vieux de plus d'une minute."""
     global _dernier
-    t = time.monotonic()
-    if _dernier and t - _dernier[1] > 300:
+    if _dernier and time.monotonic() - _dernier[1] > DERNIER_S:
         _dernier = None
-    while _attente and t - next(iter(_attente.values()))[1] > 3600:
-        _attente.popitem(last=False)
+    fichiers = _tous()
+    noms = {nom for _quand, nom in fichiers}
+    for quand, nom in fichiers:
+        age = time.time() - quand
+        autre = nom[:32] + (".wav" if nom.endswith(".json") else ".json")
+        if age > GARDE_S or (age > 60 and autre not in noms):
+            try:
+                os.remove(os.path.join(dossier(), nom))
+            except OSError:
+                pass
 
 
-def terminer(demande, reponse, echec=False):
+def purger():
+    """Ménage du dossier d'attente, à appeler de temps en temps (les rapports le font à chaque envoi)."""
+    try:
+        with _verrou:
+            _purger()
+    except Exception:
+        pass
+
+
+def _deposer(tour, motif):
+    """Écrit l'extrait dans le dossier d'attente. Renvoie True s'il est déposé."""
+    accord, _quand, wav, fiche = tour[:4]
+    if motif not in MOTIFS or accord != _accord() or len(_fichiers()) >= PAR_JOUR or not _quota_du_jour():
+        return False
+    if len(tour) > 5 and tour[5] is not None and tour[5][:2] != (False, False):
+        return False                            # sécurité : jamais un tour d'un profil enfant ou d'un invité
+    ident = fiche["extrait"]
+    d = dossier()
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, ident + ".wav"), "wb") as f:
+        f.write(wav)
+    with open(os.path.join(d, ident + ".json"), "w", encoding="utf-8") as f:
+        json.dump(dict(fiche, motif=motif, id=accord[0]), f, ensure_ascii=False)
+    _quota_du_jour(prendre=True)
+    return True
+
+
+def terminer(demande, reponse, echec=False, action="", contexte=None, qui=None):
+    """Fin du tour. Un tour raté (echec=True, ou une réponse « je n'ai pas compris ») est déposé tout de suite ;
+    sinon il reste 5 minutes en mémoire, au cas où la personne répète ou proteste. Renvoie True s'il est déposé."""
     global _dernier
     tour = getattr(_local, "tour", None)
     _local.tour = None
@@ -154,81 +264,108 @@ def terminer(demande, reponse, echec=False):
             return False
         if sensible(demande) or sensible(reponse) or tour[0] != _accord():
             return False
+        import jarvis_rapports as r
+        fiche = {"extrait": secrets.token_hex(16), "version": r._version_jarvis(),
+                 "demande": r.anonymiser(str(demande or ""), 500), "reponse": r.anonymiser(str(reponse or ""), 800),
+                 "action": str(action or "")[:120], "contexte": _contexte_propre(contexte)}
         with _verrou:
             _purger()
             if tour[0][1] != _generation:
                 return False
-            ident = secrets.token_hex(16)
-            _dernier = (tour[0], time.monotonic(), tour[2], ident)
+            complet = (tour[0], time.monotonic(), tour[2], fiche, str(demande or "").lower(), qui)
             if echec is True or _RATE.search(str(reponse or "").strip()):
-                if len(_attente) >= 10:
-                    return False
-                _attente[ident] = _dernier + ("echec",)
-                return True
+                _dernier = None
+                return _deposer(complet, "incomprise")
+            _dernier = complet
     except Exception:
         pass
     return False
 
 
-def signaler():
+def suite(demande, qui=None):
+    """La nouvelle demande répète-t-elle la précédente (« redite ») ou la conteste-t-elle (« non, c'est pas ça ») moins
+    d'une minute après ? Alors le tour PRÉCÉDENT est déposé. Mêmes règles que les rapports (marquer_suites).
+    « qui » : la personne qui parle maintenant ; si ce n'est pas celle du tour précédent, rien n'est déposé."""
     try:
-        accord = _accord()
+        import difflib
+        import jarvis_rapports as r
+        apres = str(demande or "").lower()
+        with _verrou:                             # tout se décide sous le même verrou que le dépôt
+            d = _dernier
+            if not d or time.monotonic() - d[1] > 60 or d[5] != qui:
+                return False
+            if r._NON_CA.match(apres):
+                return signaler("contestee")
+            if d[4] and apres and difflib.SequenceMatcher(None, d[4], apres).ratio() >= 0.8:
+                return signaler("redite")
+    except Exception:
+        pass
+    return False
+
+
+def signaler(motif="redite"):
+    """La personne vient de répéter, de corriger ou de protester : le tour PRÉCÉDENT est déposé. True s'il l'est."""
+    global _dernier
+    try:
         with _verrou:
             _purger()
-            if not _dernier or not accord or _dernier[0] != accord:
+            if not _dernier or motif not in ("contestee", "redite"):
                 return False
-            ident = _dernier[3]
-            if ident not in _attente and len(_attente) >= 10:
-                return False
-            if ident not in _attente:
-                _attente[ident] = _dernier + ("signale",)
-            return True
+            tour, _dernier = _dernier, None
+            return _deposer(tour, motif)
     except Exception:
         return False
 
 
 def en_attente():
-    try:
-        accord = _accord()
-        with _verrou:
-            _purger()
-            return any(v[0] == accord for v in _attente.values())
-    except Exception:
-        return False
+    return bool(_fichiers())
 
 
 def envoyer(apres_rapport):
-    """Appelé par le fil des rapports, uniquement après accord du dépôt pour ce rapport."""
-    global _dernier
+    """Appelé par le fil des rapports, uniquement après un rapport complet accepté par un dépôt qui annonce recevoir
+    l'audio. Envoie les extraits en attente, les plus anciens d'abord, et s'arrête au premier refus."""
     import jarvis_rapports as r
-    if apres_rapport is not True or not r.DEPOT.startswith("https://script.google.com/macros/s/"):
+    if apres_rapport is not True or not r.DEPOT.startswith(PREFIXE_DEPOT):
         return 0
     total = 0
+    depart = time.monotonic()
     with _verrou:
         _purger()
-        ids = tuple(_attente)
-    for ident in ids:
-        try:
-            with _verrou:
-                x = _attente.get(ident)
-            if not x or x[0] != _accord():
-                continue
-            charge = dict(genre="audio219", id=x[0][0][1], version=r._version_jarvis(),
-                          accord_audio=True, extrait=ident, motif=x[4],
-                          son=base64.b64encode(x[2]).decode("ascii"))
-            req = urllib.request.Request(r.DEPOT, data=json.dumps(charge).encode("ascii"),
-                                         headers={"Content-Type": "application/json", "User-Agent": "Jarvis"})
-            if x[0] != _accord():
+        attente = _fichiers()
+    for _quand, ident in attente:
+        if total >= PAR_ENVOI or time.monotonic() - depart > DUREE_ENVOI_S:
+            break                                  # le reste partira après le prochain rapport
+        accord = _accord()
+        if not accord:
+            break
+        try:                                       # une fiche ou un son abîmé est retiré, sans bloquer les suivants
+            d = dossier()
+            with open(os.path.join(d, ident + ".json"), encoding="utf-8") as f:
+                fiche = json.load(f)
+            with open(os.path.join(d, ident + ".wav"), "rb") as f:
+                wav = f.read()
+            if (not isinstance(fiche, dict) or fiche.get("id") != accord[0] or fiche.get("extrait") != ident
+                    or fiche.get("motif") not in MOTIFS or len(wav) < 44 + 3200):
+                raise ValueError("extrait local invalide")
+            charge = dict(genre="audio220", id=accord[0], version=str(fiche.get("version") or r._version_jarvis()),
+                          extrait=ident, motif=fiche["motif"], accord_audio=True,
+                          son=base64.b64encode(wav).decode("ascii"),
+                          demande=str(fiche.get("demande") or "")[:500], reponse=str(fiche.get("reponse") or "")[:800],
+                          action=str(fiche.get("action") or "")[:120], contexte=_contexte_propre(fiche.get("contexte")))
+            corps = json.dumps(charge, ensure_ascii=False).encode("utf-8")
+        except Exception:
+            _retirer(ident)                        # un extrait d'un autre numéro de PC, ou abîmé : jamais envoyé
+            continue
+        try:                                       # un refus ou une panne du dépôt arrête tout : on réessaiera plus tard
+            req = urllib.request.Request(r.DEPOT, data=corps, headers={"Content-Type": "application/json", "User-Agent": "Jarvis"})
+            if accord != _accord():
                 break
             with r.ouvrir_relais(req, timeout=15) as rep:
                 recu = json.loads(rep.read(4096))
             if recu.get("ok") is not True or recu.get("extrait") != ident:
                 break
-            with _verrou:
-                _attente.pop(ident, None)
-                if _dernier and _dernier[3] == ident:
-                    _dernier = None
-            total += 1
         except Exception:
             break
+        _retirer(ident)
+        total += 1
     return total

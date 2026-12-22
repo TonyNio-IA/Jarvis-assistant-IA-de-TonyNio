@@ -64,6 +64,10 @@ def effacer_enregistrements_voix():
         pass
     except OSError:
         restants += 1
+    try:                                       # 2.20 : les extraits audio en attente d'envoi sont effacés aussi
+        __import__("jarvis_extraits").effacer()
+    except Exception:
+        restants += 1
     return restants
 
 
@@ -329,6 +333,10 @@ def _appliquer(cle, val):
                 m.micro_coupe = bool(val)
             if val:
                 print("(Micro coupé : réglage retrouvé au démarrage.)")
+    elif cle == "micro_total":                          # 2.20 : coupure entière (micro de Windows fermé)
+        m = _module("jarvis_claude")
+        if m is not None:
+            m.micro_total = bool(val)
     elif cle == "nuit_auto" and val in NUIT_AUTO:
         jarvis_config.HEURES_NUIT = NUIT_AUTO[val]
     elif cle == "jauges":
@@ -397,7 +405,7 @@ def charger():
             m = _module(mod)
             if m is not None and hasattr(m, attr):
                 DEFAUTS[c] = getattr(m, attr)
-        DEFAUTS.update(micro="normale", reveil="normale", nuit_auto="non", micro_coupe=False)
+        DEFAUTS.update(micro="normale", reveil="normale", nuit_auto="non", micro_coupe=False, micro_total=False)
         m = _module("jarvis_affichage")
         if m is not None:
             DEFAUTS["jauges"] = list(m.JAUGES)
@@ -600,6 +608,13 @@ AIDE = [
     ("PC", "« plus fort », « moins fort », « mets le son à fond »", ""),
     ("PC", "« zoom avant », « zoom arrière », « zoom normal »", "Dans le navigateur et la plupart des applications."),
     ("PC", "« active le Wi-Fi », « coupe le Wi-Fi », « le Wi-Fi est activé ? »", "Le Wi-Fi de ce PC."),
+    ("PC", "« passe en performances élevées », « quel est le mode d'alimentation ? »", "Le mode d'alimentation de Windows."),
+    ("PC", "« duplique l'écran », « étends l'écran », « éteins les écrans »", "Avec deux écrans branchés."),
+    ("PC", "« ouvre les réglages d'affichage », « ouvre les paramètres du Bluetooth »",
+     "La bonne page des paramètres de Windows : affichage, son, Wi-Fi, Bluetooth, alimentation."),
+    ("PC", "« ouvre les options de connexion », « ouvre les applications installées »",
+     "Pages sensibles : seulement après « oui », jamais pour un enfant ou un invité. Jarvis ne touche jamais à "
+     "l'antivirus, au registre ni à tes fichiers."),
     ("PC", "« vide la corbeille »", "Jarvis dit ce qu'elle contient, puis la vide seulement après « oui »."),
     ("PC", "« ouvre le panneau de configuration », « va sur Ameli », « ouvre Leboncoin »",
      "Sites courants : Amazon, Gmail, CAF, Ameli, impôts, La Poste, Doctolib…"),
@@ -834,6 +849,176 @@ def _claude_relie():
         return jarvis_claude_reglages.relie_en_cache()
     except Exception:
         return False
+
+
+# ---------- 2.20 : recherche des réglages (la loupe en haut à gauche) ----------
+# Constat de TonyNio (22/12/2026) : « Discord » ne ramenait rien ; les réglages ajoutés après coup manquaient.
+# Trois sources : la liste REGLAGES, les titres de sections lus automatiquement dans le code des pages
+# (sections_des_pages), et ces mots-clés écrits à la main (ce que les gens tapent vraiment).
+# L'essai essai_recherche_reglages_220 vérifie qu'aucune section n'est oubliée.
+EXTRAS_RECHERCHE = (("Horizon ou Astra, modèle du réacteur", "Apparence"),
+          ("Mode léger, performances et vitesse", "Système"),
+          ("Changer de voix, Henri ou Denise", "Son"),
+          ("Gemini, Claude et IA locale", "Assistants"),
+          ("Démarrage avec Windows : lancer Jarvis quand le PC démarre", "Système"),
+          ("Sauvegarde et restauration de mes données", "Système"),
+          ("Paramètres par défaut : tout remettre comme à l'installation, réinitialiser", "Système"),
+          ("Vitesse et performance de Jarvis", "Système"),
+          ("Mises à jour de Jarvis, version, nouveautés, annonce vocale, à voix haute, uniquement par écrit", "À propos"),
+          ("Désinstaller Jarvis", "À propos"),
+          ("Rapports envoyés au créateur, confidentialité, conditions d'utilisation, accord", "Rapports"),
+          ("Effacer mes données envoyées", "Rapports"),
+          ("Mes enregistrements de voix", "Rapports"),
+          ("Ce que Jarvis a retenu : mémoire, oublier, retenir", "Mémoire"),
+          ("Mémoire de Jarvis dans Obsidian : cerveau, notes, vue graphique", "Mémoire"),
+          ("Dernières demandes", "Historique"),
+          ("Profils de la famille, mode enfant, invité", "Profils"),
+          ("Agenda, boîte mail, navigateur : relier mes comptes", "Comptes"),
+          ("Notes Obsidian : Jarvis écrit et cherche dans mes notes", "Mémoire"),
+          ("Claude : abonnement Pro, connecter mon compte, installer Claude", "Assistants"),
+          ("Gemini : l'assistant gratuit mais limité, clé, guide pas à pas", "Assistants"),
+          ("Groq, Mistral et autres assistants IA, clé", "Assistants"),
+          ("Thème et couleurs du réacteur, jour et nuit, mode nuit", "Apparence"),
+          ("Santé du PC, diagnostic, pourquoi ça rame", "Santé"),
+          ("Écrire au créateur de Jarvis, assistance, notifications, annonces", "Assistance"),
+          ("Toutes les commandes vocales", "Aide"),
+          ("Micro, volume, voix de Jarvis, vitesse de parole", "Son"),
+          ("Conversation vocale : parler à Jarvis comme à une personne", "Conversation vocale"),
+          ("Soutenir Jarvis : faire un don, PayPal, QR code, aider le créateur", "Soutenir Jarvis"),
+          ("Relier mon Discord : relier mon PC à mon compte Discord, relier mon compte, délier, code à 6 chiffres, serveur", "Assistance"),
+          ("Discord, messages du créateur, annonces, notifications", "Assistance"),
+          ("Téléphone, Telegram : parler à Jarvis depuis mon téléphone, smartphone, portable, à distance", "Comptes"),
+          ("Home Assistant, domotique, maison connectée, lumières, prises, appareils connectés", "Comptes"),
+          ("Navigateur, Chrome, Edge, Firefox, onglets", "Comptes"),
+          ("Agenda, calendrier, Google Agenda, Outlook, iCloud, rendez-vous", "Comptes"),
+          ("Boîte mail, e-mail, courriel, Gmail, Outlook, messagerie", "Comptes"),
+          ("IA locale, Ollama, IA sur mon PC, sans Internet, hors ligne", "Assistants"),
+          ("ChatGPT, OpenAI, DeepSeek, clé API, ordre des assistants", "Assistants"),
+          ("Mot d'appel : changer le nom Jarvis, mot de réveil, comment m'appeler", "Son"),
+          ("Couper le micro, micro coupé, rallumer le micro, écoute", "Son"),
+          ("Haut-parleurs, casque, enceinte, sortie audio, choix du micro, périphérique", "Son"),
+          ("Bips, sons de Jarvis, bruitages", "Son"),
+          ("Alertes météo, vigilance, batterie, automatismes, routines", "Alertes"),
+          ("Mode enfant, contrôle parental, profil enfant, mode invité", "Profils"),
+          ("Mode jeu, performances en jeu, mode léger, PC lent, ça rame", "Système"),
+          ("Contrôle du PC, éteindre, redémarrer, veille, confirmations", "Système"),
+          ("Historique des demandes, conversations, ce que j'ai dit", "Historique"),
+          ("Vie privée, données personnelles, RGPD, ce qui est envoyé, niveau de rapport, complet, technique, aucun", "Rapports"),
+          ("Questionnaire, donner mon avis, signaler un bug, proposer une idée", "Assistance"),
+          ("Langue, tutoiement, vouvoiement, caractère de Jarvis, prénom", "Profils"),
+          ("Taille de l'affichage, zoom, petit écran, position du réacteur, écran", "Apparence"))
+
+# la fonction du code qui dessine chaque page (pour ranger automatiquement les titres de sections)
+FONCTION_PAGE = {
+    "page_assistants": "Assistants", "liste_autres": "Assistants", "bloc_claude": "Assistants", "page_claude": "Assistants",
+    "carte_ia_locale": "Assistants", "page_son": "Son", "page_conversation": "Conversation vocale", "bloc_chat": "Assistance",
+    "page_assistance": "Assistance", "page_rapports": "Rapports", "page_historique": "Historique", "bloc_obsidian": "Mémoire",
+    "bloc_retenu": "Mémoire", "page_memoire": "Mémoire", "page_accueil": "Accueil", "page_comptes": "Comptes",
+    "page_a_propos": "À propos", "page_apparence": "Apparence", "page_reacteur": "Apparence", "page_alertes": "Alertes",
+    "page_profils": "Profils", "page_sante": "Santé", "page_systeme": "Système", "page_aide": "Aide", "page_soutien": "Soutenir Jarvis",
+}
+_sections_lues = []
+
+
+def sections_du_code():
+    """[(titre de section, fonctions qui la contiennent)] lus dans le code des pages de réglages (jarvis_reglages_pages
+    et ce fichier). Sert à la recherche et à l'essai qui vérifie qu'aucune section n'est oubliée."""
+    import ast
+    trouvees = []
+
+    def visiter(noeud, pile):
+        for enfant in ast.iter_child_nodes(noeud):
+            if isinstance(enfant, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                visiter(enfant, pile + [enfant.name])
+                continue
+            if isinstance(enfant, ast.Call):
+                f = enfant.func
+                nom = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", "")
+                if (nom == "section" and enfant.args and isinstance(enfant.args[0], ast.Constant)
+                        and isinstance(enfant.args[0].value, str) and enfant.args[0].value.strip()):
+                    trouvees.append((enfant.args[0].value.strip(), tuple(pile)))
+            visiter(enfant, pile)
+
+    ici = os.path.dirname(os.path.abspath(__file__))
+    for nom in ("jarvis_reglages_pages.py", os.path.basename(__file__)):
+        try:
+            with open(os.path.join(ici, nom), encoding="utf-8") as fichier:
+                visiter(ast.parse(fichier.read()), [])
+        except (OSError, SyntaxError, ValueError):
+            continue
+    return trouvees
+
+
+def sections_des_pages():
+    """[(titre de section, page)] : chaque section des réglages avec la page qui la contient (lu une seule fois)."""
+    if not _sections_lues:
+        for titre_section, pile in sections_du_code():
+            page_trouvee = next((FONCTION_PAGE[f] for f in reversed(pile) if f in FONCTION_PAGE), None)
+            if page_trouvee and (titre_section, page_trouvee) not in _sections_lues:
+                _sections_lues.append((titre_section, page_trouvee))
+        if not _sections_lues:
+            _sections_lues.append(("", ""))          # rien de lisible : on ne relit pas à chaque frappe
+    return [x for x in _sections_lues if x[0]]
+
+
+def _mots_recherche(texte):
+    import unicodedata
+    simple = "".join(c for c in unicodedata.normalize("NFD", str(texte).lower().replace("’", "'"))
+                     if unicodedata.category(c) != "Mn")
+    return [m for m in re.split(r"[^a-z0-9]+", simple) if m]
+
+
+_MOTS_VIDES = {"le", "la", "les", "un", "une", "des", "de", "du", "d", "l", "mon", "ma", "mes", "ton", "ta", "tes", "a", "au",
+               "aux", "et", "ou", "en", "pour", "sur", "dans", "avec", "je", "j", "tu", "comment", "ou", "est", "c", "ce"}
+
+
+def correspond(requete, texte):
+    """Vrai si chaque mot utile de la requête se retrouve dans le texte : tel quel (début ou morceau de mot), au
+    singulier ou au pluriel, ou à une faute de frappe près (« discrod », « telegramme », « mirco »)."""
+    import difflib
+    mots_texte = _mots_recherche(texte)
+    colle = " ".join(mots_texte)
+    voulus = [m for m in _mots_recherche(requete) if m not in _MOTS_VIDES] or _mots_recherche(requete)
+    if not voulus:
+        return False
+    for mot in voulus:
+        if mot in colle:
+            continue
+        racine_mot = mot[:-1] if len(mot) > 3 and mot[-1] in "sx" else mot
+        if racine_mot in colle:
+            continue
+        if len(mot) >= 4 and any(abs(len(mot) - len(x)) <= 2 and difflib.SequenceMatcher(None, mot, x).ratio() >= 0.8
+                                 for x in mots_texte):
+            continue
+        return False
+    return True
+
+
+def chercher_reglages(requete, index):
+    """[(texte, page)] de l'index qui répondent à la requête, sans doublon, dans l'ordre de l'index."""
+    vus, trouves = set(), []
+    for texte, sous in index:
+        if texte in vus:
+            continue
+        if correspond(requete, texte):
+            vus.add(texte)
+            trouves.append((texte, sous))
+    return trouves
+
+
+def index_des_reglages(groupes):
+    """Tout ce que la loupe sait trouver : pages, réglages, sections, mots-clés, commandes de l'aide."""
+    for cat, subs in groupes:
+        for sous in subs:
+            yield (sous if cat == sous else cat + " · " + sous), sous
+    for e in REGLAGES:
+        yield e[2], e[1]
+    for titre_section, sous in sections_des_pages():
+        yield titre_section, sous
+    for texte, sous in EXTRAS_RECHERCHE:
+        yield texte, sous
+    for _groupe, commande, detail in AIDE:
+        yield (commande + " " + detail).strip(), "Aide"
 
 
 def _fenetre_principale(jeton=None):
@@ -1140,7 +1325,19 @@ def _construire():
             import jarvis_liaison
             if jarvis_liaison.ACTIF:
                 actions = ligne()
-                for nom, retrait in (("Relier mon Discord", False), ("Délier", True)):
+                # 2.20 (TonyNio) : une fois le compte relié, c'est écrit ; en attente de validation, c'est dit aussi
+                genre_lien, pseudo_lien = jarvis_liaison.etat()
+                if genre_lien == "relie":
+                    tk.Label(actions, text="✓ Discord relié" + (" : " + pseudo_lien if pseudo_lien else ""), bg=actions.cget("bg"),
+                             fg=TEXTE, font=(POLICE[0], POLICE[1], "bold")).pack(side="left", padx=12, pady=8)
+                    boutons_lien = (("Délier", True),)
+                elif genre_lien == "attente":
+                    tk.Label(actions, text="⏳ Discord : en attente de validation", bg=actions.cget("bg"), fg=DISCRET,
+                             font=POLICE).pack(side="left", padx=12, pady=8)
+                    boutons_lien = (("Nouveau code", False), ("Délier", True))
+                else:
+                    boutons_lien = (("Relier mon Discord", False), ("Délier", True))
+                for nom, retrait in boutons_lien:
                     bouton(actions, nom, lambda r=retrait: jarvis_liaison.fenetre(page, r)).pack(side="left", padx=8, pady=4)
             tk.Label(entete, text=texte, bg=PANNEAU, fg=TEXTE, font=(HUD, 17)).pack(side="left")
         else:
@@ -1877,8 +2074,11 @@ def _construire():
         try:
             import jarvis_claude
             if getattr(jarvis_claude, "micro_coupe", False):
-                tk.Label(page, text="Le micro de Jarvis est coupé en ce moment : il n'écoute rien. Dis « Jarvis, rallume ton micro » "
-                                    "ou utilise le menu du réacteur.", bg=PANNEAU, fg="#ffa53a", font=POLICE,
+                tk.Label(page, text=("Le micro de Jarvis est entièrement coupé : le micro de Windows est fermé, Jarvis n'entend "
+                                     "plus rien. Pour le rallumer : clic droit sur le réacteur, puis « Rallumer le micro »."
+                                     if getattr(jarvis_claude, "micro_total", False) else
+                                     "Le micro de Jarvis est coupé en ce moment : il n'écoute rien. Dis « Jarvis, rallume ton micro » "
+                                     "ou utilise le menu du réacteur."), bg=PANNEAU, fg="#ffa53a", font=POLICE,
                          wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
         except Exception:
             pass
@@ -2785,58 +2985,15 @@ def _construire():
         import unicodedata
         return "".join(c for c in unicodedata.normalize("NFD", str(t).lower()) if unicodedata.category(c) != "Mn")
 
-    EXTRAS = (("Horizon ou Astra, modèle du réacteur", "Apparence"),
-              ("Mode léger, performances et vitesse", "Système"),
-              ("Changer de voix, Henri ou Denise", "Son"),
-              ("Gemini, Claude et IA locale", "Assistants"),
-              ("Démarrage avec Windows : lancer Jarvis quand le PC démarre", "Système"),
-              ("Sauvegarde et restauration de mes données", "Système"),
-              ("Paramètres par défaut : tout remettre comme à l'installation, réinitialiser", "Système"),
-              ("Vitesse et performance de Jarvis", "Système"),
-              ("Mises à jour de Jarvis, version, nouveautés, annonce vocale, à voix haute, uniquement par écrit", "À propos"),
-              ("Désinstaller Jarvis", "À propos"),
-              ("Rapports envoyés au créateur, confidentialité, conditions d'utilisation, accord", "Rapports"),
-              ("Effacer mes données envoyées", "Rapports"),
-              ("Mes enregistrements de voix", "Rapports"),
-              ("Ce que Jarvis a retenu : mémoire, oublier, retenir", "Mémoire"),
-              ("Mémoire de Jarvis dans Obsidian : cerveau, notes, vue graphique", "Mémoire"),
-              ("Dernières demandes", "Historique"),
-              ("Profils de la famille, mode enfant, invité", "Profils"),
-              ("Agenda, boîte mail, navigateur : relier mes comptes", "Comptes"),
-              ("Notes Obsidian : Jarvis écrit et cherche dans mes notes", "Mémoire"),
-              ("Claude : abonnement Pro, connecter mon compte, installer Claude", "Assistants"),
-              ("Gemini : l'assistant gratuit mais limité, clé, guide pas à pas", "Assistants"),
-              ("Groq, Mistral et autres assistants IA, clé", "Assistants"),
-              ("Thème et couleurs du réacteur, jour et nuit, mode nuit", "Apparence"),
-              ("Santé du PC, diagnostic, pourquoi ça rame", "Santé"),
-              ("Écrire au créateur de Jarvis, assistance, notifications, annonces", "Assistance"),
-              ("Toutes les commandes vocales", "Aide"),
-              ("Micro, volume, voix de Jarvis, vitesse de parole", "Son"),
-              ("Conversation vocale : parler à Jarvis comme à une personne", "Conversation vocale"),
-              ("Soutenir Jarvis : faire un don, PayPal, QR code, aider le créateur", "Soutenir Jarvis"))
+    EXTRAS = EXTRAS_RECHERCHE                 # 2.20 : la liste est au niveau du module, complétée
 
     def index_recherche():
-        for cat, subs in GROUPES:
-            for sous in subs:
-                yield sous if cat == sous else cat + " · " + sous, sous
-        for e in REGLAGES:
-            yield e[2], e[1]
-        for texte, sous in EXTRAS:
-            yield texte, sous
-        for groupe_a, commande, detail in AIDE:
-            yield (commande + " " + detail).strip(), "Aide"
+        return index_des_reglages(GROUPES)        # 2.20 : pages, réglages, sections lues dans le code, mots-clés, aide
 
     def page_recherche(requete):
         vider()
         titre("Recherche", "Résultats pour « " + requete + " »")
-        mots = _sans_accents(requete).split()
-        vus, trouves = set(), []
-        for texte, sous in index_recherche():
-            if texte in vus:
-                continue
-            if all(m in _sans_accents(texte) for m in mots):
-                vus.add(texte)
-                trouves.append((texte, sous))
+        trouves = chercher_reglages(requete, index_recherche())   # 2.20 : pluriels et fautes de frappe tolérés
         if not trouves:
             tk.Label(page, text="Rien trouvé. Essaie un autre mot : micro, thème, mail, mise à jour, rapport…", bg=PANNEAU,
                      fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=10)

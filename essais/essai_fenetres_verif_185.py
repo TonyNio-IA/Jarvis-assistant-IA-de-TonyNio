@@ -31,6 +31,7 @@ class FauxUser32:
     def IsZoomed(self, h): self._c(); return self.zoomed
     def IsIconic(self, h): self._c(); return self.icone
     def IsWindow(self, h): self._c(); return self.existe
+    def IsWindowVisible(self, h): self._c(); return self.existe   # 2.20 : une fenêtre qui existe est affichée (pas rangée près de l'horloge)
     def GetForegroundWindow(self): self._c(); return self.devant
     def ShowWindow(self, h, c):
         if self.rien_ne_marche:

@@ -160,7 +160,7 @@ def _qui_a_repondu(nom_assistant=None):
     return "secours"
 
 
-VERSION = "2.19"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.20"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -176,6 +176,29 @@ MICRO_MESSAGE_DUREE = 120       # le message « Aucun micro détecté » reste a
 MICRO_MESSAGE = "Aucun micro détecté. Branche-en un, ou écris-moi ici : je réponds quand même."
 MICRO_REFUSE_MESSAGE = ("Windows refuse d'ouvrir le micro. Ouvre Paramètres, Confidentialité et sécurité, Microphone, "
                        "et autorise les applications de bureau. Tu peux m'écrire ici en attendant.")
+# 2.20 : la page de Windows est ouverte pour l'utilisateur (une fois par lancement) : il n'a plus à la chercher
+MICRO_REFUSE_OUVERT = ("Windows refuse d'ouvrir le micro. J'ai ouvert la page de Windows : active « Accès au microphone », puis "
+                       "« Autoriser les applications de bureau à accéder à votre microphone ». Tu peux m'écrire ici en attendant.")
+_confidentialite_ouverte = [False]
+
+
+def _ouvrir_confidentialite_micro():
+    """Ouvre Paramètres → Confidentialité → Microphone, une seule fois par lancement, et jamais pendant un essai.
+    Rien n'est modifié dans Windows : la page est seulement affichée."""
+    if _confidentialite_ouverte[0] or os.environ.get("JARVIS_JOURNAL_ESSAI") or os.environ.get("JARVIS_DONNEES_ESSAI"):
+        return False
+    if not os.path.basename(sys.argv[0] or "").lower().startswith("jarvis_"):
+        return False
+    _confidentialite_ouverte[0] = True
+    try:
+        os.startfile("ms-settings:privacy-microphone")
+        print("(Micro refusé par Windows : page Confidentialité, Microphone ouverte.)")
+        return True
+    except Exception as erreur:
+        print("(Page de confidentialité du micro non ouverte :", erreur, ")")
+        return False
+
+
 # 2.16 (sujet 7) : quand la confidentialité de Windows AUTORISE le micro (lu, jamais modifié), la cause est ailleurs :
 # le message ne renvoie plus vers un réglage déjà bon (vu sur 2 PC 2.15 : MME error 1, DirectSound -9999, WASAPI -9996)
 MICRO_REFUSE_AUTRE = ("Windows refuse d'ouvrir le micro, alors qu'il l'autorise : une autre application le garde peut-être "
@@ -813,26 +836,35 @@ jarvis_contexte.oublier_reponse = _oublier_reponse
 
 niveau_micro = 0.0            # volume du micro à cet instant (0 à 1), lu par le réacteur
 micro_coupe = False           # « coupe le micro » : Jarvis n'écoute plus (le réacteur affiche un micro barré)
+# 2.20 (TonyNio) : coupé par le clic droit ou les réglages, le micro est ENTIÈREMENT coupé : le micro de Windows est fermé,
+# aucun son n'est lu ni reconnu, même pas « rallume le micro ». On rallume par le clic droit, les réglages ou l'écrit.
+micro_total = False
 
 _verrou_micro = threading.RLock()
 _pause_micro = None
 
 
-def appliquer_micro(coupe):
-    """Un choix explicite, y compris via les réglages, annule toute reprise programmée."""
-    global micro_coupe, _pause_micro
+def appliquer_micro(coupe, total=None):
+    """Un choix explicite, y compris via les réglages, annule toute reprise programmée.
+    total=True : coupure entière (micro de Windows fermé) ; None : le genre de coupure ne change pas."""
+    global micro_coupe, micro_total, _pause_micro
     with _verrou_micro:
         _pause_micro = None
         micro_coupe = bool(coupe)
+        if total is not None:
+            micro_total = bool(total)
+        if not micro_coupe:
+            micro_total = False
 
 
-def regler_micro(coupe):
-    """Conserve le choix manuel, y compris après redémarrage."""
+def regler_micro(coupe, total=False):
+    """Conserve le choix manuel, y compris après redémarrage. total=True : micro entièrement coupé (2.20)."""
     with _verrou_micro:
-        appliquer_micro(coupe)
+        appliquer_micro(coupe, total)
         try:
             import jarvis_reglages_ui
             jarvis_reglages_ui.regler("micro_coupe", micro_coupe)
+            jarvis_reglages_ui.regler("micro_total", micro_total)
         except Exception as erreur:
             print("Micro : réglage non enregistré :", erreur)
 
@@ -1370,9 +1402,11 @@ def lecture_en_cours():
     try:
         if time.time() - _compteurs_date > DELAI_RECHERCHE_PROGRAMMES:
             _compteurs_date = time.time()
+            # 2.20 : le gestionnaire de sessions gardé (_toutes_sessions) au lieu d'un périphérique recréé à chaque
+            # fois : mesuré, 54 ms de processeur par recherche contre 1,5 ms, pour la même liste de programmes
             _compteurs = [session._ctl.QueryInterface(IAudioMeterInformation)
-                          for session in AudioUtilities.GetAllSessions()
-                          if session.Process and session.Process.name().lower() in PROGRAMMES_A_IGNORER]
+                          for session in _toutes_sessions()
+                          if _nom_programme(session) in PROGRAMMES_A_IGNORER]
         return any(compteur.GetPeakValue() > 0.01 for compteur in _compteurs)
     except Exception:
         _compteurs = []
@@ -1614,7 +1648,7 @@ def charger_whisper():
 def _charger_whisper():
     global whisper
     try:
-        from faster_whisper import WhisperModel
+        WhisperModel = jarvis_conversation.importer_whisper()   # 2.20 : jamais en même temps que la détection de voix
         whisper = WhisperModel(WHISPER_MODELE, device="cpu", compute_type="int8",
                                download_root=WHISPER_DOSSIER, cpu_threads=WHISPER_FILS)
         print(f"Reconnaissance précise (Whisper) prête. Jarvis est prêt en {time.time() - LANCE_A:.0f} s "
@@ -1627,6 +1661,101 @@ def _charger_whisper():
             print("(Windows bloque un fichier de la reconnaissance précise" + (" : " + fichier if fichier else "") + ".)")
         elif fichier:
             print("(Fichier en cause : " + fichier + ".)")
+
+
+# ----- 2.20 : audio des demandes ratées (jarvis_extraits). Un son n'est gardé que pour une demande ouverte par le nom
+# « Jarvis » (ou par le bouton), jamais pour une suite de conversation sans le nom, une demande écrite, une dictée,
+# un apprentissage de voix, ni micro coupé. Rien n'est chargé si le rapport complet n'est pas choisi.
+_extrait_local = threading.local()
+
+
+def _qui_parle():
+    """La personne et le canal de la demande en cours : (profil enfant, mode invité, demande écrite, voix reconnue)."""
+    try:
+        return (bool(jarvis_enfant.actif()), bool(jarvis_extras.invite()), bool(_demande_ecrite),
+                getattr(jarvis_locuteur, "dernier_identifie", None))
+    except Exception:
+        return None
+
+
+def _micro_du_tour():
+    """Nom court du micro, anonymisé, relu au plus une fois toutes les dix minutes (pas à chaque demande)."""
+    vu = getattr(_micro_du_tour, "vu", None)
+    if vu and time.monotonic() - vu[0] < 600:
+        return vu[1]
+    nom = ""
+    try:
+        import jarvis_rapports
+        nom = jarvis_rapports.anonymiser(str(jarvis_rapports._nom_micro_court() or ""), 80)
+    except Exception:
+        pass
+    _micro_du_tour.vu = (time.monotonic(), nom)
+    return nom
+
+
+def _extrait_explicite(oui):
+    """Le tour qui commence a-t-il été ouvert par le nom « Jarvis » ? Sinon, aucun son ne sera gardé."""
+    _extrait_local.explicite = bool(oui)
+    _extrait_local.pret = False
+
+
+def _extrait_audio(octets):
+    """Le son de la demande qui vient d'être entendue est confié à jarvis_extraits, si tout le permet."""
+    explicite = getattr(_extrait_local, "explicite", False)
+    _extrait_local.explicite = _extrait_local.pret = False
+    try:
+        if not explicite or _demande_ecrite or micro_coupe or not octets:
+            return
+        import jarvis_rapports
+        if jarvis_rapports.niveau() != "complet":
+            return
+        import jarvis_extraits
+        if (not jarvis_extraits.actif() or jarvis_commandes._dictee_en_cours()
+                or jarvis_commandes.dictee_createur_en_attente() or jarvis_nom_appel.apprentissage_en_cours()
+                or jarvis_locuteur._guide["profil"] is not None or jarvis_locuteur._apprentissage["reste"]):
+            return
+        import io
+        jarvis_extraits.debut()
+        with io.BytesIO() as wav:
+            _ecrire_wav(wav, octets)
+            if not jarvis_extraits.capturer(wav.getvalue()):
+                return
+        debut = np.frombuffer(octets[:9600], dtype=np.int16).astype(np.float32) / 32768.0     # les 0,3 premières secondes
+        _extrait_local.bruit = float(np.sqrt(np.mean(debut * debut))) if len(debut) else 0.0
+        _extrait_local.duree = len(octets) / (2.0 * SAMPLE_RATE)
+        _extrait_local.pret = True
+    except Exception as erreur_extrait:
+        print("(Extrait audio :", type(erreur_extrait).__name__, ")")
+
+
+def _extrait_fin(demande, reponse, echec=False):
+    """Fin du tour : la demande répète-t-elle ou conteste-t-elle la précédente ? Puis le son de ce tour, s'il y en a un,
+    est rattaché à ce que Jarvis a compris et répondu."""
+    pret, _extrait_local.pret = getattr(_extrait_local, "pret", False), False
+    extraits = sys.modules.get("jarvis_extraits")
+    if extraits is None:
+        return
+    try:
+        if micro_coupe:                      # micro coupé : plus rien n'est gardé, même le tour précédent
+            extraits.oublier()
+            return
+        if _demande_ecrite:
+            return
+        qui = _qui_parle()
+        extraits.suite(demande, qui=qui)
+        if not pret:
+            return
+        action = ""
+        try:
+            action = str(jarvis_commandes.DERNIER_MODULE.get("nom") or getattr(_origine_tour, "moteur", "") or "")
+        except Exception:
+            pass
+        contexte = {"moteur": getattr(_extrait_local, "moteur", "") or "", "micro": _micro_du_tour(),
+                    "duree": getattr(_extrait_local, "duree", 0.0), "bruit": getattr(_extrait_local, "bruit", 0.0)}
+        _extrait_local.moteur = ""
+        extraits.terminer(demande, reponse, echec=bool(echec), action=action, contexte=contexte, qui=qui)
+    except Exception as erreur_extrait:
+        print("(Extrait audio :", type(erreur_extrait).__name__, ")")
 
 
 def _ecrire_wav(chemin, octets):
@@ -1846,6 +1975,7 @@ def _transcrire(octets, texte_vosk, bip_au_debut=False, mots_vosk=None):
     if (whisper is None and not jarvis_parakeet.pret()) or not octets or not texte_vosk:
         return texte_vosk
     _enregistrer_diagnostic(octets)
+    _extrait_audio(octets)
     try:
         jarvis_locuteur.analyser(octets, texte_vosk)   # qui parle ? (calculé pendant la retranscription)
     except Exception as erreur_voix:
@@ -1943,6 +2073,7 @@ def _transcrire(octets, texte_vosk, bip_au_debut=False, mots_vosk=None):
         return texte_vosk
     print("Whisper :", texte, "| Vosk :", texte_vosk)
     jarvis_parakeet.compter("parakeet" if par_parakeet else "whisper")   # P5 : un nombre pour le bloc « Écoute »
+    _extrait_local.moteur = "parakeet" if par_parakeet else "whisper"   # 2.20 : le moteur réel
     if sons_perdus:
         print(f"(Attention : {sons_perdus} morceau(x) de son perdu(s) par le micro pendant cette demande.)")
         sons_perdus = 0
@@ -2040,6 +2171,7 @@ def chercher_reveil(resultat, audio):
         if note >= jarvis_motappel.SEUIL:
             print(f"(Mot d'appel entendu par le détecteur : note {note:.2f}, Vosk a compris « {phrase} ».)")
             presque = True
+    _extrait_explicite(False)        # 2.20 : pas un appel « Jarvis » confirmé
     if whisper is not None and presque:
         precise = transcrire(audio, phrase)
         if precise and re.match(r"\W*(?:" + SALUTATIONS_REVEIL + r"\W+)?" + jarvis_nom_appel.motif() + r"\b", precise, re.I):
@@ -2060,7 +2192,7 @@ def _nom_seul(texte):
         return False
 
 
-def ecouter_demande(recognizer, delai_debut, silence_fin=SILENCE_FIN, bip_au_debut=False):
+def ecouter_demande(recognizer, delai_debut, silence_fin=SILENCE_FIN, bip_au_debut=False, appel=None):
     """
     Écoute une demande complète, même si elle contient de petites pauses.
     - attend au plus « delai_debut » secondes que tu commences à parler ;
@@ -2068,6 +2200,8 @@ def ecouter_demande(recognizer, delai_debut, silence_fin=SILENCE_FIN, bip_au_deb
     """
     global sons_perdus
     sons_perdus = 0
+    # 2.20 : « appel » dit si cette écoute suit un vrai appel « Jarvis » ; sans précision, le bip en tient lieu
+    _extrait_explicite(bip_au_debut if appel is None else appel)
     silence_fin = jarvis_conversation.silence_fin(silence_fin)     # mode conversation : fin de phrase repérée plus vite
     morceaux = []
     octets = bytearray()
@@ -2758,8 +2892,21 @@ def demander_avec_secours(message, demande, longue=False, morceau=None):
                     _origine_tour.moteur = "local"
                     return locale, False
             _origine_tour.moteur = "secours"
-            texte, nom, _ = (jarvis_assistants.demander(demande, True) if longue
-                             else jarvis_assistants.demander(demande))
+            texte = nom = ""
+            if not longue:                             # 2.20 : l'écran est montré aussi aux autres assistants
+                try:
+                    import jarvis_vision
+                    if jarvis_vision.concerne_ecran(demande):
+                        texte, nom, raison_ecran = jarvis_vision.repondre(demande)
+                        if not texte and raison_ecran:     # personne ne peut regarder : Jarvis dit pourquoi
+                            print("Secours : écran illisible pour les assistants")
+                            _origine_tour.moteur = "local"
+                            return raison_ecran, False
+                except Exception as erreur_vision:
+                    print("Vision :", type(erreur_vision).__name__, erreur_vision)
+            if not texte:
+                texte, nom, _ = (jarvis_assistants.demander(demande, True) if longue
+                                 else jarvis_assistants.demander(demande))
             if texte:
                 print("Secours :", nom)
                 _secours_dernier["nom"] = str(nom or "")
@@ -3247,7 +3394,7 @@ _jarvis_dans_texte = False    # Jarvis prononce lui-même son nom : on ignore al
 _MOT_STOP_LIBRE = re.compile(r"\b(?:stop|stoppe|arr[êe]te|arr[êe]tes|tais[- ]toi|tait toi|tais toi|t'es toi|tes toi|chut|"
                              r"[ée]tat[- ]toi|[ée]tais[- ]toi|[ée]t[ée][- ]toi|taisez[- ]vous)\b")
 # « tais-toi » est souvent écrit « t'es toi », « tes toi », « tait-toi » par la reconnaissance (rapports 1.73)
-_STOP_SEUL = re.compile(r"\W*(?:jarvis\W+)?(?:stop|stoppe|arr[eê]te(?:[- ]toi)?|arr[eê]te de parler|tais[- ]toi|tait[- ]toi|t'es[- ]toi|tes[- ]toi|tais[- ]vous|taisez[- ]vous|silence|chut|ça suffit|ca suffit|arr[eê]tes[- ]toi|[ée]tat[- ]toi|[ée]tais[- ]toi|[ée]t[ée][- ]toi|est [àa] toi|est un toit|et tant[ôo]t|c'est bon,? j'ai compris|j'ai compris|tu peux te taire|mets[- ]toi en veille|met[- ]toi en veille|retourne en veille)(?:\W+jarvis)?\W*", re.I)
+_STOP_SEUL = re.compile(r"\W*(?:jarvis\W+)?(?:stop|stoppe|arr[eê]te(?:[- ]toi)?|arr[eê]te de parler|tais[- ]toi|tait[- ]toi|t'es[- ]toi|tes[- ]toi|tais[- ]vous|taisez[- ]vous|silence|chut|ça suffit|ca suffit|arr[eê]tes[- ]toi|[ée]tat[- ]toi|[ée]tais[- ]toi|[ée]t[ée][- ]toi|est [àa] toi|est un toit|et tant[ôo]t|c'est bon,? j'ai compris|j'ai compris|tu peux te taire|(?:ferme|fermes|fermez)[- ](?:ta|votre)[- ](?:grande[- ])?(?:gueule|bouche)|tais ta gueule|ta gueule|(?:ferme|fermes|fermez)[- ]la|la ferme|boucle[- ]la|mets[- ]toi en veille|met[- ]toi en veille|retourne en veille)(?:\W+jarvis)?\W*", re.I)
 # « attends », « une seconde » : Jarvis attend la suite au lieu de répondre à « attends »
 _ATTENDS_SEUL = re.compile(r"\W*(?:jarvis\W+)?(?:euh\W+)?(?:attends?|attendez|patiente|patientez|une seconde|deux secondes|une minute|un instant|un moment|minute)(?:\W+(?:une seconde|deux secondes|un instant|un peu|jarvis))?\W*", re.I)
 _stop_libre = [0.0]           # dernier moment où la reconnaissance complète a entendu un mot d'arrêt
@@ -3447,7 +3594,9 @@ def traiter(demande, recognizer):
         import uuid
         numero = uuid.uuid4().hex
         print("[historique-début]", numero)
+    reponse_avant = derniere_reponse
     interrompu = _traiter_corps(demande, recognizer)
+    _extrait_fin(demande, derniere_reponse if derniere_reponse is not reponse_avant else "")   # 2.20
     if session and session == jarvis_permissions.session_historique():
         print("[historique-fin]", jarvis_permissions.repere_echange(session, numero))
     if not interrompu:
@@ -3511,6 +3660,19 @@ def _traiter_corps(demande, recognizer):
     whisper_ici, duree_whisper = duree_whisper, 0.0
     mesure = (f"Whisper {whisper_ici:.1f} s, " if whisper_ici else "")
     minuscules = demande.lower()
+    # 2.20 : Jarvis vient de proposer de regarder l'écran : « oui » ou « non » relance la demande d'origine
+    # (avec ou sans l'écran). Le module n'est consulté que s'il a déjà servi : rien n'est chargé pour rien.
+    ecran_repris = False
+    try:
+        vision = sys.modules.get("jarvis_vision")
+        if vision is not None and vision.en_attente():
+            reprise, accord_ecran = vision.reprendre(derniers_textes[0] if derniers_textes else demande, qui=_qui_parle())
+            if reprise:
+                demande, minuscules, ecran_repris = reprise, reprise.lower(), True
+                derniers_textes[:] = [reprise]
+                print("Écran", "accordé" if accord_ecran else "refusé", ": reprise de la demande d'origine")
+    except Exception as erreur_vision:
+        print("Vision :", type(erreur_vision).__name__, erreur_vision)
     sous_titre(derniers_textes[0] if derniers_textes else demande)
     if jarvis_commandes.dictee_createur_en_attente():    # « Oui, je t'écoute. » : cette phrase EST le message au créateur
         reponse = jarvis_commandes.commande_instantanee(derniers_textes or [demande])
@@ -3644,6 +3806,18 @@ def _traiter_corps(demande, recognizer):
         preparer_ecoute(recognizer)
         return False
 
+    # 2.20 : « c'est quoi ce message ? » : Jarvis propose de regarder l'écran, et ne regarde qu'après un « oui »
+    try:
+        import jarvis_vision
+        if not ecran_repris and jarvis_vision.a_proposer(minuscules):
+            question_ecran = jarvis_vision.proposer(demande, qui=_qui_parle())
+            derniere_reponse = question_ecran
+            etat("reponse")
+            interrompu = parler(question_ecran)
+            preparer_ecoute(recognizer)
+            return interrompu
+    except Exception as erreur_vision:
+        print("Vision :", type(erreur_vision).__name__, erreur_vision)
     propre = _normaliser(derniers_textes[0] if derniers_textes else demande)
     if (propre == "oui" and not jarvis_commandes.confirmation_en_attente()
             and not jarvis_accueil.en_attente_de_reponse() and not (derniere_reponse or "").rstrip().endswith("?")):
@@ -3925,7 +4099,7 @@ def apprendre_voix_guidee(recognizer):
             preparer_ecoute(recognizer)
             bip(attendre=False)
             etat("ecoute")
-            entendu = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE, bip_au_debut=True) or ""
+            entendu = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE, bip_au_debut=True, appel=False) or ""
             print(f"(Voix : phrase {i + 1}, entendu : {entendu!r})")
             silences = 0 if entendu.strip() else silences + 1
             if silences >= 4:
@@ -4133,7 +4307,7 @@ def conversation(demande, recognizer):
             print("« " + demande + " » : j'attends la suite.")
             bip(attendre=False)
             etat("ecoute")
-            demande = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE, bip_au_debut=True)
+            demande = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE, bip_au_debut=True, appel=False)   # un bip, pas un appel
             continue
         if _STOP_SEUL.fullmatch(demande):
             preparer_ecoute(recognizer)          # « Jarvis... stop » : il se tait simplement
@@ -4168,6 +4342,7 @@ def conversation(demande, recognizer):
                 return
             essais_courts += 1
             rapport("incompris", demande, "demande trop courte")
+            _extrait_fin(demande, "Je n'ai pas compris.", True)                              # 2.20
             if essais_courts > 1:
                 speak("Je n'ai pas compris, redis Jarvis quand tu veux.")
                 preparer_ecoute(recognizer)
@@ -4482,6 +4657,11 @@ class _MicroRobuste:
 
     def __enter__(self):
         global _micro_actif
+        if micro_coupe and micro_total:              # 2.20 : coupure entière retrouvée au démarrage : rien n'est ouvert
+            _ferme_par_coupure[0] = True
+            _micro_actif = self
+            print("(Micro entièrement coupé : le micro de Windows n'est pas ouvert.)")
+            return self
         try:
             self.flux = _ouvrir_micro()
             self.flux.start()
@@ -4502,6 +4682,8 @@ class _MicroRobuste:
         except Exception:
             pass
         texte_micro, etat_micro, mot_micro = message_micro_inouvrable(erreur, _confidentialite_micro())
+        if texte_micro == MICRO_REFUSE_MESSAGE and _ouvrir_confidentialite_micro():
+            texte_micro = MICRO_REFUSE_OUVERT
         etat("erreur", etat_micro)
         print("(Micro qui ne s'ouvre pas : " + mot_micro + ".)")
         sous_titre(texte_micro)
@@ -4575,6 +4757,42 @@ class _MicroRobuste:
             self.peripherique_indisponible = bool(_PERIPHERIQUE_INVALIDE.search(str(erreur)))
             print("(Micro : réouverture impossible :", erreur, ")")
             return None
+
+
+_ferme_par_coupure = [False]    # 2.20 : le micro de Windows a été fermé par la coupure entière
+
+
+def _battement_micro_ferme():
+    """2.20 : micro entièrement coupé. Ferme le micro de Windows s'il est ouvert, oublie le son déjà reçu, puis rend un
+    bloc VIDE après la durée d'un bloc : la boucle continue (demandes écrites, rappels, mises à jour) sans aucun son."""
+    global niveau_micro
+    micro = _micro_actif
+    if micro is not None and micro.flux is not None:
+        micro.fermer()
+        print("(Micro entièrement coupé : le micro de Windows est fermé.)")
+    _ferme_par_coupure[0] = True
+    vider_audio()
+    _niveaux_capture.clear()
+    niveau_micro = 0.0
+    time.sleep(BLOC_AUDIO / SAMPLE_RATE)
+    return b""
+
+
+def _rouvrir_apres_coupure(recognizer):
+    """2.20 : le micro vient d'être rallumé : on rouvre le micro de Windows et on repart d'une écoute neuve."""
+    _ferme_par_coupure[0] = False
+    micro = _micro_actif
+    if micro is None:
+        return
+    bloc = micro.rouvrir(False, 3)
+    if bloc is None and micro.flux is None:
+        micro._attendre_ouverture(RuntimeError("réouverture du micro après la coupure"))
+    try:
+        recognizer.Reset()
+    except Exception:
+        pass
+    vider_audio()
+    print("(Micro rouvert après la coupure.)")
 
 
 _sans_micro_traiter = None      # fonction de main() : traite la fenêtre de discussion, les rappels et les alertes
@@ -5090,7 +5308,13 @@ def main():
             premier_son_recu = False
             avis_ecoute = time.monotonic() + 15
             while True:
-                data, premier_son_recu = _prochain_bloc(audio_queue, debut_ecoute, premier_son_recu)
+                if micro_coupe and micro_total:   # 2.20 : coupure entière : micro de Windows fermé, aucun son lu
+                    data = _battement_micro_ferme()
+                else:
+                    if _ferme_par_coupure[0]:
+                        _rouvrir_apres_coupure(recognizer)
+                        debut_ecoute, premier_son_recu = time.time(), False
+                    data, premier_son_recu = _prochain_bloc(audio_queue, debut_ecoute, premier_son_recu)
                 _battre_ecoute()
                 _synchroniser_mode_leger(audio_queue)
                 if data is None:               # le micro n'a encore rien envoyé : on attend encore, sans relancer Jarvis
@@ -5177,6 +5401,8 @@ def main():
                     # rallume (« Jarvis, rallume ton micro »), reconnue sur ce PC et oubliée aussitôt
                     tampon.clear()
                     if _pause_micro and _reprise_micro(recognizer):
+                        continue
+                    if micro_total:                 # 2.20 : coupure entière : rien n'est reconnu, même pas « rallume »
                         continue
                     if recognizer.AcceptWaveform(data):
                         dite = json.loads(recognizer.Result()).get("text", "").lower()
@@ -5329,6 +5555,7 @@ def main():
                     # Retranscription précise de toute la phrase, sans le mot « Jarvis »
                     if not reveil_par_whisper and (not sans_whisper(demande)
                             or (sans_appel and _reverifier_sans_appel(demande))):
+                        _extrait_explicite(not sans_appel)     # 2.20 : jamais sans le nom « Jarvis »
                         brut = transcrire(audio_phrase, phrase)
                         if (sans_appel and _suite_incoherente([brut, phrase])
                                 and not jarvis_commandes.confirmation_en_attente()

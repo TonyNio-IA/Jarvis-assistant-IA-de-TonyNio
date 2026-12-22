@@ -44,14 +44,14 @@ DETAIL = ("Rapport technique : les phrases mal comprises, les erreurs, les fonct
           "Rapport complet : la même chose, plus toutes vos conversations avec Jarvis (depuis la 1.76, c'est le niveau de départ, sauf pour ceux qui ont choisi « Rien »), avec, depuis la 1.85, la partie de Jarvis qui a répondu, le temps de réponse, "
           "le mode en cours, si la demande a été redite ou contestée juste après, et les 50 dernières lignes du journal, nettoyées. "
           "Le rapport complet ajoute une chronologie de 3 000 événements techniques au maximum "
-          "(horaires, délais, incidents, pertes audio et relances), sans enregistrement sonore. "
+          "(horaires, délais, incidents, pertes audio et relances). "
           "Il précise aussi la charge du PC et de Jarvis, les températures déjà disponibles, les étapes de traitement, "
           "les changements de mode, les contrôles d’actions et les erreurs d’association. En cas de blocage, "
           "il peut indiquer les modules et lignes de code actifs, sans le contenu des tâches. "
           "Le contenu de vos mails et de votre "
           "agenda n'y figure jamais : une réponse qui les lit est remplacée par une mention neutre.\n\n"
           "Avant l'envoi, les textes sont nettoyés : prénoms des profils, ville, adresses mail, numéros de téléphone et "
-          "codes sont remplacés. Aucune voix n'est envoyée. Les rapports sont gardés 12 mois, puis effacés.\n\n"
+          "codes sont remplacés. Depuis la 2.20, le rapport complet (et lui seul) peut joindre un court extrait audio, de 10 secondes au plus, des demandes ratées : celles que Jarvis n'a pas comprises, qu'il a mal exécutées, ou que vous avez dû répéter ou corriger. Ces extraits servent uniquement à améliorer la compréhension de la voix : le créateur les écoute lui-même. Jamais plus de 50 extraits par PC et par jour, jamais pour un profil enfant ni en mode invité, jamais quand le micro est coupé, et rien en dehors d'une demande faite à Jarvis. Un extrait non retenu est effacé au bout de 7 jours ; un extrait retenu est gardé pour vérifier les versions suivantes, jusqu'à votre demande d'effacement. En attendant l'envoi, un extrait reste sur votre PC 48 heures au plus, et « Effacer mes enregistrements » l'efface aussi. Seules les demandes ouvertes par le nom « Jarvis » sont concernées, et une demande qui touche à un sujet confidentiel (mot de passe, code, message, note, numéro…) n'est jamais gardée. Avec le rapport technique ou « Rien », aucune voix n'est envoyée. Les rapports sont gardés 12 mois, puis effacés.\n\n"
           "Sur accord séparé, un adulte peut relier ce numéro de PC à son pseudo et identifiant Discord. "
           "Le rapport transporte une référence et une empreinte temporaire. Déliez avant de couper les rapports.\n\n"
           "Dans tous les cas, un compteur (un numéro propre à ce PC, la version de Jarvis et de Windows, et le "
@@ -483,6 +483,95 @@ def ouvrir_page_info():
     webbrowser.open(PAGE_INFO)
 
 
+# ---------- 2.20 : les conditions, relisibles à tout moment, et montrées une fois après la mise à jour ----------
+# Décisions de TonyNio (22/12/2026) : l'audio des demandes ratées fait partie du rapport complet, sans case à part ;
+# dans les réglages, une seule ligne cliquable, la même qu'à l'installation ; après la mise à jour, la page des rapports
+# s'ouvre une fois : on peut lire les conditions, changer de niveau, ou fermer (fermer vaut accord).
+VERSION_CONDITIONS = "2.20"
+LIEN_CONDITIONS = "Lire les conditions d'utilisation et la façon dont tes données sont traitées"
+
+
+def ouvrir_conditions():
+    _lancer("conditions", _conditions)
+
+
+def _conditions():
+    import tkinter as tk
+    accent = _accent()
+    r, sc = _fenetre("Jarvis - Conditions d'utilisation et données", 640, 720)
+    _titre(r, "Conditions d'utilisation et traitement de tes données", accent)
+    tk.Label(r, text=EXPLICATION + "\n\n" + DETAIL, bg=FOND, fg=TEXTE, font=("Segoe UI", 10), wraplength=int(590 * sc),
+             justify="left").pack(anchor="w", padx=24)
+    bas = tk.Frame(r, bg=FOND)
+    bas.pack(fill="x", padx=24, pady=16)
+    _bouton(bas, "Fermer", r.destroy, fort=True, accent=accent).pack(side="right")
+    _bouton(bas, "Version complète en ligne", ouvrir_page_info).pack(side="right", padx=10)
+    r.mainloop()
+
+
+import re
+
+
+def _ancien_utilisateur(maintenant=None):
+    """Vrai sauf PREUVE du contraire : le niveau de rapport a été choisi sous une version 2.20 ou plus (la personne a
+    donc eu les conditions à jour sous les yeux, à l'installation ou dans les réglages). Sans cette preuve (ancienne
+    installation, fichier ancien ou abîmé, date absente), la page des rapports doit être réellement affichée."""
+    try:
+        version = str(jarvis_rapports.valeur("choisi_version") or "")
+        if re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", version) and tuple(int(x) for x in version.split(".")[:2]) >= (2, 20):
+            return False
+    except Exception:
+        pass
+    return True
+
+
+def conditions_vues():
+    return jarvis_rapports.valeur("conditions_vues") == VERSION_CONDITIONS
+
+
+def noter_conditions_vues():
+    """La page des rapports (avec la ligne des conditions) vient d'être affichée : c'est noté une fois pour toutes."""
+    try:
+        if not conditions_vues():
+            jarvis_rapports.regler("conditions_vues", VERSION_CONDITIONS)
+    except Exception as erreur:
+        print("(Rapports, conditions :", type(erreur).__name__, ")")
+
+
+def conditions_a_montrer(maintenant=None):
+    """Vrai s'il faut ouvrir une fois la page des rapports : rapport complet actif, accord déjà donné avant la 2.20, page
+    pas encore montrée. Une installation neuve (conditions acceptées à l'installation) est notée « vue » sans rien ouvrir."""
+    try:
+        if conditions_vues() or jarvis_rapports.a_demander() or jarvis_rapports.niveau() != "complet":
+            return False
+        if not _ancien_utilisateur(maintenant):
+            noter_conditions_vues()
+            return False
+        return True
+    except Exception:
+        return False
+
+
+def _montrer_page_rapports(attendre=None):
+    """Ouvre les réglages sur la page des rapports. Jamais pendant un essai. Pendant un jeu, rien n'est ouvert et rien
+    n'attend en arrière-plan : la page n'étant pas notée « vue », elle s'ouvrira au prochain démarrage de Jarvis."""
+    import os
+    if any(os.environ.get(v) for v in ("JARVIS_SANS_VOIX", "JARVIS_DONNEES_ESSAI", "JARVIS_JOURNAL_ESSAI", "JARVIS_STYLE_ESSAI")):
+        return False
+    try:
+        import jarvis_mode_jeu
+        if jarvis_mode_jeu.actif():
+            return False
+    except Exception:
+        pass
+    if not conditions_a_montrer():
+        return False
+    import jarvis_reglages_ui
+    jarvis_reglages_ui._fenetre["page"] = "Rapports"
+    jarvis_reglages_ui.ouvrir()
+    return True
+
+
 _questionnaire_session = {"vu": False}
 
 
@@ -524,4 +613,10 @@ def au_demarrage(dire=None):
                 ouvrir_accord()
         except Exception as erreur:
             print("(Rapports, fenêtres :", erreur, ")")
+        try:                                     # 2.20 : la page des rapports, une fois, après la mise à jour
+            if conditions_a_montrer():
+                time.sleep(20)
+                _montrer_page_rapports()
+        except Exception as erreur:
+            print("(Rapports, conditions :", erreur, ")")
     threading.Thread(target=fil, daemon=True).start()

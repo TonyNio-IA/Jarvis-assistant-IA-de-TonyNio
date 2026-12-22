@@ -302,6 +302,14 @@ def _controle_placement(hwnd, cote):
 _CONTROLES = {}     # action -> contrôle (rempli plus bas, une fois les actions définies)
 
 
+def _fenetre_cachee(hwnd):
+    """La fenêtre existe encore mais n'est plus affichée (application rangée près de l'horloge)."""
+    try:
+        return bool(user32.IsWindow(hwnd)) and not user32.IsWindowVisible(hwnd)
+    except Exception:
+        return False
+
+
 def verifier_action(action, hwnd, nom, phrase_ok, *args):
     """Phrase à dire pour une action de fenêtre : la phrase d'origine si le contrôle la confirme, un échec clair
     si la fenêtre n'a pas changé, ou « je ne peux pas le confirmer » quand on ne peut pas regarder."""
@@ -310,6 +318,9 @@ def verifier_action(action, hwnd, nom, phrase_ok, *args):
         return phrase_ok
     etat = _constate(lambda: controle(hwnd, *args))
     if etat is True:
+        if action is fermer and _fenetre_cachee(hwnd):
+            # 2.20 : Discord, Steam, Teams… cachent leur fenêtre près de l'horloge au lieu de s'arrêter : c'est dit tel quel
+            return f"La fenêtre de {nom or 'cette application'} est fermée. L'application reste en arrière-plan, près de l'horloge."
         return phrase_ok
     nom = nom or "la fenêtre"
     if etat is None:
@@ -743,6 +754,6 @@ _CONTROLES.update({
     reduire: lambda h: bool(user32.IsIconic(h)),
     restaurer: lambda h: not user32.IsIconic(h) and not user32.IsZoomed(h),
     premier_plan: lambda h: user32.GetForegroundWindow() == h,
-    fermer: lambda h: not user32.IsWindow(h),
+    fermer: lambda h: not user32.IsWindow(h) or not user32.IsWindowVisible(h),   # 2.20 : cachée près de l'horloge = fermée à l'écran
     placer: _controle_placement,
 })

@@ -88,6 +88,7 @@ ETAPES = {
     "enonce": ("la distinction entre un ordre immédiat, une citation et une condition", "jarvis_nature"),
     "etat_reconnaissance": ("la lecture du mode de reconnaissance vocale", "jarvis_commandes"),
     "portable_confirmation": ("la confirmation du logiciel portable", "jarvis_portables"),
+    "reglages_pc": ("les réglages du PC à la voix (pages de Windows, mode d'alimentation, écrans ; les pages sensibles seulement après « oui »)", "jarvis_demandes_pc220"),
     "publication_recente": ("les vidéos du créateur demandé", "jarvis_commandes"),
     "lecture_ciblee": ("la commande de lecture réservée au lecteur demandé", "jarvis_musique"),
     "maison": ("la précision de la pièce pour un appareil associé", "jarvis_maison"),

@@ -236,6 +236,11 @@ def synchroniser():
         return []
     distants = [{"date": (m.get("date") or 0) / 1000.0, "sens": m.get("sens"), "texte": str(m.get("texte") or ""),
                  "numero": str(m.get("numero") or "")} for m in r.get("messages", []) if m.get("sens") in ("u", "c")]
+    try:                                         # 2.20 : « liaison Discord validée » : l'état « relié » est noté sur ce PC
+        if __import__("jarvis_liaison").noter_validations(distants):
+            _prevenir()
+    except Exception as erreur:
+        print("(Tchat, liaison Discord :", type(erreur).__name__, ")")
     with _verrou:
         d = _lire_fichier()
         avant = [(m.get("numero"), m.get("texte")) for m in d["messages"]]

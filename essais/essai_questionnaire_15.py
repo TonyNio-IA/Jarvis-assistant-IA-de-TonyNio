@@ -45,9 +45,11 @@ try:
     from unittest.mock import patch
     U._questionnaire_session["vu"] = False
     with patch.object(U.threading, "Thread", side_effect=lambda target, **kw: type("Immediat", (), {"start": staticmethod(target)})()), \
-            patch("time.sleep"), patch.object(U, "ouvrir_questionnaire") as ouvrir, patch.object(U, "ouvrir_accord"):
+            patch("time.sleep"), patch.object(U, "ouvrir_questionnaire") as ouvrir, patch.object(U, "ouvrir_accord"), \
+            patch.object(U, "_montrer_page_rapports") as page_rapports:        # 2.20 : jamais de vraie fenêtre pendant l'essai
         U.au_demarrage()
         verifier("aucun questionnaire au démarrage même après 30 réponses", not ouvrir.called)
+        verifier("2.20 : ancien utilisateur en rapport complet, la page des rapports est demandée une fois", page_rapports.call_count == 1)
     R._donnees["echanges_questionnaire"] = 0
     for i in range(29):
         U.apres_demande()

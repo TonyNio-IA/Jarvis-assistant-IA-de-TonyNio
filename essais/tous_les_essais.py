@@ -201,6 +201,8 @@ SANS_FICHIER = {"essai_bandeau_rappels_217.py", "essai_boutons_185.py", "essai_c
 "essai_aucun_envoi_reel_1712.py", "essai_salutation_reveil_1712.py",
                 # 2.17 : fonctions pures (lecture du code ou faux), aucun fichier écrit
                 "essai_memoire_pc_217.py", "essai_panne_ia_217.py", "essai_prenom_reponse_217.py",
+                # 2.20 : interpréteurs neufs qui importent seulement faster_whisper, aucun fichier écrit
+                "essai_whisper_import_220.py", "essai_demandes_2212_220.py", "essai_recherche_reglages_220.py", "essai_liaison_validee_220.py", "essai_conditions_220.py", "essai_vision_220.py", "essai_conso_220.py", "essai_veille_profonde_220.py", "essai_reglages_pc_220.py", "essai_branchement_pc_220.py", "essai_extraits_220.py",
                 "essai_vouvoyer_217.py"}          # 17/12/2026 : ne contacte rien (sous-processus sans réseau)         # 17/12/2026 : lit seulement jarvis_claude.py et les enregistrements
 ECHEC = re.compile(r"^\s*(?:NON|ÉCHEC|ECHEC|FAIL|KO|RAT[ÉE])\b")   # 17/12/2026 : « RATÉ » aussi, pour voir quelle vérification a échoué
 _PARTIEL = re.compile(r"(\d+)\s*/\s*(\d+)\s+(?:essais?|vérifications?|contrôles?|configurations?)\b")
