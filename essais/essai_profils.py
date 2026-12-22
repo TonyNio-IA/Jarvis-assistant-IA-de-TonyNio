@@ -4,7 +4,7 @@ import sys, os, json, shutil, tempfile, hashlib
 sys.path.insert(0, _RACINE); os.chdir(_RACINE)
 def h(p):
     return hashlib.sha256(open(p, "rb").read()).hexdigest()[:10] if os.path.exists(p) else None
-avant = {f: h(f) for f in ("memoire.json", "notes.txt", "enfant.json", "liste.json")}
+avant = {f: h(f) for f in ("memoire.json", "notes.txt", "enfant.json", "liste.json", "rapports.json")}
 profils_reel = os.path.exists(os.path.join(_RACINE, "profils.json"))
 import jarvis_commandes as c, jarvis_profils as p, jarvis_memoire as m, jarvis_enfant as e, jarvis_extras as x
 essai = tempfile.mkdtemp(prefix="jarvis_profils_")
@@ -15,6 +15,12 @@ import jarvis_apprentissage as _ap; _ap.FICHIER = os.path.join(essai, "apprentis
 if os.path.exists(e.FICHIER):
     shutil.copy2(e.FICHIER, os.path.join(essai, "enfant.json"))
 e.FICHIER = os.path.join(essai, "enfant.json")
+# 22/12/2026 (2.19) : supprimer un profil prévient maintenant la liaison Discord, qui lit les réglages des rapports :
+# sur une machine neuve (GitHub), cela créait le VRAI rapports.json. Copie provisoire, comme pour le mode enfant.
+import jarvis_rapports as _rp
+if os.path.exists(_rp.FICHIER):
+    shutil.copy2(_rp.FICHIER, os.path.join(essai, "rapports.json"))
+_rp.FICHIER = os.path.join(essai, "rapports.json")
 enfant_depart = e.actif()
 sys.stdout.reconfigure(encoding="utf-8")
 # 20/12/2026 : un vrai verdict. Avant, cet essai affichait ses résultats sans jamais pouvoir être rouge.
