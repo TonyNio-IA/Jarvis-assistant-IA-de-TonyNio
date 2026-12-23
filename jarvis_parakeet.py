@@ -20,6 +20,17 @@ import jarvis_config
 
 DEPOT = "istupakov/parakeet-tdt-0.6b-v3-onnx"
 NOM = "nemo-parakeet-tdt-0.6b-v3"
+# 2.21 (23/12/2026) : version FIGÉE du modèle. Jusqu'ici Jarvis prenait « main », la dernière mise en ligne : l'auteur a remplacé
+# les fichiers int8 les 16 et 20/12/2026 (636 puis 629 Mo), et sur une partie des PC ils rendent des textes vides. Mesuré ici sur
+# les mêmes 4 vraies voix : ancien modèle 4 mots faux sur 28, nouveau 28 sur 28. NE PAS remettre « main » ; pour changer de
+# modèle : comparer d'abord sur C:\\Jarvis-Audio, avec un processeur ancien ET un récent, puis changer REVISION et EMPREINTES.
+REVISION = "96a516af41686ac16739edcdf3f3292d8cab5789"
+EMPREINTES = {                                       # taille en octets, SHA-256
+    "encoder-model.int8.onnx": (652183999, "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09"),
+    "decoder_joint-model.int8.onnx": (18202004, "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70"),
+    "vocab.txt": (93939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
+    "config.json": (97, "666903c76b9798caf2c210afd4f6cd60b08a8dbf9800ec8d7a3bc0d2148ac466"),
+}
 FICHIERS = ("encoder-model.int8.onnx", "decoder_joint-model.int8.onnx", "vocab.txt", "config.json")
 DOSSIER = jarvis_config.chemin("parakeet")
 FILS = max(1, min(4, os.cpu_count() or 4))     # mesuré : 4 fils plus rapide que 8 (0,75 s contre 0,94 s)
@@ -34,7 +45,7 @@ _verrou = threading.Lock()
 # encoder-model.int8.onnx. », sans erreur ni « prête », parfois plus de 12 h après. Le téléchargement est maintenant fait
 # par Jarvis lui-même : l'avancée (Mo reçus) est notée, un téléchargement coupé REPREND où il s'était arrêté (fichier
 # « .part »), un délai d'attente évite de rester bloqué, et la raison d'un échec est dite simplement (rapports, signal).
-ADRESSE = "https://huggingface.co/{depot}/resolve/main/{fichier}"
+ADRESSE = "https://huggingface.co/{depot}/resolve/" + REVISION + "/{fichier}"
 TOTAL_MO = 640                   # taille approximative des quatre fichiers (pour dire « 320 Mo sur ~640 »)
 DELAI_RESEAU = 45                # secondes sans rien recevoir avant d'abandonner un essai
 MORCEAU = 1 << 20
@@ -42,6 +53,9 @@ ESSAIS_PAR_DEMARRAGE = 3
 ATTENTES = (30, 180)             # secondes entre deux essais du même démarrage
 PLACE_MINIMUM = 900 * 1024 * 1024
 FICHIER_SUIVI = jarvis_config.chemin("parakeet_suivi.json")
+ATTENTE_REMPLACEMENT = 120      # secondes après le démarrage avant de remplacer un modèle qui n'est pas le bon
+MALADE_ESSAIS, MALADE_PART = 6, 0.9      # mauvais modèle ET presque tout refait par Whisper : on ne l'attend plus
+ecoute = {"essais": 0, "vides": 0, "ecartes": 0}      # depuis le chargement du modèle (des nombres, jamais le texte)
 compteurs = {"parakeet": 0, "whisper": 0}     # demandes retranscrites depuis le démarrage (un nombre, jamais le texte)
 
 
@@ -71,6 +85,8 @@ def compter(qui):
     """Une demande retranscrite par « parakeet » ou par « whisper » (pour le bloc « Écoute » des rapports)."""
     try:
         compteurs[qui] = compteurs.get(qui, 0) + 1
+        if pret() and qui == "whisper":
+            ecoute["ecartes"] += 1
     except Exception:
         pass
 
@@ -98,6 +114,8 @@ def raison_echec(erreur):
         return "connexion coupée"
     if isinstance(raison, ConnectionRefusedError) or "refused" in texte:
         return "connexion refusée (pare-feu ?)"
+    if "abîmé" in texte:
+        return "fichier reçu abîmé"
     if "interrompu" in texte or "incomplete" in texte:
         return "téléchargement interrompu"
     return "erreur " + type(erreur).__name__
@@ -107,16 +125,46 @@ def _mo(octets):
     return int(round(octets / (1024 * 1024)))
 
 
+def _taille(chemin):
+    try:
+        return os.path.getsize(chemin)
+    except OSError:
+        return -1
+
+
+def _conforme(f, suffixe=""):
+    """Vrai si ce fichier a la taille du modèle figé (l'empreinte complète est vérifiée une fois, à la réception)."""
+    return _taille(os.path.join(DOSSIER, f + suffixe)) == EMPREINTES[f][0]
+
+
+def a_jour():
+    return all(_conforme(f) for f in FICHIERS)
+
+
 def _deja_recu():
-    """Octets déjà sur le disque : fichiers finis et morceaux « .part »."""
+    """Octets déjà sur le disque pour le BON modèle : fichiers finis, reçus mais pas encore installés, et morceaux « .part »."""
     total = 0
     for f in FICHIERS:
-        for chemin in (os.path.join(DOSSIER, f), os.path.join(DOSSIER, f + ".part")):
-            try:
-                total += os.path.getsize(chemin)
-            except OSError:
-                pass
+        if _conforme(f) or _conforme(f, ".neuf"):
+            total += EMPREINTES[f][0]
+        else:
+            total += max(0, _taille(os.path.join(DOSSIER, f + ".part")))
     return total
+
+
+def _recu_du_bon(chemin, f):
+    """Lève une erreur (et efface le fichier) si ce qui a été reçu n'est pas exactement le modèle figé."""
+    import hashlib
+    h = hashlib.sha256()
+    with open(chemin, "rb") as entree:
+        while True:
+            bloc = entree.read(MORCEAU)
+            if not bloc:
+                break
+            h.update(bloc)
+    if h.hexdigest() != EMPREINTES[f][1]:
+        os.remove(chemin)
+        raise IOError("fichier reçu abîmé : " + f)
 
 
 def _avancee(recu_total):
@@ -144,7 +192,8 @@ def _telecharger_un(f):
         reponse = urllib.request.urlopen(requete, timeout=DELAI_RESEAU)
     except urllib.error.HTTPError as erreur:
         if erreur.code == 416 and deja:              # le morceau était déjà complet
-            os.replace(part, final)
+            _recu_du_bon(part, f)
+            os.replace(part, final + ".neuf")
             return
         raise
     with reponse:
@@ -164,15 +213,36 @@ def _telecharger_un(f):
                 _avancee(autres + recu)
     if total and recu < total:
         raise IOError(f"téléchargement interrompu ({_mo(recu)} Mo sur {_mo(total)})")
-    os.replace(part, final)
+    _recu_du_bon(part, f)
+    os.replace(part, final + ".neuf")
 
 
 def actif():
     return jarvis_config._lu.get("parakeet", True) is not False
 
 
+def malade():
+    """Vrai si ce PC a un modèle à remplacer qui ne comprend presque rien : Whisper travaille alors seul, sans l'attendre."""
+    return bool(etat.get("a_remplacer") and ecoute["essais"] >= MALADE_ESSAIS
+                and ecoute["ecartes"] >= MALADE_PART * ecoute["essais"])
+
+
 def pret():
-    return modele is not None
+    return modele is not None and not malade()
+
+
+def _installer():
+    """Met en place les fichiers « .neuf », seulement si le bon modèle est alors complet. Les fichiers en place ne sont jamais
+    touchés avant : une coupure de courant au milieu est reprise au démarrage suivant."""
+    global modele
+    neufs = [f for f in FICHIERS if _conforme(f, ".neuf")]
+    if not neufs or not all(_conforme(f) or f in neufs for f in FICHIERS):
+        return False
+    with _verrou:                                    # aucune phrase en cours de transcription
+        modele = None
+        for f in neufs:
+            os.replace(os.path.join(DOSSIER, f + ".neuf"), os.path.join(DOSSIER, f))
+    return True
 
 
 def present():
@@ -186,6 +256,11 @@ def _telecharger():
     suivi = _suivi()
     if not suivi.get("debut"):
         _noter_suivi(debut=time.time())
+    if suivi.get("revision") != REVISION:            # un morceau d'une autre version ne doit jamais être complété
+        for f in FICHIERS:
+            if os.path.exists(os.path.join(DOSSIER, f + ".part")):
+                os.remove(os.path.join(DOSSIER, f + ".part"))
+        _noter_suivi(revision=REVISION)
     derniere = None
     for essai in range(ESSAIS_PAR_DEMARRAGE):
         if essai:
@@ -195,9 +270,10 @@ def _telecharger():
             if libre + _deja_recu() < PLACE_MINIMUM:
                 raise OSError(28, "disque plein")
             for f in FICHIERS:
-                if not os.path.isfile(os.path.join(DOSSIER, f)):
+                if not _conforme(f) and not _conforme(f, ".neuf"):
                     print(f"Parakeet : téléchargement de {f}.")
                     _telecharger_un(f)
+            _installer()
             _noter_suivi(recu_mo=_mo(_deja_recu()), raison="", termine_le=time.time())
             return
         except Exception as erreur:
@@ -238,7 +314,7 @@ def resume_court():
 
 def avis_preparation():
     """Une indication visuelle en cas d'attente, sans afficher de texte d'erreur brut."""
-    if pret() or not actif():
+    if modele is not None or not actif():
         return ""
     if str(etat["message"]).startswith("indisponible"):
         if etat.get("etape") == "telechargement":
@@ -256,6 +332,13 @@ def bloc_rapport():
     bloc = {"etat": resume_court(), "recu_mo": _mo(_deja_recu()), "total_mo": TOTAL_MO,
             "essais_rates": int(suivi.get("essais_rates", 0) or 0),
             "retranscrites": {"parakeet": compteurs.get("parakeet", 0), "whisper": compteurs.get("whisper", 0)}}
+    if present():
+        bloc["modele"] = "bon" if a_jour() else "à remplacer"
+        bloc["taille_mo"] = _mo(sum(max(0, _taille(os.path.join(DOSSIER, f))) for f in FICHIERS))
+    if ecoute["essais"]:
+        bloc["ecoutes"] = {"essais": ecoute["essais"], "vides": ecoute["vides"], "ecartes": ecoute["ecartes"]}
+        if malade():
+            bloc["ecoutes"]["malade"] = True
     if suivi.get("debut"):
         bloc["depuis_h"] = round((time.time() - float(suivi["debut"])) / 3600, 1)
     if suivi.get("raison"):
@@ -271,6 +354,43 @@ def bloc_rapport():
     if str(etat.get("message") or "").startswith("indisponible"):
         bloc["erreur_chargement"] = re.sub(r"[A-Za-z]:\\[^\s'\"]*", "[dossier]", str(etat["message"]))[:160]
     return bloc
+
+
+def _ouvrir():
+    """Charge le modèle du dossier et fait un premier passage (le premier est lent)."""
+    import onnxruntime as ort
+    import onnx_asr
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = FILS
+    m = onnx_asr.load_model(NOM, DOSSIER, quantization="int8", sess_options=options)
+    m.recognize(np.zeros(TAUX, dtype=np.float32), sample_rate=TAUX)
+    return m
+
+
+def _mettre_en_service(m):
+    global modele
+    ecoute.update(essais=0, vides=0, ecartes=0)
+    etat["a_remplacer"] = not a_jour()
+    modele = m
+
+
+def remplacer():
+    """2.21 : ce PC a une autre version du modèle. L'écoute continue pendant le téléchargement ; le bon modèle prend la place
+    à la fin (Whisper répond pendant les quelques secondes du changement). Ne lève jamais d'erreur."""
+    try:
+        time.sleep(ATTENTE_REMPLACEMENT)
+        print("Parakeet : ce PC a une version du modèle qui comprend mal sur certains processeurs, je la remplace.")
+        _telecharger()
+    except Exception as erreur:
+        print("Parakeet : remplacement remis au prochain démarrage :", raison_echec(erreur))
+    try:
+        if modele is None:
+            _mettre_en_service(_ouvrir())
+            print("Parakeet : modèle remplacé, écoute précise prête.")
+        etat["message"] = "prêt"
+    except Exception as erreur:
+        etat["message"] = f"indisponible : {type(erreur).__name__}: {str(erreur)[:150]}"
+        print("Parakeet indisponible, Whisper reste utilisé :", erreur)
 
 
 def charger():
@@ -291,6 +411,7 @@ def charger():
         repere = maintenant
         etat.update(etape=suite, repere=repere)
     try:
+        _installer()                                 # fini de télécharger, mais coupé avant la mise en place
         if not present():
             passer("telechargement")
             etat["message"] = f"téléchargement {_mo(_deja_recu())}/{TOTAL_MO} Mo"
@@ -310,11 +431,13 @@ def charger():
         passer("initialisation")
         m.recognize(np.zeros(TAUX, dtype=np.float32), sample_rate=TAUX)      # mise en route (le 1er passage est lent)
         passer("pret")
-        modele = m
+        _mettre_en_service(m)
         etat["duree_chargement"] = round(repere - debut, 1)
         etat["message"] = "prêt"
         print(f"Reconnaissance précise (Parakeet) prête en {repere - debut:.0f} s ({FILS} fils).")
         _noter_suivi(pret_le=time.time(), raison="")
+        if etat["a_remplacer"]:
+            threading.Thread(target=remplacer, daemon=True, name="parakeet-remplacer").start()
     except Exception as erreur:
         passer(etat["etape"])
         modele = None
@@ -462,4 +585,6 @@ def transcrire(audio):
                           np.zeros(TAUX // 2, np.float32)))
     with _verrou:
         texte = modele.recognize(son, sample_rate=TAUX)
+    ecoute["essais"] += 1
+    ecoute["vides"] += not re.search(r"\w", texte or "")
     return corriger(texte)

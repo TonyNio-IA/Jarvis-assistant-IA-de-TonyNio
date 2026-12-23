@@ -94,7 +94,7 @@ assert not _vider_ecoute(force=True) and not journal
 _diagnostic_complet = lambda: True
 _incident_micro("absence")
 assert _vider_ecoute(force=True) and journal[0]["incidents_audio"][0]["type"] == "absence"
-charger_fonctions("jarvis_parakeet", "charger bloc_rapport avis_preparation pret")
+charger_fonctions("jarvis_parakeet", "charger bloc_rapport avis_preparation pret malade _mettre_en_service")
 _suivi = lambda: {}
 resume_court = lambda: "essai"
 compteurs = {}
@@ -106,6 +106,8 @@ FILS = TAUX = TOTAL_MO = 1
 _noter_suivi = lambda **kw: None
 _mo = _deja_recu = lambda *a: 0
 _telecharger = lambda: None
+_installer, a_jour, _taille = (lambda: False), (lambda: True), (lambda chemin: 1)      # 2.21 : version figée (essai_parakeet_version_figee_221)
+ecoute, MALADE_ESSAIS, MALADE_PART = {"essais": 0, "vides": 0, "ecartes": 0}, 6, 0.9
 faux = SimpleNamespace(recognize=lambda *a, **kw: None)
 with patch.dict(sys.modules, onnxruntime=SimpleNamespace(SessionOptions=SimpleNamespace),
                 onnx_asr=SimpleNamespace(load_model=lambda *a, **kw: faux)), patch.object(os.path, "getsize", return_value=1) as taille:

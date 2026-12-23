@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.20** · [Guide pratique](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/wiki) · [Discord de Jarvis](https://discord.gg/7y6fTYR5VP)
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.21** · [Guide pratique](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/wiki) · [Discord de Jarvis](https://discord.gg/7y6fTYR5VP)
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant ton accord dans la fenêtre. Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -54,6 +54,13 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.21
+
+- **Écoute réparée** — Sur certains PC, l’écoute précise de Jarvis ne comprenait presque plus rien depuis quelques jours : le fichier qu’elle télécharge avait été remplacé par son auteur. L’ancienne écoute prenait le relais, avec plus d’erreurs. Jarvis utilise maintenant toujours la version qui a été vérifiée.
+- **Rien à faire** — Si votre PC est concerné, Jarvis récupère seul le bon fichier (environ 640 Mo), une seule fois, deux minutes après son démarrage. Il continue de vous écouter pendant ce temps. Si la connexion est coupée, le téléchargement reprend là où il s’était arrêté.
+- **Fichier contrôlé** — Le fichier reçu est vérifié avant d’être utilisé : un fichier abîmé ou incomplet n’est jamais installé.
+- **Rapports** — Avec les rapports technique ou complet, Jarvis indique si le bon fichier est en place et combien de phrases l’écoute précise a comprises. Ce sont des nombres, jamais vos phrases.
 
 ## Nouveau en 2.20
 
@@ -1247,6 +1254,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.21 | Écoute réparée sur les PC où Jarvis comprenait moins bien, avec récupération automatique du bon fichier |
 | 2.20 | Micro coupé entièrement, lecture de l'écran avec tous les assistants, réglages du PC à la voix, recherche dans les réglages, audio des demandes ratées (rapport complet) |
 | 2.19 | Reprise du micro, diagnostic local, aide Claude, Discord (bouton et liaison du PC), guide vocal Home Assistant et box Internet |
 | 2.18 | Mode léger automatique, continuité au clavier, aide Claude et communauté Discord |

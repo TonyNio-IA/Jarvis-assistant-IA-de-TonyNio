@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.20**
+**Français : [README.md](README.md)** · **Current version: 2.21**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -56,6 +56,13 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.21
+
+- **Listening repaired** — On some PCs, Jarvis’s precise speech recognition had understood almost nothing for a few days: the file it downloads had been replaced by its author. The older recognition took over, with more mistakes. Jarvis now always uses the version that has been checked.
+- **Nothing to do** — If your PC is affected, Jarvis fetches the right file by itself (about 640 MB), only once, two minutes after it starts. It keeps listening to you in the meantime. If the connection drops, the download resumes where it stopped.
+- **Checked file** — The received file is verified before use: a damaged or incomplete file is never installed.
+- **Reports** — With the technical or full report, Jarvis states whether the right file is in place and how many sentences the precise recognition understood. These are numbers, never your sentences.
 
 ## New in 2.20
 
