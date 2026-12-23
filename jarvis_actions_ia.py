@@ -196,7 +196,7 @@ _CONNUS = re.compile(
     r"fichiers?|dossiers?|documents|telechargements|images|bureau|calculatrice|bloc notes|notepad|paint|photos?|camera|"
     r"horloge|calendrier|agenda|courrier|gmail|netflix|youtube|twitch|facebook|instagram|tiktok|twitter|amazon|"
     r"wikipedia|google|prime video|disney|canal|molotov|apple music|itunes|obsidian|audacity|obs|gimp|libreoffice|"
-    r"ollama|lm studio|microsoft store|store|capture|outil capture|gestionnaire des taches|"
+    r"ollama|lm studio|plex|jellyfin|kodi|crunchyroll|messages|microsoft store|store|capture|outil capture|gestionnaire des taches|"
     r"gestionnaire (?:de|des) peripheriques|minecraft|roblox|fortnite|"
     r"site|page|onglet|fenetre|application|appli)\b")
 _VERBES_SURS = {"ouvre", "lance", "demarre", "joue", "affiche", "montre", "mets", "met", "allume", "eteins", "ferme",
@@ -219,8 +219,13 @@ def classer(commande):
     t = _simple(commande)
     # 14/12/2026 : « dis-moi les infos », « quoi de neuf », « appuie sur lecture » demandaient un accord pour rien
     if re.fullmatch(r"(?:dis moi |donne moi |lis moi |mets )?(?:les |des )?(?:infos|informations|actualites|actus|"
-                    r"nouvelles)(?: du jour)?", t):
+                    r"nouvelles)(?: du jour| (?:sur|de|du|des) [a-z0-9 ]{2,60})?", t) and not (
+            _ALIMENTATION.search(t) or _CORBEILLE.search(t) or _MAIL.search(t) or _DISTANCE.search(t) or any(m.search(t) for _s, m in _SENSIBLES)):
         return "sure", "infos"
+    # 2.22 : ouvrir une page de réglages ne change rien ; montrer, cacher ou déplacer le réacteur non plus
+    if re.fullmatch(r"(?:ouvre|affiche|montre) (?:les |mes |tes )?(?:reglages|parametres)(?: (?:de|du) (?:windows|jarvis|l ordinateur|mon pc|pc))?|"
+                    r"(?:montre|cache|agrandis|reduis) toi|reste au premier plan", t):
+        return "sure", "sans risque"
     if re.fullmatch(r"appuie sur (?:lecture|play|pause)|quoi de neuf", t):
         return "sure", "sans risque"
     try:

@@ -296,7 +296,7 @@ _SIMPLES = (
      ("Il est {x}, {titre}.", "{titre}, il est {x}. Le temps file, comme toujours.", "Il est {x}, {titre}. Sauf erreur de ma part."),
      ("Il est {x}, {titre}.", "{titre}, il est {x}.")),
     (re.compile(r"^Je ferme (?P<x>[^.:!?]{2,45})\.$"),
-     ("Je ferme {x}, {titre}.", "{x} est fermé, {titre}.", "Bien entendu, {titre}. Je ferme {x}."),
+     ("Je ferme {x}, {titre}.", "Très bien, {titre}. Je ferme {x}.", "Bien entendu, {titre}. Je ferme {x}."),
      ("Je ferme {x}, {titre}.", "Je ferme {x} tout de suite.")),
     (re.compile(r"^D'accord[.!]?$"),
      ("Très bien, {titre}.", "Entendu, {titre}.", "Comme il vous plaira, {titre}."),

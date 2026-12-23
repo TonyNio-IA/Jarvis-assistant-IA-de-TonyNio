@@ -27,7 +27,9 @@ _DEMANDE = re.compile(
 def demande(texte):
     t = unicodedata.normalize("NFKD", texte.lower())
     t = "".join(c for c in t if not unicodedata.combining(c))
-    return bool(_DEMANDE.fullmatch(re.sub(r"[\W_]+", " ", t).strip()))
+    t = re.sub(r"[\W_]+", " ", t).strip()
+    # 2.22 : « ouvre Discord » ouvrait l'invitation au lieu de l'application (redit cinq fois de suite par un utilisateur)
+    return bool(_DEMANDE.fullmatch(t) and re.search(r"\b(?:serveur|invitation|lien|officiel|rejoin\w*|jarvis$|ton|votre|notre)\b", t))
 
 
 def autorise():

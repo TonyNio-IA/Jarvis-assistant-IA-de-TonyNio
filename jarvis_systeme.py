@@ -23,6 +23,7 @@ import psutil
 mesures = {"cpu": 0.0, "ram": 0.0, "recu": 0.0, "envoye": 0.0, "pret": False,
            "gpu": None,       # carte graphique en %, ou None si Windows ne la fournit pas
            "reseau": 0.0,     # débit actuel en % du plus fort débit déjà observé sur ce PC
+           "reseau_envoye": 0.0, "reseau_recu": 0.0,      # 2.22 : la part envoyée et la part reçue de « reseau »
            "temp": None}      # température de la puce graphique en °C, ou None si indisponible
 _lance = False
 
@@ -149,6 +150,8 @@ def _boucle():
                            ram=psutil.virtual_memory().percent,
                            recu=recu, envoye=envoye,
                            reseau=min(100.0, (recu + envoye) / reseau_max * 100),
+                           reseau_envoye=min(100.0, envoye / reseau_max * 100),
+                           reseau_recu=min(100.0, recu / reseau_max * 100),
                            pret=True)
             if reseau_max > max_enregistre * 1.05:
                 max_enregistre = reseau_max

@@ -724,18 +724,37 @@ class Affichage:
         hauteur_normale = self.h / self._echelle
         return max(1.0, min(voulue, 0.92 * hauteur_ecran / max(1.0, hauteur_normale)))
 
+    def _bornes_ecran(self):
+        """2.22 : l'écran où se trouve le réacteur (gauche, haut, droite, bas). Avant, l'écran principal était toujours pris :
+        chaque passage en mode léger ou en mode jeu ramenait sur l'écran 1 un réacteur posé sur l'écran 2 (rapport d'un PC)."""
+        try:
+            info = _INFO_ECRAN()
+            info.cbSize = ctypes.sizeof(_INFO_ECRAN)
+            if _ecrans.GetMonitorInfoW(_ecrans.MonitorFromWindow(self.hwnd, 2), ctypes.byref(info)):
+                m = info.rcMonitor
+                if m.right > m.left and m.bottom > m.top:
+                    return m.left, m.top, m.right, m.bottom
+        except Exception as erreur:
+            print("Affichage (écran du réacteur) :", erreur)
+        return 0, 0, user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+
+    def _place_dans_ecran(self, centre, bas, bornes):
+        """Le coin de la fenêtre pour garder ce centre et ce bas, sans sortir de son écran."""
+        gauche, haut, droite, fond = bornes
+        return (int(max(gauche, min(droite - self.w, centre - self.w / 2))),
+                int(max(haut, min(fond - self.h, bas - self.h))))
+
     def _changer_echelle(self, echelle):
         """Agrandit ou réduit le réacteur en gardant son centre et son bas au même endroit ; en revenant à la
         taille normale, il reprend exactement sa place d'avant."""
         ancien_x, ancien_y = self._position()
+        bornes = self._bornes_ecran()                  # à lire avant de changer la fenêtre
         centre, bas = ancien_x + self.w / 2, ancien_y + self.h
         if self._echelle == 1.0 and echelle != 1.0:
             self._place_normale = (ancien_x, ancien_y)
         self._echelle = echelle
         self._calculer_tailles(echelle)
-        largeur_ecran, hauteur_ecran = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
-        x = int(max(0, min(largeur_ecran - self.w, centre - self.w / 2)))
-        y = int(max(0, min(hauteur_ecran - self.h, bas - self.h)))
+        x, y = self._place_dans_ecran(centre, bas, bornes)
         if echelle == 1.0 and getattr(self, "_place_normale", None):
             x, y = self._place_normale
             self._place_normale = None
@@ -771,7 +790,8 @@ class Affichage:
         # Sur le Bureau (réglage par défaut) : derrière toutes les fenêtres, sauf pendant qu'on s'en sert
         # (on écrit, le menu du clic droit est ouvert, on le déplace)
         en_main = (getattr(self, "_saisie", None) is not None or getattr(self, "_menu_ouvert", None) is not None
-                   or getattr(self, "glisse", None) is not None)
+                   or getattr(self, "glisse", None) is not None
+                   or getattr(self, "_montre_jusqua", 0) > time.time())       # 2.22 : « montre-toi »
         if plein or not (TOUJOURS_DEVANT or en_main):
             user32.SetWindowPos(self.hwnd, PLUS_PREMIER_PLAN, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
             user32.SetWindowPos(self.hwnd, ctypes.c_void_p(1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)   # tout en dessous
@@ -1260,6 +1280,9 @@ class Affichage:
         # 2.20 : coupure entière : le rappel « clic droit pour rallumer » reste affiché tout le temps, quel que soit l'état
         self._micro_total = bool(getattr(jarvis_claude, "micro_coupe", False)
                                  and getattr(jarvis_claude, "micro_total", False))
+        if self._micro_total and getattr(self, "_cachee", False):  # micro coupé : seul le clic droit le rallume, donc jamais caché
+            self._cachee = False
+            user32.ShowWindow(self.hwnd, 8)
         if self._micro_coupe:
             titre = "Micro coupé"
         elif e == "erreur" and getattr(jarvis_claude, "raison_erreur", ""):
@@ -2917,10 +2940,11 @@ class Affichage:
                 xa, ya, haut = xc - large / 2, yb + 44 * s, max(3, int(4 * s * (1.4 if self._holo_actif() else 1)))
                 rayon = haut // 2
                 pygame.draw.rect(surf, eteint, (xa, ya, large, haut), border_radius=rayon)
-                plein = large * max(0.0, min(100.0, lisse)) / 100
-                if plein >= 2:
-                    pygame.draw.rect(surf, couleur, (xa, ya, plein, haut), border_radius=rayon)
-                    pygame.draw.circle(surf, _melange_ent(couleur, (255, 255, 255), 0.6), (xa + plein - rayon, ya + haut / 2), rayon)
+                for depart, sens, plein in self._parts_jauge(nom, lisse, xa, large, dt):
+                    if plein < 2:
+                        continue
+                    pygame.draw.rect(surf, couleur, (depart if sens > 0 else depart - plein, ya, plein, haut), border_radius=rayon)
+                    pygame.draw.circle(surf, _melange_ent(couleur, (255, 255, 255), 0.6), (depart + sens * (plein - rayon), ya + haut / 2), rayon)
                 if self._holo_actif():
                     for j in range(1,10):
                         x=xa+large*j/10
@@ -3373,6 +3397,23 @@ class Affichage:
         choisies = [j for j in jauges if j[0] in JAUGES]
         return choisies or jauges[:1]
 
+    def _parts_jauge(self, nom, lisse, xa, large, dt):
+        """Les morceaux allumés d'une barre : (bord de départ, sens, longueur). Une seule partie, de la gauche vers la droite,
+        sauf NET (2.22, demande de TonyNio) : ce qui est envoyé part de la gauche, ce qui est reçu part de la droite."""
+        if nom != "NET":
+            return [(xa, 1, large * max(0.0, min(1.0, lisse / 100)))]
+        parts = []
+        for cle, depart, sens in (("reseau_envoye", xa, 1), ("reseau_recu", xa + large, -1)):
+            valeur = float(jarvis_systeme.mesures.get(cle) or 0.0)
+            doux = self._jauges.get(cle, valeur)
+            doux += (valeur - doux) * (1 - math.exp(-dt * 6))
+            self._jauges[cle] = doux
+            parts.append((depart, sens, large * max(0.0, min(1.0, doux / 100))))
+        trop = (parts[0][2] + parts[1][2]) / large if large > 0 else 0
+        if trop > 1:                                         # les deux sens à fond : ils se rejoignent, sans se recouvrir
+            parts = [(d, s, l / trop) for d, s, l in parts]
+        return parts
+
     def _panneau_compact(self, surf, teinte, blanc, e, t, cx, y0, dt=0.05):
         """Mode discret : un panneau fin sous le réacteur, avec seulement les jauges, toujours lisibles.
         Chaque jauge : son nom et sa valeur, puis une barre lumineuse qui glisse vers la nouvelle valeur."""
@@ -3415,13 +3456,15 @@ class Affichage:
             large, epais = colonne * 0.78, max(2, int(3 * S))
             xa, yb = xc - large / 2, y0 + 20.5 * S
             pygame.draw.line(surf, teinte(0.14), (xa, yb), (xa + large, yb), epais)
-            rempli = large * max(0.0, min(1.0, lisse / 100))
-            if rempli >= 1:
+            for depart, sens, rempli in self._parts_jauge(nom, lisse, xa, large, dt):
+                if rempli < 1:
+                    continue
+                bout = depart + sens * rempli
                 sombre = tuple(int(c) for c in _melange(self.fond, vive, 0.55))
-                pygame.draw.line(surf, sombre, (xa, yb), (xa + rempli, yb), epais)
-                pygame.draw.line(surf, vive, (xa + rempli * 0.35, yb), (xa + rempli, yb), epais)
+                pygame.draw.line(surf, sombre, (depart, yb), (bout, yb), epais)
+                pygame.draw.line(surf, vive, (depart + sens * rempli * 0.35, yb), (bout, yb), epais)
                 pygame.draw.circle(surf, tuple(int(c) for c in _melange(vive, (255, 255, 255), 0.6)),
-                                   (xa + rempli, yb), epais * 0.75)
+                                   (bout, yb), epais * 0.75)
         self._zone_compacte = pygame.Rect(int(x0), int(y0), int(largeur) + 1, int(hauteur) + 1)
 
     # ---------- Boucle ----------
@@ -3442,7 +3485,7 @@ class Affichage:
 
     def lancer(self):
         src = self.src
-        from jarvis_leger import ChargeDurable, actif as est_leger
+        from jarvis_leger import ChargeDurable, actif as est_leger, allure_legere
         charge = ChargeDurable("affichage")
         fichier_leger = jarvis_claude.MODE_LEGER_FICHIER
         horloge = pygame.time.Clock()
@@ -3469,7 +3512,8 @@ class Affichage:
                      or 0.02 < self._forme < 0.98)          # pendant qu'il change de taille
             if actif:
                 self._dernier_actif = maintenant
-                images = src.IMAGES_ACTIF
+                images = (src.IMAGES_MAIN if self.glisse is not None or getattr(self, "_menu_ouvert", None) is not None
+                          else src.IMAGES_ACTIF)
             elif maintenant - self._dernier_actif < 30:
                 images = src.IMAGES_VEILLE
             else:
@@ -3500,17 +3544,20 @@ class Affichage:
                 except (OSError, ValueError):
                     etat_leger = None  # Conserver le dernier choix valide pendant un remplacement du fichier.
                 if isinstance(etat_leger, dict):
-                    self._leger_fichier = est_leger(etat_leger)
+                    self._leger_fichier = allure_legere(etat_leger)
+                    self._soulage = est_leger(etat_leger)      # 2.22 : même réacteur, moins d'images
             if maintenant - self.t0 > DUREE_NAISSANCE + 1 and self._fermeture is None and not _mode_jeu_actif():
                 # Ne pas compter le sommeil de la boucle, ni exiger 60 i/s au repos.
-                budget = 1.0 / max(images, 1)
+                # 2.22 : le PC est jugé comme avant (sur 60 images). Sur 30, un PC deux fois trop lent aurait gardé le réacteur lourd.
+                budget = 1.0 / (60 if actif else max(images, 1))
                 changement = charge.observer(fichier_leger, debut_image, cout_image > 1.35 * budget,
                                               cout_image < 0.8 * budget)
                 if changement is not None:
-                    self._leger_fichier = changement
+                    self._leger_fichier = changement and charge.durable
+                    self._soulage = changement
             # 2.04 : le mode jeu prend la même allure sobre, sans toucher à mode_leger.json
             self._leger = bool(getattr(self, "_leger_fichier", False)) or _mode_jeu_actif()
-            if self._leger:
+            if self._leger or getattr(self, "_soulage", False):
                 images = min(images, 20 if actif else 10)
             if self._veille_profonde(maintenant) and not actif:
                 if self._attendre_profond(debut_image, 1.0 / src.IMAGES_VEILLE_PROFONDE):

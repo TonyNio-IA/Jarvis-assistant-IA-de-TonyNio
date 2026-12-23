@@ -1907,6 +1907,8 @@ def commande(t, demander_confirmation):
         import jarvis_chat
         return jarvis_chat.rouvrir_note()
     t = t.replace("’", "'")
+    if len(t.split()) > 40:                           # 2.22 : une vidéo qui cite la phrase a lancé une recherche de mise à jour
+        return None
     if (_AUTRE_MAJ.search(t) and not _MAJ_DE_JARVIS.search(t) and not _MAJ_SANS_AMBIGUITE.search(t)):
         return None
     tm = t.lower()

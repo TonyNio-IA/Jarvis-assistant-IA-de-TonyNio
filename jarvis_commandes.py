@@ -359,7 +359,22 @@ _MEDIA_VOLUME = re.compile(r"^\W*(?:jarvis\W+)?(?P<verbe>baisse|diminue|monte|au
                            r"(?P<fin>(?: (?:à|a|de) \S+(?: pour ?cent| %)?)?)\W*$")
 
 
+# 2.22 : « son » devant un nom (« son téléphone », « son père ») n'est pas le volume (rapports : volume mis à 1 %)
+_SON_POSSESSIF = re.compile(r"(?<!\ble )(?<!\bdu )(?<!\bun )(?<!\bce )(?<!\bmon )(?<!\bton )(?<!\bau )\bson (?!(?:à|a|de|du|d'|au|aux|en|est|sur|trop|plus|"
+                            r"moins|et|ou|pour|des|un|une|s'il|stp|svp|maintenant|encore|jusqu|pc|fort|moyen|minimum|maximum|max|min|bas|haut|tout|"
+                            r"doucement|jarvis|merci|vite|actuel|général|là|ici|coupé|remis|beaucoup|légèrement|cinq|dix|quinze|vingt|trente|quarante|"
+                            r"cinquante|soixante|quatre|cent|zéro|deux|trois|six|sept|huit|neuf|windows|youtube|chrome|spotify)\b)[a-zàâéèêîôûç]{3,}")
+
+
+def _quantite_voix(t):
+    """« augmente ta voix à 50 % » : « à 50 » (avant : perdu, la voix ne changeait que de 10)."""
+    m = re.search(r"\bvoix\b\s+((?:à|a|de|au) .{1,25})$", t)
+    return " " + re.sub(r"\s*%", " pour cent", m.group(1)).strip(" .!?") if m and re.search(r"\d|cent|dix|vingt|trente|quarante|cinquante|soixante|maximum|minimum|moitié", m.group(1)) else ""
+
+
 def _commande_volume(t):
+    if _SON_POSSESSIF.search(t) and not _motif_fixe(r"\b(volume|sourdine|muet)\b").search(t):
+        return None
     t = jarvis_pratique.volume_pc(t) or t
     t, part = jarvis_pratique.part_volume(t)
     m = _PLUS_MOINS_FORT.match(t)              # « plus fort », « mets moins fort », « parle plus fort »
@@ -389,10 +404,10 @@ def _commande_volume(t):
     # partaient à l'IA : c'est le volume auquel Jarvis parle.
     elif re.search(r"\b(?:la |ta |votre )?voix\b.{0,15}\b(?:trop (?:basse|faible|douce)|pas assez forte|(?:trop )?faible)\b"
                    r"|\b(?:monte|augmente|hausse)[sz]? (?:ta|la|votre) voix\b|\bparle(?:s|z)? (?:un peu )?plus haut\b", t):
-        t = "monte le son"
+        t = "monte le son" + _quantite_voix(t)
     elif re.search(r"\b(?:la |ta |votre )?voix\b.{0,15}\btrop (?:forte|haute)\b"
                    r"|\b(?:baisse|diminue)[sz]? (?:ta|la|votre) voix\b|\bparle(?:s|z)? (?:un peu )?moins haut\b", t):
-        t = "baisse le son"
+        t = "baisse le son" + _quantite_voix(t)
     if not _motif_fixe(r"\b(son|volume|sourdine|muet)\b").search(t):
         return None
     if len(t.split()) > 16:          # une longue phrase mal entendue ne doit pas toucher au volume
@@ -1204,6 +1219,10 @@ def _commande_fermer_absent(t):
     return None
 
 
+# 2.22 : surnoms courants d'un logiciel, si rien n'est installé sous le nom dit (rapport : « ouvre mon VS Code »)
+_SURNOMS_LOGICIELS = {n: "visual studio code" for n in ("vs code", "vscode", "vs codes", "v s code", "visual code", "visuel studio code")}
+
+
 _OUVRE_UN_SITE = re.compile(r"^\W*(?:jarvis\W+)?(?:ouvre|ouvrir|ouvres|lance|lancer)(?:[- ](?:moi|nous))?\s+(?:un|une|le|la)\s+"
                             r"(?:site|page)(?:\s+(?:web|internet))?(?:\s+pour\s+(?:nous|moi))?"
                             r"(?:\W+s'il (?:te|vous) pla[iî]t)?\W*$", re.I)
@@ -1554,7 +1573,12 @@ def _jeu_sur_client(titre, client, attendu=None):
     return _transmettre_jeu((jeu[0], jeu[1], client))
 
 
+_ON_OUVRE = re.compile(r"\b(?:on|il|elle|ils|elles) (?:ouvre|lance)(?:nt)?\b")
+
+
 def _commande_ouvrir(t, _relance=None):
+    if len(t.split()) > 40 or (len(t.split()) >= 9 and _ON_OUVRE.search(t)):      # 2.22 : « au début on ouvre YouTube, tu vas… » raconte
+        return None
     """_relance (2.17) : le nom anglais retrouvé, quand on réessaie après « ouatsape » → « watsap »."""
     # 05/12/2026 (rapport du PC 4f6d84) : « ouvre un site pour nous » partait vers l'IA, qui demandait quel site
     chaine = _motif_fixe(r"(?:jarvis\s+)?(?:ouvre|lance|affiche|montre)(?:[- ]moi)? (?:la )?cha[îi]ne you ?tube (?:de |d')(.{1,80})[.?!]?").fullmatch(t)
@@ -1654,6 +1678,8 @@ def _commande_ouvrir(t, _relance=None):
         # Le catalogue Windows est préchargé. Ne jamais bloquer la voix sur PowerShell
         # pour départager un raccourci et une application déjà connue de Windows.
         catalogue = _store or {}
+        if demande in _SURNOMS_LOGICIELS and not (raccourcis.get(demande) or catalogue.get(demande)):
+            demande = _SURNOMS_LOGICIELS[demande]
         choix = raccourcis.get(demande) or catalogue.get(demande)
         exact = choix is not None
         if not exact and len(demande) >= 3:
@@ -1765,6 +1791,8 @@ def _commande_ouvrir(t, _relance=None):
             # 06/12/2026 (« ouvre mon ENT ») : si ce n'est pas une application, c'est peut-être un site propre à chacun,
             # qui s'apprend une fois (jarvis_sites_perso)
             nom_ = demande.strip()
+            if nom_.lower() == "discord" and jarvis_web.lancer_navigateur("https://discord.com/app"):     # 2.22
+                return "Discord n'est pas installé sur ce PC : je l'ouvre dans le navigateur."
             try:
                 site = (not _motif_fixe(r"\b(application|appli|logiciel|programme|jeu)\b").search(reste)
                         and __import__("jarvis_sites_perso").peut_etre_un_site(nom_))
@@ -2208,7 +2236,7 @@ _PRECHAUFFAGE_COMMANDES = (
     "jarvis_actualites", "jarvis_agenda_ui", "jarvis_alertes", "jarvis_annonces", "jarvis_appareils", "jarvis_audio_choix",
     "jarvis_boutons", "jarvis_box", "jarvis_chat", "jarvis_cle_api", "jarvis_coffre", "jarvis_complements",
     "jarvis_contexte", "jarvis_decisions", "jarvis_demandes0412", "jarvis_demandes185", "jarvis_demandes207",
-    "jarvis_demandes218", "jarvis_discord",
+    "jarvis_demandes218", "jarvis_demandes222", "jarvis_rates", "jarvis_discord",
     "jarvis_departements", "jarvis_disque", "jarvis_documents", "jarvis_dossier_rapports", "jarvis_faits",
     "jarvis_guide_ia", "jarvis_ia_locale", "jarvis_imprimante3d", "jarvis_initiative", "jarvis_intentions", "jarvis_jeux",
     "jarvis_liste_dictee", "jarvis_logiciels", "jarvis_mails_ui", "jarvis_manque", "jarvis_mission", "jarvis_mode_jeu",
@@ -3693,7 +3721,8 @@ def commande_instantanee(textes, annoncer=None):
                     if compose:
                         DERNIER_MODULE["nom"] = "demandes175"
                         return _habiller(compose)
-                plan = jarvis_multi.analyser(phrase, _propre)
+                plan = (None if __import__("jarvis_demandes222").est_note(phrase)     # « ouvre un bloc-notes et écris… » : une seule demande
+                        else jarvis_multi.analyser(phrase, _propre))
             except Exception as erreur:
                 print("Commandes multiples :", type(erreur).__name__, erreur)
             if plan and plan.get("type") == "libre":
@@ -4092,6 +4121,7 @@ def _commande_instantanee(textes, annoncer=None):
                     ("images_recentes", lambda: None if enfant_ or invite_ else __import__("jarvis_pilotage_windows").images_recentes(__import__("jarvis_pilotage_windows")._simple(t))),
                     ("precision_envoi", lambda: None if _MESSAGE_CREATEUR.search(t) else jarvis_mails.preciser_envoi(t, enfant_ or invite_)),
                     ("tri_courrier", lambda: jarvis_mails.tri_courrier(t, enfant_, invite_, demander_confirmation)),
+                    ("fermetures222", lambda: __import__("jarvis_demandes222").commande(t, demander_confirmation)),   # « ferme tout sauf X » (2.22)
                     ("fermeture_ciblee", lambda: __import__("jarvis_demandes218").fermeture_ciblee(t, demander_confirmation)),
                     ("box_locale", lambda: __import__("jarvis_box").acces_local(t, enfant_ or invite_)),
                     ("reprise_jeu", lambda: _reprendre_jeu(t)),

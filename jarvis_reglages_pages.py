@@ -982,6 +982,8 @@ def page_rapports(ui):
                        font=(R.POLICE[0], R.POLICE[1], "underline"), wraplength=ui.px(520), justify="left")
     lien.pack(anchor="w", padx=22, pady=(2, 6))
     lien.bind("<Button-1>", lambda e: jarvis_rapports_ui.ouvrir_conditions())
+    ui.tk.Label(ui.page, text=jarvis_rapports_ui.NOUVEAU_CONDITIONS, bg=R.PANNEAU, fg=R.TEXTE, font=R.POLICE,
+                wraplength=ui.px(520), justify="left").pack(anchor="w", padx=22, pady=(0, 6))
     jarvis_rapports_ui.noter_conditions_vues()
     cadre = ui.ligne()
     ui.interrupteur(cadre, jarvis_rapports.valeur("compteur", True),

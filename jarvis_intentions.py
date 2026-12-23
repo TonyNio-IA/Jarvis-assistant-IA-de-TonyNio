@@ -93,6 +93,7 @@ ETAPES = {
     "lecture_ciblee": ("la commande de lecture réservée au lecteur demandé", "jarvis_musique"),
     "maison": ("la précision de la pièce pour un appareil associé", "jarvis_maison"),
     "consignes": ("les longues consignes qui voudraient changer mon fonctionnement", "jarvis_commandes"),
+    "fermetures222": ("tout fermer sauf un programme, ou arrêter un programme en arrière-plan, sous confirmation", "jarvis_demandes222"),
     "fermeture_ciblee": ("la fermeture d'un programme précis, sous confirmation", "jarvis_demandes218"),
     "precision": ("la demande de précision quand l'ordre entendu est trop flou", "jarvis_commandes"),
     "precision_destination": ("la vérification de la destination après une correction", "jarvis_reprise"),

@@ -85,6 +85,9 @@ _POLITESSE_CONDITION = re.compile(r"(?:(?:tu (?:peux|veux|pouvais)|vous (?:pouve
                                    r"possible|(?:te|vous) pla[iî]t|tu pla[iî]s|[çc]a (?:ne te d[ée]range pas|te va))$")
 
 
+_SI_INDIRECT = re.compile(r"(?:\bmême|\bcomme|\bsavoir|\bdemand\w+|\bme demande|\bsais(?: pas| plus)?|\bsûre?|\bvoir|\bdis(?:-moi)?|\bdire)$")
+
+
 def _condition_reelle(t, question):
     # Même sans virgule dans la transcription vocale, rechercher une
     # proposition temporelle suivie d'un ordre, jamais un simple « quand ? ».
@@ -96,6 +99,8 @@ def _condition_reelle(t, question):
         suite = t[liaison.end():].strip(" ,;.!?")
         if _POLITESSE_CONDITION.fullmatch(suite):
             continue
+        if liaison.group(0).strip(" ,;") == "si" and _SI_INDIRECT.search(t[:liaison.start() + 1].rstrip()):
+            continue                                          # 2.22 : « je voulais savoir si tu m'écoutes », « même si… »
         if not question:
             return True
         # Une interrogation indirecte reste une question. Le point d'interrogation

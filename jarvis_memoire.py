@@ -1668,6 +1668,8 @@ def commande(brut, deja_rappel=False):
         fait = m.group(1).strip(" .!?")
         if len(fait.split()) < 2:
             return None
+        if re.fullmatch(r"(?:mon|ma|mes|notre|nos) [\w'-]+(?: de [\w'-]+)?", fait, re.I):      # 2.22 : répondait « c'est retenu » sans rien savoir
+            return "dire", f"Je veux bien, mais il me manque l'information. Dis par exemple : retiens que {fait.lower()}, c'est… et la suite."
         if est_a_faire(fait) and not deja_rappel:      # 2.18 : « je dois appeler Paul demain » aussi
             return "rappel", fait
         secret = _sans_secret(fait)[1]

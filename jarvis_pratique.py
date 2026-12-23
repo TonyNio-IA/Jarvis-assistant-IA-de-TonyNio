@@ -1117,9 +1117,12 @@ def commande_theme(t):
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, cle, 0, winreg.KEY_SET_VALUE) as k:
         for nom in ("AppsUseLightTheme", "SystemUsesLightTheme"):
             winreg.SetValueEx(k, nom, 0, winreg.REG_DWORD, 0 if sombre else 1)
-    resultat = ctypes.c_size_t()                  # prévient Windows et les applications du changement
-    ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "ImmersiveColorSet", 0x0002, 3000,
-                                             ctypes.byref(resultat))
+    def prevenir():                               # prévient Windows et les applications du changement
+        resultat = ctypes.c_size_t()
+        ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "ImmersiveColorSet", 0x0002, 1000,
+                                                 ctypes.byref(resultat))
+    # 2.22 : à part, car Windows attend chaque fenêtre figée l'une après l'autre (réponse en 29 s chez un utilisateur)
+    __import__("threading").Thread(target=prevenir, daemon=True, name="theme-windows").start()
     return "Mode sombre activé." if sombre else "Mode clair activé."
 
 

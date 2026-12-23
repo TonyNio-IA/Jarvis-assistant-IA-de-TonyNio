@@ -34,7 +34,7 @@ def nombre(nom, texte):
 
 profonde, longue, veille = (nombre(n, reacteur) for n in ("IMAGES_VEILLE_PROFONDE", "IMAGES_VEILLE_LONGUE", "IMAGES_VEILLE"))
 verifier(profonde == 5 and longue == 8 and veille == 10, "les autres allures de veille n'ont pas changé", (profonde, longue, veille))
-verifier(nombre("IMAGES_ACTIF", reacteur) == 60, "l'allure quand Jarvis écoute ou parle n'a pas changé")
+verifier(nombre("IMAGES_ACTIF", reacteur) == 30 and nombre("IMAGES_MAIN", reacteur) == 60, "30 images quand Jarvis écoute ou parle (2.22), 60 seulement quand on le déplace ou dans son menu")
 delai = nombre("DELAI_PROFOND", source)
 verifier(delai == 120, "deux minutes sans rien avant la veille profonde", delai)
 code = methode("_veille_profonde") + "\n" + methode("_attendre_profond")

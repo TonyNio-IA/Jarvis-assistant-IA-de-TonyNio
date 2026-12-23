@@ -354,18 +354,39 @@ class Application:
             self.noter("pip | " + ligne[:300])
         return r.returncode
 
+    def installer_modules(self, quoi, demande, options, titre):
+        """2.22 : versions exactes et empreintes contrôlées (jarvis_modules_verrou). Si cette liste ne convient pas à ce Python,
+        installation comme avant. Un fichier refusé par son empreinte est un échec : jamais réessayé sans contrôle."""
+        liste = self.chemin(quoi + "_empreintes.txt")
+        try:
+            verrou = self.chemin("jarvis_modules_verrou.py")
+            if os.path.isfile(verrou):
+                r = subprocess.run([self.chemin("python-env", "Scripts", "python.exe"), verrou, quoi, liste], capture_output=True,
+                                   timeout=60, creationflags=SANS_FENETRE)
+                if r.returncode == 0 and os.path.isfile(liste):
+                    return self.pip(options + ["--require-hashes", "-r", liste], titre)
+            self.noter(f"{titre} : liste avec empreintes non utilisable sur ce PC, versions de {demande}")
+        except (OSError, subprocess.SubprocessError) as e:
+            self.noter(f"{titre} : liste avec empreintes illisible ({type(e).__name__}), versions de {demande}")
+        finally:
+            try:
+                os.remove(liste)
+            except OSError:
+                pass
+        return self.pip(options + ["-r", self.chemin(demande)], titre)
+
     def modules(self):
         if self.plan.get("modules") or self.plan.get("modules_ps5"):     # (aussi une mise à jour PS5 seule)
             if not noter_modules(self.chemin("python-env", "Scripts", "python.exe"), self.sauvegarde):
                 self.noter("liste des modules d'avant non notée : en cas d'échec, ils ne pourront pas être remis")
         if self.plan.get("modules"):
             self.modules_touches = True
-            if self.pip(["-r", self.chemin("requirements.txt")], "Modules de Jarvis") != 0:
+            if self.installer_modules("modules", "requirements.txt", [], "Modules de Jarvis") != 0:
                 raise Echec("l'installation des nouveaux modules Python a échoué")
         if self.plan.get("modules_ps5"):
             self.modules_touches = True
             # comme l'installateur : sans leurs dépendances, et un échec n'arrête jamais la mise à jour
-            if self.pip(["--no-deps", "-r", self.chemin("requirements-ps5.txt")], "Modules de la PS5") != 0:
+            if self.installer_modules("ps5", "requirements-ps5.txt", ["--no-deps"], "Modules de la PS5") != 0:
                 self.noter("modules de la PS5 non installés (la mise à jour continue)")
 
     # --- 5. vérifier que les programmes se lisent ---

@@ -587,7 +587,7 @@ try:                                    # décidé lors d'un lancement précéde
         _ecrire_mode_leger(materiel=_materiel)
     if _choix_leger == "auto" and _etat_leger.get("raison") in ("memoire", "processeur", "affichage", "ecoute"):
         if _etat_leger.get("raison") != _materiel:
-            _ecrire_mode_leger(raison=None, actif=False)
+            _ecrire_mode_leger(raison=None, actif=False, durable=False)
             _etat_leger["actif"] = False
     if _choix_leger == "toujours" or (_choix_leger != "jamais" and _etat_leger.get("actif")):
         _appliquer_mode_leger()
@@ -1702,21 +1702,46 @@ def _micro_du_tour():
 def _extrait_explicite(oui):
     """Le tour qui commence a-t-il été ouvert par le nom « Jarvis » ? Sinon, aucun son ne sera gardé."""
     _extrait_local.explicite = bool(oui)
-    _extrait_local.pret = False
+    _extrait_local.pret = _extrait_local.suite = False
+    if oui:
+        _extrait_local.ouverte = True
+
+
+def _extrait_suite():
+    """2.22 (TonyNio, 23/12/2026) : une phrase dite à la suite, sans redire « Jarvis ». Son son peut être gardé seulement si la
+    conversation a été ouverte par un vrai appel « Jarvis », et jamais juste après un sujet confidentiel."""
+    ouverte = getattr(_extrait_local, "ouverte", False)
+    _extrait_explicite(ouverte)
+    _extrait_local.suite = ouverte
+
+
+def _extrait_nouvelle_conversation():
+    """Jarvis était en veille : rien n'est ouvert tant que son nom n'a pas été entendu."""
+    _extrait_local.ouverte = False
+    _extrait_local.confidentiel = True          # tant qu'un tour n'est pas terminé, on ne sait pas de quoi il parlait
 
 
 def _extrait_audio(octets):
     """Le son de la demande qui vient d'être entendue est confié à jarvis_extraits, si tout le permet."""
-    explicite = getattr(_extrait_local, "explicite", False)
-    _extrait_local.explicite = _extrait_local.pret = False
+    explicite, suite = getattr(_extrait_local, "explicite", False), getattr(_extrait_local, "suite", False)
+    _extrait_local.explicite = _extrait_local.pret = _extrait_local.suite = False
+    apres_confidentiel = getattr(_extrait_local, "confidentiel", True)
+    _extrait_local.confidentiel = True          # remis à jour à la fin du tour (_extrait_fin)
     try:
+        _extrait_local.son = "ecrite" if _demande_ecrite else "sans_nom" if not explicite else "indisponible"
         if not explicite or _demande_ecrite or micro_coupe or not octets:
+            return
+        if suite and apres_confidentiel:        # « quel est le message ? » « je suis malade » : la suite non plus n'est pas gardée
+            _extrait_local.son = "confidentiel"
             return
         import jarvis_rapports
         if jarvis_rapports.niveau() != "complet":
             return
         import jarvis_extraits
-        if (not jarvis_extraits.actif() or jarvis_commandes._dictee_en_cours()
+        if not jarvis_extraits.actif():
+            _extrait_local.son = "conditions"
+            return
+        if (jarvis_commandes._dictee_en_cours()
                 or jarvis_commandes.dictee_createur_en_attente() or jarvis_nom_appel.apprentissage_en_cours()
                 or jarvis_locuteur._guide["profil"] is not None or jarvis_locuteur._apprentissage["reste"]):
             return
@@ -1730,8 +1755,43 @@ def _extrait_audio(octets):
         _extrait_local.bruit = float(np.sqrt(np.mean(debut * debut))) if len(debut) else 0.0
         _extrait_local.duree = len(octets) / (2.0 * SAMPLE_RATE)
         _extrait_local.pret = True
+        _extrait_local.son = "pret"
     except Exception as erreur_extrait:
         print("(Extrait audio :", type(erreur_extrait).__name__, ")")
+
+
+def _extrait_simple(octets, texte):
+    """2.22 : une commande simple (« quelle heure est-il ») est comprise sans Whisper ni Parakeet. Avant, son audio n'était jamais
+    confié : une commande simple mal exécutée ne donnait aucun extrait. Mêmes exclusions que les autres demandes."""
+    _extrait_audio(octets)
+    _extrait_nom_entendu(octets, texte)
+    _extrait_local.moteur = "vosk"
+
+
+def _extrait_nom_entendu(octets, *textes):
+    """2.22 : Jarvis écoutait déjà la suite, et la phrase commence quand même par « Jarvis » : c'est un vrai appel."""
+    try:
+        if getattr(_extrait_local, "son", "") not in ("sans_nom", "confidentiel"):
+            return
+        nom = r"\W*(?:" + SALUTATIONS_REVEIL + r"\W+)?" + jarvis_nom_appel.motif() + r"\b"
+        if any(re.match(nom, t or "", re.I) for t in textes):
+            _extrait_local.explicite = _extrait_local.ouverte = True
+            _extrait_audio(octets)
+    except Exception as erreur_extrait:
+        print("(Extrait audio :", type(erreur_extrait).__name__, ")")
+
+
+def son_du_tour(demande, reponse):
+    """2.22 : pour le rapport complet, en un mot : « pret » (un extrait existe si la demande est ratée), « ecrite », « sans_nom »
+    (conversation qui n'a pas été ouverte par « Jarvis »), « confidentiel », « conditions » (pas encore vues) ou « indisponible »."""
+    if _demande_ecrite:
+        return "ecrite"
+    son = getattr(_extrait_local, "son", "") if getattr(_extrait_local, "pret", False) else getattr(_extrait_local, "son", "") or "indisponible"
+    if son == "pret":
+        import jarvis_extraits
+        if jarvis_extraits.sensible(demande) or jarvis_extraits.sensible(reponse):
+            return "confidentiel"
+    return son
 
 
 def _extrait_fin(demande, reponse, echec=False):
@@ -1742,14 +1802,17 @@ def _extrait_fin(demande, reponse, echec=False):
     if extraits is None:
         return
     try:
+        _extrait_local.confidentiel = bool(extraits.sensible(demande) or extraits.sensible(reponse))
         if micro_coupe:                      # micro coupé : plus rien n'est gardé, même le tour précédent
             extraits.oublier()
             return
         if _demande_ecrite:
+            extraits.tour_sans_son("", "")
             return
         qui = _qui_parle()
         extraits.suite(demande, qui=qui)
-        if not pret:
+        if not pret:                         # 2.22 : pas de son pour ce tour, mais il peut dire que celui d'avant était raté
+            extraits.tour_sans_son(demande, reponse, echec=bool(echec), qui=qui)
             return
         action = ""
         try:
@@ -2067,6 +2130,7 @@ def _transcrire(octets, texte_vosk, bip_au_debut=False, mots_vosk=None):
     except Exception as erreur:
         print("Erreur Whisper :", erreur)
         return texte_vosk
+    _extrait_nom_entendu(octets, texte, texte_vosk)          # 2.22 : « Jarvis » dit pendant qu'il écoutait déjà la suite
     # Hallucinations connues de Whisper sur du bruit
     if not texte or _HALLUCINATION.search(texte):
         return texte_vosk
@@ -2207,7 +2271,10 @@ def ecouter_demande(recognizer, delai_debut, silence_fin=SILENCE_FIN, bip_au_deb
     global sons_perdus
     sons_perdus = 0
     # 2.20 : « appel » dit si cette écoute suit un vrai appel « Jarvis » ; sans précision, le bip en tient lieu
-    _extrait_explicite(bip_au_debut if appel is None else appel)
+    if appel == "suite" or (appel is None and not bip_au_debut):
+        _extrait_suite()                       # 2.22 : la suite d'une conversation ouverte par « Jarvis »
+    else:
+        _extrait_explicite(bip_au_debut if appel is None else appel)
     silence_fin = jarvis_conversation.silence_fin(silence_fin)     # mode conversation : fin de phrase repérée plus vite
     morceaux = []
     octets = bytearray()
@@ -2282,6 +2349,7 @@ def ecouter_demande(recognizer, delai_debut, silence_fin=SILENCE_FIN, bip_au_deb
             jarvis_locuteur.analyser(bytes(octets), texte_vosk)
         except Exception as erreur_voix:
             print("Empreinte de voix :", erreur_voix)
+        _extrait_simple(bytes(octets), texte_vosk)
         return texte_vosk
     precise = transcrire(bytes(octets), texte_vosk, bip_au_debut, mots_vosk)
     if precise is None:
@@ -4313,7 +4381,7 @@ def conversation(demande, recognizer):
             print("« " + demande + " » : j'attends la suite.")
             bip(attendre=False)
             etat("ecoute")
-            demande = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE, bip_au_debut=True, appel=False)   # un bip, pas un appel
+            demande = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE, bip_au_debut=True, appel="suite")   # un bip, pas un appel
             continue
         if _STOP_SEUL.fullmatch(demande):
             preparer_ecoute(recognizer)          # « Jarvis... stop » : il se tait simplement
@@ -5426,6 +5494,11 @@ def main():
                             etat("veille")
                     continue
 
+                # 2.22 : le micro vient d'être rallumé pendant l'attente d'une coupure entière : le bloc rendu est vide. Avant,
+                # l'écoute s'arrêtait dessus et Jarvis redémarrait (3 PC, 2.20 et 2.21). Au tour suivant, le micro est rouvert.
+                if not data:
+                    continue
+
                 # Pause pendant que Claude lit un message à voix haute
                 maintenant = time.time()
                 if maintenant - derniere_verif > 0.3:
@@ -5546,6 +5619,7 @@ def main():
                 phrase, resultat = jarvis_nom_appel.adapter(phrase, resultat)   # l'autre nom d'appel devient « jarvis »
 
                 sans_appel = False
+                _extrait_nouvelle_conversation()
                 demande = chercher_reveil(resultat, audio_phrase)
                 if demande is None and not _mode_jeu_actif() and jarvis_conversation.sans_nom(phrase, son_pc_rapide, _bavardage):
                     print("(Mode conversation : demande entendue sans « Jarvis ».)")
@@ -5573,6 +5647,9 @@ def main():
                             continue
                         precise = retirer_nom(brut) if brut else None
                         demande = combiner(precise, demande) if precise else demande
+                    elif not reveil_par_whisper:
+                        _extrait_explicite(not sans_appel)     # 2.22 : commande simple, dite d'une traite après « Jarvis »
+                        _extrait_simple(audio_phrase, "")
                 else:
                     # Le bip est joué sans attendre et l'écoute démarre tout de suite : si tu
                     # enchaînes juste après « Jarvis », le début de ta demande n'est plus perdu.

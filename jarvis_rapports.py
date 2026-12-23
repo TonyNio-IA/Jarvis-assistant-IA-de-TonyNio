@@ -780,6 +780,9 @@ def conversation(texte_demande, texte_reponse, par="", autre=""):
         modes = _modes()
         if modes:
             infos["mode"] = modes
+        _cl = sys.modules.get("jarvis_claude")
+        if niv == "complet" and hasattr(_cl, "son_du_tour"):      # 2.22 : pourquoi un raté n'a pas d'extrait audio (un mot, aucun contenu)
+            infos["son"] = _cl.son_du_tour(texte_demande, texte_reponse)
     except Exception:
         pass
     noter("conversation", **infos)
@@ -886,7 +889,7 @@ def _contexte():
         leger = {}
     actif = leger.get("choix") == "toujours" or (leger.get("choix") != "jamais" and bool(leger.get("actif")))
     ctx["reacteur"] = {"mode_leger_choix": leger.get("choix", "auto"), "mode_leger": actif,
-                       "raison": leger.get("raison", ""), "reacteur": "ancien" if actif else "holographique"}
+                       "raison": leger.get("raison", ""), "reacteur": "ancien" if __import__("jarvis_leger").allure_legere(leger) else "holographique"}
     try:
         import jarvis_audio_choix as A
         with open(A._fichier(), encoding="utf-8") as f:
@@ -2038,7 +2041,7 @@ def construire_rapport():
         if niveau() != "complet":
             conv = [e for e in conv if e.get("restreinte")]
         rapport["conversations"] = marquer_suites(
-            [{k: e.get(k) for k in ("t", "demande", "reponse", "par", "autre", "module", "duree_s", "mode", "echec")
+            [{k: e.get(k) for k in ("t", "demande", "reponse", "par", "autre", "module", "duree_s", "mode", "son", "echec")
               if e.get(k) is not None} for e in (conv if _diagnostic_complet() else conv[-400:])])
         if niveau() == "complet":
             rapport["conversations_disponibles"] = len(conv)
@@ -2067,6 +2070,7 @@ def ouvrir_relais(requete, timeout):
     return local.open(requete, timeout=timeout)
 
 
+_audio_accepte = {"ok": None}             # 2.22 : la dernière réponse du dépôt sur l'audio (None : pas encore demandé)
 _capacite_audio = threading.local()       # 2.20 : le dépôt vient-il d'annoncer qu'il reçoit l'audio des demandes ratées ?
 
 
@@ -2196,9 +2200,16 @@ def _envoyer_rapport(force):
         attente = any(x.get("retrait_en_attente") and (x["ref"], x["date"]) in retraits
                       for x in (valeur("liens219") or {}).values())
     seulement_ecoute = n > 0 and n == (rapport.get("ecoute") or {}).get("periodes", 0)
-    if not n and not force and not attente:
+    # 2.22 : des extraits audio attendaient un prochain rapport qui ne venait pas (rien de nouveau à dire), puis étaient effacés
+    # au bout de 48 heures. Ils suffisent maintenant à faire partir un rapport, sauf si le dépôt vient de dire qu'il n'en reçoit pas.
+    audio = False
+    try:
+        audio = niveau() == "complet" and _audio_accepte["ok"] is not False and __import__("jarvis_extraits").en_attente()
+    except Exception as erreur:
+        print("(Rapports, audio :", type(erreur).__name__, ")")
+    if not n and not force and not attente and not audio:
         return False
-    if seulement_ecoute and not force and not attente and time.time() - valeur("dernier_rapport_envoye", 0) < RAPPORT_ECOUTE_APRES:
+    if seulement_ecoute and not force and not attente and not audio and time.time() - valeur("dernier_rapport_envoye", 0) < RAPPORT_ECOUTE_APRES:
         return False                                    # rien d'autre que l'écoute : un bilan par jour suffit
     _capacite_audio.ok = False
     ok = _envoyer(rapport)
@@ -2207,6 +2218,8 @@ def _envoyer_rapport(force):
             __import__("jarvis_extraits").purger()
     except Exception as erreur:
         print("(Rapports, audio :", type(erreur).__name__, ")")
+    if ok:
+        _audio_accepte["ok"] = bool(getattr(_capacite_audio, "ok", False))
     if ok and getattr(_capacite_audio, "ok", False):    # 2.20 : les extraits audio en attente partent après le rapport
         try:
             envoyes = __import__("jarvis_extraits").envoyer(True)

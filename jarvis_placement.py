@@ -85,7 +85,9 @@ _BOUGER = (r"(?:mets?|mettre|met|place\w*|deplace\w*|bouge\w*|pose\w*|installe\w
 _SUJET = re.compile(r"\b" + _BOUGER + r"\b(?: (?:moi|donc|plutot|un peu|juste|pas|stp))* " + _MOI + r"\b|"
                     r"\b(?:tu|vous) (?:peux|pourrais|veux|voudrais|sais|pouvez)(?: pas| bien| donc)* (?:te |t')" + _BOUGER + r"\b|"
                     r"\b(?:te|t') ?" + _BOUGER + r"\b|"
-                    r"^(?:jarvis )?(?:va|vas|viens|reviens|passe|retourne)\b")
+                    r"^(?:jarvis )?(?:va|vas|viens|reviens|passe|retourne)\b|"
+                    # 2.22 : « affichage sur écran 2 » (rapport d'un PC à trois écrans) ; « affiche YouTube sur l'écran 2 » n'est pas pour ici
+                    r"^(?:jarvis )?affich\w* (?:toi )?(?:sur |a )?(?:l'|le |mon |ton )?(?:autre |deuxieme |second |premier )?(?:ecran|moniteur)\b")
 _ECRAN = r"(?:ecrans?|moniteurs?|affichages?|televiseur|tele|tv)"
 _AUTRE = re.compile(r"\b(?:autre|second|deuxieme|suivant|prochain|voisin|d'a cote|a cote)\b")
 _PAS_ICI = re.compile(r"\b(?:page|onglet|document|texte|liste|dossier|fichier|video|musique|chanson|volume|son|souris|"

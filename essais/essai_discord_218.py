@@ -10,12 +10,13 @@ import jarvis_discord as d
 import jarvis_soutien
 import jarvis_extras
 
-positifs = ("ouvre Discord", "ouvre ton Discord", "ouvre le Discord de Jarvis",
+positifs = ("ouvre ton Discord", "ouvre le Discord de Jarvis",
             "lance le Discord de Jarvis", "ouvre ton serveur Discord", "emmène-moi sur ton Discord",
             "je veux rejoindre le serveur Discord de Jarvis", "donne-moi le lien de ton Discord",
             "peux-tu ouvrir le Discord officiel de Jarvis s’il te plaît ?",
             "Jarvis, ouvrez votre Discord, s'il vous plaît !", "Pouvez-vous rejoindre Discord ?")
-negatifs = ("ferme Discord", "n’ouvre pas Discord", "ouvre le Discord de mon ami",
+# 2.22 : « ouvre Discord » seul ouvre l'application (un utilisateur l'a redit cinq fois de suite)
+negatifs = ("ouvre Discord", "lance Discord", "ferme Discord", "n’ouvre pas Discord", "ouvre le Discord de mon ami",
             "ouvre juste l’application Discord", "c’est quoi Discord ?", "ouvre Discord salon cinéma",
             "il a dit ouvre Discord", "ouvre mon serveur Discord", "je ne veux pas rejoindre Discord")
 for phrase in negatifs:

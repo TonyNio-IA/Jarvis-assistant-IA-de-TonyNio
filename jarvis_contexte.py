@@ -393,6 +393,23 @@ def _suite_meteo(p, jour_meteo):
     return phrase(jour, ville)
 
 
+_NIVEAU_SEUL = re.compile(r"(?:et |non |plutot |finalement )?(?:(?:mets?|regle)(?: le| la)? )?(?:a|sur) ([0-9]{1,3})(?: ?%| ?pour ?(?:100|cents?))?(?: plutot| finalement)?")
+
+
+def _niveau_seul(phrase, dernier):
+    """2.22 : « à 35 pour 100 » juste après un réglage du volume ou de la luminosité : la demande complète, sinon None."""
+    d = _n(dernier)
+    son, lumiere = re.search(r"\b(?:son|volume)\b", d), re.search(r"\bluminosite\b", d)
+    if bool(son) == bool(lumiere) or re.search(r"\b(?:lampe|lumiere|ampoule|minuteur|rappel)s?\b", d):
+        return None
+    from jarvis_reprise import _chiffres
+    m = _NIVEAU_SEUL.fullmatch(" ".join(_n(_chiffres(str(phrase or "").lower()).replace("%", " pour cent")).split()))
+    if not m or int(m[1]) > 100:
+        return None
+    tele = _tele_de(dernier) if son else None
+    return "mets " + ("le volume" + (f" de la {tele}" if tele else "") if son else "la luminosité") + f" à {int(m[1])} pour cent"
+
+
 def _reecrire(phrase, dernier, age, profil_dernier, profil_actuel, meteo_recente=False, jour_meteo=""):
     """Réécrit une suite (« encore deux », « éteins-la »...) en demande complète.
 
@@ -441,6 +458,9 @@ def _reecrire(phrase, dernier, age, profil_dernier, profil_actuel, meteo_recente
     if (re.fullmatch(r"montre (?:le|la|ca) (?:a |de |d')" + _NB + r"(?: ?%| pour cent)?", p)
             and re.search(r"\b(?:volume|le son|mon son)\b", _n(dernier))):
         return ("reponse", "Pour le volume, faut-il augmenter de quelques points ou fixer un niveau précis ?")
+    precis = _niveau_seul(phrase, dernier)
+    if precis:
+        return ("commande", precis)
     niveau = _NIVEAU_IMPLICITE.fullmatch(p)
     if niveau:
         p = "un peu " + niveau[1] + " fort"

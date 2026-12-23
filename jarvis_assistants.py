@@ -139,7 +139,8 @@ def consigne(longue=False):
               "peux pas la vérifier sur Internet pour le moment (la recherche Google sera proposée juste après) ; la météo "
               "et les actualités, Jarvis les donne lui-même (voir les lignes FAIRE plus bas). Pour une action que tu ne "
               "sais pas faire (modifier ou chercher un fichier, par exemple), dis simplement et gentiment qu'elle n'est "
-              "pas possible pour le moment. N'écris jamais qu'une action est faite : c'est la ligne FAIRE qui la fait.")
+              "pas possible pour le moment. Inventer un texte (poème, chanson, histoire, lettre, message) fait partie de ce que tu "
+              "sais faire : écris-le vraiment, en une dizaine de lignes au plus, sans dire que tu ne peux pas. N'écris jamais qu'une action est faite : c'est la ligne FAIRE qui la fait.")
     try:                                             # Jarvis 2 : l'assistant demande à Jarvis d'agir (lignes FAIRE:)
         import jarvis_actions_ia
         texte += ("Réponds factuellement. N'invente ni lieu, ni souvenir, ni accès à un appareil. "

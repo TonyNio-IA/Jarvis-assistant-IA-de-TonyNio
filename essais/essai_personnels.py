@@ -81,7 +81,8 @@ AILLEURS = {  # cités dans le code mais pas à la racine : sous-dossiers, Inter
     "journal.jsonl", "manifeste.json", "minuteurs.json", "plan.json", "tablettes_vues.json", "teles.json",
     "version.json", "vigilance-hexagone-tree.json", "voix.json", "voix_auto.json",
     "RiotClientInstalls.json",   # 2.17 : fichier du client Riot (ProgramData\Riot Games), seulement lu, jamais écrit
-    "apprentissage_du_profil.json"}   # 2.17 : écrit dans profils\<profil supprimé>\ (dossier personnel « profils »), jamais à la racine
+    "apprentissage_du_profil.json",
+    "_empreintes.txt"}   # 2.22 : fin du nom d'une liste provisoire de la mise à jour, effacée aussitôt (jarvis_appliquer_maj.installer_modules) ;   # 2.17 : écrit dans profils\<profil supprimé>\ (dossier personnel « profils »), jamais à la racine
 # fichiers du programme lui-même (publiés, jamais des données) que la mise à jour sans installateur lit (07/12/2026)
 PROGRAMME = {"requirements.txt", "requirements-ps5.txt",
              "tokenizer.json", "vocabulary.txt",   # 2.22 : fichiers du modèle Whisper (dossier whisper/, jamais publié, téléchargés une fois)

@@ -480,6 +480,20 @@ def _cible(t, seuil=SEUIL):
     return (hwnd, nom_court(hwnd)) if hwnd else (None, None)
 
 
+def _nom_de_page(t, hwnd):
+    """2.22 : le nom dit n'est que dans le TITRE d'une page de navigateur (« ferme Discord », un onglet Discord dans Chrome).
+    Renvoie ce nom, ou None si la personne parle bien du navigateur, ou d'un autre programme."""
+    programme = next((p for h, _t, p in fenetres() if h == hwnd), "") or ""
+    if programme.lower() not in _NAVIGATEURS:
+        return None
+    nom = " ".join(re.sub(_MOTS_COMMANDE, " ", t).replace("'", " ").split()).strip(" .,!?")
+    nom = re.sub(r"\b(?:compl[èe]tement|totalement|enti[èe]rement|vraiment|pour de bon)\b", " ", nom).strip()
+    if not nom or any(ressemblance(nom, x) >= SEUIL for x in (programme, "chrome", "google chrome", "edge", "microsoft edge", "firefox", "mozilla firefox", "brave", "opera",
+                                                              "vivaldi", "navigateur", "internet", "navigateur internet")):
+        return None
+    return nom
+
+
 def trouver_nom(t, seuil=SEUIL):
     """Le nom d'application contenu dans la demande, s'il désigne une fenêtre ouverte (sinon None)."""
     nom = " ".join(re.sub(_MOTS_COMMANDE, " ", t).replace("'", " ").split()).strip(" .,!?")
@@ -737,6 +751,9 @@ def commande(t):
         if action is fermer and hwnd == active() and not re.search(
                 r"\b(fenêtre|ça|ca|cela|application|appli)\b", t) and trouver_nom(t, SEUIL_FERMER) is None:
             return None
+        page = _nom_de_page(t, hwnd) if action is fermer and hwnd != active() or action is fermer and trouver_nom(t, SEUIL_FERMER) == hwnd else None
+        if page:                       # 2.22 : jamais tout le navigateur pour une page ; au plus l'onglet affiché de ce nom
+            return _fermer_onglet_nomme(page) or f"« {page} » n'est qu'une page de ton navigateur : je n'ai rien fermé."
         action(hwnd)
         return verifier_action(action, hwnd, nom, phrase.format(nom))
     return None

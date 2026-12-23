@@ -1105,6 +1105,25 @@ function Copier-Programme($dossier, $pret) {
     Bon "Fichiers de Jarvis en place ($($pret.Etiquette), version $(Version-Installee $dossier))."
 }
 
+function Arguments-Modules($dossier, $env_py, $quoi, $demande) {
+    # 2.22 : la liste avec versions exactes et empreintes (jarvis_modules_verrou.py). Absente (version plus ancienne) ou pas
+    # faite pour ce Python : comme avant. Avec elle, pip refuse un fichier qui n'est pas exactement celui essayé.
+    $verrou = Join-Path $dossier 'jarvis_modules_verrou.py'
+    $liste = Join-Path $TEMP ($quoi + '_empreintes.txt')
+    try {
+        Remove-Item -LiteralPath $liste -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $verrou) {
+            & $env_py $verrou $quoi $liste | Out-Null
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $liste)) {
+                Journal "Modules ($quoi) : versions exactes et empreintes contrôlées."
+                return '--require-hashes -r "' + $liste + '"'
+            }
+        }
+    } catch { Journal "Liste avec empreintes ($quoi) : $($_.Exception.Message)" }
+    Journal "Modules ($quoi) : liste avec empreintes non utilisée, versions de $demande."
+    return '-r "' + (Join-Path $dossier $demande) + '"'
+}
+
 function Installer-Modules($dossier, $python) {
     $env_py = Join-Path $dossier 'python-env\Scripts\python.exe'
     if (-not (Test-Path -LiteralPath $env_py)) {
@@ -1114,7 +1133,7 @@ function Installer-Modules($dossier, $python) {
     }
     Dire "  Installation des modules de Jarvis (environ 600 Mo : 3 à 10 minutes selon le PC et la connexion)..."
     Dire "  Ne ferme pas la fenêtre : une ligne « toujours en cours » s'affiche de temps en temps."
-    $code = Pip $env_py ('-m pip install --disable-pip-version-check --no-warn-script-location --progress-bar off -r "' + (Join-Path $dossier 'requirements.txt') + '"') "Modules de Jarvis"
+    $code = Pip $env_py ('-m pip install --disable-pip-version-check --no-warn-script-location --progress-bar off ' + (Arguments-Modules $dossier $env_py 'modules' 'requirements.txt')) "Modules de Jarvis"
     if ($code -ne 0) { Echec "L'installation des modules de Jarvis a échoué (le détail est dans le journal : $JOURNAL). Vérifie la connexion à Internet, puis relance l'installateur ; si l'erreur revient, signale-la sur GitHub." }
     Bon "Modules Python installés."
     Installer-Modules-PS5 $dossier $env_py
@@ -1130,7 +1149,7 @@ function Installer-Modules-PS5($dossier, $env_py) {
     Dire "  Installation des modules de la PlayStation 5..."
     $ErrorActionPreference = 'Continue'
     try {
-        $ok = ((Pip $env_py ('-m pip install --disable-pip-version-check --no-warn-script-location --progress-bar off --no-deps -r "' + $liste + '"') "Modules de la PlayStation 5") -eq 0)
+        $ok = ((Pip $env_py ('-m pip install --disable-pip-version-check --no-warn-script-location --progress-bar off --no-deps ' + (Arguments-Modules $dossier $env_py 'ps5' 'requirements-ps5.txt')) "Modules de la PlayStation 5") -eq 0)
     } catch { $ok = $false; Journal "Modules PS5 : $($_.Exception.Message)" }
     if ($ok) { Bon "Modules de la PlayStation 5 installés." }
     else {

@@ -2244,7 +2244,8 @@ def _construire():
         gauche = tk.Frame(cadre, bg=PANNEAU2)
         gauche.pack(side="left", padx=12, pady=9)
         tk.Label(gauche, text="Mode léger (pour les PC peu puissants)", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(anchor="w")
-        actif = etat.get("choix") == "toujours" or (etat.get("choix") != "jamais" and etat.get("actif"))
+        from jarvis_leger import allure_legere
+        actif = allure_legere(etat)
         detail = ("En ce moment : activé" + (f" depuis le {etat['depuis']}" if etat.get("depuis") else "") if actif
                   else "En ce moment : désactivé") + (". Activé : l'ancien réacteur, plus économe, et les commandes simples "
                                                        "(son, fenêtres, musique…) partent tout de suite. Désactivé : le "

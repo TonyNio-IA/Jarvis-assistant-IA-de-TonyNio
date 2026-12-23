@@ -41,6 +41,9 @@ for nom, texte in (("la fenêtre des conditions (DETAIL)", U.DETAIL), ("CONDITIO
     verifier("rapport complet" in simple.lower(), nom + " : réservé au rapport complet")
     verifier("48 heures" in simple and "nom « Jarvis »" in simple and "confidentiel" in simple and "Effacer mes enregistrements" in simple,
              nom + " : 48 heures sur le PC, nom « Jarvis », sujets confidentiels écartés, bouton d'effacement")
+for nom, texte in (("DETAIL", U.DETAIL), ("CONDITIONS.md", lire("CONDITIONS.md")), ("confidentialite.md", lire("docs", "confidentialite.md"))):
+    verifier("phrases dites à la suite" in texte and "autre personne proche du micro" in texte and "Seules les demandes ouvertes" not in texte,
+             nom + " : les phrases dites à la suite sont annoncées (2.22)")
 verifier("Aucune voix n'est envoyée. Les rapports" not in U.DETAIL and "sans enregistrement sonore" not in U.DETAIL,
          "l'ancienne promesse sans réserve a disparu de la fenêtre des conditions")
 verifier("- votre voix et vos enregistrements ;" not in lire("CONDITIONS.md")
@@ -56,7 +59,7 @@ verifier(U.LIEN_CONDITIONS == "Lire les conditions d'utilisation et la façon do
 pages = lire("jarvis_reglages_pages.py")
 verifier("jarvis_rapports_ui.LIEN_CONDITIONS" in pages and "jarvis_rapports_ui.ouvrir_conditions()" in pages
          and "jarvis_rapports_ui.noter_conditions_vues()" in pages, "la page des rapports affiche le lien, l'ouvre au clic et note « vu »")
-verifier(callable(U.ouvrir_conditions) and U.VERSION_CONDITIONS == "2.20", "la fenêtre des conditions existe")
+verifier(callable(U.ouvrir_conditions) and U.VERSION_CONDITIONS == "2.22" == __import__("jarvis_extraits").VERSION_CONDITIONS and "jarvis_rapports_ui.NOUVEAU_CONDITIONS" in pages, "la fenêtre des conditions existe")
 
 # 3. quand ouvrir la page des rapports
 maintenant = time.time()
@@ -69,7 +72,7 @@ with patch.object(R, "valeur", lambda c, d=None: REGLAGES.get(c, d)), patch.obje
     verifier("conditions_vues" not in REGLAGES, "tant que la page n'est pas affichée, rien n'est noté")
     verifier(U._montrer_page_rapports() is False, "pendant un essai, aucune fenêtre n'est ouverte")
     U.noter_conditions_vues()
-    verifier(REGLAGES.get("conditions_vues") == "2.20" and U.conditions_a_montrer() is False, "page affichée : notée, plus jamais rouverte")
+    verifier(REGLAGES.get("conditions_vues") == "2.22" and U.conditions_a_montrer() is False, "page affichée : notée, plus jamais rouverte")
     for niveau in ("technique", "aucun"):
         REGLAGES.clear()
         ETAT.update(niveau=niveau)
@@ -78,12 +81,13 @@ with patch.object(R, "valeur", lambda c, d=None: REGLAGES.get(c, d)), patch.obje
     ETAT.update(niveau="complet", a_demander=True)
     verifier(U.conditions_a_montrer() is False, "l'accord n'a pas encore été demandé : la fenêtre d'accord passe d'abord")
     ETAT.update(a_demander=False, ancien=False)
-    verifier(U.conditions_a_montrer() is False and REGLAGES.get("conditions_vues") == "2.20",
+    verifier(U.conditions_a_montrer() is False and REGLAGES.get("conditions_vues") == "2.22",
              "installation neuve : conditions déjà acceptées à l'installation, notées sans rien ouvrir")
 
 # 4. reconnaître un ancien utilisateur : « installation neuve » seulement avec une preuve (niveau choisi sous une 2.20 ou plus)
-for valeurs, attendu, nom in (({"choisi_version": "2.20"}, False, "niveau choisi sous la 2.20 : conditions à jour déjà vues"),
-                             ({"choisi_version": "2.21"}, False, "niveau choisi sous une version suivante : idem"),
+for valeurs, attendu, nom in (({"choisi_version": "2.22"}, False, "niveau choisi sous la 2.22 : conditions à jour déjà vues"),
+                             ({"choisi_version": "2.23"}, False, "niveau choisi sous une version suivante : idem"),
+                             ({"choisi_version": "2.21"}, True, "installé en 2.20 ou 2.21 : le nouveau texte doit être montré"),
                              ({"choisi_version": "2.19", "choisi_le": maintenant - 60}, True, "niveau choisi sous la 2.19, même il y a une minute : ancien utilisateur"),
                              ({"choisi_le": maintenant - 3 * 86400}, True, "ancien fichier sans version : ancien utilisateur"),
                              ({}, True, "aucune date, aucune version : dans le doute, la page sera affichée"),

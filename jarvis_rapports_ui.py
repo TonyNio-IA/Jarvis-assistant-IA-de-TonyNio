@@ -51,7 +51,7 @@ DETAIL = ("Rapport technique : les phrases mal comprises, les erreurs, les fonct
           "Le contenu de vos mails et de votre "
           "agenda n'y figure jamais : une réponse qui les lit est remplacée par une mention neutre.\n\n"
           "Avant l'envoi, les textes sont nettoyés : prénoms des profils, ville, adresses mail, numéros de téléphone et "
-          "codes sont remplacés. Depuis la 2.20, le rapport complet (et lui seul) peut joindre un court extrait audio, de 10 secondes au plus, des demandes ratées : celles que Jarvis n'a pas comprises, qu'il a mal exécutées, ou que vous avez dû répéter ou corriger. Ces extraits servent uniquement à améliorer la compréhension de la voix : le créateur les écoute lui-même. Jamais plus de 50 extraits par PC et par jour, jamais pour un profil enfant ni en mode invité, jamais quand le micro est coupé, et rien en dehors d'une demande faite à Jarvis. Un extrait non retenu est effacé au bout de 7 jours ; un extrait retenu est gardé pour vérifier les versions suivantes, jusqu'à votre demande d'effacement. En attendant l'envoi, un extrait reste sur votre PC 48 heures au plus, et « Effacer mes enregistrements » l'efface aussi. Seules les demandes ouvertes par le nom « Jarvis » sont concernées, et une demande qui touche à un sujet confidentiel (mot de passe, code, message, note, numéro…) n'est jamais gardée. Avec le rapport technique ou « Rien », aucune voix n'est envoyée. Les rapports sont gardés 12 mois, puis effacés.\n\n"
+          "codes sont remplacés. Depuis la 2.20, le rapport complet (et lui seul) peut joindre un court extrait audio, de 10 secondes au plus, des demandes ratées : celles que Jarvis n'a pas comprises, qu'il a mal exécutées, ou que vous avez dû répéter ou corriger. Ces extraits servent uniquement à améliorer la compréhension de la voix : le créateur les écoute lui-même. Jamais plus de 50 extraits par PC et par jour, jamais pour un profil enfant ni en mode invité, jamais quand le micro est coupé, et rien en dehors d'une demande faite à Jarvis. Un extrait non retenu est effacé au bout de 7 jours ; un extrait retenu est gardé pour vérifier les versions suivantes, jusqu'à votre demande d'effacement. En attendant l'envoi, un extrait reste sur votre PC 48 heures au plus, et « Effacer mes enregistrements » l'efface aussi. Sont concernées les demandes ouvertes par le nom « Jarvis » et, depuis la 2.22, les phrases dites à la suite dans la même conversation, sans redire « Jarvis » : la voix d'une autre personne proche du micro peut donc s'y trouver. Une phrase dite juste après un sujet confidentiel n'est jamais gardée, et une demande qui touche à un sujet confidentiel (mot de passe, code, message, note, numéro…) n'est jamais gardée. Avec le rapport technique ou « Rien », aucune voix n'est envoyée. Les rapports sont gardés 12 mois, puis effacés.\n\n"
           "Sur accord séparé, un adulte peut relier ce numéro de PC à son pseudo et identifiant Discord. "
           "Le rapport transporte une référence et une empreinte temporaire. Déliez avant de couper les rapports.\n\n"
           "Dans tous les cas, un compteur (un numéro propre à ce PC, la version de Jarvis et de Windows, et le "
@@ -487,7 +487,10 @@ def ouvrir_page_info():
 # Décisions de TonyNio (22/12/2026) : l'audio des demandes ratées fait partie du rapport complet, sans case à part ;
 # dans les réglages, une seule ligne cliquable, la même qu'à l'installation ; après la mise à jour, la page des rapports
 # s'ouvre une fois : on peut lire les conditions, changer de niveau, ou fermer (fermer vaut accord).
-VERSION_CONDITIONS = "2.20"
+VERSION_CONDITIONS = "2.22"
+NOUVEAU_CONDITIONS = ("Nouveau dans la 2.22 : avec le rapport complet, l'extrait audio d'une demande ratée peut aussi venir d'une phrase dite "
+                      "à la suite, sans redire « Jarvis », tant que Jarvis écoute encore. Pour n'envoyer aucun son de ta voix, choisis le "
+                      "rapport technique ou « Rien ».")
 LIEN_CONDITIONS = "Lire les conditions d'utilisation et la façon dont tes données sont traitées"
 
 
@@ -513,12 +516,12 @@ import re
 
 
 def _ancien_utilisateur(maintenant=None):
-    """Vrai sauf PREUVE du contraire : le niveau de rapport a été choisi sous une version 2.20 ou plus (la personne a
+    """Vrai sauf PREUVE du contraire : le niveau de rapport a été choisi sous une version 2.22 ou plus (la personne a
     donc eu les conditions à jour sous les yeux, à l'installation ou dans les réglages). Sans cette preuve (ancienne
     installation, fichier ancien ou abîmé, date absente), la page des rapports doit être réellement affichée."""
     try:
         version = str(jarvis_rapports.valeur("choisi_version") or "")
-        if re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", version) and tuple(int(x) for x in version.split(".")[:2]) >= (2, 20):
+        if re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", version) and tuple(int(x) for x in version.split(".")[:2]) >= (2, 22):
             return False
     except Exception:
         pass

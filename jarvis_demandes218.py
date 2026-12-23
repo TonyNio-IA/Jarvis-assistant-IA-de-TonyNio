@@ -163,7 +163,8 @@ def _fermeture_confirmee(avant, attente=1.5):
                   "Elles attendent sans doute votre réponse (enregistrer votre travail ?). Je n'ai rien forcé."))
 
 
-def _fermer_en_cours(demander_confirmation):
+def _fermer_en_cours(demander_confirmation, garder=()):
+    """garder (2.22) : les fenêtres à ne pas fermer (« ferme tout sauf Roblox »), dites dans la question."""
     if _restreint():
         try:
             import jarvis_extras, jarvis_enfant
@@ -176,7 +177,9 @@ def _fermer_en_cours(demander_confirmation):
         return _tu("Je ne ferme pas les programmes dans ce mode : demande à un adulte.",
                    "Je ne ferme pas les programmes dans ce mode : demandez à un adulte.")
     try:
-        liste = _a_fermer()
+        toutes = _a_fermer()
+        liste = [x for x in toutes if x[0] not in garder]
+        gardees = [x for x in toutes if x[0] in garder]
     except Exception as erreur:
         print("Fermer les programmes :", type(erreur).__name__, erreur)
         return "Je n'arrive pas à voir les programmes ouverts. Je n'ai rien fermé."
@@ -196,6 +199,10 @@ def _fermer_en_cours(demander_confirmation):
     confirmer(lambda: _fermeture_confirmee(liste) if profil == jarvis_contexte.profil_actuel()
               else "Le profil a changé. Je n’ai rien fermé.")
     n = len(liste)
+    if gardees:
+        reste = f"Je garde {_noms_dits(gardees)}. " + (f"Les {n} autres fenêtres : " if n > 1 else "L'autre fenêtre : ") + _noms_dits(liste) + ". "
+        return _tu(reste + "Elles peuvent te proposer d'enregistrer ton travail. Tu veux que je les ferme ? Dis oui.",
+                   reste + "Elles peuvent vous proposer d'enregistrer votre travail. Voulez-vous que je les ferme ? Dites oui.")
     return _tu(f"{n} fenêtre" + ("s sont ouvertes" if n > 1 else " est ouverte") + f" : {_noms_dits(liste)}. Je les ferme "
                "normalement : elles peuvent te proposer d'enregistrer ton travail. Je ne ferme ni moi, ni l'explorateur. "
                "Tu veux que je les ferme ? Dis oui.",

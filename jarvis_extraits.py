@@ -26,7 +26,7 @@ import time
 import urllib.request
 
 ACTIF = True
-VERSION_CONDITIONS = "2.20"
+VERSION_CONDITIONS = "2.22"          # 2.22 : les phrases dites à la suite ; rien ne part avant que la nouvelle page ait été vue
 DUREE_MAX_S = 10
 OCTETS_MAX = DUREE_MAX_S * 16000 * 2          # 16 000 Hz, 16 bits, mono
 PAR_JOUR = 50
@@ -47,7 +47,11 @@ _CONFIDENTIEL = re.compile(
     r"adresse|téléphone|numéro|bancaire|banque|carte|santé|médecin|médicament|"
     r"contact|souvenir|mémoire|note|rappelle|rappel|sms|message|facture|dossier|"
     r"fichier|apprends ma voix|mon nom|je m'appelle|ma voix)\b|@|https?://|\d(?:[\s.-]*\d){3}", re.I)
-_RATE = re.compile(r"^(?:désolé[,. ]+)?(?:je (?:ne (?:comprends|trouve) pas|n['’]ai pas (?:bien )?(?:compris|entendu|reconnu)|n['’]arrive pas)|aucune commande reconnue|commande inconnue)\b", re.I)
+_OUI = re.compile(r"^\W*(?:oui|ouais|ok|okay|d['’]accord|vas[- ]y|c['’]est ça)\W*$", re.I)
+# 2.22 : des mots sans rien de confidentiel bloquaient l'extrait (« VS Code », la date dite dans la réponse, « mon téléphone »).
+# Un numéro, un code ou un message restent toujours écartés.
+_ANODIN = re.compile(r"\b(?:vs|visual studio|claude)[ -]code\b|\bfichier d'installation\b|\b\d{1,2}(?:er)? [a-zéû]{3,9} 20\d\d\b|"
+                     r"\b(?:mon|ton|son|votre|le|un) téléphone\b", re.I)
 
 
 def dossier():
@@ -140,7 +144,7 @@ def effacer():
 def sensible(texte):
     try:
         import jarvis_rapports as r
-        t = str(texte or "").replace("’", "'")
+        t = _ANODIN.sub(" ", str(texte or "").replace("’", "'"))
         return any(m.search(t) for m in (_CONFIDENTIEL, r._SECRET, r._SOUTIEN,
                                           r._SUJET_PRIVE, r._REPONSE_PRIVEE))
     except Exception:
@@ -273,13 +277,43 @@ def terminer(demande, reponse, echec=False, action="", contexte=None, qui=None):
             if tour[0][1] != _generation:
                 return False
             complet = (tour[0], time.monotonic(), tour[2], fiche, str(demande or "").lower(), qui)
-            if echec is True or _RATE.search(str(reponse or "").strip()):
+            import jarvis_rates
+            rate = jarvis_rates.motif(demande, reponse, action) or ("incomprise" if echec is True else "")
+            if rate and _OUI.match(str(demande or "")):
+                # « oui » n'a rien donné : c'est la demande d'avant qui est ratée, pas ce « oui »
+                avant = _dernier
+                return bool(avant and time.monotonic() - avant[1] <= 60 and _meme_personne(avant[5], qui) and signaler("contestee"))
+            if rate:
                 _dernier = None
-                return _deposer(complet, "incomprise")
+                return _deposer(complet, rate)
             _dernier = complet
     except Exception:
         pass
     return False
+
+
+def tour_sans_son(demande, reponse, echec=False, qui=None):
+    """2.22 : fin d'un tour dont aucun son n'est gardé (une suite dite sans « Jarvis », ou écrite). Un « oui » qui échoue dépose la
+    demande d'avant ; toute autre demande efface la précédente : « non, pas ça » ne doit jamais viser une demande plus ancienne."""
+    global _dernier
+    try:
+        with _verrou:
+            if not _OUI.match(str(demande or "")):
+                _dernier = None
+                return False
+            import jarvis_rates
+            avant = _dernier
+            return bool((echec or jarvis_rates.motif(demande, reponse, "")) and avant and time.monotonic() - avant[1] <= 60
+                        and _meme_personne(avant[5], qui) and signaler("contestee"))
+    except Exception:
+        return False
+
+
+def _meme_personne(a, b):
+    """Même profil et même canal. 2.22 : une voix pas reconnue une fois sur deux n'est pas « quelqu'un d'autre »."""
+    if a is None or b is None:
+        return a is b
+    return a[:-1] == b[:-1] and (a[-1] == b[-1] or a[-1] is None or b[-1] is None)
 
 
 def suite(demande, qui=None):
@@ -287,17 +321,16 @@ def suite(demande, qui=None):
     d'une minute après ? Alors le tour PRÉCÉDENT est déposé. Mêmes règles que les rapports (marquer_suites).
     « qui » : la personne qui parle maintenant ; si ce n'est pas celle du tour précédent, rien n'est déposé."""
     try:
-        import difflib
         import jarvis_rapports as r
         apres = str(demande or "").lower()
         with _verrou:                             # tout se décide sous le même verrou que le dépôt
             d = _dernier
-            if not d or time.monotonic() - d[1] > 60 or d[5] != qui:
+            if not d or time.monotonic() - d[1] > 60 or not _meme_personne(d[5], qui):
                 return False
-            if r._NON_CA.match(apres):
-                return signaler("contestee")
-            if d[4] and apres and difflib.SequenceMatcher(None, d[4], apres).ratio() >= 0.8:
-                return signaler("redite")
+            import jarvis_rates
+            motif = "contestee" if r._NON_CA.match(apres) else jarvis_rates.motif_suite(d[4], apres)
+            if motif:
+                return signaler(motif)
     except Exception:
         pass
     return False

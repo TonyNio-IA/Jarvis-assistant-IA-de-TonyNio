@@ -367,13 +367,14 @@ def divers(s):
         if _ouvrir_reglages():
             return "J'ouvre mes réglages."
         return None
-    if re.match(r"^\W*(?:jarvis\W+)?ferme (?:les profils|la page des profils|l'onglet profils|tes reglages|les reglages)\W*$", s):
+    if re.match(r"^\W*(?:jarvis\W+)?ferme[rsz]?(?:[- ]moi)? (?:les profils|la page des profils|l'onglet profils|(?:(?:la |ta |cette )?(?:fenetre|page) (?:des |de tes |de mes |de )|tes |mes |les )"
+                r"reglages(?: de jarvis)?|(?:la fenetre des |les )parametres de jarvis|(?:la fenetre de )?tes parametres)(?: (?:s'il te plait|stp|svp|merci))?\W*$", s):
         try:
             import jarvis_reglages_ui
             if hasattr(jarvis_reglages_ui, "fermer"):
                 if jarvis_reglages_ui.fermer():
                     return "Je ferme mes réglages."
-                if re.search(r"\b(?:profils|tes reglages)\b", s):
+                if re.search(r"\b(?:profils|tes (?:reglages|parametres))\b", s):
                     return "Mes réglages sont déjà fermés."
         except Exception:
             pass

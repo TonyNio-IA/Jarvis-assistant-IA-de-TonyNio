@@ -146,6 +146,33 @@ INTEGREES = (
     # « comment va-tu », « peut-tu »
     (r"\bva-tu\b", "vas-tu"),
     (r"\bpeut-tu\b", "peux-tu"),
+    # 2.22 (toutes les demandes du parc relues)
+    (r"\b(que|quoi|qu'est-ce que) peu[tx] tu\b", r"\1 peux-tu"),
+    (r"^(\W*(?:jarvis\W+)?que peux-tu faire) (?:actuellement|maintenant|pour moi|en ce moment)(\W*)$", r"\1\2"),
+    (r"^(\W*(?:jarvis\W+)?)(?:est[- ]ce que )?tu (?:menetends?|m enttends?|mentends?|m entends?|m'enttends?|m'enten[dt]?|m'ententds?)(\W*)$", r"\1tu m'entends\2"),
+    (r"^(\W*(?:jarvis\W+)?)quel(?:le)?s? (?:apps?|applis?|applications?|programmes?|logiciels?) (?:qui )?(?:me )?(?:consomm|prenn?|utilis|mang|bouff)\w* "
+     r"(?:le plus (?:de |la )?)?(?:ma |mes |la |de la |toute ma )?(?:ram|m[ée]moire)(?: vive)?(\W*)$", r"\1quel programme utilise le plus de mémoire\2"),
+    (r"^(\W*(?:jarvis\W+)?)quel(?:le)?s? (?:apps?|applis?|applications?|programmes?|logiciels?) (?:qui )?(?:me )?(?:consomm|prenn?|utilis|mang|bouff)\w* "
+     r"(?:le plus (?:de |du )?)?(?:mon |le )?(?:cpu|processeur)(\W*)$", r"\1quel programme utilise le plus de processeur\2"),
+    (r"^(\W*(?:jarvis\W+)?)pourquoi (?:mon |le )?(?:cpu|processeur) est (?:si |aussi |tout le temps |toujours )?(?:plein|à fond|à 100 ?%?|haut|élevé|chargé|utilisé)(\W*)$",
+     r"\1quel programme utilise le plus de processeur\2"),
+    (r"^(\W*(?:jarvis\W+)?)pourquoi (?:ma |la )?(?:ram|m[ée]moire) est (?:si |aussi |tout le temps |toujours )?(?:pleine|à fond|à 100 ?%?|haute|élevée|chargée|utilisée)(\W*)$",
+     r"\1quel programme utilise le plus de mémoire\2"),
+    (r"^(\W*(?:jarvis\W+)?)(?:(?:tu )?peu[tx]?(?:-tu)? (?:trouver|me dire) (?:la raison de )?)?pourquoi (?:je|ça|mon pc) (?:bugs?|lags?|rames?|freezes?|bugues?)(?: autant| tout le temps| comme ça)?[ ,]*(\W*)$",
+     r"\1pourquoi mon pc est lent\2"),
+    (r"^(\W*(?:jarvis\W+)?)(?:cite|dis|donne|liste|montre)(?:[- ]moi)? (?:toutes |tous )?(?:les|mes) (?:applications?|applis?|programmes?) (?:qui sont )?(?:ouvertes?|ouverts?|en cours)(\W*)$",
+     r"\1quelles applications sont ouvertes\2"),
+    (r"\b(?:température|chaleur) (?:de|des) (?:mes |mon )?composants\b", "température de mon pc"),
+    (r"^(\W*(?:jarvis\W+)?)(?:eteind|éteind|eteins|éteint|éteins) (?:mon|le) (?:ici|pc)(\W*)$", r"\1éteins mon pc\2"),
+    (r"\bred[ée]mm?are\b", "redémarre"),
+    (r"^\W*(?:jarvis\W+)?cc\W*$", "coucou"),
+    (r"^(\W*(?:jarvis\W+)?)t'es (long|lent)\b", r"\1tu es \2"),
+    (r"^(\W*(?:jarvis\W+)?)comment (?:a[lm]e?li?orer|améliorer|ameliorer|augmenter|libérer|liberer|vider|réduire) (?:le niveau de |l'utilisation de |de )?(?:ma |mes |la |de la |de )?ram(\W*)$",
+     r"\1libère de la ram\2"),
+    (r"^(\W*(?:jarvis\W+)?)(?:je (?:veux|voudrais) (?:regarder|voir)|ouvre|mets|montre)(?:[- ]moi)? la cha[iî]ne (?:de )?(\S.*?) sur (?:youtube|yt)(\W*)$", r"\1regarde la chaîne \2 sur youtube\3"),
+    (r"^(\W*(?:jarvis\W+)?)(ouvre|lance) l'(?:on )?application de r[ée]glages?(\W*)$", r"\1\2 l'application de réglages\3"),
+    (r"^(\W*(?:jarvis\W+)?)(?:désactive|desactive|enlève|coupe|arrête) la musique de fond(\W*)$", r"\1arrête la musique\2"),
+    (r"^(\W*(?:jarvis\W+)?)(?:c'est quoi|quel est) ton (?:rôle|but|travail|utilité)(\W*)$", r"\1qui es-tu\2"),
     # « appele-moi chef »
     (r"\bappele[- ]moi\b", "appelle-moi"),
     # « cherche » écrit « cherch », « chèche », « cherchant », « cherchez » en début de demande

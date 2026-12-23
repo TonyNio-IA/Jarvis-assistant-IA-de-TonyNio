@@ -126,6 +126,7 @@ APPLICATIONS = [
     (r"images?|photos?", os.path.join(DOSSIER_PERSO, "Pictures"), "tes images"),
     (r"explorateur|mes fichiers|fichiers", "explorer", "l'explorateur de fichiers"),
     (r"bureau", None, "ton bureau"),                      # chemin lu dans Windows au moment de l'ouvrir
+    (r"you ?tube music", "https://music.youtube.com", "YouTube Music"),
     (r"youtube", "https://www.youtube.com", "YouTube"),
     # 09/12/2026 (Drive, PC d8365c : « ouvre le player de Windows », dit deux fois) : le lecteur de Windows
     # (Lecteur multimédia sur Windows 11, Groove Musique sur Windows 10). « Windows Media Player » garde l'ancien.
