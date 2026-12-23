@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.21** · [Guide pratique](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/wiki) · [Discord de Jarvis](https://discord.gg/7y6fTYR5VP)
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.22** · [Guide pratique](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/wiki) · [Discord de Jarvis](https://discord.gg/7y6fTYR5VP)
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant ton accord dans la fenêtre. Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -54,6 +54,12 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.22
+
+- **Écoute plus économe** — Pour comprendre une demande, l’écoute précise fait travailler le processeur environ un quart de moins et utilise environ 95 Mo de mémoire en moins (mesuré sur notre PC d’essai). Sur 80 vraies demandes, elle a compris exactement les mêmes phrases, sans attente supplémentaire.
+- **Animation adaptée au PC** — Si votre PC ne peut pas dessiner 60 images par seconde, Jarvis passe à 30 images régulières pour garder le processeur disponible. Rien ne change sur un PC assez rapide.
+- **Copies de secours** — Si un fichier d’écoute téléchargé par Jarvis disparaît ou change sur son site d’origine, Jarvis utilise une copie de secours. Chaque fichier est vérifié avant d’être utilisé.
 
 ## Nouveau en 2.21
 
@@ -1254,6 +1260,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.22 | Jarvis demande moins de processeur et de mémoire pour vous comprendre, et ses téléchargements ont une copie de secours |
 | 2.21 | Écoute réparée sur les PC où Jarvis comprenait moins bien, avec récupération automatique du bon fichier |
 | 2.20 | Micro coupé entièrement, lecture de l'écran avec tous les assistants, réglages du PC à la voix, recherche dans les réglages, audio des demandes ratées (rapport complet) |
 | 2.19 | Reprise du micro, diagnostic local, aide Claude, Discord (bouton et liaison du PC), guide vocal Home Assistant et box Internet |

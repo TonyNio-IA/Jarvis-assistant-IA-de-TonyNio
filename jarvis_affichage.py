@@ -3426,6 +3426,20 @@ class Affichage:
 
     # ---------- Boucle ----------
 
+    def _images_tenables(self, images, cout):
+        """2.22 : si ce PC met en moyenne plus de 17,5 ms à dessiner une image, il ne tiendra jamais 60 images par seconde :
+        il y passerait un coeur entier, avec une cadence irrégulière, pendant que Jarvis doit comprendre la demande. On passe
+        alors à 30, régulières. Retour à 60 sous 12 ms (l'écart évite les allers-retours). Un PC assez rapide ne change pas."""
+        if images <= 30:
+            return images
+        moyen = self.__dict__.get("_cout_moyen", 0.0)
+        self._cout_moyen = moyen = moyen + (min(cout, 0.1) - moyen) * 0.05
+        if moyen > 0.0175:
+            self._cadence_sobre = True
+        elif moyen < 0.012:
+            self._cadence_sobre = False
+        return 30 if self.__dict__.get("_cadence_sobre") else images
+
     def lancer(self):
         src = self.src
         from jarvis_leger import ChargeDurable, actif as est_leger
@@ -3501,4 +3515,4 @@ class Affichage:
             if self._veille_profonde(maintenant) and not actif:
                 if self._attendre_profond(debut_image, 1.0 / src.IMAGES_VEILLE_PROFONDE):
                     images = src.IMAGES_ACTIF          # il se passe quelque chose : image suivante tout de suite
-            horloge.tick(images)
+            horloge.tick(self._images_tenables(images, cout_image))

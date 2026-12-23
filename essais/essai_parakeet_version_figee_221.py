@@ -52,6 +52,7 @@ class Site(http.server.BaseHTTPRequestHandler):
 serveur = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
 threading.Thread(target=serveur.serve_forever, daemon=True).start()
 P.ADRESSE = f"http://127.0.0.1:{serveur.server_address[1]}/{{depot}}/{{fichier}}"
+P.SECOURS = None          # la copie de secours a son propre essai (essai_modeles_secours_222) ; jamais d'Internet ici
 P.EMPREINTES = {f: (len(d), hashlib.sha256(d).hexdigest()) for f, d in BON.items()}
 P.DOSSIER, P.FICHIER_SUIVI = os.path.join(PROVISOIRE, "parakeet"), os.path.join(PROVISOIRE, "suivi.json")
 P.ATTENTES, P.ESSAIS_PAR_DEMARRAGE, P.PLACE_MINIMUM, P.ATTENTE_REMPLACEMENT = (0, 0), 1, 1, 0

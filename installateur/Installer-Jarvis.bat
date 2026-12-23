@@ -55,6 +55,7 @@ $VOSK_URL   = "https://alphacephei.com/vosk/models/$VOSK_NOM.zip"
 $VOIX_NOM   = 'vosk-model-spk-0.4'            # empreintes de voix : reconnaître qui parle (profils du foyer)
 $VOIX_URL   = "https://alphacephei.com/vosk/models/$VOIX_NOM.zip"
 # Empreintes SHA-256 des deux fichiers officiels (relevées le 29/11/2026) : un fichier différent est refusé, jamais décompressé.
+$SECOURS_URL = 'https://github.com/TonyNio-IA/Jarvis-fichiers-de-secours/releases/download/vosk-fr'     # copies de secours (2.22)
 $VOSK_SHA256 = 'CABF6180E177EB9B3A9A9D43A437BD5E549F3A7D09525E5D69A3FED787BE12AD'
 $VOIX_SHA256 = 'A74D8F51144484813E16AF689BB0F916B7A111E2347F467C4933C1166097B5A7'
 $CLAUDE_EXE = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
@@ -808,7 +809,8 @@ function Controle-Applications {
     }
 }
 
-function Telecharger($adresse, $fichier, $quoi) {
+function Telecharger($adresse, $fichier, $quoi, $secours) {
+    # 2.22 : $secours = la même copie, sur le dépôt de secours du projet, essayée en deuxième (l'empreinte est contrôlée après)
     Dire "  Téléchargement : $quoi"
     # Jusqu'à trois tentatives espacées : un raté passager du réseau (ex. : « Could not resolve host ») ne doit pas tout arrêter
     foreach ($attente in 0, 10, 30) {
@@ -816,12 +818,13 @@ function Telecharger($adresse, $fichier, $quoi) {
             Dire "  Le téléchargement n'a pas abouti : nouvel essai dans $attente secondes..." 'DarkYellow'
             Start-Sleep -Seconds $attente
         }
+        $de = if ($secours -and $attente -eq 10) { $secours } else { $adresse }
         if (Test-Path -LiteralPath $fichier) { Remove-Item -LiteralPath $fichier -Force }
-        $p = Start-Process -FilePath curl.exe -ArgumentList ('-L --fail --retry 2 --connect-timeout 30 -sS -o "' + $fichier + '" "' + $adresse + '"') -WindowStyle Hidden -PassThru
+        $p = Start-Process -FilePath curl.exe -ArgumentList ('-L --fail --retry 2 --connect-timeout 30 -sS -o "' + $fichier + '" "' + $de + '"') -WindowStyle Hidden -PassThru
         Patienter $p
         $LASTEXITCODE = $p.ExitCode
         if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $fichier) -and (Get-Item -LiteralPath $fichier).Length -ge 1000) { return }
-        Journal "Téléchargement raté (code curl $LASTEXITCODE) : $adresse"
+        Journal "Téléchargement raté (code curl $LASTEXITCODE) : $de"
     }
     Echec "Le téléchargement a échoué : $quoi.`n  Adresse : $adresse`n  Vérifie ta connexion Internet, puis relance l'installateur. Si l'erreur persiste, l'adresse a peut-être changé : signale-le sur la page GitHub du projet."
 }
@@ -1149,9 +1152,9 @@ function Installer-Vosk($dossier) {
     $cible = Join-Path $dossier $VOSK_NOM
     if (Test-Path -LiteralPath (Join-Path $cible 'am')) { Bon "Modèle vocal déjà présent."; return }
     $zip = Join-Path $TEMP 'vosk.zip'
-    Telecharger $VOSK_URL $zip "modèle de reconnaissance vocale (environ 40 Mo)"
+    Telecharger $VOSK_URL $zip "modèle de reconnaissance vocale (environ 40 Mo)" "$SECOURS_URL/$VOSK_NOM.zip"
     if (-not (Verifier-Empreinte-Fichier $zip $VOSK_SHA256 'le modèle vocal')) {
-        Telecharger $VOSK_URL $zip "modèle de reconnaissance vocale (nouvel essai)"       # un téléchargement abîmé : un seul nouvel essai
+        Telecharger "$SECOURS_URL/$VOSK_NOM.zip" $zip "modèle de reconnaissance vocale (nouvel essai)" $VOSK_URL       # un téléchargement abîmé : un seul nouvel essai
         if (-not (Verifier-Empreinte-Fichier $zip $VOSK_SHA256 'le modèle vocal')) {
             Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
             Echec "Par sécurité, l'installation s'arrête : le modèle vocal téléchargé n'est pas celui attendu (empreinte différente).`n  Rien n'a été décompressé. Relance l'installateur ; si cela se répète, signale-le sur la page GitHub du projet."
@@ -1169,9 +1172,9 @@ function Installer-Vosk-Voix($dossier) {
     if (Test-Path -LiteralPath (Join-Path $cible 'final.ext.raw')) { Bon "Modèle des empreintes de voix déjà présent."; return }
     try {
         $zip = Join-Path $TEMP 'vosk-voix.zip'
-        Telecharger $VOIX_URL $zip "modèle des empreintes de voix (environ 13 Mo)"
+        Telecharger $VOIX_URL $zip "modèle des empreintes de voix (environ 13 Mo)" "$SECOURS_URL/$VOIX_NOM.zip"
         if (-not (Verifier-Empreinte-Fichier $zip $VOIX_SHA256 'le modèle des empreintes de voix')) {
-            Telecharger $VOIX_URL $zip "modèle des empreintes de voix (nouvel essai)"
+            Telecharger "$SECOURS_URL/$VOIX_NOM.zip" $zip "modèle des empreintes de voix (nouvel essai)" $VOIX_URL
             if (-not (Verifier-Empreinte-Fichier $zip $VOIX_SHA256 'le modèle des empreintes de voix')) {
                 Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
                 throw "empreinte différente de celle attendue : fichier refusé"

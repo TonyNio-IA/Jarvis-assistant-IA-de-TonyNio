@@ -94,7 +94,7 @@ assert not _vider_ecoute(force=True) and not journal
 _diagnostic_complet = lambda: True
 _incident_micro("absence")
 assert _vider_ecoute(force=True) and journal[0]["incidents_audio"][0]["type"] == "absence"
-charger_fonctions("jarvis_parakeet", "charger bloc_rapport avis_preparation pret malade _mettre_en_service")
+charger_fonctions("jarvis_parakeet", "charger _options bloc_rapport avis_preparation pret malade _mettre_en_service")
 _suivi = lambda: {}
 resume_court = lambda: "essai"
 compteurs = {}

@@ -145,6 +145,21 @@ SEULS = {"essai_demarrage_etale_217.py", "essai_conversation_integration.py", "e
          "essai_images_reglages_216.py",  # 34 ouvertures Tk, sans concurrence avec les autres essais
          "essai_pilotage_fenetre_createur_1812.py",  # démarrage Chrome et mesures de charge au repos
          "essai_discussion.py"}      # 20/12/2026 : animations mesurées en temps réel (veille, survol). Plus bas : 17/12/2026 : mesure un retard de fils avec 3 fils qui calculent : seul, sans gêner les autres
+# 23/12/2026 : cet essai ajoute près de 4 minutes de mesures seulement AFFICHÉES (aucun contrôle n'en dépend). Tous ses contrôles
+# restent dans la suite ; pour les mesures, le lancer à part.
+os.environ.setdefault("ESSAI_PILOTAGE_SANS_MESURES", "1")
+
+
+def _avancer_motappel():
+    """23/12/2026 : la précision du mot « Jarvis » (notes calculées en temps processeur, sans rapport avec la charge) est calculée
+    pendant que les autres essais tournent ; la vitesse reste mesurée seule, à la fin. Refaite à chaque suite, jamais reprise."""
+    essai = next((os.path.join(d, "essai_motappel_rapide.py") for d in (ICI, ESSAIS) if os.path.exists(os.path.join(d, "essai_motappel_rapide.py"))), None)
+    if not essai:
+        return None
+    os.environ["JARVIS_MOTAPPEL_NOTES"] = os.path.join(tempfile.mkdtemp(prefix="jarvis-motappel-"), "notes.json")
+    return subprocess.Popen([PYTHON, essai, "--notes"], cwd=ICI, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08004000)
+
+
 _sources_lourdes = set()
 # Essais qui se partagent une même ressource fixe : jamais deux en même temps (01/12/2026 : les essais du Tchat écrivent
 # tous C:\Jarvis-Createur\tchat_web_adresse.txt ; lancés ensemble, l'un lisait l'adresse du serveur de l'autre).
@@ -192,6 +207,7 @@ except Exception:
 # 1.85 : essais sans dossier provisoire mais qui ne touchent à aucun fichier (tout est remplacé par des faux)
 SANS_FICHIER = {"essai_bandeau_rappels_217.py", "essai_boutons_185.py", "essai_commandes_verif_185.py", "essai_fenetres_verif_185.py",
                 "essai_recherche_web_185.py", "essai_aiguilleur.py", "essai_parole_174.py",
+                "essai_preparer_readme_createur_222.py", "essai_images_tenables_222.py",   # 2.22 : lisent seulement le code
                 "essai_voix_flux_arret_1612.py",        # 16/12/2026 : faux service de voix, aucun fichier
                 "essai_instables_1612.py",              # 16/12/2026 : faux résultats, aucun essai lancé
                 "essai_preparer_geres_1612.py",         # 16/12/2026 : lit seulement le code de la préparation
@@ -580,6 +596,7 @@ def tout():
             noter(nom, lancer(commande), sorte)
 
     _nouveau = EN_MEME_TEMPS > 1 and not un_par_un and "--ancien-ordonnancement" not in sys.argv
+    _notes = _avancer_motappel() if any(t[0] == "essai_motappel_rapide.py" for t in ensemble) else None
     if _nouveau:
         _ordonnancer(ensemble, noter)
     places_legeres = max(1, EN_MEME_TEMPS - (min(LOURDS_EN_MEME_TEMPS, max(1, EN_MEME_TEMPS - 2)) if EN_MEME_TEMPS > 1 else 0))
@@ -598,6 +615,11 @@ def tout():
     #    trop courts (fenêtres, sons). Raté aussi seul = vrai raté ; réussi seul = noté comme tel, rien n'est caché.
     #    01/12/2026 (soir) : deux relances à la fois (jamais deux essais à fenêtres ensemble : la charge reste faible), et
     #    un échec CONNU n'est plus relancé (il rate pareil seul : 1 à 2 minutes perdues à chaque fois).
+    if _notes is not None:
+        try:
+            _notes.wait(timeout=600)
+        except subprocess.TimeoutExpired:              # l'essai recalculera tout lui-même
+            _notes.kill()
     for nom, commande, sorte in [t for t in ensemble if t[0] in SEULS]:
         r_seul = lancer(commande)
         if r_seul.get("bon") is False:      # 04/12/2026 : la machine finit parfois les essais précédents : un second essai, au calme

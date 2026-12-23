@@ -84,7 +84,8 @@ AILLEURS = {  # cités dans le code mais pas à la racine : sous-dossiers, Inter
     "apprentissage_du_profil.json"}   # 2.17 : écrit dans profils\<profil supprimé>\ (dossier personnel « profils »), jamais à la racine
 # fichiers du programme lui-même (publiés, jamais des données) que la mise à jour sans installateur lit (07/12/2026)
 PROGRAMME = {"requirements.txt", "requirements-ps5.txt",
-             "vocab.txt"}   # 07/12/2026 : un fichier du modèle Parakeet (dossier parakeet/, jamais publié, téléchargé une fois)
+             "tokenizer.json", "vocabulary.txt",   # 2.22 : fichiers du modèle Whisper (dossier whisper/, jamais publié, téléchargés une fois)
+           "vocab.txt"}   # 07/12/2026 : un fichier du modèle Parakeet (dossier parakeet/, jamais publié, téléchargé une fois)
 connus = F | set(P.PASSAGERS) | set(P.SECRETS) | AILLEURS | PROGRAMME
 motif = re.compile(r"[\"']([A-Za-z0-9_\-]+\.(?:json|jsonl|db|txt|date))[\"']")
 inconnus = {}

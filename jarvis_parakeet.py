@@ -17,6 +17,7 @@ import time
 import numpy as np
 
 import jarvis_config
+import jarvis_modeles
 
 DEPOT = "istupakov/parakeet-tdt-0.6b-v3-onnx"
 NOM = "nemo-parakeet-tdt-0.6b-v3"
@@ -46,6 +47,7 @@ _verrou = threading.Lock()
 # par Jarvis lui-même : l'avancée (Mo reçus) est notée, un téléchargement coupé REPREND où il s'était arrêté (fichier
 # « .part »), un délai d'attente évite de rester bloqué, et la raison d'un échec est dite simplement (rapports, signal).
 ADRESSE = "https://huggingface.co/{depot}/resolve/" + REVISION + "/{fichier}"
+SECOURS = jarvis_modeles.SECOURS.format(lot="parakeet-" + REVISION[:7], fichier="{fichier}")      # 2.22 : la même chose, sur notre copie
 TOTAL_MO = 640                   # taille approximative des quatre fichiers (pour dire « 320 Mo sur ~640 »)
 DELAI_RESEAU = 45                # secondes sans rien recevoir avant d'abandonner un essai
 MORCEAU = 1 << 20
@@ -178,6 +180,19 @@ def _avancee(recu_total):
 
 
 def _telecharger_un(f):
+    """Télécharge un fichier depuis son site d'origine, sinon depuis la copie de secours (2.22). Un morceau déjà reçu est repris,
+    même sur l'autre adresse : c'est le même fichier, et son empreinte est contrôlée à la fin."""
+    try:
+        return _telecharger_de(ADRESSE, f)
+    except Exception as erreur:
+        if not SECOURS or raison_echec(erreur) == "disque plein":
+            raise
+        print(f"Parakeet : {raison_echec(erreur)} sur le site d'origine, essai sur la copie de secours.")
+    _telecharger_de(SECOURS, f)
+    _noter_suivi(secours=True)
+
+
+def _telecharger_de(adresse, f):
     """Télécharge un fichier, en reprenant le morceau « .part » s'il existe. Lève une erreur en cas d'échec."""
     import urllib.error
     import urllib.request
@@ -187,7 +202,7 @@ def _telecharger_un(f):
     entetes = {"User-Agent": "Jarvis-assistant (Parakeet)"}
     if deja:
         entetes["Range"] = f"bytes={deja}-"
-    requete = urllib.request.Request(ADRESSE.format(depot=DEPOT, fichier=f), headers=entetes)
+    requete = urllib.request.Request(adresse.format(depot=DEPOT, fichier=f), headers=entetes)
     try:
         reponse = urllib.request.urlopen(requete, timeout=DELAI_RESEAU)
     except urllib.error.HTTPError as erreur:
@@ -356,12 +371,25 @@ def bloc_rapport():
     return bloc
 
 
+def _options(ort):
+    """2.22 : réglages économes, mesurés sur 80 vraies demandes (mêmes textes, attente pas plus longue) :
+    les fils de calcul dorment au lieu de tourner dans le vide (un quart de processeur en moins par demande) et la mémoire
+    de travail est rendue après chaque demande (une centaine de Mo en moins). Un réglage refusé ne bloque jamais l'écoute."""
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = FILS
+    try:
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        options.enable_cpu_mem_arena = False
+    except Exception as erreur:
+        print("Parakeet : réglages économes refusés, réglages habituels :", erreur)
+    return options
+
+
 def _ouvrir():
     """Charge le modèle du dossier et fait un premier passage (le premier est lent)."""
     import onnxruntime as ort
     import onnx_asr
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = FILS
+    options = _options(ort)
     m = onnx_asr.load_model(NOM, DOSSIER, quantization="int8", sess_options=options)
     m.recognize(np.zeros(TAUX, dtype=np.float32), sample_rate=TAUX)
     return m
@@ -424,8 +452,7 @@ def charger():
         etat["message"] = "chargement"
         import onnxruntime as ort
         import onnx_asr
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = FILS
+        options = _options(ort)
         passer("chargement")
         m = onnx_asr.load_model(NOM, DOSSIER, quantization="int8", sess_options=options)
         passer("initialisation")

@@ -160,7 +160,7 @@ def _qui_a_repondu(nom_assistant=None):
     return "secours"
 
 
-VERSION = "2.21"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.22"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -1649,7 +1649,13 @@ def _charger_whisper():
     global whisper
     try:
         WhisperModel = jarvis_conversation.importer_whisper()   # 2.20 : jamais en même temps que la détection de voix
-        whisper = WhisperModel(WHISPER_MODELE, device="cpu", compute_type="int8",
+        try:                                                    # 2.22 : version figée et contrôlée ; déjà là, aucun accès à Internet
+            import jarvis_modeles
+            source, revision = jarvis_modeles.whisper(WHISPER_DOSSIER), jarvis_modeles.WHISPER_REVISION
+        except Exception as erreur:
+            print("Whisper : modèle figé indisponible, essai de l'ancienne façon :", erreur)
+            source, revision = WHISPER_MODELE, None
+        whisper = WhisperModel(source, device="cpu", compute_type="int8", revision=revision,
                                download_root=WHISPER_DOSSIER, cpu_threads=WHISPER_FILS)
         print(f"Reconnaissance précise (Whisper) prête. Jarvis est prêt en {time.time() - LANCE_A:.0f} s "
               f"(processeur : {os.cpu_count()} fils de calcul{', mode léger' if MODE_LEGER_ACTIF else ''}).")

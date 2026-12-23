@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.21**
+**Français : [README.md](README.md)** · **Current version: 2.22**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -56,6 +56,12 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.22
+
+- **Lighter listening** — Understanding a request takes about a quarter less processor work and about 95 MB less memory (measured on our test PC). On 80 real requests, it understood exactly the same sentences, with no extra wait.
+- **Animation adapted to the PC** — If your PC cannot draw 60 frames per second, Jarvis switches to a steady 30 to keep the processor available. Nothing changes on a fast enough PC.
+- **Backup copies** — If a speech file downloaded by Jarvis disappears or changes on its original site, Jarvis uses a backup copy. Every file is checked before use.
 
 ## New in 2.21
 
