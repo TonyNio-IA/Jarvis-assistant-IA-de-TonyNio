@@ -71,6 +71,10 @@ if not etait: open(f, "w").write("{}")
 v(f in DE.traces_diverses(), "copie du prochain rapport : retirée à la désinstallation")
 if not etait: os.remove(f)
 s = lire("jarvis_desinstaller.py"); v("$w.Quit()" in s and "dossier vide" in s, "désinstallation : fenêtre de l'explorateur, dossier vide")
-i = lire(os.path.join("installateur", "corps.ps1")); v("Patienter-Longtemps $p" in i and i.count("Retirer-Raccourci-Obsidian") == 3 and "'jarvis_discord.py'" not in i and "invitation_discord.flag" in i, "installateur : attente visible, raccourci, invitation au lendemain")
+INSTALLATEUR = os.path.join(bac.SOURCE, "installateur", "Installer-Jarvis.bat")      # corps.ps1 n'est pas publié : le .bat le contient
+if os.environ.get("JARVIS_CONTROLE_DOSSIER_INSTALLE") == "1" and not os.path.isfile(INSTALLATEUR):
+    print("SAUTÉ dans un dossier installé : textes de l'installateur, absent d'une installation ; vérifiés sur la publication")
+else:
+    i = open(INSTALLATEUR, "rb").read().split(b"#==JARVIS-POWERSHELL==#", 1)[1].decode("utf-8"); v("Patienter-Longtemps $p" in i and i.count("Retirer-Raccourci-Obsidian") == 3 and "'jarvis_discord.py'" not in i and "invitation_discord.flag" in i, "installateur : attente visible, raccourci, invitation au lendemain")
 print(f"{sum(ok)}/{len(ok)}")
 sys.exit(0 if all(ok) else 1)

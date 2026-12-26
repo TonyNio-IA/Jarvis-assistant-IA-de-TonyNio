@@ -95,7 +95,7 @@ c, r = appel("/code", {"id": "tom", "code": "4821"}); v("code pour un enfant : r
 c, r = appel("/code", {"id": "lea", "code": "4821"}); jl = r.get("jeton")
 v("choisir un code, réglage ouvert : accepté", bool(jl) and t._profil("lea")["code"])
 brut = open(t.FICHIER, encoding="utf-8").read()
-v("le code n'est écrit nulle part en clair", "4821" not in brut and '"hache"' in brut)
+v("le code n'est écrit nulle part en clair", "4821" not in __import__("re").sub(r"[0-9a-f]{32,}", "", brut) and '"hache"' in brut)
 t._reglage_fin = 0
 c, r = appel("/profil", {"id": "lea"}); v("adulte avec code : code demandé", r.get("code") is True and "jeton" not in r, str(r))
 c, r = appel("/profil", {"id": "lea", "code": "0000"}); v("code faux 1", "2 essais" in r.get("erreur", "") and "jeton" not in r, str(r))

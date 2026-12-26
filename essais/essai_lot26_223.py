@@ -64,7 +64,11 @@ r0 = A.invitation_vue(); r = dire("arrête d'ouvrir le lien d'invitation"); v(no
 S = open(os.path.join(bac.SOURCE, "jarvis_claude.py"), encoding="utf-8").read(); i = S.index("jarvis_discord.apres_succes"); v("invitation_vue()" in S[i - 300:i], "après une mise à jour : seulement si jamais montrée")
 
 # --- 69
-S = open(os.path.join(bac.SOURCE, "installateur", "corps.ps1"), encoding="utf-8-sig").read()
-v("Réponds à ces questions" not in S and "Répondez à ces questions" in S and "Votre assistant vocal" in S, "l'installateur dit « vous »")
-v("« Jarvis, mets-toi à jour »" in S and "« branche Gemini »" in S, "les commandes à dire n'ont pas changé")
+INSTALLATEUR = os.path.join(bac.SOURCE, "installateur", "Installer-Jarvis.bat")      # corps.ps1 n'est pas publié : le .bat le contient
+if os.environ.get("JARVIS_CONTROLE_DOSSIER_INSTALLE") == "1" and not os.path.isfile(INSTALLATEUR):
+    print("SAUTÉ dans un dossier installé : textes de l'installateur, absent d'une installation ; vérifiés sur la publication")
+else:
+    S = open(INSTALLATEUR, "rb").read().split(b"#==JARVIS-POWERSHELL==#", 1)[1].decode("utf-8")
+    v("Réponds à ces questions" not in S and "Répondez à ces questions" in S and "Votre assistant vocal" in S, "l'installateur dit « vous »")
+    v("« Jarvis, mets-toi à jour »" in S and "« branche Gemini »" in S, "les commandes à dire n'ont pas changé")
 print(f"\n{sum(ok)}/{len(ok)}"); sys.stdout.flush(); os._exit(0 if all(ok) else 1)
