@@ -549,6 +549,42 @@ def _reponse_recherche(requete):
     return phrase
 
 
+_dernier = {"chemin": "", "quand": 0.0}
+_QUESTION_DOC = re.compile(r"(?:ou est|ou se trouve|retrouve|trouve|montre moi|quel est|quelle est|dis moi|c'est combien|combien (?:coute|fait|est)) .*\b(?:facture|contrat|bail|loyer|devis|quittance|attestation|"
+                           r"bulletin|fiche de paie|ordonnance|garantie|courrier|releve|abonnement|assurance|cv|document|papier)s?\b.*|(?:retrouve|trouve|cherche) (?:le |un |les )?(?:document|fichier|papier)s? (?:qui parle(?:nt)?|sur|avec) .+")
+
+
+def question(t, enfant=False, invite=False):
+    """2.23 (n° 199) : « quel est le montant de ma facture d'électricité » : seulement dans ce que la personne a demandé de lire.
+    None si rien n'a été lu ou si rien ne correspond."""
+    if enfant or invite:
+        return None
+    s = " ".join(re.sub(r"[-?!.]+", " ", _n(t)).split())
+    if re.fullmatch(r"ouvre (?:le|la|ce document|ce fichier)", s) and _dernier["chemin"] and time.time() - _dernier["quand"] < 120:
+        chemin, _dernier["chemin"] = _dernier["chemin"], ""
+        if os.path.exists(chemin):
+            os.startfile(chemin)
+            return f"J'ouvre {os.path.basename(chemin)}."
+        return None
+    if not _QUESTION_DOC.fullmatch(s) or not compter()[0]:
+        return None
+    vides = r"\b(?:ou est|ou se trouve|retrouve|trouve|cherche|montre moi|quel est|quelle est|dis moi|c'est|combien|coute|fait|qui parlent?|document|fichier|papier|montant|total|prix|date|numero|mon|ma|mes|le|la|les|un|une|de|du|des|sur|avec|est)\b|\b[dl]'"
+    mots = _mots(re.sub(vides, " ", s))
+    if not mots:
+        return None
+    for r in chercher(" ".join(mots), 3):
+        texte = _plat(r["extrait"] + " " + r["nom"])
+        if sum(m[:5] in texte for m in mots) < (len(mots) if len(mots) <= 3 else round(0.7 * len(mots))):
+            continue
+        _dernier.update(chemin=r["chemin"], quand=time.time())
+        if re.search(r"\b(?:montant|combien|prix|total|coute)\b", s):
+            somme = re.search(r"\d+(?:[ .]\d{3})*(?:,\d+)? ?(?:€|euros?)", r["extrait"])
+            if somme:
+                return f"Dans {r['nom']}, je lis {somme[0]}. Pour vérifier, dis : ouvre-le."
+        return f"C'est dans {r['nom']}, {r['ref']} : {r['extrait']} Pour l'ouvrir, dis : ouvre-le."
+    return None
+
+
 def commande(t, demander_confirmation=None, enfant=False, invite=False):
     """Une phrase à dire, ou None si la demande ne concerne pas les documents locaux."""
     if enfant or invite:

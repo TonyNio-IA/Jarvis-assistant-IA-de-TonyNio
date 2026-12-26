@@ -22,6 +22,7 @@ import unicodedata
 import urllib.request
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("box.json")
 NOMS = {"free": "la Freebox", "orange": "la Livebox", "sfr": "la box SFR", "bouygues": "la Bbox"}
@@ -46,20 +47,12 @@ def _simple(texte):
 # ---------- quel opérateur ? ----------
 
 def _lire():
-    try:
-        with open(FICHIER, encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except Exception:
-        return {}
+    d = jarvis_donnees.lire_json(FICHIER, signaler=False)
+    return d if isinstance(d, dict) else {}
 
 
 def _ecrire(d):
-    try:
-        with open(FICHIER, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False)
-    except Exception as erreur:
-        print("Box :", type(erreur).__name__, erreur)
+    jarvis_donnees.ecrire_json(FICHIER, d)
 
 
 def reconnaitre(texte):

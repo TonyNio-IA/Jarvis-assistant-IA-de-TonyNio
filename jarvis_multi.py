@@ -61,7 +61,7 @@ def ignorer_module(commande):
 _V_ACTION = (r"ouvre|ouvrir|rouvre|ferme|fermer|lance|lancer|relance|quitte|quitter|mets|met|mettre|remets|monte|monter|"
              r"baisse|baisser|coupe|couper|éteins|eteins|éteindre|allume|allumer|redémarre|redemarre|démarre|demarre|joue|"
              r"jouer|affiche|afficher|passe|passer|donne|règle|regle|augmente|diminue|active|désactive|desactive|bascule|"
-             r"branche|débranche|minimise|agrandis|réduis|enlève|supprime|ralentis|accélère|mute|sors|va|vas")
+             r"branche|débranche|minimise|agrandis|réduis|enlève|supprime|ralentis|accélère|mute|sors|va|vas|ajoute|rajoute|retire|lis|relis|vide|verrouille")
 _V_LIBRE = (r"écris|ecris|envoie|envoi|dis (?:à|a|que)|dicte|dictée|tape|note|retiens|mémorise|souviens-toi|traduis|cite|"
             r"réponds|reponds|poste|publie|cherche|recherche|trouve-moi|rappelle-moi|rappelle-toi|rappelle|n'oublie pas|raconte|"
             r"explique|comment|pourquoi|qu'est-ce|c'est quoi|que veut dire|combien|quel|quelle|quand")
@@ -71,8 +71,8 @@ _DEBUT_LIBRE = re.compile(r"^" + _AVANT + r"(?:(?:peux-tu|tu peux|pouvez-vous|ve
                           r"(?:" + _V_LIBRE + r")\b")
 _NEGATION = re.compile(r"^(?:ne\s+|n')|\b(?:ne|n')\s*\w+\s+(?:pas|jamais|plus)\b")
 _SEP = re.compile(r"\s*(,|;|\bet puis\b|\bet ensuite\b|\bet après\b|\bpuis\b|\bensuite\b|\bmais\b|\bet\b)\s*")
-_MARQ = "(?:enfin\\s+non|ou\\s+plutôt|non\\s+plutôt|non\\s+pardon|non\\s+finalement|je\\s+veux\\s+dire|je\\s+voulais\\s+dire|non|pardon|plutôt|finalement|oups|attends)"
-_CORRECTION = re.compile(r"(?:^|[\s,;.:!])" + _MARQ + r"(?:[\s,;.:!]+" + _MARQ + r")*(?=[\s,;.:!]|$)")
+_MARQ = "(?:enfin\\s+non|ou\\s+plutôt|non\\s+plutôt|non\\s+pardon|non\\s+finalement|je\\s+veux\\s+dire|je\\s+voulais\\s+dire|non(?!\\s+(?!(?:t[eé]l[eé]|caf[eé]|mus[eé]e|canap[eé])s?\\b)(?:lue?s?|vue?s?|faite?s?|prise?s?|ouverte?s?|remplie?s?|finie?s?|r[eé]pondue?s?|urgente?s?|importante?s?|\\w+ée?s?)\\b)|pardon|plutôt|finalement|oups|attends)"
+_CORRECTION = re.compile(r"(?:^|[\s,;.:!])(?:(?:ah|euh|heu|oh|oups|mince)[\s,]+)*" + _MARQ + r"(?:[\s,;.:!]+" + _MARQ + r")*(?=[\s,;.:!]|$)")
 # Un substitut doit commencer par une action. Préserver les destinations et les titres.
 _SUBSTITUTION = re.compile(r"(?<!\w)[àa] la place[ ,;:]+(?=" + _AVANT + r"(?:" + _V_ACTION + r")\b)")
 _RETRAIT = re.compile(r"(?:^|[\s,;.:!])(?:non|attends)(?:[ ,;.:!]+(?:merci(?: beaucoup)?|je (?:te|vous) remercie))?[ ,;.:!]*$")
@@ -154,6 +154,36 @@ def _navigateur_par_defaut():
         return str((jarvis_web.navigateur_par_defaut() or {}).get("programme") or "").lower()
     except Exception:
         return ""
+
+
+# 2.23 (n° 155, 223) : « note d'acheter des piles et mets un minuteur de 5 minutes » : le texte libre s'arrête quand un nouvel
+# ordre commence ET qu'il parle d'une chose que Jarvis commande. « note que Paul danse et chante » n'est jamais coupé.
+_LIBRE_COUPABLE = re.compile(r"^(?:jarvis[, ]+)?(?:note|retiens|rappelle-moi|réveille-moi|préviens-moi|quelle heure|quel temps|quel jour|quelle date|donne-moi la météo)\b")
+_OBJET_COMMANDE = re.compile(r"\b(?:volume|son|minuteur|alarme|réveil|rappel|liste|musique|lumières?|chrome|firefox|edge|youtube|spotify|vlc|bloc-notes|"
+                             r"calculatrice|télé|luminosité|corbeille|mode (?:nuit|sombre|jeu|enfant)|capture d'écran)\b")
+_NOUVEL_ORDRE = re.compile(r"(?:\s*,\s*(?:et |puis |ensuite )?|\s+(?:et puis|et ensuite|et après|et aussi|et|puis|ensuite)\s+)"
+                           r"(?=(?:mets|met|lance|ouvre|ferme|coupe|baisse|monte|éteins|eteins|allume|ajoute|rajoute|active|désactive|vide|fais|lis|réveille-moi|rappelle-moi)\b)")
+
+
+def _couper_libre(t):
+    """(texte libre, suite) ou None."""
+    if not _LIBRE_COUPABLE.match(t) or _CORRECTION.search(t):
+        return None
+    for m in _NOUVEL_ORDRE.finditer(t):
+        suite = t[m.end():]
+        if _OBJET_COMMANDE.search(suite[:60]) and len(t[:m.start()].split()) >= 2:
+            return t[:m.start()].strip(" ,"), suite
+    return None
+
+
+def _completer_liste(clauses):
+    """« ajoute du sel et enlève le lait de la liste » : les deux parlent de la même liste."""
+    listes = [m[0] for c in clauses if (m := re.search(r"\bliste(?: (?:de(?:s)? )?courses)?\b", c["t"]))]
+    if listes and not any(c.get("libre") for c in clauses):
+        for c in clauses:
+            if "liste" not in c["t"] and re.match(r"^(?:ajoute|rajoute|retire|enlève|supprime) (?:du |de la |de l'|des |le |la |les |l'|un |une |\d)", c["t"]):
+                c["t"] += (" à la " if re.match(r"^r?ajoute", c["t"]) else " de la ") + listes[0]
+    return clauses
 
 
 def _demande_unique(t):
@@ -275,7 +305,7 @@ def _clauses(t, verbe_defaut=""):
                 x = verbe_defaut + " " + x
             res.append({"t": x, "libre": False, "sep": ""})
             continue
-        if _DEBUT_VERBE.match(x):
+        if _DEBUT_VERBE.match(x) and not (sep == "," and re.match(r"^(?:lis|vide|son)$", x)):
             res.append({"t": re.sub(r"^" + _AVANT, "", x), "libre": False, "sep": sep})
             continue
         precedente = res[-1]
@@ -286,6 +316,11 @@ def _clauses(t, verbe_defaut=""):
                           and len(_objet_de(precedente["t"]).split()) <= 2 and len(x.split()) <= 3
                           and (not _PREPOSITION.match(x) or (re.match(r"^(?:un|une|l')\b", x) and len(x.split()) <= 3))
                           and not _PREPOSITION.match(_objet_de(precedente["t"])))
+        # 2.23 (n° 204) : « ouvre Chrome, le bloc-notes et la calculatrice » : un seul mot après l'article
+        if not liste_possible and sep in (",", "et") and not precedente.get("libre") and re.match(
+                r"^(?:ouvre|lance|ferme|quitte|démarre)\s+(?:(?:le |la |les |l'|mon |ma )?[\w-]+)$", precedente["t"]) and re.match(
+                r"^(?:le |la |les |l'|mon |ma )[\w-]+$", x):
+            liste_possible = True
         if liste_possible:
             res.append({"t": _verbe_de(precedente["t"]) + " " + x, "libre": False, "sep": sep})
         else:
@@ -355,6 +390,16 @@ def _analyser(brut, propre):
         return None
     if _QUOTES.search(brut or ""):
         return {"type": "libre"}
+    coupe = _couper_libre(t)
+    if coupe:
+        suite = _analyser(coupe[1], None) if declencheur_possible(coupe[1]) else None
+        if suite is None or suite.get("type") == "libre":
+            suite = {"type": "plan", "etapes": [{"t": coupe[1], "libre": bool(_DEBUT_LIBRE.match(coupe[1])), "depend": None}], "ignorees": [], "corrige": False}
+        if suite.get("type") == "plan":
+            for e in suite["etapes"]:
+                e["depend"] = None if e["depend"] is None else e["depend"] + 1
+            suite["etapes"].insert(0, {"t": coupe[0], "libre": True, "depend": None})
+            return suite
     if _DEBUT_LIBRE.match(t):
         return {"type": "libre"}
     # Une rétractation terminale retire le plan entier, même une recherche composée.
@@ -388,9 +433,15 @@ def _analyser(brut, propre):
     clauses = _clauses(bases)
     if not clauses:
         return None
+    clauses = _completer_liste(clauses)
     if clauses[0].get("libre"):
         return {"type": "libre"}
     if not _DEBUT_VERBE.match(clauses[0]["t"]):
+        return None
+    # lecture_ou_liste : « lis mes messages non X », « ajoute un produit non X » : « non X » collé, d'un seul mot, décrit la chose
+    if (len(morceaux) == 1 and not re.search(r"[,;.:!]\s*$", bases) and len(morceaux[0].split()) == 1 and not _est_valeur(morceaux[0].strip(" ,.;:!"))
+            and not _ABANDON.match(morceaux[0].strip(" ,.;:!")) and re.search(r"\bnon\s+\S+$", t)
+            and re.match(r"(?:ajoute|rajoute|retire|lis|relis|vide|verrouille)\b", _verbe_de(clauses[-1]["t"]) or "")):
         return None
     corrige = bool(morceaux)
     for seg in morceaux:
@@ -465,6 +516,27 @@ def _phrase_negation(clause):
     return "D'accord, je " + (c if c.startswith(("ne ", "n'")) else "ne fais pas : " + c) + "."
 
 
+ATTENTE_FENETRE = 8.0
+_OUVRE_LOGICIEL = re.compile(r"^(?:ouvre|lance|d[ée]marre|relance)(?:-moi)? (?:le |la |l'|les |mon |ma )?(.{2,40})$")
+_PLACE_FENETRE = re.compile(r"^(?:re)?(?:mets?|place|cale|colle|d[ée]place|agrandis|r[ée]duis|passe)\b.*\b(?:gauche|droite|en haut|en bas|en grand|plein [ée]cran|agrandis|r[ée]duis|devant)\b|^(?:agrandis|r[ée]duis)\b")
+
+
+def _fenetre_pas_encore_la(avant, ici):
+    """2.23 : « ouvre Paint et mets-le à gauche » : attend la fenêtre (8 s au plus). Renvoie son nom si elle n'est pas venue."""
+    o = _OUVRE_LOGICIEL.match(str(avant).strip())
+    if not o or not _PLACE_FENETRE.search(str(ici)) or o[1].lower() not in str(ici).lower():
+        return ""
+    import time
+    import jarvis_fenetres
+    fin = time.monotonic() + ATTENTE_FENETRE
+    while time.monotonic() < fin:
+        if jarvis_fenetres.trouver_logiciel(o[1]) or jarvis_fenetres.trouver(o[1], jarvis_fenetres.SEUIL):
+            time.sleep(1.2)                    # 2.23 : une application de Windows qui se réveille remet sa place d'avant juste après
+            return ""
+        time.sleep(0.25)
+    return o[1]
+
+
 def executer(plan, lancer, confirmation_en_attente=lambda: False):
     """Exécute un plan, dans l'ordre. lancer(etape) -> réponse ou None (étape non comprise).
     Renvoie (réponse, nombre d'actions faites). La réponse est None seulement quand RIEN n'a été fait ET que la première
@@ -483,6 +555,11 @@ def executer(plan, lancer, confirmation_en_attente=lambda: False):
                 continue
             _LOCAL.libre = bool(e.get("libre"))
             en_erreur = False
+            manque = _fenetre_pas_encore_la(etapes[i - 1]["t"], e["t"]) if i else ""
+            if manque:
+                _LOCAL.libre = False
+                bilan.append(("echec", e["t"], f"Je n'ai pas vu la fenêtre de {manque} s'ouvrir à temps, je n'ai rien déplacé"))
+                continue
             try:
                 reponse = lancer(e["t"])
             except Exception as erreur:

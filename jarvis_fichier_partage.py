@@ -65,6 +65,16 @@ def lire_liste(chemin):
             return donnees
         raise ValueError("ce n'est pas une liste")
     except ValueError as erreur:
+        try:                                # 2.23 : la dernière bonne copie d'abord, sinon la liste repart vide
+            import jarvis_config
+            import jarvis_copies
+            if jarvis_copies.reparer(chemin, os.path.dirname(jarvis_config.chemin("config.json"))):
+                with open(chemin, encoding="utf-8") as f:
+                    donnees = json.loads(f.read())
+                if isinstance(donnees, list):
+                    return donnees
+        except Exception as e:
+            print("(Copies des fichiers :", type(e).__name__, e, ")")
         cote = chemin + time.strftime(".abime-%Y%m%d-%H%M%S")
         os.replace(chemin, cote)            # s'il ne peut pas être mis de côté, l'erreur remonte : rien n'est écrasé
         print(f"({os.path.basename(chemin)} était abîmé ({erreur}) : mis de côté sous {os.path.basename(cote)}.)")

@@ -64,6 +64,7 @@ class Composeur:
         self._alpha = self._m = None
         self.frange = self.lignes = None
         self.zones_lisibles = None
+        self.fonds_lisibles = None      # 2.23 (n° 259) : cadrans, étiquettes et pastilles : presque opaques là où ils sont dessinés
         self._seuil = np.where(np.arange(256) >= SEUIL_CLIC, np.arange(256), 0).astype(np.uint8)
         self._table_verre = (None, None)
 
@@ -166,6 +167,10 @@ class Composeur:
                     x0, y0 = max(0, x0), max(0, y0)
                     bloc = alpha[x0:x1, y0:y1]
                     np.maximum(bloc, opaque[x0:x1, y0:y1].view(np.uint8) * np.uint8(205), out=bloc)
+                for x0, y0, x1, y1 in (self.fonds_lisibles or ()):
+                    x0, y0 = max(0, x0), max(0, y0)
+                    bloc = alpha[x0:x1, y0:y1]
+                    np.maximum(bloc, opaque[x0:x1, y0:y1].view(np.uint8) * np.uint8(230), out=bloc)
             if holo is not None:
                 decalage, pas, scintille = holo
                 if self.lignes is None or self.lignes.get_size() != (largeur, hauteur + pas):

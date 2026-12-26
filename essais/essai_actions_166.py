@@ -23,12 +23,18 @@ def cas(phrase, reponse, action=None, sans_action=False):
 cas("lance youtube", r"J'ouvre YouTube", r"ouvre : https://www.youtube.com$")
 cas("lance-moi youtube", r"J'ouvre YouTube", r"youtube.com$")
 cas("mets une vidéo de recettes", r"YouTube", r"search_query=recettes$")
-cas("ouvre le site des impôts", r"le site des impôts", r"impots.gouv.fr")
+cas("ouvre le site des impôts", r"le site des impôts|J'ouvre impots\.gouv\.fr", r"impots.gouv.fr")
 cas("va sur le site de la mairie", r"le site de la mairie sur Google", r"google.com/search")
 cas("ouvre amazon", r"le site d'Amazon", r"amazon.fr")
+import jarvis_pratique
+_vrai = jarvis_pratique._devant
+jarvis_pratique._devant = lambda: (0, "")                       # rien d'ouvert : Jarvis le dit, et n'envoie rien (2.23)
+cas("zoom avant", r"aucune fenêtre ouverte", sans_action=True)
+jarvis_pratique._devant = lambda: (4242, "chrome")              # une fenêtre devant, simulée
 cas("zoom avant", r"Zoom avant")
 cas("dézoome", r"Zoom arrière")
 cas("zoom normal", r"Zoom normal")
+jarvis_pratique._devant = _vrai
 cas("active le mode avion", r"mode avion", r"ms-settings:network-airplanemode")
 cas("active le wifi", r"Wi-Fi|Windows n'a pas accepté", r"programme : powershell")
 cas("coupe le wi-fi", r"Wi-Fi|Windows n'a pas accepté", r"programme : powershell")
@@ -39,7 +45,7 @@ b.bloque.clear()
 r1 = c.commande_instantanee(["vide la corbeille"])
 avant = list(b.bloque)
 print("      corbeille ->", r1)
-if r1 and "Dis oui" in r1:
+if r1 and re.search(r"Di(?:s|tes) oui", r1):
     r2 = c.commande_instantanee(["oui"])
     bon = "shell32.SHEmptyRecycleBinW" in b.bloque and "SHEmptyRecycleBinW" not in " ".join(avant)
     print(("OK   " if bon else "ÉCHEC") + f" corbeille : vidée seulement après « oui » -> {r2}")

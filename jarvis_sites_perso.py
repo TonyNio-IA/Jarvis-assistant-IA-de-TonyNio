@@ -185,6 +185,12 @@ def commande(t, lire_adresse=adresse_de_la_page, ouvrir=_ouvrir):
     if not t:
         return None
     t = str(t).lower().replace("’", "'").strip()
+    m = re.match(_DEBUT + r"(?:retiens|enregistre|ajoute|garde|m[ée]morise) (?:le site |l'adresse |la page )?(?P<a>(?:https?://)?(?:www\.)?[a-z0-9-]+(?:(?:\.| point | tiret )[a-z0-9-]+)*(?:\.| point )"
+                 r"(?:fr|com|org|net|io|tv|be|ch|eu|info|gouv\.fr)(?:/\S*)?) (?:comme|sous le nom(?: de)?|avec le nom|et appelle[- ]l[ae]) (?:mon |ma |mes |le |la |notre |l')?(?P<nom>[\w'. -]{2,40}?)" + _FIN, t)
+    if m and _nom_ok(m.group("nom")):                         # 2.23 (n° 178) : « retiens le site exemple.fr comme mon club »
+        dite = adresse_propre(m.group("a").replace(" point ", ".").replace(" tiret ", "-"))
+        if dite:
+            return _retenir(m.group("nom"), lambda: dite)
     m = _RETENIR.match(t) or _CEST.match(t)
     if m and _nom_ok(m.group("nom")):
         return _retenir(m.group("nom"), lire_adresse)

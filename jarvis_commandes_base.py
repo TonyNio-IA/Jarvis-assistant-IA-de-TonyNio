@@ -14,6 +14,7 @@ import threading
 import time
 import difflib
 import unicodedata
+import jarvis_quand
 import jarvis_config
 import jarvis_corrections
 import jarvis_enfant
@@ -120,6 +121,7 @@ APPLICATIONS = [
     # 12/12/2026 (Drive : « regle l'heur ») : les réglages de la date et de l'heure de Windows
     (r"(?:param[eè]tres|r[eé]glages) (?:de |de la |du )?(?:date|l'heure|heure|horloge)|date et heure|l'horloge",
      "ms-settings:dateandtime", "les réglages de la date et de l'heure"),
+    (r"(?:microsoft|windows) store|magasin (?:de )?(?:microsoft|windows)", "ms-windows-store:", "le Microsoft Store"),   # 2.23 (n° 319)
     (r"param[eè]tres|r[eé]glages", "ms-settings:", "les paramètres"),
     (r"t[eé]l[eé]chargements?", os.path.join(DOSSIER_PERSO, "Downloads"), "tes téléchargements"),
     (r"documents?", os.path.join(DOSSIER_PERSO, "Documents"), "tes documents"),
@@ -355,6 +357,9 @@ _PLUS_MOINS_FORT = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:mets|met|parle|parles|me
 
 def _duree(t):
     """Durée en secondes trouvée dans la phrase, ou None."""
+    lue = jarvis_quand.duree(t)          # 2.23 : « une heure et quart », « trois quarts d'heure », « 2 minutes et demie »
+    if lue is not None:
+        return lue
     total, trouve = 0, False
     if _motif_fixe(r"\bdemi[- ]heure\b").search(t):
         total, trouve = total + 1800, True
@@ -506,7 +511,7 @@ def _nom_minuteur(t):
     """« minuteur pâtes 10 minutes », « un minuteur de 25 minutes pour le four » : « pâtes », « four »."""
     if not _motif_fixe(r"\bminuteurs?\b").search(t):
         return None
-    reste = _motif_fixe(r"\bdemi[- ]heure\b|\bquart d'heure\b").sub(" ", t)
+    reste = _motif_fixe(r"\bdemi[- ]heure\b|\bquarts? d'heure\b|\b\d+ ?h ?\d*\b").sub(" ", t)
     mots = [m for m in re.split(r"[\s,.!?']+", reste.replace("-", " ")) if m]
     garde = []
     for i, mot in enumerate(mots):
@@ -614,6 +619,110 @@ SITES_CONNUS = [
 ]
 
 
+# 2.23 (n° 322) : les grands sites français. À part de SITES_CONNUS : on ne les reconnaît que quand TOUTE la demande est leur nom,
+# jamais au milieu d'une phrase (« le monde », « orange », « free » sont aussi des mots de tous les jours).
+GRANDS_SITES = [
+    (r"sncf(?: connect)?|oui ?sncf", "SNCF Connect", "https://www.sncf-connect.com"),
+    (r"linked ?in", "LinkedIn", "https://www.linkedin.com"),
+    (r"pinterest", "Pinterest", "https://www.pinterest.fr"),
+    (r"snapchat", "Snapchat", "https://www.snapchat.com"),
+    (r"monde", "le Monde", "https://www.lemonde.fr"),
+    (r"[ée]quipe", "L'Équipe", "https://www.lequipe.fr"),
+    (r"fnac", "la Fnac", "https://www.fnac.com"),
+    (r"bourso(?:rama)?(?: banque)?", "Boursorama", "https://www.boursorama.com"),
+    (r"allo ?cin[ée]", "AlloCiné", "https://www.allocine.fr"),
+    (r"marmiton", "Marmiton", "https://www.marmiton.org"),
+    (r"we ?transfer", "WeTransfer", "https://wetransfer.com"),
+    (r"canal ?(?:plus|\+)|canal", "Canal+", "https://www.canalplus.com"),
+    (r"my ?canal", "Canal+", "https://www.canalplus.com"),
+    (r"disney ?(?:plus|\+)|disney", "Disney+", "https://www.disneyplus.com"),
+    (r"(?:amazon )?prime(?: vid[ée]o)?", "Prime Video", "https://www.primevideo.com"),
+    (r"tf ?1(?: ?(?:plus|\+))?", "TF1", "https://www.tf1.fr"),
+    (r"m ?6(?: ?(?:plus|\+))?", "M6", "https://www.m6.fr"),
+    (r"france ?\.?(?:tv|t[ée]l[ée]visions?)", "France TV", "https://www.france.tv"),
+    (r"arte", "Arte", "https://www.arte.tv/fr"),
+    (r"molotov", "Molotov", "https://www.molotov.tv"),
+    (r"crunchyroll", "Crunchyroll", "https://www.crunchyroll.com"),
+    (r"adn|animation digital network", "ADN", "https://animationdigitalnetwork.com"),
+    (r"paramount ?(?:plus|\+)", "Paramount+", "https://www.paramountplus.com"),
+    (r"hbo ?max", "HBO Max", "https://www.hbomax.com"),
+    (r"apple ?tv", "Apple TV", "https://tv.apple.com"),
+    (r"google ?traduction", "Google Traduction", "https://translate.google.com"),
+    (r"google ?agenda", "Google Agenda", "https://calendar.google.com"),
+    (r"google ?photos", "Google Photos", "https://photos.google.com"),
+    (r"google ?drive", "Google Drive", "https://drive.google.com"),
+    (r"yahoo", "Yahoo", "https://fr.yahoo.com"),
+    (r"france ?info", "Franceinfo", "https://www.franceinfo.fr"),
+    (r"bfm(?: ?tv)?", "BFM TV", "https://www.bfmtv.com"),
+    (r"figaro", "le Figaro", "https://www.lefigaro.fr"),
+    (r"parisien", "le Parisien", "https://www.leparisien.fr"),
+    (r"ouest[- ]france", "Ouest France", "https://www.ouest-france.fr"),
+    (r"20 ?minutes", "20 Minutes", "https://www.20minutes.fr"),
+    (r"lib[ée]ration", "Libération", "https://www.liberation.fr"),
+    (r"darty", "Darty", "https://www.darty.com"),
+    (r"boulanger", "Boulanger", "https://www.boulanger.com"),
+    (r"leroy ?merlin", "Leroy Merlin", "https://www.leroymerlin.fr"),
+    (r"castorama", "Castorama", "https://www.castorama.fr"),
+    (r"ikea", "IKEA", "https://www.ikea.com/fr/fr"),
+    (r"d[ée]cathlon", "Decathlon", "https://www.decathlon.fr"),
+    (r"carrefour", "Carrefour", "https://www.carrefour.fr"),
+    (r"(?:e\.? ?)?leclerc", "Leclerc", "https://www.e.leclerc"),
+    (r"auchan", "Auchan", "https://www.auchan.fr"),
+    (r"lidl", "Lidl", "https://www.lidl.fr"),
+    (r"intermarch[ée]", "Intermarché", "https://www.intermarche.com"),
+    (r"aliexpress", "AliExpress", "https://fr.aliexpress.com"),
+    (r"temu", "Temu", "https://www.temu.com"),
+    (r"shein", "Shein", "https://fr.shein.com"),
+    (r"zalando", "Zalando", "https://www.zalando.fr"),
+    (r"ebay", "eBay", "https://www.ebay.fr"),
+    (r"back ?market", "Back Market", "https://www.backmarket.fr"),
+    (r"se ?loger", "SeLoger", "https://www.seloger.com"),
+    (r"booking", "Booking", "https://www.booking.com"),
+    (r"air ?b ?(?:n|and|n') ?b", "Airbnb", "https://www.airbnb.fr"),
+    (r"tripadvisor", "Tripadvisor", "https://www.tripadvisor.fr"),
+    (r"bla ?bla ?car", "BlaBlaCar", "https://www.blablacar.fr"),
+    (r"mappy", "Mappy", "https://fr.mappy.com"),
+    (r"ratp", "la RATP", "https://www.ratp.fr"),
+    (r"franceconnect", "FranceConnect", "https://franceconnect.gouv.fr"),
+    (r"urssaf", "l'Urssaf", "https://www.urssaf.fr"),
+    (r"mon ?compte ?formation", "Mon Compte Formation", "https://www.moncompteformation.gouv.fr"),
+    (r"parcoursup", "Parcoursup", "https://www.parcoursup.fr"),
+    (r"l[ée]gifrance", "Légifrance", "https://www.legifrance.gouv.fr"),
+    (r"chronopost", "Chronopost", "https://www.chronopost.fr"),
+    (r"colissimo", "Colissimo", "https://www.laposte.fr/outils/suivre-vos-envois"),
+    (r"mondial ?relay", "Mondial Relay", "https://www.mondialrelay.fr"),
+    (r"sfr", "SFR", "https://www.sfr.fr"),
+    (r"bouygues ?telecom", "Bouygues Telecom", "https://www.bouyguestelecom.fr"),
+    (r"edf", "EDF", "https://www.edf.fr"),
+    (r"engie", "Engie", "https://particuliers.engie.fr"),
+    (r"cr[ée]dit agricole", "Crédit Agricole", "https://www.credit-agricole.fr"),
+    (r"banque ?postale", "la Banque Postale", "https://www.labanquepostale.fr"),
+    (r"paypal", "PayPal", "https://www.paypal.com/fr"),
+    (r"reddit", "Reddit", "https://www.reddit.com"),
+    (r"threads", "Threads", "https://www.threads.com"),
+    (r"bluesky", "Bluesky", "https://bsky.app"),
+    (r"messenger", "Messenger", "https://www.messenger.com"),
+    (r"soundcloud", "SoundCloud", "https://soundcloud.com"),
+    (r"clubic", "Clubic", "https://www.clubic.com"),
+    (r"01net", "01net", "https://www.01net.com"),
+    (r"jeux ?vid[ée]os? ?(?:\.|point )com", "jeuxvideo.com", "https://www.jeuxvideo.com"),
+    (r"instant ?gaming", "Instant Gaming", "https://www.instant-gaming.com/fr"),
+    (r"canva", "Canva", "https://www.canva.com/fr_fr"),
+    (r"github", "GitHub", "https://github.com"),
+    (r"duo ?lingo", "Duolingo", "https://fr.duolingo.com"),
+    (r"larousse", "Larousse", "https://www.larousse.fr"),
+    (r"uber ?eats?", "Uber Eats", "https://www.ubereats.com/fr"),
+    (r"deliveroo", "Deliveroo", "https://deliveroo.fr"),
+    (r"just ?eat", "Just Eat", "https://www.just-eat.fr"),
+    (r"uber", "Uber", "https://www.uber.com/fr/fr"),
+    (r"too ?good ?to ?go", "Too Good To Go", "https://www.toogoodtogo.com/fr"),
+    (r"waze", "Waze", "https://www.waze.com/fr"),
+    (r"qwant", "Qwant", "https://www.qwant.com"),
+    (r"google ?meet", "Google Meet", "https://meet.google.com"),
+    (r"(?:pages? )?jaunes|pages jaunes", "les Pages jaunes", "https://www.pagesjaunes.fr"),
+]
+
+
 def _de(nom):
     """« de la CAF », « des impôts », « du Bon Coin », « d'Amazon », « de Facebook »."""
     if nom.startswith("les "):
@@ -636,9 +745,13 @@ def _colle(t):
 
 
 def _site_connu(nom):
-    nom = _motif_fixe(r"^(?:le site (?:de |d'|du |des )?|le |la |les |l')").sub("", nom.strip(" .!?")).strip()
+    nom = _motif_fixe(r"^(?:le site (?:de |d'|du |des )?)?(?:le |la |les |l')?").sub("", nom.replace("’", "'").strip(" .!?"), count=1).strip()
     for motif, affiche, adresse in SITES_CONNUS:
         if re.fullmatch(r"(?:" + motif + r")(?: \.fr| point fr| \.com| point com)?", nom):
+            return affiche, adresse
+    entier = nom.replace("’", "'")
+    for motif, affiche, adresse in GRANDS_SITES:
+        if re.fullmatch(r"(?:" + motif + r")(?:(?: |\.)fr| point fr|(?: |\.)com| point com)?", entier, re.I):
             return affiche, adresse
     # 2.17 (objectifs 4/11) : un nom de service mal découpé ou mal entendu (« nette flix », « dee zer », « spoti fy »,
     # « insta gram ») : comparé au nom collé du site, très proche seulement (en cas de doute : rien, comme avant).
@@ -706,6 +819,16 @@ def _dossier_bureau():
 
 
 def _apparier(demande, liste):
+    """2.23 : le choix d'_apparier_brut, seulement si le nom trouvé peut vraiment être celui demandé (jarvis_noms_logiciels)."""
+    import jarvis_noms_logiciels as noms
+    mots = noms.par_les_mots(demande, liste) if liste else []
+    if len(mots) == 1:
+        return liste[mots[0]]
+    choix = _apparier_brut(demande, liste)
+    return choix if choix and noms.convient(demande, choix if isinstance(choix, str) else choix[0]) else None
+
+
+def _apparier_brut(demande, liste):
     """Retrouve une application d'après un nom mal entendu, sans jamais deviner entre deux candidats.
     liste : nom simplifié -> (nom affiché, chemin). Essaie dans l'ordre :
       1. les lettres séparées (« opera g x » = « opera gx ») ;
@@ -799,8 +922,14 @@ def _commande_fermer(t):
     m = _motif_fixe(r"\b(ferme|fermer|fermes|quitte|quitter)\b(.*)").search(t)
     if not m:
         return None
+    import jarvis_noms_logiciels
+    nu = jarvis_noms_logiciels.nom_seul(m.group(2))
     for motif, programme, nom in A_FERMER:
         if re.search(rf"\b(?:{motif})\b", m.group(2)):
+            # 2.23 (n° 372) : « ferme Google Earth » fermait le navigateur
+            en_plus = [x for x in jarvis_noms_logiciels._mots(re.sub(rf"\b(?:{motif})\b", " ", nu)) if x not in jarvis_noms_logiciels.VAGUES]
+            if en_plus and (re.match(r"google (?!chrome\b)\w", nu) or jarvis_fenetres.trouver_logiciel(nu)):
+                continue
             if _motif_fixe(r"\bfen[eê]tres?\b").search(m.group(2)):
                 return _fermer_une_fenetre(m.group(2), motif, programme, nom)
             if programme == NAVIGATEUR:
@@ -811,6 +940,19 @@ def _commande_fermer(t):
             # Fermeture normale (sans forcer) : l'application peut proposer d'enregistrer
             resultat = subprocess.run(["taskkill", "/IM", programme], capture_output=True,
                                       creationflags=SANS_FENETRE)
+            if programme in ("CalculatorApp.exe", "SystemSettings.exe"):      # 2.23 (n° 4) : Windows les garde parfois ouvertes
+                titre = {"CalculatorApp.exe": r"calculatrice|calculator", "SystemSettings.exe": r"param[èe]tres|settings"}[programme]
+                encore = lambda: next((h for h, x, p in jarvis_fenetres.fenetres() if (p or "").lower() in ("applicationframehost", programme[:-4].lower())
+                                       and re.fullmatch(titre, x.strip(), re.I)), None)
+                if encore() and jarvis_fenetres._constate(lambda: not encore()) is not True:
+                    jarvis_fenetres.fermer(encore())
+                    if jarvis_fenetres._constate(lambda: not encore()) is not True:
+                        subprocess.run(["taskkill", "/F", "/IM", programme], capture_output=True, creationflags=SANS_FENETRE)
+                    if jarvis_fenetres._constate(lambda: not encore()) is not True:
+                        return f"Je l'ai demandé, mais {nom} est toujours à l'écran."
+                    return f"Je ferme {nom}."
+            if resultat.returncode and programme == "SystemSettings.exe" and re.search(r"r[ée]glages?", m.group(2)):
+                return "Mes réglages ne sont pas ouverts, ceux de Windows non plus."
             return f"Je ferme {nom}." if resultat.returncode == 0 else f"Je ne vois pas {nom} parmi les applications ouvertes."
     return None
 

@@ -150,7 +150,7 @@ def _sensible(t):
     for reglage, motif in _SENSIBLES:
         if not re.search(r"\b(?:" + motif + r")\b", t):
             continue
-        if reglage == "suppression" and not re.search(_EFFACE, t):
+        if reglage == "suppression" and (not re.search(_EFFACE, t) or re.search(r"\b(?:restaur|recuper|retrouv)", t)):   # 2.23 : « restaure le fichier supprimé »
             continue
         if reglage == "comptes" and re.search(r"\b(?:discord|claude|google|jarvis|gmail|spotify|youtube|twitch|bancaire|groq|gemini)\b", t):
             continue

@@ -71,7 +71,7 @@ with patch.object(h,'appel',appel),patch.object(h,'charger',lambda p:cfg),patch.
     actions.clear()
     r,e=parcours(q)
     check(len(actions)==1 and actions[0][1]['entity_id']==ident and actions[0][0].endswith(act), (q,actions))
-    check('confirm' in r and not e,(r,e))
+    check(('confirm' in r or ' est allumé' in r or ' est éteint' in r) and not e,(r,e))
  for q in ["n'allume pas la lumière du salon","comment éteindre la lumière de la cuisine","éteins la lumière de la cave","éteins la lumière","allume la lumière du salon à 140 %"]:
     actions.clear()
     h.commande(q)

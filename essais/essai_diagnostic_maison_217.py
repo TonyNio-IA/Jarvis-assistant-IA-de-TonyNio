@@ -218,6 +218,8 @@ def lancer(module, saisie="123456"):
 def tele(ip="192.168.0.99", **s):
     scenario.clear(); scenario.update(s)
     jarvis_tele.adresse = lambda appareil=None: ip
+    jarvis_tele._adresse_freebox = lambda appareil=None: ip          # 2.23 : la Freebox d'abord, puis la recherche sur le réseau
+    import jarvis_tele_reseau; jarvis_tele_reseau.chercher = lambda *a, **k: []
     return lancer(T)
 verifier(tele(ip=None) == [("association", "tv_injoignable")], "télé introuvable sur le réseau : tv_injoignable", codes())
 verifier(tele(injoignable=True) == [("association", "tv_injoignable")], "télé injoignable : tv_injoignable", codes())

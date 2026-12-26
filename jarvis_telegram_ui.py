@@ -19,53 +19,53 @@ import jarvis_telegram as T  # noqa: E402
 
 _SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _MOTIF_CLE = re.compile(r"\b\d{5,15}:[A-Za-z0-9_-]{30,}\b")
-TITRE_FENETRE = "Jarvis - Telegram, parler à Jarvis depuis ton téléphone"
+TITRE_FENETRE = "Jarvis - Telegram, parler à Jarvis depuis votre téléphone"
 PAGES = ("accueil", "botfather", "creer", "copier", "coller", "relier", "fin")
 NB_ETAPES = 5
 
 TEXTES = {
-    "accueil": ("Parler à Jarvis depuis ton téléphone",
-                "Avec Telegram, tu peux écrire à Jarvis ou lui envoyer un vocal de n'importe où, même loin de la maison. "
-                "Il te répond par écrit.\n\n"
+    "accueil": ("Parler à Jarvis depuis votre téléphone",
+                "Avec Telegram, vous pouvez écrire à Jarvis ou lui envoyer un vocal de n'importe où, même loin de la maison. "
+                "Il vous répond par écrit.\n\n"
                 "Ce qu'il faut :\n"
-                "  • l'application Telegram sur ton téléphone (gratuite, sur l'App Store ou Google Play), avec un compte ;\n"
+                "  • l'application Telegram sur votre téléphone (gratuite, sur l'App Store ou Google Play), avec un compte ;\n"
                 "  • ce PC allumé, avec Jarvis lancé : c'est lui qui répond.\n\n"
-                "Tu vas créer ton propre petit robot Telegram (2 minutes, gratuit). Jarvis n'obéira qu'à ton compte, et "
-                "avant de faire quoi que ce soit, il te demandera toujours de confirmer."),
-    "botfather": ("Étape 1 sur 5 : ouvre BotFather",
-                  "Sur ton téléphone, ouvre Telegram.\n\n"
-                  "1. Touche la loupe (recherche) et écris : BotFather\n"
-                  "2. Choisis « BotFather » avec la coche bleue ✔ à côté du nom. C'est le compte officiel de Telegram : "
-                  "méfie-toi des imitations sans coche.\n"
-                  "3. Touche « Démarrer » (ou « Start ») en bas de la conversation.\n\n"
-                  "BotFather écrit en anglais : je te traduis ses messages à l'étape suivante."),
-    "creer": ("Étape 2 sur 5 : crée ton robot",
+                "Vous allez créer votre propre petit robot Telegram (2 minutes, gratuit). Jarvis n'obéira qu'à votre compte, et "
+                "avant de faire quoi que ce soit, il vous demandera toujours de confirmer."),
+    "botfather": ("Étape 1 sur 5 : ouvrez BotFather",
+                  "Sur votre téléphone, ouvrez Telegram.\n\n"
+                  "1. Touchez la loupe (recherche) et écrivez : BotFather\n"
+                  "2. Choisissez « BotFather » avec la coche bleue ✔ à côté du nom. C'est le compte officiel de Telegram : "
+                  "méfiez-vous des imitations sans coche.\n"
+                  "3. Touchez « Démarrer » (ou « Start ») en bas de la conversation.\n\n"
+                  "BotFather écrit en anglais : je vous traduis ses messages à l'étape suivante."),
+    "creer": ("Étape 2 sur 5 : créez votre robot",
               "Dans la conversation avec BotFather :\n\n"
-              "1. Écris /newbot et envoie-le.\n"
-              "2. Il demande « How are we going to call it? » (comment l'appeler ?) : écris un nom, par exemple "
-              "Jarvis de Marie, et envoie.\n"
+              "1. Écrivez /newbot et envoyez-le.\n"
+              "2. Il demande « How are we going to call it? » (comment l'appeler ?) : écrivez un nom, par exemple "
+              "Jarvis de Marie, et envoyez.\n"
               "3. Il demande un « username » : un identifiant sans espace qui doit finir par bot, par exemple "
-              "JarvisDeMarie_bot. Envoie-le.\n"
-              "   S'il répond « Sorry, this username is already taken » (déjà pris), essaie une variante, par exemple "
+              "JarvisDeMarie_bot. Envoyez-le.\n"
+              "   S'il répond « Sorry, this username is already taken » (déjà pris), essayez une variante, par exemple "
               "JarvisMarie2026_bot.\n\n"
-              "Quand il répond « Done! Congratulations… », c'est gagné : passe à l'étape suivante."),
-    "copier": ("Étape 3 sur 5 : copie la clé de ton robot",
+              "Quand il répond « Done! Congratulations… », c'est gagné : passez à l'étape suivante."),
+    "copier": ("Étape 3 sur 5 : copiez la clé de votre robot",
                "Dans le message « Done! » de BotFather, il y a une longue ligne qui ressemble à :\n"
                "    123456789:AAHk3…(des lettres et des chiffres)\n"
-               "C'est la clé de ton robot. Ne la donne jamais à personne : elle permet de commander ton robot.\n\n"
+               "C'est la clé de votre robot. Ne la donnez jamais à personne : elle permet de commander votre robot.\n\n"
                "Il faut l'amener sur ce PC. Le plus simple :\n"
-               "  • si tu as Telegram sur ce PC (application ou web.telegram.org) : ouvre la conversation avec "
-               "BotFather et clique une fois sur la clé, elle est copiée ;\n"
-               "  • sinon, sur le téléphone, touche la clé pour la copier, puis envoie-la-toi par mail et copie-la "
-               "sur ce PC (supprime ce mail ensuite).\n\n"
-               "Dès qu'elle est copiée (Ctrl+C), passe à l'étape suivante : je la repère toute seule."),
-    "coller": ("Étape 4 sur 5 : donne la clé à Jarvis",
-               "Colle la clé ici (bouton « Coller la clé », ou Ctrl+V dans le champ), puis clique sur « Vérifier ».\n"
+               "  • si vous avez Telegram sur ce PC (application ou web.telegram.org) : ouvrez la conversation avec "
+               "BotFather et cliquez une fois sur la clé, elle est copiée ;\n"
+               "  • sinon, sur le téléphone, touchez la clé pour la copier, puis envoyez-la-vous par mail et copiez-la "
+               "sur ce PC (supprimez ce mail ensuite).\n\n"
+               "Dès qu'elle est copiée (Ctrl+C), passez à l'étape suivante : je la repère toute seule."),
+    "coller": ("Étape 4 sur 5 : donnez la clé à Jarvis",
+               "Collez la clé ici (bouton « Coller la clé », ou Ctrl+V dans le champ), puis cliquez sur « Vérifier ».\n"
                "Jarvis la vérifie auprès de Telegram et la range dans le coffre de Windows : elle reste sur ce PC."),
-    "relier": ("Étape 5 sur 5 : relie ton compte",
+    "relier": ("Étape 5 sur 5 : reliez votre compte",
                "Dernière chose : dire à Jarvis que c'est TON compte Telegram qui commande.\n\n"
-               "Sur ton téléphone, dans Telegram, ouvre ton robot (cherche son identifiant ci-dessous, ou touche le lien "
-               "t.me/… dans le message de BotFather), touche « Démarrer », puis envoie-lui ce code :"),
+               "Sur ton téléphone, dans Telegram, ouvrez votre robot (cherchez son identifiant ci-dessous, ou touchez le lien "
+               "t.me/… dans le message de BotFather), touchez « Démarrer », puis envoyez-lui ce code :"),
     "fin": ("C'est prêt !",
             "Jarvis est relié à ton Telegram. Pour lui parler, ouvre la conversation avec ton robot :\n\n"
             "  • écris ta demande, comme tu me la dirais à la maison (« quelle heure est-il », « mets le volume à 30 % ») ;\n"
@@ -75,8 +75,8 @@ TEXTES = {
             "Ce PC doit rester allumé avec Jarvis lancé. Pour tout arrêter : Réglages, rubrique Personnes, page "
             "Comptes, carte Telegram (ou dis « Jarvis, déconnecte Telegram »)."),
     "deja": ("Telegram est déjà relié",
-             "Jarvis répond déjà à ton compte Telegram{robot}.\n\n"
-             "Tu peux le laisser comme ça, le déconnecter (la clé est retirée du coffre de Windows), ou relier un "
+             "Jarvis répond déjà à votre compte Telegram{robot}.\n\n"
+             "Vous pouvez le laisser comme ça, le déconnecter (la clé est retirée du coffre de Windows), ou relier un "
              "autre robot ou un autre compte (on refait les étapes)."),
 }
 
@@ -155,10 +155,10 @@ class Guide:
             robot = T.appel("getMe", la_cle=valeur, delai=15) or {}
         except T.ErreurTelegram as e:
             if e.code in (401, 404):
-                return False, "Telegram refuse cette clé : vérifie que tu as copié toute la ligne, sans rien d'autre."
-            return False, "Telegram ne répond pas : vérifie la connexion Internet de ce PC, puis réessaie."
+                return False, "Telegram refuse cette clé : vérifiez que vous avez copié toute la ligne, sans rien d'autre."
+            return False, "Telegram ne répond pas : vérifiez la connexion Internet de ce PC, puis réessayez."
         if not T.ranger_cle(valeur):
-            return False, "Windows a refusé de ranger la clé dans son coffre. Réessaie, ou redémarre le PC."
+            return False, "Windows a refusé de ranger la clé dans son coffre. Réessayez, ou redémarrez le PC."
         self.robot = robot.get("username") or ""
         T._ecrire(actif=False, proprietaire=None, chat=None, offset=None, robot=self.robot)
         self.code = T.nouveau_code()
@@ -256,10 +256,10 @@ def fenetre(boucle=True):
         elif p == "relier":
             tk.Label(zone, text=" ".join(g.code), font=("Consolas", 24, "bold"), fg=C["ACCENT"]).pack(anchor="w", pady=(4, 2))
             if g.robot:
-                tk.Label(zone, text=f"Ton robot : @{g.robot}", font=police, fg=C["TEXTE"]).pack(anchor="w")
+                tk.Label(zone, text=f"Votre robot : @{g.robot}", font=police, fg=C["TEXTE"]).pack(anchor="w")
             widgets["statut"] = tk.Label(zone, font=("Segoe UI", 10), fg=C["DISCRET"], anchor="w", justify="left",
                                          text="✔ C'est relié !" if g.relie else
-                                         "J'attends ton message… (le code est valable 15 minutes)")
+                                         "J'attends votre message… (le code est valable 15 minutes)")
             widgets["statut"].pack(fill="x", pady=(8, 0))
             defilant.suivre(widgets["statut"])
             if not etat["attente_lancee"]:
@@ -291,9 +291,9 @@ def fenetre(boucle=True):
             return
         n = var_cle.get().strip()
         s.config(text="Je vérifie la clé auprès de Telegram…" if g.verification else
-                 "Clé reçue : clique sur « Vérifier »." if T.cle_valide(n) else
-                 ("Ça ne ressemble pas à une clé de BotFather : copie toute la ligne 123456789:AAH…" if n
-                  else "Rien de collé pour l'instant. Copie la clé (Ctrl+C) : je la repère toute seule."))
+                 "Clé reçue : cliquez sur « Vérifier »." if T.cle_valide(n) else
+                 ("Ça ne ressemble pas à une clé de BotFather : copiez toute la ligne 123456789:AAH…" if n
+                  else "Rien de collé pour l'instant. Copiez la clé (Ctrl+C) : je la repère toute seule."))
         b = widgets.get("suivant")
         if b and b.winfo_exists():
             b.config(state="normal" if g.peut_avancer() else "disabled")
@@ -307,7 +307,7 @@ def fenetre(boucle=True):
         if cle:
             var_cle.set(cle)
         else:
-            g.message = "Je ne trouve rien à coller : copie d'abord la clé (Ctrl+C)."
+            g.message = "Je ne trouve rien à coller : copiez d'abord la clé (Ctrl+C)."
             dessiner()
 
     def basculer_vue():
@@ -349,7 +349,7 @@ def fenetre(boucle=True):
         dessiner()
 
     def expire():
-        g.message = "Le code a expiré (15 minutes). Ferme cette fenêtre et recommence : « Jarvis, connecte Telegram »."
+        g.message = "Le code a expiré (15 minutes). Fermez cette fenêtre et recommencez : « Jarvis, connecte Telegram »."
         dessiner()
 
     def deconnecter():
@@ -357,7 +357,7 @@ def fenetre(boucle=True):
             from tkinter import messagebox
             import jarvis_theme_fenetre
             messagebox = jarvis_theme_fenetre.dialogue(messagebox)
-            if not messagebox.askyesno("Jarvis", "Déconnecter Telegram ?\n\nJarvis ne répondra plus à ton robot, et la clé "
+            if not messagebox.askyesno("Jarvis", "Déconnecter Telegram ?\n\nJarvis ne répondra plus à votre robot, et la clé "
                                                  "sera retirée du coffre de Windows.", parent=f):
                 return
         except Exception:
@@ -365,7 +365,7 @@ def fenetre(boucle=True):
         T.oublier()
         g.page_deja = False
         g.i = 0
-        g.message = "Telegram est déconnecté. Tu peux le relier de nouveau quand tu veux."
+        g.message = "Telegram est déconnecté. Vous pouvez le relier de nouveau quand vous voulez."
         dessiner()
 
     def surveiller():

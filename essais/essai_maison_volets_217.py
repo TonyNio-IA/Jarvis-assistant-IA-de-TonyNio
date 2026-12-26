@@ -246,7 +246,7 @@ with patch.object(h, 'appel', appel), patch.object(h, 'charger', lambda p: cfg),
         # --- les lumières n'ont pas changé, le chauffage reste hors de portée
         remise()
         r = h.commande("allume la lumière du salon")
-        verifier(actions == [('turn_on', {'entity_id': 'light.salon'})] and 'allumage confirmé' in r, "lumière : comme avant", (r, actions))
+        verifier(actions == [('turn_on', {'entity_id': 'light.salon'})] and 'La lumière du salon est allumée' in r, "lumière : comme avant", (r, actions))
         r = h.commande("quels appareils je peux piloter")
         verifier('volet salon' in r and 'aspirateur maison' in r, "inventaire : volets et aspirateur cités", r)
         for q in ["monte le chauffage", "mets le chauffage à 20 degrés", "allume le radiateur du salon", "éteins la clim"]:

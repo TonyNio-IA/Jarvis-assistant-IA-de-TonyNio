@@ -56,7 +56,7 @@ def articles(quoi):
     Sans virgule (la voix), on coupe aussi devant un article : « du jambon des œufs » -> 2 articles."""
     quoi = re.sub(r"\b(?:s'il te plait|s'il vous plait|merci|aussi|egalement|encore|alors|euh|ben|bon)\b", " ", quoi, flags=re.I)
     quoi = re.sub(r"^\W*(?:a la liste|sur la liste|dans la liste|a ma liste)\b", " ", quoi, flags=re.I)
-    morceaux = re.split(r"\s*(?:,|;|\bpuis\b|\bensuite\b|\bet puis\b|\bet\b)\s*", quoi, flags=re.I)
+    morceaux = re.split(r"\s*(?:,(?!(?<=\d,)\d)|;|\bpuis\b|\bensuite\b|\bet puis\b|\bet\b)\s*", quoi, flags=re.I)
     sortie = []
     for m in morceaux:
         sortie += re.split(r"\s+(?=(?:du|des|de la|de l'|un|une|deux|trois|quatre|cinq|six|dix|douze|\d+)\s)", m.strip(), flags=re.I)
@@ -96,6 +96,15 @@ def commande(t):
                 "jambon, des œufs et du lait ». Dis « c'est tout » quand tu as fini.")
     # 2. pendant la dictée
     if etat["dictee"]:
+        import jarvis_listes
+        suite = jarvis_listes.pendant_dictee(t, etat)          # 2.23 (n° 252) : « euh », « maman est au téléphone » ne sont pas des articles
+        if suite and suite[0] == "dit":
+            return suite[1]
+        if suite and suite[0] == "dehors":
+            return None
+        if suite:
+            t = suite[1]
+            n = _norm(t)
         if _FIN.match(n):
             etat["dictee"] = False
             import jarvis_pratique as P

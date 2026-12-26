@@ -279,7 +279,7 @@ def _reecrire3(t):
             return ("relancer", "qu'est-ce que j'ai aujourd'hui")
         if re.search(r"\bsemaine\b", s):
             return ("relancer", "qu'est-ce que j'ai cette semaine")
-        return ("relancer", "quels sont mes rendez-vous")
+        return ("relancer", "le prochain rendez-vous" if re.search(r"\bprochain (?:rendez|rdv)", t) else "quels sont mes rendez-vous")
     m = _VOIX_DEMANDE.match(s)
     if m:
         r = _voix(m.group("reste"))

@@ -92,7 +92,7 @@ def _alias(ident, piece):
     piece = maison.normaliser(piece)
     if (not re.fullmatch(r"[a-z][a-z0-9]*(?:[ '-][a-z0-9]+)*", piece) or len(piece) > 40
             or _INTERDIT.search(piece) or re.search(r"\b(?:tous|tout|toutes|partout|maison|et|puis)\b", piece)):
-        raise ValueError("Indique un nom de pièce simple et distinct, par exemple salon ou bureau.")
+        raise ValueError("Indiquez un nom de pièce simple et distinct, par exemple salon ou bureau.")
     return _TYPES[ident.split(".")[0]] + " " + piece
 
 
@@ -167,7 +167,7 @@ class Association:
             try:
                 appareils[_alias(i, p)] = i
             except ValueError:
-                raise NomRefuse(f"Le nom « {p} » ({i}) n’est plus accepté. Retire cet appareil ou renomme-le.") from None
+                raise NomRefuse(f"Le nom « {p} » ({i}) n’est plus accepté. Retirez cet appareil ou renommez-le.") from None
         if len(appareils) != len(self.choix):
             raise ValueError()
         import jarvis_assistants
@@ -199,6 +199,48 @@ class Association:
         self.initial = {}
         self.catalogue.clear()
         self.choix.clear()
+
+
+def _aux_couleurs(fen, ui):
+    """2.23 (n° 200) : la fenêtre prend les couleurs de Jarvis. Styles à part (« JM. ») : le thème des autres fenêtres ne change pas."""
+    from tkinter import TclError, ttk
+    import jarvis_theme_fenetre
+    T = jarvis_theme_fenetre.couleurs()
+    s = ttk.Style(fen)
+    for element in ("Button.border", "Entry.field", "Treeheading.cell", "Treeview.field"):
+        try:
+            s.element_create("JM." + element, "from", "clam")
+        except TclError:                              # déjà créé par une ouverture précédente
+            pass
+    s.layout("JM.TButton", [("JM.Button.border", {"sticky": "nswe", "border": "1", "children": [("Button.padding", {"sticky": "nswe", "children": [("Button.label", {"sticky": "nswe"})]})]})])
+    s.layout("JM.TEntry", [("JM.Entry.field", {"sticky": "nswe", "border": "1", "children": [("Entry.padding", {"sticky": "nswe", "children": [("Entry.textarea", {"sticky": "nswe"})]})]})])
+    s.layout("JM.Treeview.Heading", [("JM.Treeheading.cell", {"sticky": "nswe"}), ("Treeheading.padding", {"sticky": "nswe", "children": [("Treeheading.text", {"sticky": "we"})]})])
+    s.layout("JM.Treeview", [("JM.Treeview.field", {"sticky": "nswe", "border": "1", "children": [("Treeview.padding", {"sticky": "nswe", "children": [("Treeview.treearea", {"sticky": "nswe"})]})]})])
+    police = ("Segoe UI", 10)
+    s.configure("JM.TFrame", background=T["FOND"])
+    s.configure("JM.TLabel", background=T["FOND"], foreground=T["TEXTE"], font=police)
+    s.configure("JM.TButton", background=T["PANNEAU2"], foreground=T["TEXTE"], bordercolor=T["BORD"], lightcolor=T["PANNEAU2"], darkcolor=T["PANNEAU2"], font=("Segoe UI Semibold", 10), padding=(ui.px(8), ui.px(4)))
+    s.map("JM.TButton", background=[("disabled", T["FOND"]), ("active", T["SURVOL"])], foreground=[("disabled", T["DISCRET"])], bordercolor=[("focus", T["ACCENT"])])
+    s.configure("JM.TEntry", fieldbackground=T["CREUX"], foreground=T["TEXTE"], insertcolor=T["ACCENT"], bordercolor=T["BORD"], lightcolor=T["CREUX"], darkcolor=T["CREUX"], padding=ui.px(3))
+    s.map("JM.TEntry", fieldbackground=[("disabled", T["PANNEAU"])], foreground=[("disabled", T["DISCRET"])], bordercolor=[("focus", T["ACCENT"])])
+    s.configure("JM.Treeview", bordercolor=T["BORD"], lightcolor=T["CREUX"], darkcolor=T["CREUX"], background=T["CREUX"], fieldbackground=T["CREUX"], foreground=T["TEXTE"], font=police, rowheight=ui.px(24))
+    s.map("JM.Treeview", background=[("selected", T["SURVOL"])], foreground=[("selected", T["TEXTE"])])
+    s.configure("JM.Treeview.Heading", background=T["PANNEAU2"], foreground=T["TEXTE"], bordercolor=T["BORD"], lightcolor=T["PANNEAU2"], darkcolor=T["PANNEAU2"], font=("Segoe UI Semibold", 10))
+    s.map("JM.Treeview.Heading", background=[("active", T["SURVOL"])])
+    fen.configure(bg=T["FOND"])
+
+    def passer(parent):
+        for w in parent.winfo_children():
+            if w.winfo_class() in ("TFrame", "TLabel", "TButton", "TEntry", "Treeview"):
+                w.configure(style="JM." + w.winfo_class())
+                if w.winfo_class() == "TEntry":
+                    w.configure(font=police)
+            passer(w)
+    passer(fen)
+    try:
+        jarvis_theme_fenetre.habiller(fen, T)
+    except Exception:
+        pass
 
 
 def ouvrir(ui):
@@ -236,15 +278,15 @@ def ouvrir(ui):
         ttk.Label(cadre, text=texte, wraplength=ui.px(640), justify="left").grid(
             row=i, column=0, columnspan=3, sticky="ew", pady=(2, 6))
 
-    note(0, "Je te guide pas à pas. Il faut déjà avoir Home Assistant chez toi (un petit boîtier ou un programme qui "
-            "regroupe tes appareils connectés : lampes, prises, volets, y compris Tuya).\n"
-            "ÉTAPE 1 — L’adresse. C’est celle que tu tapes dans ton navigateur pour ouvrir Home Assistant, par exemple "
-            "http://homeassistant.local:8123. Écris-la dans « Serveur ».\n"
-            "ÉTAPE 2 — Le jeton (une clé secrète). Clique sur « Créer un jeton » : Home Assistant s’ouvre. Tout en bas "
-            "de la page, dans « Jetons d’accès de longue durée », clique sur « Créer un jeton », appelle-le Jarvis, puis "
-            "copie le long texte affiché (Ctrl+C). Je le repère tout seul et je le place dans « Jeton ». "
-            "Ne le donne à personne.\n"
-            "ÉTAPE 3 — Clique sur « Tester la connexion ». Rien n’est allumé ni éteint pendant le test.")
+    note(0, "Je vous guide pas à pas. Il faut déjà avoir Home Assistant chez vous (un petit boîtier ou un programme qui "
+            "regroupe vos appareils connectés : lampes, prises, volets, y compris Tuya).\n"
+            "ÉTAPE 1 — L’adresse. C’est celle que vous tapez dans votre navigateur pour ouvrir Home Assistant, par exemple "
+            "http://homeassistant.local:8123. Écrivez-la dans « Serveur ».\n"
+            "ÉTAPE 2 — Le jeton (une clé secrète). Cliquez sur « Créer un jeton » : Home Assistant s’ouvre. Tout en bas "
+            "de la page, dans « Jetons d’accès de longue durée », cliquez sur « Créer un jeton », appelez-le Jarvis, puis "
+            "copiez le long texte affiché (Ctrl+C). Je le repère tout seul et je le place dans « Jeton ». "
+            "Ne le donnez à personne.\n"
+            "ÉTAPE 3 — Cliquez sur « Tester la connexion ». Rien n’est allumé ni éteint pendant le test.")
     ttk.Label(cadre, text="Serveur").grid(row=1, column=0, sticky="w")
     serveur = ttk.Entry(cadre, textvariable=adresse)
     serveur.grid(row=1, column=1, columnspan=2, sticky="ew", padx=(8, 0), pady=3)
@@ -253,9 +295,9 @@ def ouvrir(ui):
     secret.grid(row=2, column=1, columnspan=2, sticky="ew", padx=(8, 0), pady=3)
     barre = ttk.Frame(cadre)
     barre.grid(row=3, column=0, columnspan=3, sticky="ew", pady=6)
-    note(4, "ÉTAPE 4 — Clique sur un appareil de la liste, écris la pièce où il se trouve (salon, bureau…) dans "
-            "« Pièce », puis clique sur « Autoriser ». Recommence pour chaque appareil voulu.\n"
-            "ÉTAPE 5 — Clique sur « Enregistrer ». Ensuite tout se fait à la voix : « Jarvis, allume la lampe du bureau ». "
+    note(4, "ÉTAPE 4 — Cliquez sur un appareil de la liste, écrivez la pièce où il se trouve (salon, bureau…) dans "
+            "« Pièce », puis cliquez sur « Autoriser ». Recommencez pour chaque appareil voulu.\n"
+            "ÉTAPE 5 — Cliquez sur « Enregistrer ». Ensuite tout se fait à la voix : « Jarvis, allume la lampe du bureau ». "
             "Par sécurité, ni chauffage, ni serrure, ni prise critique. Températures en lecture seule.")
     tableau = ttk.Treeview(cadre, columns=("appareil", "voix"), show="headings", selectmode="browse", height=5)
     tableau.heading("appareil", text="Appareil disponible")
@@ -304,14 +346,14 @@ def ouvrir(ui):
         jeton = jeton_dans(copie)
         if not jeton:
             if not auto:
-                etat.set("Je ne vois pas de jeton dans ce que tu as copié. Dans Home Assistant, sélectionne tout le long "
-                         "texte du jeton, fais Ctrl+C, puis reclique sur « Coller le jeton ».")
+                etat.set("Je ne vois pas de jeton dans ce que vous avez copié. Dans Home Assistant, sélectionnez tout le long "
+                         "texte du jeton, faites Ctrl+C, puis recliquez sur « Coller le jeton ».")
             return
         if secret.get() == jeton or (auto and secret.get()):
             return
         secret.delete(0, "end")
         secret.insert(0, jeton)
-        etat.set("Jeton repéré et placé dans la case. Clique maintenant sur « Tester la connexion ».")
+        etat.set("Jeton repéré et placé dans la case. Cliquez maintenant sur « Tester la connexion ».")
 
     def page_jeton():
         if actif or not controle():
@@ -320,17 +362,17 @@ def ouvrir(ui):
         try:
             maison.origine(url)
         except Exception:
-            etat.set("Écris d’abord l’adresse de ton Home Assistant dans « Serveur », par exemple "
-                     "http://homeassistant.local:8123, puis reclique sur « Créer un jeton ».")
+            etat.set("Écrivez d’abord l’adresse de votre Home Assistant dans « Serveur », par exemple "
+                     "http://homeassistant.local:8123, puis recliquez sur « Créer un jeton ».")
             return
         try:
             _ouvrir_navigateur(url.rstrip("/") + "/profile/security")
         except Exception:
-            etat.set("Je n’ai pas pu ouvrir le navigateur. Ouvre Home Assistant, clique sur ton nom en bas à gauche, "
+            etat.set("Je n’ai pas pu ouvrir le navigateur. Ouvrez Home Assistant, cliquez sur votre nom en bas à gauche, "
                      "puis sur l’onglet Sécurité.")
             return
-        etat.set("Home Assistant s’ouvre dans ton navigateur (connecte-toi si besoin). Tout en bas de la page, crée un "
-                 "jeton nommé Jarvis, puis copie-le (Ctrl+C) : je le repère tout seul.")
+        etat.set("Home Assistant s’ouvre dans votre navigateur (connectez-vous si besoin). Tout en bas de la page, créez un "
+                 "jeton nommé Jarvis, puis copiez-le (Ctrl+C) : je le repère tout seul.")
 
     tours = [0]
 
@@ -360,7 +402,7 @@ def ouvrir(ui):
             return
         choix = tableau.selection()
         if not choix:
-            etat.set("Sélectionne un appareil dans la liste.")
+            etat.set("Sélectionnez un appareil dans la liste.")
             return
         ident = choix[0]
         if retirer:
@@ -390,14 +432,14 @@ def ouvrir(ui):
         try:
             maison.origine(url)
         except Exception:
-            etat.set("Indique https://… ou, sur ton réseau local, http://adresse:8123, sans chemin ni identifiants.")
+            etat.set("Indiquez https://… ou, sur votre réseau local, http://adresse:8123, sans chemin ni identifiants.")
             return
         if url.lower().startswith("http://") and not messagebox.askyesno(
-                "Adresse locale en http", "En http, le jeton circule en clair sur ton réseau local. À n’utiliser que "
-                "sur ton réseau domestique, jamais sur un Wi-Fi public. Continuer ?", parent=fen, default="no"):
+                "Adresse locale en http", "En http, le jeton circule en clair sur votre réseau local. À n’utiliser que "
+                "sur votre réseau domestique, jamais sur un Wi-Fi public. Continuer ?", parent=fen, default="no"):
             return
         if not jeton and url != association.initial.get("url"):
-            etat.set("Colle un jeton créé sur ce serveur. Le jeton enregistré ne sera jamais envoyé ailleurs.")
+            etat.set("Collez un jeton créé sur ce serveur. Le jeton enregistré ne sera jamais envoyé ailleurs.")
             return
         actif = True
         secret.delete(0, "end")
@@ -437,9 +479,9 @@ def ouvrir(ui):
                 tester_btn.configure(text="Modifier la connexion", command=modifier_serveur)
             else:
                 modifier_serveur()
-                etat.set("Connexion impossible. Vérifie trois choses : Home Assistant est allumé et s’ouvre dans ton "
+                etat.set("Connexion impossible. Vérifiez trois choses : Home Assistant est allumé et s’ouvre dans votre "
                          "navigateur avec cette adresse ; l’adresse est écrite en entier (http:// ou https://, et :8123 "
-                         "si besoin) ; le jeton a été copié en entier. Puis reteste.")
+                         "si besoin) ; le jeton a été copié en entier. Puis retestez.")
                 _dire("La connexion à Home Assistant n'a pas marché. Regarde les trois vérifications affichées, puis reteste.")
         threading.Thread(target=travail, daemon=True).start()
         fen.after(100, fin)
@@ -472,11 +514,11 @@ def ouvrir(ui):
             etat.set(str(refus))
             return
         except Exception:
-            etat.set("Enregistrement impossible. Vérifie le profil et les droits d’accès de Windows.")
+            etat.set("Enregistrement impossible. Vérifiez le profil et les droits d’accès de Windows.")
             return
         fermer()
         _dire("C'est enregistré. Tu peux maintenant me dire, par exemple : allume la lampe du salon.")
-        messagebox.showinfo("Home Assistant", "Autorisations enregistrées pour ce profil.\n\nTu peux maintenant dire, par "
+        messagebox.showinfo("Home Assistant", "Autorisations enregistrées pour ce profil.\n\nVous pouvez maintenant dire, par "
                             "exemple :\n« Jarvis, allume la lampe du salon »\n« Jarvis, éteins la prise du bureau »\n"
                             "« Jarvis, quels appareils sont associés ? »", parent=ui.racine)
 
@@ -485,12 +527,12 @@ def ouvrir(ui):
             return
         if not messagebox.askyesno("Déconnecter Home Assistant",
                 "Retirer la connexion et les appareils de ce profil uniquement ? Pour révoquer le jeton, "
-                "supprime-le aussi dans Home Assistant.", parent=fen, default="no"):
+                "supprimez-le aussi dans Home Assistant.", parent=fen, default="no"):
             return
         try:
             association.deconnecter()
         except Exception:
-            etat.set("Déconnexion impossible. Vérifie le profil et les droits d’accès de Windows.")
+            etat.set("Déconnexion impossible. Vérifiez le profil et les droits d’accès de Windows.")
             return
         fermer()
         messagebox.showinfo("Home Assistant", "Connexion retirée de ce profil.", parent=ui.racine)
@@ -507,8 +549,19 @@ def ouvrir(ui):
     ttk.Button(bas, text="Annuler", command=fermer).pack(side="right")
     enregistrer_btn = ttk.Button(bas, text="Enregistrer", command=enregistrer, state="disabled")
     enregistrer_btn.pack(side="right", padx=6)
-    etat.set("Jeton enregistré. Laisse ce champ vide pour le conserver sur ce serveur." if association.initial
+    etat.set("Jeton enregistré. Laissez ce champ vide pour le conserver sur ce serveur." if association.initial
              else "Aucun ordre ne sera envoyé pendant le test.")
+    try:
+        _aux_couleurs(fen, ui)
+        fen.update_idletasks()
+        if fen.winfo_reqheight() + ui.px(60) <= fen.winfo_screenheight() - ui.px(90):      # de la place : les étapes sont séparées
+            for w in cadre.winfo_children():
+                if w.winfo_class() == "TLabel" and "\nÉTAPE" in str(w.cget("text")):
+                    w.configure(text=str(w.cget("text")).replace("\nÉTAPE", "\n\nÉTAPE"))
+        elif fen.winfo_reqheight() > fen.winfo_screenheight() - ui.px(90):                 # petit écran : écriture d'avant
+            ttk.Style(fen).configure("JM.TLabel", font=("Segoe UI", 9))
+    except Exception as erreur:
+        print("Fenêtre Home Assistant :", type(erreur).__name__)
     try:                                # petits écrans et échelles Windows : la fenêtre ne dépasse jamais de l'écran
         fen.update_idletasks()
         ecran_l, ecran_h = fen.winfo_screenwidth(), fen.winfo_screenheight()

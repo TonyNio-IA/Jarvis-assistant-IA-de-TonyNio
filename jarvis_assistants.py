@@ -34,7 +34,8 @@ DELAI_REPONSE_S = 60
 PAUSE_QUOTA_S = 3600          # un compte à court de quota (deux fois en 20 minutes) est mis de côté une heure
 PAUSE_QUOTA_COURTE_S = 90     # première limite : souvent « trop de questions à la minute » (Gemini, Groq) : 1 min 30
 QUOTA_REPETE_S = 20 * 60
-PAUSE_PANNE_S = 300           # un fournisseur qui ne répond pas : 5 minutes
+PAUSE_PANNE_S = 45            # un fournisseur qui ne répond pas, après de nouveaux essais (2.23, n° 334 ; avant : 5 minutes)
+REESSAIS_PANNE_S = (1.0, 2.5)    # attente avant chaque nouvel essai d'une panne passagère
 MAX_REPONSE = 4000            # caractères gardés d'une réponse (Jarvis la lit à voix haute)
 _verrou = threading.RLock()
 
@@ -133,8 +134,9 @@ def consigne(longue=False):
                   "pas de mise en forme, pas d'émojis. ")
     texte += ("Réponds directement, sans dire bonjour, sans répéter la question, et n'emploie le prénom que très rarement. ")
     texte += ("Tu n'as pas accès à Internet. Pour une information qui ne change pas (un film ou un "
-              "jeu déjà sorti et sa note, l'histoire, la géographie, la science...), réponds avec ce que tu sais, en "
-              "précisant « d'après mes connaissances » si un chiffre peut varier selon les sites. Seulement si on te "
+              "jeu déjà sorti et sa note, l'histoire, la géographie, la science...), réponds avec ce que tu sais. "
+              "Ne commence jamais ta réponse par « d'après mes connaissances ». Si tu n'es pas sûr d'un fait ou d'un chiffre, dis « je ne suis pas "
+              "sûr » ou ne le donne pas : un fait faux est pire que pas de fait. Vérifie toi-même tout calcul avant de l'écrire. Seulement si on te "
               "demande une information très récente (scores, prix du jour), dis simplement que tu ne "
               "peux pas la vérifier sur Internet pour le moment (la recherche Google sera proposée juste après) ; la météo "
               "et les actualités, Jarvis les donne lui-même (voir les lignes FAIRE plus bas). Pour une action que tu ne "
@@ -492,7 +494,9 @@ def pourquoi_indisponible():
                 raisons.append(f"{nom} attend ton accord pour l'envoi des questions")
         if not raisons:
             return ""
-        return "Tes assistants ne peuvent pas répondre pour le moment : " + " ; ".join(raisons[:3]) + "."
+        if all(r.endswith("est désactivé") for r in raisons):      # 2.23 (n° 325) : coupé exprès : inutile de le répéter
+            return "Je n'ai pas compris cette demande. Redis-la-moi avec d'autres mots, ou demande-moi ce que je sais faire."
+        return "Je n'ai pas de réponse à moi pour cette demande, et tes assistants ne peuvent pas répondre pour le moment : " + " ; ".join(raisons[:3]) + "."
     except Exception as erreur:
         print("Assistants, raison :", erreur)
         return ""
@@ -668,7 +672,15 @@ def _poser(c, texte, longue=False, historique=()):
         messages += [{"role": "user", "content": _demande_claire(question)}, {"role": "assistant", "content": reponse}]
     messages.append({"role": "user", "content": texte})
     corps = {"model": c["modele"], "max_tokens": 2000 if longue else 600, "messages": messages}
-    r = _requete(c, "/chat/completions", corps, delai=120 if longue else DELAI_REPONSE_S)
+    debut = time.time()
+    for attente in REESSAIS_PANNE_S + (None,):     # 2.23 (n° 334) : une seule erreur de Google coupait Gemini 5 minutes
+        try:
+            r = _requete(c, "/chat/completions", corps, delai=120 if longue else DELAI_REPONSE_S)
+            break
+        except Erreur as e:
+            if e.genre != "panne" or attente is None or sur_ce_pc(c) or time.time() - debut > 8:
+                raise
+            time.sleep(attente)
     try:
         sortie = (r["choices"][0]["message"].get("content") or "").strip()
     except Exception:

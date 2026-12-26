@@ -127,8 +127,8 @@ def couleur(s):
     except Exception:
         pass
     joli = "couleurs Vice City" if nom == "vice city" else nom
-    return _tv(f"C'est fait : mon réacteur passe en {joli}, et je ne te reposerai plus la question.",
-               f"C'est fait : mon réacteur passe en {joli}, et je ne vous reposerai plus la question.")
+    return _tv(f"C'est fait : mon réacteur passe en {joli}.",
+               f"C'est fait : mon réacteur passe en {joli}.")
 
 
 # ---------- bonjour à chaque ouverture ----------

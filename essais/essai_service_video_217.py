@@ -30,14 +30,14 @@ CAS = [("Lance-moi la série Lucifer sur Netflix", "netflix.com/search?q=lucifer
        ("regarde Stranger Things sur Netflix", "netflix.com/search?q=stranger%20things"),
        ("mets le film Inception sur Prime Video", "primevideo.com/search/?phrase=inception"),
        ("cherche Lucifer sur Netflix", "netflix.com/search?q=lucifer"),
-       ("mets la Reine des neiges sur Disney plus", "disneyplus.com/search?q=reine%20des%20neiges"),
+       ("mets la Reine des neiges sur Disney plus", "disneyplus.com"),
        # inédites
        ("Jarvis, trouve-moi le documentaire Our Planet sur Netflix", "netflix.com/search?q=our%20planet"),
        ("lance l'épisode 3 de Wednesday sur Netflix", "netflix.com/search?q=3%20de%20wednesday"),
        ("mets The Boys sur amazon prime", "primevideo.com/search/?phrase=the%20boys")]
 for p, adresse in CAS:
     r, m, o = dit(p)
-    verifier(m == "service_video" and o and adresse in o[0] and "choisissez" in r, f"« {p} » → {adresse}", (m, o, r))
+    verifier(m == "service_video" and o and adresse in o[0] and ("tapez le titre" if "disney" in adresse else "choisissez") in r.replace("tape le", "tapez le"), f"« {p} » → {adresse}", (m, o, r))
 r, m, o = dit("mets Daft Punk sur Spotify")
 verifier(m == "musique" and o and "spotify.com/search" in o[0], "Spotify inchangé", (m, o))
 r, m, o = dit("lance Netflix")

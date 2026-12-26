@@ -31,14 +31,14 @@ def page_assistants(ui):
     vue_autres = ui.assistants_etat.get("vue_autres", False)
     if vue_autres:
         ui.titre("Autres assistants IA", "Des assistants en ligne, gratuits ou payants, qui prennent le relais quand "
-                                      "Claude, Gemini ou ton IA locale ne sont pas là.")
+                                      "Claude, Gemini ou votre IA locale ne sont pas là.")
         ui.bouton(ui.page, "← Retour aux assistants",
                lambda: (ui.assistants_etat.update(vue_autres=False, fournisseur=None, message="", aller=True),
                         ui.page_assistants())).pack(anchor="w", padx=22, pady=(0, 6))
     else:
       ui.titre("Assistants IA",
-          "Pas de Claude ? Branche Gemini : c'est un assistant IA gratuit mais limité, et je te guide pas à pas. "
-          "Si tu as Claude (abonnement Pro), il reste le premier ; les autres prennent le relais quand il n'est "
+          "Pas de Claude ? Branchez Gemini : c'est un assistant IA gratuit mais limité, et je vous guide pas à pas. "
+          "Si vous avez Claude (abonnement Pro), il reste le premier ; les autres prennent le relais quand il n'est "
           "pas disponible.")
     if ui.assistants_etat["message"]:               # résultat de la dernière action, bien visible tout en haut
         ui.tk.Label(ui.page, text=ui.assistants_etat["message"], bg=R.PANNEAU2, fg=ui.accent["c"],
@@ -122,7 +122,7 @@ def page_assistants(ui):
         ca = ui.tk.Frame(ui.ligne(), bg=R.PANNEAU2)
         ca.pack(fill="x", padx=12, pady=9)
         texte(ca, "Groq, Mistral, OpenRouter, Nova, ChatGPT (payant à l'usage) et d'autres, gratuits ou payants selon "
-                  "l'assistant." + (f" {branches_autres} déjà ajouté(s) chez toi." if branches_autres else ""))
+                  "l'assistant." + (f" {branches_autres} déjà ajouté(s) chez vous." if branches_autres else ""))
         ui.bouton(ca, "Voir les autres assistants IA",
                lambda: (ui.assistants_etat.update(vue_autres=True, fournisseur=None, message="", aller=True), maj()),
                fort=True).pack(anchor="w", pady=(6, 0))
@@ -132,13 +132,13 @@ def page_assistants(ui):
         cc.pack(fill="x", padx=12, pady=9)
         texte(cc, "Claude reste l'assistant principal : Jarvis lui pose toujours la question en premier.")
         texte(cc, "Si Claude n'est pas installé, pas connecté, ou a atteint sa limite d'utilisation, Jarvis pose la "
-                  "question au premier assistant de ta liste. S'il est lui aussi à court, il passe au suivant.",
+                  "question au premier assistant de votre liste. S'il est lui aussi à court, il passe au suivant.",
               haut=4)
-        texte(cc, "Ces assistants répondent par du texte. Ils ne peuvent pas agir sur ton PC (ouvrir, modifier, "
-                  "chercher sur ton ordinateur) : cela reste réservé à Claude.", haut=4)
-        texte(cc, "Ils ne se connectent pas avec ton mot de passe, mais avec une « clé » que tu crées toi-même sur "
-                  "le site de l'assistant : c'est expliqué quand tu l'ajoutes.", haut=4)
-        texte(cc, "Ton accord est demandé au moment de brancher un assistant.", haut=4)
+        texte(cc, "Ces assistants répondent par du texte. Ils ne peuvent pas agir sur votre PC (ouvrir, modifier, "
+                  "chercher sur votre ordinateur) : cela reste réservé à Claude.", haut=4)
+        texte(cc, "Ils ne se connectent pas avec votre mot de passe, mais avec une « clé » que vous créez vous-même sur "
+                  "le site de l'assistant : c'est expliqué quand vous l'ajoutez.", haut=4)
+        texte(cc, "Votre accord est demandé au moment de brancher un assistant.", haut=4)
 
     # --- ajouter un assistant (Gemini, avec sa clé)
     if ui.assistants_etat["fournisseur"]:
@@ -175,12 +175,12 @@ def page_assistants(ui):
         ui.section("Autres assistants")
         c2 = ui.tk.Frame(ui.ligne(), bg=R.PANNEAU2)
         c2.pack(fill="x", padx=12, pady=9)
-        texte(c2, "Choisis un assistant, puis suis les étapes : tu crées une clé sur son site, tu la colles "
-                  "ici, Jarvis l'essaie." + (f" {branches} déjà ajouté(s) chez toi." if branches else ""))
+        texte(c2, "Choisissez un assistant, puis suivez les étapes : vous créez une clé sur son site, vous la collez "
+                  "ici, Jarvis l'essaie." + (f" {branches} déjà ajouté(s) chez vous." if branches else ""))
         if not ouv:
             return
         texte(c2, "Les mentions « gratuit » et « payant » viennent des services eux-mêmes et peuvent changer : "
-                  "vérifie sur leur site avant de donner une carte bancaire.", haut=6)
+                  "vérifiez sur leur site avant de donner une carte bancaire.", haut=6)
         for f in autres:
             if f.get("groupe") == "gratuit" and f is gratuits[0]:
                 ui.section("Gratuits")
@@ -190,7 +190,7 @@ def page_assistants(ui):
                 cp = ui.tk.Frame(ui.ligne(), bg=R.PANNEAU2)
                 cp.pack(fill="x", padx=12, pady=9)
                 texte(cp, f"{len(payants)} assistants qui demandent de payer pour marcher"
-                          + (f", dont {connectes} déjà ajouté(s) chez toi" if connectes else "") + ".")
+                          + (f", dont {connectes} déjà ajouté(s) chez vous" if connectes else "") + ".")
                 ui.bouton(cp, "Masquer" if ouverts else "Voir les assistants payants",
                        lambda: (ui.assistants_etat.update(payants_ouverts=not ouverts), maj())).pack(anchor="w", pady=(6, 0))
             if f.get("groupe") == "autre" and (not payants or f is autres[-1]):
@@ -229,16 +229,16 @@ def page_assistants(ui):
         if sans_cle:
             texte(c3, "B. Prépare Ollama sur ce PC.", fort=True)
             texte(c3, f_choisi["aide"], haut=2)
-            texte(c3, "Ollama n'a pas besoin de clé. Quand c'est prêt, passe à l'étape D.", haut=4)
+            texte(c3, "Ollama n'a pas besoin de clé. Quand c'est prêt, passez à l'étape D.", haut=4)
         else:
-            texte(c3, "B. Crée ta clé sur le site de l'assistant.", fort=True)
+            texte(c3, "B. Créez votre clé sur le site de l'assistant.", fort=True)
             texte(c3, "Une « clé API » est une longue suite de lettres et de chiffres, comme un mot de passe "
-                      "spécial réservé aux programmes. Tu la crées toi-même, gratuitement, dans ton compte sur "
-                      "le site de l'assistant. Ton vrai mot de passe ne sert qu'à te connecter là-bas : "
+                      "spécial réservé aux programmes. Vous la créez vous-même, gratuitement, dans votre compte sur "
+                      "le site de l'assistant. Votre vrai mot de passe ne sert qu'à vous connecter là-bas : "
                       "Jarvis ne le demande jamais.", haut=2)
             texte(c3, f_choisi["aide"], haut=4)
-            texte(c3, "Garde la clé secrète : ne la montre à personne. Le site ne te la montre souvent qu'une "
-                      "seule fois, copie-la tout de suite.", haut=4)
+            texte(c3, "Gardez la clé secrète : ne la montrez à personne. Le site ne vous la montre souvent qu'une "
+                      "seule fois, copiez-la tout de suite.", haut=4)
         if f_choisi.get("cle_url"):
             ui.bouton(c3, "Ouvrir le site de " + f_choisi["nom"].split(" (")[0],
                    lambda: webbrowser.open(f_choisi["cle_url"])).pack(anchor="w", pady=(8, 0))
@@ -259,8 +259,8 @@ def page_assistants(ui):
         if not sans_cle:
             c4 = ui.tk.Frame(ui.ligne(), bg=R.PANNEAU2)
             c4.pack(fill="x", padx=12, pady=9)
-            texte(c4, "C. Colle ta clé ici.", fort=True)
-            texte(c4, "Dans ton navigateur, copie la clé (Ctrl+C), puis clique sur « Coller » ci-dessous.", haut=2)
+            texte(c4, "C. Collez votre clé ici.", fort=True)
+            texte(c4, "Dans votre navigateur, copiez la clé (Ctrl+C), puis cliquez sur « Coller » ci-dessous.", haut=2)
             e_cle = champ(c4, v_cle, secret=True)
             rang = ui.tk.Frame(c4, bg=R.PANNEAU2)
             rang.pack(anchor="w", pady=(6, 0))
@@ -269,7 +269,7 @@ def page_assistants(ui):
                 try:
                     v_cle.set(ui.racine.clipboard_get().strip())
                 except Exception:
-                    ui.assistants_etat["message"] = "Je ne trouve rien à coller : copie d'abord la clé (Ctrl+C)."
+                    ui.assistants_etat["message"] = "Je ne trouve rien à coller : copiez d'abord la clé (Ctrl+C)."
                     maj()
             ui.bouton(rang, "Coller", coller, fort=True).pack(side="left", padx=(0, 8))
             ui.bouton(rang, "Masquer" if ui.assistants_etat["cle_visible"] else "Afficher",
@@ -279,9 +279,9 @@ def page_assistants(ui):
         c5 = ui.tk.Frame(ui.ligne(), bg=R.PANNEAU2)
         c5.pack(fill="x", padx=12, pady=9)
         texte(c5, "Réglages avancés (facultatif)", fort=True)
-        texte(c5, "Tu peux ignorer cette partie : Jarvis choisit tout seul le bon modèle.", haut=2)
+        texte(c5, "Vous pouvez ignorer cette partie : Jarvis choisit tout seul le bon modèle.", haut=2)
         if ui.assistants_etat["avance"]:
-            texte(c5, "Nom pour t'y retrouver (par exemple « compte perso ») :", haut=6)
+            texte(c5, "Nom pour vous y retrouver (par exemple « compte perso ») :", haut=6)
             champ(c5, v_nom)
             texte(c5, "Adresse du service :", haut=6)
             champ(c5, v_adr)
@@ -305,20 +305,20 @@ def page_assistants(ui):
                 ui.assistants_etat["message"] = msg
                 ui.assistants_etat["aller"] = True
                 return maj()
-            ui.assistants_etat.update(occupe=True, message="Je teste ton assistant, quelques secondes…")
+            ui.assistants_etat.update(occupe=True, message="Je teste votre assistant, quelques secondes…")
 
             def travail():
                 try:
                     ok2, m2, genre = ja.tester_detail(cid)
                     if ok2:
                         ui.assistants_etat.update(fournisseur=None, cle="", nom="", adresse="", modele="")
-                        m2 += " Il est dans ta liste, tout en bas. Tu peux en ajouter un autre juste ci-dessous."
+                        m2 += " Il est dans votre liste, tout en bas. Vous pouvez en ajouter un autre juste ci-dessous."
                     elif genre in ("cle", "adresse", "modele", "autre"):
                         ja.supprimer_compte(cid)
-                        m2 += " Je n'ai pas gardé ce compte : corrige puis réessaie."
+                        m2 += " Je n'ai pas gardé ce compte : corrigez puis réessayez."
                     else:
                         ui.assistants_etat.update(fournisseur=None, cle="", nom="", adresse="", modele="")
-                        m2 += " Je garde le compte : réessaie plus tard avec « Tester »."
+                        m2 += " Je garde le compte : réessayez plus tard avec « Tester »."
                 except Exception as erreur:
                     m2 = f"Le test a échoué ({erreur})."
                 ui.assistants_etat.update(occupe=False, message=m2, aller=True)
@@ -329,9 +329,9 @@ def page_assistants(ui):
 
         c6 = ui.tk.Frame(ui.ligne(), bg=R.PANNEAU2)
         c6.pack(fill="x", padx=12, pady=9)
-        texte(c6, "D. Ajoute et teste." if not sans_cle else "D. Ajoute et teste Ollama.", fort=True)
-        texte(c6, "Jarvis enregistre ta clé (chiffrée par Windows, elle ne quitte pas ce PC) puis fait un petit "
-                  "essai pour vérifier que tout fonctionne. Ton accord t'est demandé juste avant.", haut=2)
+        texte(c6, "D. Ajoutez et testez." if not sans_cle else "D. Ajoutez et testez Ollama.", fort=True)
+        texte(c6, "Jarvis enregistre votre clé (chiffrée par Windows, elle ne quitte pas ce PC) puis fait un petit "
+                  "essai pour vérifier que tout fonctionne. Votre accord vous est demandé juste avant.", haut=2)
         ui.bouton(c6, "Ajouter et tester", ajouter, fort=True).pack(anchor="w", pady=(8, 0))
 
     # (le message est affiché juste sous le titre de l'étape 2, voir plus haut)
@@ -380,7 +380,7 @@ def page_assistants(ui):
 
             def retirer(cid=c["id"], nom=ja.nom_affiche(c)):
                 if ui.messagebox.askyesno("Jarvis", f"Retirer {nom} de la liste ? La clé enregistrée sur ce PC sera "
-                                                 "effacée. (Tu pourras la rajouter plus tard.)", parent=ui.racine):
+                                                 "effacée. (Vous pourrez la rajouter plus tard.)", parent=ui.racine):
                     ja.supprimer_compte(cid)
                     maj()
 
@@ -405,15 +405,15 @@ def page_assistants(ui):
         ui.section("En cas de problème")
         ch = ui.tk.Frame(ui.ligne(), bg=R.PANNEAU2)
         ch.pack(fill="x", padx=12, pady=9)
-        texte(ch, "« La clé est refusée » : la clé est mal copiée, ou elle a expiré. Retire l'assistant, recrée "
-                  "une clé sur le site et recommence. Copie-la en entier, sans espace.")
-        texte(ch, "« Limite atteinte » : tu as utilisé tout ton quota (ou ton crédit) chez cet assistant. Jarvis le "
+        texte(ch, "« La clé est refusée » : la clé est mal copiée, ou elle a expiré. Retirez l'assistant, recréez "
+                  "une clé sur le site et recommencez. Copiez-la en entier, sans espace.")
+        texte(ch, "« Limite atteinte » : vous avez utilisé tout votre quota (ou votre crédit) chez cet assistant. Jarvis le "
                   "met de côté une heure et passe au suivant.", haut=4)
-        texte(ch, "« Impossible de joindre le service » : vérifie ta connexion Internet. Pour l'IA locale (Ollama), "
-                  "vérifie qu'Ollama est bien ouvert sur ce PC (son icône près de l'horloge).", haut=4)
+        texte(ch, "« Impossible de joindre le service » : vérifiez votre connexion Internet. Pour l'IA locale (Ollama), "
+                  "vérifiez qu'Ollama est bien ouvert sur ce PC (son icône près de l'horloge).", haut=4)
         texte(ch, "Tes clés sont chiffrées par Windows et restent sur ce PC : elles ne sont jamais envoyées sur "
                   "GitHub, ni dans les rapports de Jarvis.", haut=4)
-        texte(ch, "Les prix et les offres gratuites sont ceux des entreprises : ils peuvent changer. Regarde "
+        texte(ch, "Les prix et les offres gratuites sont ceux des entreprises : ils peuvent changer. Regardez "
                   "toujours sur leur site avant de donner une carte bancaire.", haut=4)
     if vue_autres and not f_choisi:
         liste_autres()
@@ -530,7 +530,10 @@ def page_son(ui):
     niveau_txt_ = ui.tk.Label(ui.page, text="", bg=R.PANNEAU, fg=R.DISCRET, font=R.POLICE, wraplength=ui.px(520), justify="left")
 
     def tester_micro_():
-        niveau_txt_.configure(text="Parle un peu : j'écoute le micro pendant deux secondes...")
+        if getattr(R.sys.modules.get("jarvis_claude"), "micro_coupe", False):      # 2.23 (n° 200)
+            niveau_txt_.configure(text="Mon micro est coupé : rallumez-le d'abord (clic droit sur le réacteur), puis refaites le test.")
+            return
+        niveau_txt_.configure(text="Parlez un peu : j'écoute le micro pendant deux secondes...")
         barre_.delete("all")
 
         def mesurer():
@@ -545,15 +548,15 @@ def page_son(ui):
         try:
             barre_.delete("all")
             if n_ is None:
-                niveau_txt_.configure(text="Ce micro ne répond pas. Essaie un autre, ou vérifie qu'il est branché.")
+                niveau_txt_.configure(text="Ce micro ne répond pas. Essayez un autre, ou vérifiez qu'il est branché.")
                 return
             barre_.configure(height=ui.px(12))
             largeur_ = max(ui.px(120), barre_.winfo_width() - 4)
             barre_.create_rectangle(2, 2, largeur_, ui.px(10), outline=R.DISCRET)
             barre_.create_rectangle(2, 2, 2 + int((largeur_ - 2) * n_ / 100), ui.px(10), fill=ui.accent["c"], outline="")
             niveau_txt_.configure(text=("Niveau du micro : %d %%. " % n_) + (
-                "Je ne t'entends presque pas : parle plus fort ou rapproche-toi." if n_ < 8 else
-                "C'est bon, je t'entends bien." if n_ < 85 else "Le son est très fort : éloigne-toi un peu."))
+                "Je ne vous entends presque pas : parlez plus fort ou rapprochez-vous." if n_ < 8 else
+                "C'est bon, je vous entends bien." if n_ < 85 else "Le son est très fort : éloignez-vous un peu."))
         except ui.tk.TclError:
             pass
     ui.bouton(cm_, "Tester", tester_micro_).pack(side="right", padx=4, pady=8)
@@ -577,14 +580,14 @@ def page_son(ui):
             barre__.create_rectangle(2, 2, largeur_, ui.px(10), outline=R.DISCRET)
             barre__.create_rectangle(2, 2, 2 + int((largeur_ - 2) * n_ / 100), ui.px(10), fill=ui.accent["c"], outline="")
             texte__.configure(text=phrase_ + (" Niveau du son sorti : %d %%. " % n_) + (
-                "Aucun son n'est sorti : vérifie que ce haut-parleur n'est pas coupé ou éteint." if n_ < 2 else
+                "Aucun son n'est sorti : vérifiez que ce haut-parleur n'est pas coupé ou éteint." if n_ < 2 else
                 "Le son sort bien de ce haut-parleur."))
         except (ui.tk.TclError, KeyError):
             pass
 
     def tester_sortie_(cle__):
         if cle__ in barres_:
-            barres_[cle__][1].configure(text="Écoute bien : je joue un petit son...")
+            barres_[cle__][1].configure(text="Écoutez bien : je joue un petit son...")
 
         def jouer_():
             phrase_, n_ = _ac.tester_sortie_niveau(cle__)
@@ -611,7 +614,7 @@ def page_son(ui):
     ui.bouton(cs_, "Tester", lambda: tester_sortie_("sons")).pack(side="right", padx=4, pady=8)
     barre_sortie_("sons")
     ui.tk.Label(ui.page, text="Le choix vaut pour tout le PC, tous les profils. Si l'appareil choisi n'est plus branché, "
-                        "Jarvis reprend celui de Windows tout seul et te le dit ; il reprend le tien dès qu'il est rebranché.",
+                        "Jarvis reprend celui de Windows tout seul et vous le dit ; il reprend le vôtre dès qu'il est rebranché.",
              bg=R.PANNEAU, fg=R.DISCRET, font=R.POLICE, wraplength=ui.px(520), justify="left").pack(anchor="w", padx=22, pady=(2, 6))
     ui.section("Écoute")
     for c in ("delai_suite",):
@@ -642,7 +645,7 @@ def page_son(ui):
             if v:
                 ui.plies["nom_appel_ouvert"] = True
             elif jarvis_nom_appel.nom() and not ui.messagebox.askyesno(
-                    "Jarvis", f"Effacer ton nom d'appel « {jarvis_nom_appel.nom()} » ?\n\n"
+                    "Jarvis", f"Effacer votre nom d'appel « {jarvis_nom_appel.nom()} » ?\n\n"
                               "Jarvis ne répondra plus qu'à « Jarvis » (qui reste toujours actif).", parent=ui.racine):
                 pass
             else:
@@ -657,7 +660,7 @@ def page_son(ui):
         nom_perso.pack(side="left", padx=12, pady=9, fill="x", expand=True)
         if autre or ui.plies.get("nom_appel_ouvert", False):
             cadre = ui.ligne()
-            ui.tk.Label(cadre, text="Ton mot d'appel", bg=R.PANNEAU2, fg=R.TEXTE, font=R.POLICE).pack(side="left", padx=12, pady=9)
+            ui.tk.Label(cadre, text="Votre mot d'appel", bg=R.PANNEAU2, fg=R.TEXTE, font=R.POLICE).pack(side="left", padx=12, pady=9)
             nom_var = ui.tk.StringVar(value="")
             saisie = ui.tk.Entry(cadre, textvariable=nom_var, width=18, bg=R.BORD, fg=R.TEXTE, insertbackground=R.TEXTE,
                               relief="flat", font=R.POLICE, highlightthickness=1, highlightbackground=R.DISCRET,
@@ -674,7 +677,7 @@ def page_son(ui):
             cadre.pack(fill="x", padx=18, pady=(4, 0))
             ui.bouton(cadre, "Valider et lancer l'apprentissage", valider_nom, fort=True).pack(side="left", padx=(4, 6))
             if autre:
-                ui.tk.Label(ui.page, text=f"Nom actuel : {autre}. Pour le changer, écris un autre nom et valide.",
+                ui.tk.Label(ui.page, text=f"Nom actuel : {autre}. Pour le changer, écrivez un autre nom et validez.",
                          bg=R.PANNEAU, fg=R.DISCRET, font=("Segoe UI", 9), wraplength=ui.px(420), justify="left",
                          anchor="w").pack(fill="x", padx=22, pady=(4, 0))
     except Exception as erreur:
@@ -686,8 +689,8 @@ def bloc_claude(ui):
     import webbrowser
     import jarvis_claude_reglages as cr
     ui.section("Claude, l'assistant principal")
-    ui.tk.Label(ui.page, text="Avec un abonnement Claude, Jarvis répond à n'importe quelle question et agit sur ton PC. "
-                        "Ici, tu peux l'installer et relier ton compte, sans refaire l'installation.",
+    ui.tk.Label(ui.page, text="Avec un abonnement Claude, Jarvis répond à n'importe quelle question et agit sur votre PC. "
+                        "Ici, vous pouvez l'installer et relier votre compte, sans refaire l'installation.",
              bg=R.PANNEAU, fg=R.DISCRET, font=R.POLICE, wraplength=ui.px(520), justify="left").pack(anchor="w", padx=22,
                                                                                            pady=(0, 4))
     carte_etat = ui.ligne()
@@ -785,13 +788,13 @@ def bloc_claude(ui):
                                              "370 Mo) ? Cela prend plusieurs minutes.\n\nIl faut un abonnement "
                                              "Claude (Pro ou supérieur) pour l'utiliser.", parent=ui.racine):
             return
-        occupe("Installation de Claude en cours, plusieurs minutes… Tu peux continuer à utiliser Jarvis.")
+        occupe("Installation de Claude en cours, plusieurs minutes… Vous pouvez continuer à utiliser Jarvis.")
 
         def travail():
             ok, message = cr.installer()
             if not ok:
                 return fini(False, message)
-            dans_fenetre(lambda: t_message.configure(text="Claude est installé. Connexion de ton compte…"))
+            dans_fenetre(lambda: t_message.configure(text="Claude est installé. Connexion de votre compte…"))
             ok2, message2 = cr.connecter()
             fini(ok2, message2 if ok2 else message + " " + message2, redemarrer=ok2)
         R.threading.Thread(target=travail, daemon=True).start()
@@ -799,15 +802,15 @@ def bloc_claude(ui):
     def connecter_claude():
         if not accord_claude():
             return
-        occupe("Connexion demandée. Si une page s’ouvre, autorise Claude Code avec ton compte existant.")
+        occupe("Connexion demandée. Si une page s’ouvre, autorisez Claude Code avec votre compte existant.")
         annulation = R.threading.Event()
         termine = R.threading.Event()
         def secours():
             if termine.is_set():
                 return
-            t_message.configure(text="Aucune page ouverte ? Annule cette tentative puis lance "
+            t_message.configure(text="Aucune page ouverte ? Annulez cette tentative puis lancez "
                                 "« claude auth login --claudeai » dans le Terminal Windows. "
-                                "Une fois connecté, clique sur Actualiser. Aucun nouvel achat nécessaire.")
+                                "Une fois connecté, cliquez sur Actualiser. Aucun nouvel achat nécessaire.")
             ui.bouton(boutons, "Annuler la tentative", annulation.set).pack(side="left", padx=2)
         ui.racine.after(15000, lambda: vivante() and secours())
 
@@ -815,7 +818,7 @@ def bloc_claude(ui):
             try:
                 ok, message = cr.connecter(annulation.is_set)
             except Exception:
-                ok, message = False, "Connexion impossible. Vérifie Claude Code puis clique sur Actualiser."
+                ok, message = False, "Connexion impossible. Vérifiez Claude Code puis cliquez sur Actualiser."
             termine.set()
             fini(ok, message, redemarrer=ok)
         R.threading.Thread(target=travail, daemon=True).start()
@@ -959,9 +962,49 @@ def bloc_chat(ui):
         jarvis_chat.onglet_ouvert(False)
     fil.bind("<Destroy>", fermeture, add="+")
 
+def reserve_aux_adultes(ui, nom):
+    """2.23 (n° 153) : la page remplacée par une phrase en mode enfant ou invité. Dans le doute, elle reste fermée."""
+    try:
+        import jarvis_enfant
+        ferme = jarvis_enfant.actif() or ui.jarvis_extras.invite()
+    except Exception as erreur:
+        print("Réglages (profil) :", type(erreur).__name__)
+        ferme = True
+    if ferme:
+        ui.vider()
+        ui.titre(nom, "Ces réglages sont réservés aux adultes.")
+        ui.tk.Label(ui.page, text="Cette page ne s'ouvre pas en mode enfant ni en mode invité. Pour la retrouver, il "
+                            "faut revenir au profil d'un adulte.", bg=R.PANNEAU, fg=R.DISCRET, font=R.POLICE,
+                 wraplength=ui.px(520), justify="left").pack(anchor="w", padx=22, pady=12)
+        return True
+    ui.page.after_idle(lambda: _surveiller_profil(ui, nom))
+    return False
+
+
+def _surveiller_profil(ui, nom):
+    """La page est ouverte et le mode enfant ou invité s'allume : elle se ferme toute seule."""
+    try:
+        temoin = ui.tk.Frame(ui.page, width=1, height=1)       # disparaît avec la page : la surveillance s'arrête alors
+    except Exception:
+        return
+
+    def tour():
+        try:
+            if not temoin.winfo_exists():
+                return
+            import jarvis_enfant
+            if jarvis_enfant.actif() or ui.jarvis_extras.invite():
+                reserve_aux_adultes(ui, nom)
+            else:
+                temoin.after(1500, tour)
+        except Exception as erreur:
+            print("Réglages (profil) :", type(erreur).__name__)
+    temoin.after(1500, tour)
+
+
 def page_rapports(ui):
-    import json as _json
-    import tempfile
+    if reserve_aux_adultes(ui, "Rapports"):
+        return
     import jarvis_rapports
     import jarvis_rapports_ui
     ui.vider()
@@ -1006,12 +1049,8 @@ def page_rapports(ui):
              fg=R.DISCRET, font=R.POLICE, wraplength=ui.px(520), justify="left").pack(anchor="w", padx=22, pady=(6, 0))
     ui.section("Mes données")
 
-    def voir():
-        rap, n = jarvis_rapports.construire_rapport()
-        chemin = R.os.path.join(tempfile.gettempdir(), "Jarvis - prochain rapport.json")
-        with open(chemin, "w", encoding="utf-8") as f:
-            _json.dump(rap, f, ensure_ascii=False, indent=2)
-        R.os.startfile(chemin)
+    def voir():                                    # 2.23 (n° 205) : une petite fenêtre en français, plus un fichier .json à ouvrir
+        jarvis_rapports_ui.ouvrir_apercu()
 
     def effacer():
         if not ui.messagebox.askyesno("Jarvis", "Effacer tout ce qui a été envoyé depuis ce PC, et le journal en "
@@ -1046,7 +1085,7 @@ def page_rapports(ui):
         detail_ouvert["oui"] = not detail_ouvert["oui"]
     tete_detail.bind("<Button-1>", basculer_detail)
 
-    # Les dernières demandes dites à voix haute sont gardées sur ce PC (jamais envoyées) pour régler l'écoute
+    # Les dernières demandes dites à voix haute sont gardées sur ce PC pour régler l'écoute (les extraits du rapport complet sont à part)
     ui.section("Mes enregistrements de voix")
     dossier_sons = R.jarvis_config.chemin("enregistrements")
 
@@ -1061,8 +1100,10 @@ def page_rapports(ui):
     def maj_sons():
         n = nombre_sons()
         texte_sons.set(f"Jarvis garde sur ce PC le son de vos dernières demandes ({n} en ce moment), avec ce qu'il "
-                       "a compris. Ils servent seulement à améliorer son écoute, ne quittent jamais ce PC, et les plus "
-                       "anciens s'effacent tout seuls.")
+                       "a compris. Ces enregistrements ne sont pas envoyés, et les plus anciens s'effacent tout seuls. "
+                       + ("Avec le rapport « Complet », que vous avez choisi, un court extrait d'une demande ratée "
+                          "(10 secondes au plus) peut partir à part." if jarvis_rapports.niveau() == "complet" else
+                          "Avec votre choix actuel, aucun son de votre voix ne part."))
 
     def effacer_sons():
         if not ui.messagebox.askyesno("Jarvis", "Effacer tous les enregistrements de vos demandes gardés sur ce PC ?",
@@ -1159,18 +1200,18 @@ def bloc_obsidian(ui):
         ui.tk.Label(gauche, text=("« Note dans mes notes : … », « cherche dans mes notes … », « ouvre ma note du jour ». "
                                "Jarvis ajoute seulement à la fin de la note du jour : il n'efface jamais rien."
                                + (" Son cerveau est aussi dans le dossier « Mémoire de Jarvis » : une note par "
-                                  "thème, reliées entre elles. Ce que tu y effaces, il l'oublie ; ce que tu y "
-                                  "ajoutes, il le retient." if jarvis_obsidian.obsidian_installe()
+                                  "thème, reliées entre elles. Ce que vous y effacez, il l'oublie ; ce que vous y "
+                                  "ajoutez, il le retient." if jarvis_obsidian.obsidian_installe()
                                   else ""))
                  if ob["actif"] else
                  "Éteint : « note dans mes notes » va dans les notes habituelles de Jarvis. Obsidian n'a pas besoin "
                  "d'être installé : un coffre est un simple dossier de notes.",
                  bg=R.PANNEAU2, fg=R.DISCRET, font=R.POLICE, wraplength=ui.px(300), justify="left").pack(anchor="w")
         ui.interrupteur(cadre, ob["actif"], basculer_obsidian).pack(side="right", padx=12)
-        carte("Besoin d'aide ?", "Le guide explique tout, pas à pas : installer Obsidian, créer ton coffre, "
+        carte("Besoin d'aide ?", "Le guide explique tout, pas à pas : installer Obsidian, créer votre coffre, "
               "faire un essai.", "Me guider pas à pas", guide_obsidian, not ob["actif"])
         if ob["actif"] and R.os.path.isdir(ob["dossier"]):      # la configuration est finie : comment s'en servir
-            carte("Comment utiliser Obsidian", "Tes notes, la mémoire de Jarvis, ses thèmes : comment les lire, les "
+            carte("Comment utiliser Obsidian", "Vos notes, la mémoire de Jarvis, ses thèmes : comment les lire, les "
                   "modifier et les ranger.", "Comment ça marche", lambda: __import__("jarvis_aide_obsidian").ouvrir(),
                   True)
         if ob["dossier"]:
@@ -1188,7 +1229,7 @@ def page_accueil(ui):
     except Exception:
         qui = ""
     ui.titre("Bonjour" + (" " + qui if qui else ""),
-          "Tous les réglages de Jarvis, rangés par thème. Commence par les deux essentiels : son cerveau (les "
+          "Tous les réglages de Jarvis, rangés par thème. Commencez par les deux essentiels : son cerveau (les "
           "assistants IA) et sa mémoire.")
     try:
         import jarvis_enfant
@@ -1212,7 +1253,7 @@ def page_accueil(ui):
                        "✓ Claude est relié : c'est lui qui répond. Gemini (gratuit) peut servir de secours "
                        "quand Claude atteint sa limite."
                        if claude_ok else
-                       "Gemini n'est pas encore connecté : c'est gratuit, et je te guide pas à pas. Sans assistant "
+                       "Gemini n'est pas encore connecté : c'est gratuit, et je vous guide pas à pas. Sans assistant "
                        "IA, Jarvis ne fait que les commandes simples."),
              bg=R.PANNEAU2, fg="#5FBF7F" if (gemini_ok or claude_ok) else R.TEXTE,
              font=("Segoe UI Semibold", 10) if (gemini_ok or claude_ok) else R.POLICE,
@@ -1228,9 +1269,9 @@ def page_accueil(ui):
     co = ui.tk.Frame(ui.ligne(), bg=R.PANNEAU2)
     co.pack(fill="x", padx=12, pady=9)
     ui.tk.Label(co, text="Mémoire de Jarvis", bg=R.PANNEAU2, fg=R.TEXTE, font=(ui.HUD, 14)).pack(anchor="w")
-    ui.tk.Label(co, text=("✓ Jarvis retient tout seul ce qui compte pour toi, et Obsidian est relié : tu lis et "
-                       "corriges sa mémoire en notes." if relie else
-                       "Jarvis retient tout seul ce qui compte pour toi. En option : relie Obsidian (gratuit) "
+    ui.tk.Label(co, text=("✓ Jarvis retient tout seul ce qui compte pour vous, et Obsidian est relié : vous lisez et "
+                       "corrigez sa mémoire en notes." if relie else
+                       "Jarvis retient tout seul ce qui compte pour vous. En option : reliez Obsidian (gratuit) "
                        "pour lire, corriger et voir sa mémoire en graphique."),
              bg=R.PANNEAU2, fg="#5FBF7F" if relie else R.TEXTE, font=("Segoe UI Semibold", 10) if relie else R.POLICE,
              wraplength=ui.px(470), justify="left").pack(anchor="w", pady=(3, 0))
@@ -1274,7 +1315,7 @@ def page_accueil(ui):
             w_.bind("<Enter>", lambda e, tu_=tuile, f_=fl_t: (tu_.configure(highlightbackground=ui.accent["c"]), f_.configure(fg=ui.accent["c"])))
             w_.bind("<Leave>", lambda e, tu_=tuile, f_=fl_t: (tu_.configure(highlightbackground=R._hex(R._melange(R._rgb(R.BORD), R._rgb(ui.accent["c"]), 0.25))),
                                                               f_.configure(fg=R.DISCRET)))
-    ui.tk.Label(ui.page, text="Astuce : tape un mot dans « Rechercher un réglage », en haut à gauche, pour aller tout droit au "
+    ui.tk.Label(ui.page, text="Astuce : tapez un mot dans « Rechercher un réglage », en haut à gauche, pour aller tout droit au "
                         "bon endroit. Tout s'applique tout de suite, sauf mention « au prochain démarrage ».",
              bg=R.PANNEAU, fg=R.DISCRET, font=("Segoe UI", 9), wraplength=ui.px(520), justify="left").pack(anchor="w", padx=22, pady=(4, 14))
 
@@ -1317,9 +1358,9 @@ def page_comptes(ui):
         service = jarvis_agenda_ui.nom_service(jarvis_agenda_ui.service_relie())
         foyer = jarvis_agenda_ui.agenda_du_foyer()
         carte(("✓ Agenda " + service + " relié." if service else "✓ Un agenda est relié.") if relie
-              else "Tu lis l'agenda du foyer." if foyer else "Aucun agenda relié.",
+              else "Vous lisez l'agenda du foyer." if foyer else "Aucun agenda relié.",
               "« Qu'est-ce que j'ai demain ? », rappel la veille au soir." if relie else
-              "Tu peux relier le tien : Google Agenda, Outlook, iCloud ou un autre." if foyer else
+              "Vous pouvez relier le vôtre : Google Agenda, Outlook, iCloud ou un autre." if foyer else
               "Google Agenda, Outlook, iCloud ou un autre.",
               "Changer ou retirer" if relie else "Relier mon agenda", jarvis_agenda_ui.ouvrir, not relie)
     except Exception as erreur:
@@ -1345,17 +1386,17 @@ def page_comptes(ui):
             robot = jarvis_telegram.reglages().get("robot")
 
             def deconnecter_telegram():
-                if ui.messagebox.askyesno("Jarvis", "Déconnecter Telegram ?\n\nJarvis ne répondra plus à ton robot, et "
+                if ui.messagebox.askyesno("Jarvis", "Déconnecter Telegram ?\n\nJarvis ne répondra plus à votre robot, et "
                                                  "la clé sera retirée du coffre de Windows.", parent=ui.racine):
                     jarvis_telegram.oublier()
                     ui.page_comptes()
             carte("✓ Telegram relié" + (f" (robot @{robot})" if robot else "") + ".",
-                  "Écris ou envoie un vocal à ton robot, même loin de la maison : Jarvis te demande toujours de "
+                  "Écrivez ou envoyez un vocal à votre robot, même loin de la maison : Jarvis vous demande toujours de "
                   "confirmer, et répond par écrit. Pour tout ce PC.",
                   "Déconnecter", deconnecter_telegram, False)
         else:
             carte("Telegram n'est pas relié.",
-                  "Parle à Jarvis depuis ton téléphone, même loin de la maison : par écrit ou en vocal. Gratuit.",
+                  "Parlez à Jarvis depuis votre téléphone, même loin de la maison : par écrit ou en vocal. Gratuit.",
                   "Me guider pas à pas", jarvis_telegram_ui.ouvrir, True)
     except Exception as erreur:
         print("Réglages (Telegram) :", erreur)
@@ -1411,8 +1452,8 @@ def page_a_propos(ui):
         import jarvis_maj
         version = resultat.get("version", "")
         if not ui.messagebox.askyesno("Jarvis", f"Installer la version {version} maintenant ?\n\nJarvis va se fermer "
-                                             "quelques instants puis redémarrer. Tes réglages, ta mémoire, tes rappels, "
-                                             "tes listes et tes profils sont gardés.", parent=ui.racine):
+                                             "quelques instants puis redémarrer. Vos réglages, votre mémoire, vos rappels, "
+                                             "vos listes et vos profils sont gardés.", parent=ui.racine):
             return
         etat.configure(text="Téléchargement de la mise à jour…")
 
@@ -1452,7 +1493,7 @@ def page_a_propos(ui):
                 ui.racine.after(250, attendre)
                 return
             if resultat.get("erreur"):
-                etat.configure(text="Je n'arrive pas à joindre GitHub pour le moment. Réessaie plus tard.")
+                etat.configure(text="Je n'arrive pas à joindre GitHub pour le moment. Réessayez plus tard.")
                 ui.bouton(boites, "Réessayer", verifier).pack(side="right", padx=4, pady=5)
             elif resultat.get("version"):
                 etat.configure(text=f"La version {resultat['version']} est disponible"

@@ -30,6 +30,7 @@ Lancement :  python C:\\Jarvis\\jarvis_reacteur.py   (avec le réacteur)
 """
 
 import collections
+import difflib
 import json
 import os
 import queue
@@ -160,7 +161,7 @@ def _qui_a_repondu(nom_assistant=None):
     return "secours"
 
 
-VERSION = "2.22"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
+VERSION = "2.23"              # numéro de version de Jarvis (même numéro que sur GitHub) ; 2.0 = Jarvis 2 (choix de TonyNio)
 
 # ===== Réglages =====
 MODEL_PATH = jarvis_config.chemin("vosk-model-small-fr-0.22")
@@ -807,6 +808,7 @@ def sous_titre(texte, en_direct=False, reponse=False):
 derniere_activite = time.time()   # dernier moment où Jarvis n'était pas en veille (mise à jour forcée : 1 min de calme)
 
 
+occupation = ""               # 2.23 : travail en cours en arrière-plan (« Installe VLC »), écrit sur le réacteur en veille
 raison_erreur = ""            # ce que le réacteur écrit à la place de « Erreur », quand on sait laquelle
 
 
@@ -1942,6 +1944,34 @@ SUITE_RESSEMBLANCE_MIN = 0.5      # en dessous, les deux écoutes n'ont pas ente
 SUITE_MOTS_MIN = 4                # les phrases plus courtes ne sont pas jugées (trop peu de mots pour comparer)
 
 
+_courte_redite = {"texte": "", "quand": 0.0}
+
+
+def _courte_incertaine(demande):
+    """2.23 (n° 285) : une phrase de 1 à 3 mots dont les deux écoutes n'ont RIEN en commun est mal entendue : Jarvis ne fait
+    rien et demande de répéter. Mesuré sur 24 vraies phrases courtes : jamais le cas des 14 bien entendues, 6 fois sur 10 parmi
+    les autres. Redite à l'identique, un appel au secours, « stop » ou une réponse attendue : jamais arrêtés ici."""
+    if _demande_ecrite or len(deux_ecoutes) != 2:
+        return False
+    a, b = _normaliser(deux_ecoutes[0]), _normaliser(deux_ecoutes[1])
+    if a != _normaliser(demande) or not 1 <= len(a.split()) <= 3 or not b or re.search(r"\d", a) or set(a.split()) & set(b.split()):
+        return False
+    if difflib.SequenceMatcher(None, a.replace(" ", ""), b.replace(" ", "")).ratio() >= 0.5:
+        return False                       # « youtube » et « you tube », « spotify » et « spotifaille » : la même chose
+    if (jarvis_commandes.confirmation_en_attente() or jarvis_accueil.en_attente_de_reponse() or _STOP_SEUL.fullmatch(a)
+            or (derniere_reponse or "").rstrip().endswith("?")):
+        return False
+    try:
+        import jarvis_urgences
+        if jarvis_urgences.genre(demande):
+            return False
+    except Exception:
+        return False
+    deja = _courte_redite["texte"] == a and 0 <= time.time() - _courte_redite["quand"] < 60
+    _courte_redite.update(texte=a, quand=time.time())
+    return not deja
+
+
 def _mot_isole_incertain(demande, textes):
     """Après exclusion des commandes, nombres et réponses courtes attendues."""
     mot = _normaliser(demande)
@@ -2722,18 +2752,15 @@ def _etat_du_message(reponse):
     return None
 
 
-def message_sans_claude():
-    """Claude absent : explication complète une fois par heure, ensuite court."""
-    try:
-        if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "silence_claude.flag")):
-            return SANS_CLAUDE_SILENCE          # l'utilisateur a demandé de ne plus répéter l'explication
-    except Exception:
-        pass
-    if _gemini_branche():                       # le rappel « branche Gemini » n'a plus de sens
-        return SANS_CLAUDE_ACTION if _une_fois_par_heure("sans_claude") else SANS_CLAUDE_COURT_ACTION
-    if _une_fois_par_heure("sans_claude"):
-        return SANS_CLAUDE
-    return SANS_CLAUDE_COURT
+def message_sans_claude(demande=""):
+    """Aucune IA : l'invitation à en brancher une deux fois par jour au plus, sinon une réponse courte (2.23, n° 299)."""
+    import jarvis_sans_ia
+
+    def inviter():
+        silence = os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "silence_claude.flag"))
+        return not (silence or jarvis_enfant.actif() or jarvis_extras.invite() or _gemini_branche()) \
+            and _une_fois_par_heure("invitation_ia", jarvis_sans_ia.ECART_S)
+    return jarvis_sans_ia.phrase(jarvis_personnalite.vouvoiement(), inviter, demande)
 
 
 def _gemini_branche():
@@ -2832,7 +2859,8 @@ def proposer_un_assistant(reponse):
 def claude_indisponible(reponse):
     """Vrai si la réponse est l'un des messages « Claude n'est pas là / pas relié / à sa limite »."""
     r = str(reponse or "")
-    return r in _CLAUDE_INDISPONIBLE or r == SANS_CLAUDE or r == SANS_CLAUDE_SILENCE or r == SANS_CLAUDE_ACTION or _limite(r)
+    import jarvis_sans_ia
+    return r in _CLAUDE_INDISPONIBLE or jarvis_sans_ia.est(r) or r == SANS_CLAUDE or r == SANS_CLAUDE_SILENCE or r == SANS_CLAUDE_ACTION or _limite(r)
 
 
 _OUI_SEUL = re.compile(r"^\W*(?:oui|ouais|non|ok|okay|d'accord|si|vas-y|c'est ça)\W*$", re.I)
@@ -2918,7 +2946,7 @@ def demander_avec_secours(message, demande, longue=False, morceau=None):
             if texte_etat and claude_indisponible(texte_etat):
                 sauter = texte_etat
             elif etat_connu == "absent":
-                sauter = message_sans_claude()
+                sauter = message_sans_claude(demande)
                 if not claude_indisponible(sauter):
                     sauter = None
     except Exception as erreur_saut:
@@ -3058,7 +3086,7 @@ def _raison_assistants(module):
         texte = raison + (" Dites « ouvre les assistants »." if vous else " Dis « ouvre les assistants ».")
     texte += " Les minuteurs et le bilan du PC restent disponibles."
     if vous:
-        texte = texte.replace("Tes assistants", "Vos assistants").replace("ton accord", "votre accord")
+        texte = texte.replace("Tes assistants", "Vos assistants").replace("et tes assistants", "et vos assistants").replace("ton accord", "votre accord")
         texte = texte.replace("(vérifie Internet", "(vérifiez Internet")     # 2.17 : la raison « injoignable » restait au tutoiement
     return texte
 
@@ -3102,7 +3130,7 @@ def _demander_a_claude_une_fois(demande, consignes=CONSIGNES, delai=DELAI_MAX_CL
     Renvoie (réponse, erreur)."""
     global proc_ponctuel
     if not os.path.exists(CLAUDE_EXE):
-        return "Je ne trouve pas Claude Code sur cet ordinateur.", True
+        return "Pour ça, j'ai besoin de Claude, qui n'est pas installé sur ce PC. Je n'ai rien fait.", True
     commande = [
         CLAUDE_EXE,
         "-p", demande,
@@ -3176,7 +3204,7 @@ def _demander_mission_une_fois(demande, consignes, delai=DELAI_MAX_CLAUDE, outil
     (le même --settings que la conversation), arrêtable par arreter_mission(). Renvoie (réponse, erreur)."""
     global proc_mission
     if not os.path.exists(CLAUDE_EXE):
-        return "Je ne trouve pas Claude Code sur cet ordinateur.", True
+        return "Pour ça, j'ai besoin de Claude, qui n'est pas installé sur ce PC. Je n'ai rien fait.", True
     commande = [
         CLAUDE_EXE, "-p", demande,
         "--append-system-prompt", consignes,
@@ -3499,6 +3527,8 @@ def _interruption_corps():
     Le PC très occupé (Whisper, Claude) ne doit pas retarder la voix : le retard du micro est borné, et chaque
     appel examine au plus quelques blocs (le reste au prochain appel, 30 ms plus tard)."""
     global coupe_par_jarvis
+    if not demandes_ecrites.empty():                   # 2.23 (n° 11) : on lui écrit pendant qu'il parle : il se tait et répond
+        return True
     if rec_stop is None:
         return False
     _remplir_attente()
@@ -3646,6 +3676,11 @@ def parler(texte, toujours=False):
     _envoyer_stats_interruption()
     coupe_par_jarvis = False
     _jarvis_dans_texte = "jarvis" in (texte or "").lower()
+    try:                                              # 2.23 (n° 121, 164, 248) : un numéro d'urgence est dit même en mode nuit
+        import jarvis_urgences
+        toujours = toujours or jarvis_urgences.vient_de_repondre()
+    except Exception:
+        pass
     return bool(speak(texte, interruption=interruption, toujours=toujours))
 
 
@@ -3709,8 +3744,10 @@ def _apres_echange(interrompu):
         import jarvis_telegram
         if jarvis_telegram.en_traitement():
             return
+        import jarvis_accueil_calme                # 2.23 (n° 231) : une seule fois, après quelques jours, à un moment calme
+        import jarvis_rapports
         import jarvis_rapports_ui
-        jarvis_rapports_ui.apres_demande()
+        jarvis_accueil_calme.apres_echange(jarvis_rapports_ui, jarvis_rapports)
     except Exception as erreur:
         print("(Questionnaire :", type(erreur).__name__, ")")
 
@@ -3753,6 +3790,13 @@ def _traiter_corps(demande, recognizer):
         derniere_reponse = reponse
         etat("reponse")
         interrompu = parler(reponse)
+        preparer_ecoute(recognizer)
+        return interrompu
+    if _courte_incertaine(demande):                      # 2.23 (n° 285) : deux ou trois mots mal entendus : on ne fait rien au hasard
+        print("(Phrase courte mal entendue : les deux écoutes n'ont aucun mot en commun.)")
+        rapport("faux_reveil", "phrase courte incertaine")
+        etat("reponse")
+        interrompu = parler("Je ne suis pas sûr d'avoir bien entendu. " + ("Vous pouvez répéter ?" if jarvis_personnalite.vouvoiement() else "Tu peux répéter ?"))
         preparer_ecoute(recognizer)
         return interrompu
     # Qui parle ? Si la voix d'un autre profil est reconnue, Jarvis passe dessus avant de répondre
@@ -3864,7 +3908,7 @@ def _traiter_corps(demande, recognizer):
         preparer_ecoute(recognizer)
         return interrompu
 
-    if re.search(r"point du jour", minuscules):
+    if re.search(r"point du jour", minuscules) and os.path.exists(CLAUDE_EXE):      # 2.23 (n° 12) : sans Claude, la version simple plus bas
         etat("reponse")
         if re.search(r"\b(annule\w*|arr[êe]te\w*|stop|laisse tomber)\b", minuscules):
             if annuler_point_du_jour():
@@ -4140,6 +4184,7 @@ def _traiter_ecrit_corps(demande, recognizer):
     baisser_son()
     try:
         if _STOP_SEUL.fullmatch(demande):
+            jarvis_commandes.tout_abandonner()
             sous_titre("")
         elif _report_maj_demande(demande):
             etat("reponse")
@@ -4384,6 +4429,7 @@ def conversation(demande, recognizer):
             demande = ecouter_demande(recognizer, DELAI_ECOUTE_DEMANDE, bip_au_debut=True, appel="suite")   # un bip, pas un appel
             continue
         if _STOP_SEUL.fullmatch(demande):
+            jarvis_commandes.tout_abandonner()
             preparer_ecoute(recognizer)          # « Jarvis... stop » : il se tait simplement
             break
         if est_politesse(demande) and not jarvis_commandes.confirmation_en_attente():
@@ -5169,9 +5215,17 @@ def main():
     try:                                         # nouvel utilisateur : la fenêtre « Premiers pas », une seule fois
         import jarvis_premiers_pas
         jarvis_premiers_pas.au_demarrage()
-        jarvis_premiers_pas.guide_gemini_au_demarrage()     # installation sans Claude : le guide Gemini, une fois
+        import jarvis_accueil_calme
+        if not jarvis_accueil_calme.premier_jour():         # 2.23 (n° 2) : le premier jour, seulement « Premiers pas »
+            jarvis_premiers_pas.guide_gemini_au_demarrage()     # installation sans Claude : le guide Gemini, une fois
+        jarvis_accueil_calme.invitation_du_lendemain()
     except Exception as erreur_fenetres:
         print("Premiers pas :", erreur_fenetres)
+    try:                                         # 2.23 (n° 166) : le profil enfant en cours avant l'arrêt
+        import jarvis_profils
+        jarvis_profils.reprendre()
+    except Exception as erreur_profil:
+        print("Profil enfant (reprise) :", erreur_profil)
     jarvis_commandes.demarrer_rappels(lambda texte: point_pret.put((texte, "rappel_prive")))
     try:                                         # Wikipédia tarde (sans Claude) : « Je regarde sur Wikipédia. »
         import jarvis_wikipedia
@@ -5259,8 +5313,10 @@ def main():
     if bilan:
         point_pret.put((bilan, "maj"))
         if bilan.startswith("Mise à jour terminée :"):
-            import jarvis_discord
-            threading.Thread(target=jarvis_discord.apres_succes, args=(VERSION,), daemon=True).start()
+            import jarvis_accueil_calme
+            if not jarvis_accueil_calme.invitation_vue():      # 2.23 (n° 59, 67) : une seule fois, jamais à chaque mise à jour
+                import jarvis_discord
+                threading.Thread(target=jarvis_discord.apres_succes, args=(VERSION,), daemon=True).start()
     # Relancé après un plantage, une perte du micro ou un redémarrage forcé ? Jarvis ne le dit plus à voix haute :
     # il écrit seulement « Je redémarre. » dans la fenêtre de discussion (la cause reste dans le journal)
     reprise = jarvis_sante.phrase_reprise()
@@ -5279,6 +5335,13 @@ def main():
                 point_pret.put((salut, None))
         except Exception as erreur_bonjour:
             print("Bonjour au démarrage :", erreur_bonjour)
+    try:                                          # 2.23 : un fichier était abîmé, sa copie a été remise : dit une seule fois
+        import jarvis_copies
+        _abime = jarvis_copies.message()
+        if _abime:
+            point_pret.put((_abime, False))
+    except Exception as erreur_copies:
+        print("Copies des fichiers :", erreur_copies)
     jarvis_maj.verifier_en_arriere_plan()        # une version plus récente est-elle publiée sur GitHub ?
     try:
         import jarvis_annonces

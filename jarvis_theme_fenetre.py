@@ -99,9 +99,35 @@ def habiller(fenetre, t=None):
     except Exception:
         pass
 
+def taille(fenetre, largeur, hauteur, marge=100):
+    """2.23 (n° 220) : (largeur, hauteur) à l'échelle de Windows, sans jamais dépasser l'écran."""
+    try:
+        f = max(1.0, fenetre.winfo_fpixels("1i") / 96)
+    except Exception:
+        f = 1.0
+    return min(round(largeur * f), fenetre.winfo_screenwidth() - 60), min(round(hauteur * f), fenetre.winfo_screenheight() - marge)
+
+
+def titre_entier(titre, fenetre):
+    """2.23 (n° 124, 200) : « JARVIS / JARVIS - SIGNALER UN PROBLÈM » : le titre coupé est repris entier, le nom n'est dit qu'une fois."""
+    import re
+    debut, barre, nom = str(titre).partition("    /    ")
+    if not barre or "RAPPORT" in nom.upper():
+        return titre
+    entier = str(fenetre or "").upper()
+    if len(nom) >= 20 and entier.startswith(nom.upper()):
+        nom = entier
+    nom = re.sub(r"^JARVIS\s*[-–—:•]\s*", "", nom, flags=re.I)
+    return debut + barre + nom
+
+
 def bandeau(parent, t, titre):
     """Petit en-tête commun, tracé une fois par changement de taille."""
     import tkinter as tk
+    try:
+        titre = titre_entier(titre, parent.winfo_toplevel().title())
+    except Exception:
+        pass
     f = max(1, parent.winfo_fpixels("1i")/96)
     h = int(32*f)
     c = tk.Canvas(parent,height=h,bg=t["FOND"],borderwidth=0,highlightthickness=0)
@@ -112,7 +138,15 @@ def bandeau(parent, t, titre):
         for rayon,col in ((10,"BORD"),(7,"ACCENT"),(3,"TEXTE")):
             r=int(f*rayon)
             c.create_oval(x-r,y-r,x+r,y+r,outline=t[col],width=max(1,int(f)))
-        c.create_text(40*f,y,text=titre,anchor="w",fill=t["ACCENT"],font=("Segoe UI Semibold",9))
+        texte = c.create_text(40*f,y,text=titre,anchor="w",fill=t["ACCENT"],font=("Segoe UI Semibold",9))
+        try:                                          # 2.23 : pas la place : sans les lettres espacées, puis plus petit
+            place = ev.width-85*f
+            if c.bbox(texte)[2]-40*f > place:
+                c.itemconfigure(texte,text=str(titre).replace("J A R V I S    /    ","JARVIS / "))
+            if c.bbox(texte)[2]-40*f > place:
+                c.itemconfigure(texte,font=("Segoe UI Semibold",8))
+        except Exception:
+            pass
         for i in range(3):
             a=ev.width-(17+i*6)*f
             c.create_line(a,y-4*f,a-4*f,y+4*f,fill=t["ACCENT" if i==2 else "BORD"],width=2)

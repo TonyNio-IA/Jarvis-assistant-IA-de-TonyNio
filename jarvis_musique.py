@@ -182,6 +182,44 @@ def applis_qui_jouent():
         return []
 
 
+def joue_en_ce_moment():
+    """2.23 (n° 24) : vrai, faux, ou None si on ne peut pas savoir. Le son d'abord (rapide), puis la liste de Windows (musique
+    envoyée vers un casque ou une enceinte qui n'est pas la sortie habituelle)."""
+    try:
+        if applis_qui_jouent():
+            return True
+    except Exception:
+        return None
+    liste = lectures()
+    if liste is None:
+        return None
+    return any(str(x.get("etat")) == "Playing" for x in liste)
+
+
+def appuyer(touche, pause):
+    """La touche lecture/pause, seulement quand elle a un sens, et la phrase qui dit ce qui s'est vraiment passé."""
+    etat = joue_en_ce_moment()
+    if pause:
+        if etat is False:
+            return "Rien ne joue sur ce PC en ce moment."
+        touche(0xB3)
+        return "J'ai appuyé sur pause."
+    if etat is True:
+        return "Ça joue déjà."
+    touche(0xB3)
+    if etat is None:
+        return "J'ai relancé la lecture."
+    time.sleep(1.2)
+    return "J'ai relancé la lecture." if joue_en_ce_moment() else "J'ai appuyé sur lecture, mais je n'entends rien : il n'y avait sans doute rien en pause."
+
+
+def sauter(touche, code, phrase_ok):
+    if joue_en_ce_moment() is False:
+        return "Rien ne joue sur ce PC en ce moment."
+    touche(code)
+    return phrase_ok
+
+
 def phrase_son(programme, titre):
     """La phrase à dire quand on ne connaît que l'application qui produit le son et le titre de sa fenêtre."""
     nom = nom_appli(programme) or "une application"

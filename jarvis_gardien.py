@@ -1207,10 +1207,26 @@ def main():
         return
     environnement = dict(os.environ, JARVIS_GARDIEN="1")
     relances, blocages, arrets_rapides = [], [], 0
+    try:                                                   # 2.23 (n° 170) : mise à jour coupée par une panne de courant
+        import jarvis_maj_coupee
+        suite = jarvis_maj_coupee.reparer(DOSSIER, noter)
+        if suite == "en cours":
+            return                                         # la mise à jour travaille encore : c'est elle qui relancera Jarvis
+        if suite == "remis":                               # ce gardien-ci peut être le nouveau : on repart avec l'ancien, entier
+            verrou.close()
+            subprocess.Popen([sys.executable, chemin("jarvis_gardien.py")], cwd=DOSSIER)
+            return
+    except Exception as erreur:
+        noter(f"mise à jour coupée : {type(erreur).__name__}")
     terminer_retour_interrompu()
     preparer_recuperation()
     while True:
         terminer_retour_interrompu()                       # jamais de lancement avec deux versions mélangées
+        try:                                               # 2.23 : un fichier abîmé est remis avant que Jarvis le lise
+            import jarvis_copies
+            jarvis_copies.verifier()
+        except Exception as erreur:
+            noter(f"copies des fichiers : {type(erreur).__name__}")
         debut = time.time()
         processus = subprocess.Popen([sys.executable, chemin("jarvis_reacteur.py")], cwd=DOSSIER, env=environnement)
         code = surveiller(processus, debut, blocages)

@@ -634,6 +634,8 @@ def _traiter(texte, profil, dossier, essai=False, parle=True):
         brut = re.search(re.escape(mot), str(texte), re.I)
         if brut and texte.find(brut.group(0)) > 0:
             mot = brut.group(0)                       # la majuscule d'un prénom est gardée
+        if re.search(r"\b(?:merde\w*|putain|pute|connards?|connasses?|salopes?|salauds?|encul\w*|bites?|couilles?|nique\w*|con)\b", mot.lower().replace("é", "e")):
+            return {"reponse": "Celui-là, on ne l'apprend pas. Demande-moi un autre mot.", "suite": False}
         if 1 <= len(mot) <= 30 and len(mot.split()) <= 3:
             with _verrou:
                 _jeux.pop(ident, None)

@@ -24,6 +24,7 @@ import unicodedata
 import urllib.parse
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("obsidian.json")
 MAX_FICHIERS = 4000            # fichiers .md lus au plus pendant une recherche
@@ -69,10 +70,7 @@ def regler(actif=None, dossier=None):
                 r.pop("memoire", None)            # autre coffre : la note de mémoire repart de zéro (rien n'est oublié)
             r["dossier"] = str(dossier)
         d[_profil()] = r
-        provisoire = FICHIER + ".tmp"
-        with open(provisoire, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False, indent=1)
-        os.replace(provisoire, FICHIER)
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER, d)
 
 
 def etat_memoire():
@@ -93,10 +91,7 @@ def garder_etat_memoire(lignes, fichiers, themes=()):
             return                              # rien n'a changé : on ne réécrit pas le fichier toutes les 4 secondes
         r["memoire"] = nouveau
         d[_profil()] = r
-        provisoire = FICHIER + ".tmp"
-        with open(provisoire, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False, indent=1)
-        os.replace(provisoire, FICHIER)
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER, d)
 
 
 def dossier_refuse(chemin):

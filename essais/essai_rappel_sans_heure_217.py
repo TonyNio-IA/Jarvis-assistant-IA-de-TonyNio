@@ -22,11 +22,16 @@ def dernier():
     r = c._lire_rappels()
     return r[-1].get("message", "") if r else ""
 
+import datetime
+_h = datetime.datetime.now().hour                    # l'essai ne dépend plus de l'heure où il tourne
+_soir = "vers 20 heures" if _h < 20 else "vers 23 heures"
 for demande, heure, attendu in (("rappelle-moi demain d'appeler maman", "à 9 heures", "appeler maman"),
                                 ("rappelle-moi demain d'appeler maman", "9h30", "appeler maman"),
                                 # inédites
-                                ("rappelle-moi ce soir de sortir la poubelle", "vers 20 heures", "sortir la poubelle"),
+                                ("rappelle-moi ce soir de sortir la poubelle", _soir, "sortir la poubelle"),
                                 ("Jarvis, préviens-moi demain de payer la cantine", "midi", "payer la cantine")):
+    if "ce soir" in demande and _h >= 23:
+        continue
     q = dit(demande)
     r = dit(heure)
     verifier("à quelle heure" in q.lower() and "noté" in r and attendu in dernier(),

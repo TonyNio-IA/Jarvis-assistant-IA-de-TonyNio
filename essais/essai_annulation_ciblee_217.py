@@ -17,7 +17,7 @@ l = entree(6, "Il est huit heures, c'est l'heure de te réveiller.")
 base = [d,a,z,m,t,l]
 ok = []
 def controle(q, retires, liste=base):
-    with patch.object(c, "_pour_qui", return_value="A"), patch.object(c, "_lire_rappels", return_value=liste), patch.object(c, "_ecrire_rappels") as e:
+    with patch.object(c, "_pour_qui", return_value="A"), patch.object(c, "_lire_rappels", return_value=list(liste)), patch.object(c, "_ecrire_rappels") as e:
         _, reponse, effets = b.essayer(q)
         valide = (e.call_count == 1 and e.call_args.args[0] == [r for r in liste if r not in retires]) if retires else not e.called
         ok.append(valide and not effets and bool(reponse))
@@ -25,8 +25,8 @@ def controle(q, retires, liste=base):
             print("RATÉ", q, reponse, e.call_count)
 for q, cible in [
     ("supprime mon dernier rappel", [d]), ("annule le prochain rappel", [d]),
-    ("annule mon rappel", []), ("annule tous mes rappels", [a,d]),
-    ("efface mes rappels", [a,d]), ("annule ma dernière alarme", [l]),
+    ("annule mon rappel", []), ("annule tous mes rappels", []),       # 2.23 : tout effacer demande un « oui »
+    ("efface mes rappels", []), ("annule ma dernière alarme", [l]),
     ("supprime le rappel du garage", [a]), ("supprime le rappel du jardin", []),
     ("ne supprime pas mon rappel", []), ("annule mes rappels sauf le garage", []),
     ("supprime le rappel de demain", []), ("annule les minuteurs", [t]),
@@ -56,7 +56,8 @@ controle("peux-tu supprimer le rappel de 5 heures demain matin", [cinq], [cinq, 
 controle("désactive le rappel de neuf heures", [neuf], [neuf, autre])
 controle("désactive le rappel de neuf heures", [], [neuf, dict(neuf, message="autre")])
 controle("désactive le rappel de neuf heures", [], [autre])
-controle("désactive le rappel de neuf heures", [], [dict(neuf, repete=[1])])
+hebdo = dict(neuf, repete=[1])            # 2.23 : un seul rappel à cette heure : il est retiré, et sa répétition est dite
+controle("désactive le rappel de neuf heures", [hebdo], [hebdo])
 with patch.object(c, "_lire_rappels", return_value=[]), patch.object(c, "_ecrire_rappels") as e:
     _, rep, effets = b.essayer("lance-moi un rappel pour neuf heures")
     ok.append(e.called and time.localtime(e.call_args.args[0][-1]["quand"])[3:5] == (9,0))

@@ -120,7 +120,8 @@ OM.synchroniser()
 verif("ligne effacée : oubliée", "ma voiture est une Clio" not in M.faits(), M.faits())
 verif("… la note « Clio » part à la corbeille d'Obsidian",
       not os.path.exists(os.path.join(LIENS, "Clio.md")) and os.path.exists(os.path.join(CORBEILLE, "Clio.md")))
-verif("… et c'est au journal", "oublié (effacé dans Obsidian) : ma voiture est une" in lire(JOURNAL), lire(JOURNAL))
+verif("… et c'est au journal", "un souvenir oublié" in lire(JOURNAL) and "ma voiture est une" not in lire(JOURNAL)   # 2.23 : l'heure seulement
+     , lire(JOURNAL))
 ecrire(chemin("Véhicules"), lire(chemin("Véhicules")).replace("s'appelle [[Marc]]", "s'appelle Paul"))
 OM.synchroniser()
 verif("ligne modifiée : l'ancienne oubliée, la nouvelle retenue",
@@ -180,7 +181,7 @@ verif("… puis la prend en compte", "je suis en train d'écrire" in M.faits())
 M.oublier("je suis en train d'écrire")
 attendre()
 verif("oublié à la voix : retiré de la note tout seul", "en train d'écrire" not in lire(chemin("Famille et proches")))
-verif("… et noté au journal", "oublié : je suis en train d'écrire" in lire(JOURNAL), lire(JOURNAL))
+verif("… et noté au journal", "un souvenir oublié" in lire(JOURNAL) and "en train d'écrire" not in lire(JOURNAL), lire(JOURNAL))
 for f in ("le chat s'appelle Moustache", "la box est dans le salon", "le dentiste est le docteur Martin"):
     M.retenir(f)
 attendre()

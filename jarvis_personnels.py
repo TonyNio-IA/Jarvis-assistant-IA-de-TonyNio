@@ -21,6 +21,7 @@ FICHIERS = (
     "memoire.json", "memoire_foyer.json", "memoire.avant_foyer.json", "memoire_index.db", "notes.txt", "liste.json", "rappels.json", "rappels_faits.json",
     "calendrier.json", "messages.json", "recette.json", "infos.json", "routines.json", "routines_prog.json",
     "anniversaires.date", "salutation.date",
+    "mails_ton.json",                                            # 2.23 : « tu » ou « vous » par destinataire
     "sites_perso.json",                                          # 06/12/2026 : ENT, Pronote et sites retenus
     # ce que Jarvis a appris
     "corrections.json", "apprentissage.json", "initiative.json", "regles.json", "assistants.json",
@@ -31,7 +32,7 @@ FICHIERS = (
 DOSSIERS = ("profils", "tele", "mot_appel", "tablette")       # voix des profils, télés, mot d'appel, tablette
 # Écrits par Jarvis mais PAS personnels (états passagers, caches, journaux d'envoi) : ni gardés ni sauvegardés.
 # Un essai exige que chaque fichier écrit par Jarvis soit dans FICHIERS ou ici : un nouveau fichier oblige à choisir.
-PASSAGERS = ("portables_connus.json", "annonces_historique.json", "annonces_vues.json", "astuce_ia.txt", "astuce_voix.json", "messages_dits.json", "parakeet_suivi.json",
+PASSAGERS = ("mise_a_jour_en_cours.json", "souvenirs_partage.flag", "portables_connus.json", "annonces_historique.json", "annonces_vues.json", "astuce_ia.txt", "astuce_voix.json", "messages_dits.json", "parakeet_suivi.json",
              "ateliers_en_cours.json", "chat_assistance.json", "disque.json", "jarvis_en_vie.txt",
              "mise_a_jour_echecs.json", "nom_appel_demande.json", "obsidian_auto.json", "rapports_journal.jsonl",
              "reseau_max.txt", "retour_version.json", "signature_refusee.json", "taches_fond.json",
@@ -47,7 +48,11 @@ PASSAGERS = ("portables_connus.json", "annonces_historique.json", "annonces_vues
              "mise_a_jour_directe.json",
              # 15/12/2026 : le carnet des incidents (jarvis_incidents), la liste des modules Python d'avant une mise à
              # jour (dans version_precedente et mise_a_jour_sauvegarde), l'état de préparation des télés (dossier tele)
-             "incidents.json", "modules_avant.txt", "preparation.json")
+             "incidents.json", "modules_avant.txt", "preparation.json",
+             # 2.23 : les télés vues sur le réseau, relues à chaque recherche (dossier tele)
+             "reseau.json",
+             # 2.23 : ce que jarvis_copies vient de remettre, effacé dès que Jarvis l'a dit (dossier copies_fichiers)
+             "restaures.json")
 # Secrets : jamais recopiés sur le Bureau ni dans une sauvegarde (effacés à la désinstallation, à redonner ensuite)
 SECRETS = ("cle_api.txt",
            "telegram.json")       # 2.05 : le compte Telegram relié (la clé du robot, elle, est dans le coffre)

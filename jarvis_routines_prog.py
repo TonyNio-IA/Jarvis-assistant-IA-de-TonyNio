@@ -54,10 +54,7 @@ def _lire():
 
 
 def _ecrire(d):
-    tmp = FICHIER + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, FICHIER)
+    jarvis_donnees.ecrire_json_ou_erreur(FICHIER, d)
 
 
 def _cle_profil(profil=None):

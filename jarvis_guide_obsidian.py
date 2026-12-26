@@ -19,54 +19,54 @@ ADRESSE_OFFICIELLE = "https://obsidian.md"                  # le seul site d'Obs
 ADRESSE_TELECHARGEMENT = "https://obsidian.md/download"
 _SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PAGES = ("accueil", "installer", "coffre", "essai", "fin")
-TITRE_FENETRE = "Jarvis - tes notes avec Obsidian, pas à pas"
+TITRE_FENETRE = "Jarvis - vos notes avec Obsidian, pas à pas"
 
 TEXTES = {
-    "accueil": ("Tes notes avec Jarvis",
-                "Jarvis peut écrire tes idées dans des notes, les retrouver et te les lire, juste avec ta voix :\n"
+    "accueil": ("Vos notes avec Jarvis",
+                "Jarvis peut écrire vos idées dans des notes, les retrouver et vous les lire, juste avec votre voix :\n"
                 "• « Note dans mes notes : acheter des piles »\n"
                 "• « Cherche dans mes notes les piles »\n"
                 "• « Ouvre ma note du jour »\n\n"
                 "Les notes sont rangées dans Obsidian, une application gratuite pour un usage personnel. Tout reste sur "
-                "ton PC. Environ cinq minutes, et je te guide pas à pas.\n\n"
-                "Télécharge Obsidian seulement sur son site officiel, obsidian.md (bouton ci-dessous), jamais ailleurs."),
-    "installer": ("Étape 1 sur 4 : installe Obsidian", ""),
-    "coffre": ("Étape 2 sur 4 : ton coffre de notes", ""),
+                "votre PC. Environ cinq minutes, et je vous guide pas à pas.\n\n"
+                "Téléchargez Obsidian seulement sur son site officiel, obsidian.md (bouton ci-dessous), jamais ailleurs."),
+    "installer": ("Étape 1 sur 4 : installez Obsidian", ""),
+    "coffre": ("Étape 2 sur 4 : votre coffre de notes", ""),
     "essai": ("Étape 3 sur 4 : l'essai",
-              "Tes notes sont reliées à Jarvis.\n\n"
-              "Clique sur « Faire l'essai » : Jarvis écrit une première ligne dans ta note du jour et l'ouvre, pour que "
-              "tu voies où arrivent tes notes. Tu pourras effacer cette ligne quand tu veux."),
+              "Vos notes sont reliées à Jarvis.\n\n"
+              "Cliquez sur « Faire l'essai » : Jarvis écrit une première ligne dans votre note du jour et l'ouvre, pour que "
+              "vous voiez où arrivent vos notes. Vous pourrez effacer cette ligne quand vous voulez."),
     "fin": ("Étape 4 sur 4 : c'est prêt !",
-            "Tu peux parler à Jarvis :\n"
+            "Vous pouvez parler à Jarvis :\n"
             "• « Jarvis, note dans mes notes : rappeler le garage »\n"
             "• « Jarvis, cherche dans mes notes le garage »\n"
             "• « Jarvis, lis-moi ma note du jour »\n"
             "• « Jarvis, ouvre ma note du jour »\n\n"
-            "Jarvis ajoute seulement à la fin de la note du jour, avec l'heure : il n'efface jamais tes notes.\n"
+            "Jarvis ajoute seulement à la fin de la note du jour, avec l'heure : il n'efface jamais vos notes.\n"
             "Avec Obsidian, son cerveau est aussi dans le dossier « Mémoire de Jarvis » : une note par thème, "
-            "reliées entre elles (vue graphique), qui grandit à chaque souvenir. Tu peux les modifier.\n\n"
+            "reliées entre elles (vue graphique), qui grandit à chaque souvenir. Vous pouvez les modifier.\n\n"
             "Pour arrêter ou changer de dossier : Réglages > Personnes > Comptes."),
 }
 
 TEXTE_INSTALLER = (
-    "Clique sur « Ouvrir la page de téléchargement » : elle s'ouvre sur le site officiel, obsidian.md.\n\n"
-    "1. Sur le site d'Obsidian, clique sur le bouton de téléchargement pour Windows.\n"
-    "2. Quand le téléchargement est fini, ouvre le fichier (en bas ou en haut de ton navigateur, ou dans ton dossier "
+    "Cliquez sur « Ouvrir la page de téléchargement » : elle s'ouvre sur le site officiel, obsidian.md.\n\n"
+    "1. Sur le site d'Obsidian, cliquez sur le bouton de téléchargement pour Windows.\n"
+    "2. Quand le téléchargement est fini, ouvrez le fichier (en bas ou en haut de votre navigateur, ou dans votre dossier "
     "Téléchargements). L'installation se fait toute seule, et Obsidian s'ouvre.\n"
-    "3. Reviens ici : Jarvis voit tout seul qu'Obsidian est installé.\n\n"
-    "Tu ne veux pas installer Obsidian ? Clique sur « Continuer sans Obsidian » : tes notes seront de simples fichiers, "
+    "3. Revenez ici : Jarvis voit tout seul qu'Obsidian est installé.\n\n"
+    "Vous ne voulez pas installer Obsidian ? Cliquez sur « Continuer sans Obsidian » : vos notes seront de simples fichiers, "
     "ouverts avec le Bloc-notes.")
 TEXTE_CREER = (
-    "Obsidian range tes notes dans un « coffre » : c'est simplement un dossier de ton PC.\n\n"
-    "Clique sur « Ouvrir Obsidian », puis dans la fenêtre d'Obsidian :\n"
-    "1. À côté de « Créer un nouveau coffre », clique sur « Créer ».\n"
-    "2. Nom du coffre : écris « Mes notes ».\n"
-    "3. Emplacement : clique sur « Parcourir », choisis « Documents », puis « Sélectionner un dossier ».\n"
-    "4. Clique sur « Créer ».\n\n"
-    "Jarvis repère tout seul ton nouveau coffre : il apparaîtra ci-dessous.")
+    "Obsidian range vos notes dans un « coffre » : c'est simplement un dossier de votre PC.\n\n"
+    "Cliquez sur « Ouvrir Obsidian », puis dans la fenêtre d'Obsidian :\n"
+    "1. À côté de « Créer un nouveau coffre », cliquez sur « Créer ».\n"
+    "2. Nom du coffre : écrivez « Mes notes ».\n"
+    "3. Emplacement : cliquez sur « Parcourir », choisissez « Documents », puis « Sélectionner un dossier ».\n"
+    "4. Cliquez sur « Créer ».\n\n"
+    "Jarvis repère tout seul votre nouveau coffre : il apparaîtra ci-dessous.")
 TEXTE_SANS = (
-    "Sans Obsidian, tes notes sont rangées dans un simple dossier.\n\n"
-    "Clique sur « Créer le dossier Mes notes » (il sera dans Documents), ou choisis un dossier à toi.")
+    "Sans Obsidian, vos notes sont rangées dans un simple dossier.\n\n"
+    "Cliquez sur « Créer le dossier Mes notes » (il sera dans Documents), ou choisissez un dossier à vous.")
 
 
 def obsidian_installe():
@@ -155,7 +155,7 @@ class Guide:
 
     def essai(self):
         coffre = O.reglages()["dossier"] or self.dossier
-        O.ajouter(coffre, "Premier essai de Jarvis : tes notes sont bien reliées.")
+        O.ajouter(coffre, "Premier essai de Jarvis : vos notes sont bien reliées.")
         avec = O.ouvrir_note(coffre, O.note_du_jour(coffre))
         self.essai_fait = True
         return avec
@@ -169,8 +169,7 @@ def fenetre(boucle=True):
     T = jarvis_theme_fenetre.appliquer(f)
     jarvis_theme_fenetre.bandeau(f, T, "J A R V I S    /    OBSIDIAN")
     f.title(TITRE_FENETRE)
-    larg = min(680, f.winfo_screenwidth() - 60)
-    haut = min(600, f.winfo_screenheight() - 100)
+    larg, haut = jarvis_theme_fenetre.taille(f, 680, 600, 100)
     f.geometry(f"{larg}x{haut}+{max(0, (f.winfo_screenwidth() - larg) // 2)}+{max(0, (f.winfo_screenheight() - haut) // 3)}")
     f.minsize(440, 400)
     g = Guide()
@@ -238,7 +237,7 @@ def fenetre(boucle=True):
         t, corps = TEXTES[p]
         titre.config(text=t)
         if p == "installer":
-            corps = ("✓ Obsidian est installé sur ce PC. Clique sur « Suivant »." if obsidian_installe()
+            corps = ("✓ Obsidian est installé sur ce PC. Cliquez sur « Suivant »." if obsidian_installe()
                      else TEXTE_INSTALLER)
         elif p == "coffre":
             corps = TEXTE_SANS if g.sans_obsidian else TEXTE_CREER
@@ -262,7 +261,7 @@ def fenetre(boucle=True):
             bouton(rang, "Choisir un autre dossier…", parcourir).pack(anchor="w", pady=(6, 0))
             coffres = [] if g.sans_obsidian else O.coffres_connus()
             if len(coffres) > 1:
-                info("Obsidian connaît plusieurs coffres : choisis celui de Jarvis.")
+                info("Obsidian connaît plusieurs coffres : choisissez celui de Jarvis.")
                 choix.set(g.dossier)
                 for nom, chemin in coffres[:6]:
                     tk.Radiobutton(zone, text=f"{nom}   ({chemin})", variable=choix, value=chemin, font=("Segoe UI", 10),
@@ -270,9 +269,9 @@ def fenetre(boucle=True):
                                    activebackground=T["FOND"], activeforeground=T["TEXTE"],
                                    command=lambda: (g.choisir(choix.get()), dessiner())).pack(fill="x")
             if g.dossier:
-                info("✓ Tes notes iront dans : " + g.dossier + "\nClique sur « Suivant ».", T["ACCENT"])
+                info("✓ Vos notes iront dans : " + g.dossier + "\nClique sur « Suivant ».", T["ACCENT"])
             elif not g.sans_obsidian:
-                info("En attente de ton coffre…")
+                info("En attente de votre coffre…")
             if g.message:
                 info(g.message, T["ACCENT"])
         elif p == "essai":
@@ -321,10 +320,10 @@ def fenetre(boucle=True):
     def essai():
         try:
             avec = g.essai()
-            g.message = ("✓ C'est écrit ! Ta note du jour s'ouvre" + (f" dans {avec}" if avec else "")
-                         + " : tu dois y voir la ligne « Premier essai de Jarvis ». Clique sur « Suivant ».")
+            g.message = ("✓ C'est écrit ! Votre note du jour s'ouvre" + (f" dans {avec}" if avec else "")
+                         + " : vous devez y voir la ligne « Premier essai de Jarvis ». Cliquez sur « Suivant ».")
         except Exception as erreur:
-            g.message = f"L'essai n'a pas marché ({erreur}). Vérifie que le dossier existe toujours."
+            g.message = f"L'essai n'a pas marché ({erreur}). Vérifiez que le dossier existe toujours."
         dessiner()
 
     def avancer():

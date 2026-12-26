@@ -34,6 +34,9 @@ def commande(t):
         return ("Pour me désinstaller : ouvre mes réglages, onglet « À propos », puis le bouton « Désinstaller Jarvis ». "
                 "Je ne me désinstalle pas tout seul à la voix.")
     if re.match(r"^\W*(?:jarvis\W+)?(?:(?:comment|je veux|je voudrais|peux[- ]tu|tu peux|explique[- ]moi comment)\s+)?d[ée]sinstall(?:e|ez|er)\b", t):
+        import jarvis_installation
+        if jarvis_installation.a_retirer(t):
+            return None                                # 2.23 (n° 71) : « désinstalle 7-Zip » : jarvis_demandes175
         return ("Pour retirer une application, ouvre les paramètres de Windows, rubrique Applications, "
                 "puis sélectionne le programme concerné. Je n'ai rien désinstallé.")
     if _HORS_LIGNE.search(t) and re.search(r"\?|\b(?:tu|est-ce|peux|marches?|fonctionnes?)\b", t):

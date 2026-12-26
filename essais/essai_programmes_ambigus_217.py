@@ -19,7 +19,7 @@ MENU = {"zorbapy 3 14 64 bit": ("Zorbapy 3.14 (64-bit)", r"C:\fictif\z314.lnk"),
         "idle zorbapy 3 15 64 bit": ("IDLE Zorbapy 3.15 (64-bit)", r"C:\fictif\idle.lnk"),
         "kalimux studio": ("Kalimux Studio", r"C:\fictif\kali.lnk"),
         "plume cmd": ("Plume CMD", r"C:\fictif\p1.lnk"), "plume gui": ("Plume GUI", r"C:\fictif\p2.lnk"),
-        "plume bash": ("Plume Bash", r"C:\fictif\p3.lnk"), "plume aide": ("Plume aide", r"C:\fictif\p4.lnk"),
+        "plume bash": ("Plume Bash", r"C:\fictif\p3.lnk"), "plume note": ("Plume note", r"C:\fictif\p4.lnk"),
         "plume web": ("Plume web", r"C:\fictif\p5.lnk"), "plume docs": ("Plume docs", r"C:\fictif\p6.lnk")}
 c._menu_demarrer = lambda *a, **k: dict(MENU)
 c._application_windows = lambda *a, **k: None

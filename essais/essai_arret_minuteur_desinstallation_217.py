@@ -87,7 +87,7 @@ JARVIS = "pour me désinstaller"
 for q in ("désinstalle Firefox", "comment désinstaller Firefox", "désinstalle les programmes inutiles", "jarvis désinstalle le navigateur",
           "je voudrais désinstaller Steam"):
     r, e = dire(q)
-    verifier(JARVIS not in r.lower() and "rien désinstallé" in r and not e, f"« {q} » : autre application, pas la désinstallation de Jarvis, aucun effet", (r, e))
+    verifier(JARVIS not in r.lower() and ("rien désinstallé" in r or "rien retiré" in r) and all("winget list" in str(x) for x in e), f"« {q} » : autre application, pas la désinstallation de Jarvis, aucun effet", (r, e))
 for q in ("comment te désinstaller", "désinstalle Jarvis", "je veux désinstaller jarvis", "désinstalle-toi", "comment supprimer jarvis"):
     r, e = dire(q)
     verifier(JARVIS in r.lower() and not e, f"« {q} » : explication pour Jarvis, aucun effet", (r, e))

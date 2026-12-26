@@ -120,7 +120,7 @@ def essai():
         cliquer(etiquette("Voir les autres assistants"))
         t = textes()
         verifier("les autres apparaissent sur leur page", any("Groq" in x for x in t) and any("Mistral" in x for x in t))
-        verifier("vérifie sur leur site", any("vérifie sur leur site" in x for x in t))
+        verifier("vérifie sur leur site", any("vérifiez sur leur site" in x for x in t))
         verifier("ni Gemini ni Claude ni Ollama sur cette page", not any(x.startswith(("Gemini (Google)", "Claude, l'", "Ollama"))
                                                                          for x in t), [x for x in t if x.startswith(("Gemini", "Ollama"))])
         cliquer(etiquette("← Retour aux assistants"))

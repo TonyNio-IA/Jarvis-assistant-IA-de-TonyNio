@@ -35,7 +35,7 @@ CLAUDE_EXE = os.path.expanduser(r"~\.local\bin\claude.exe")
 ADRESSE_CONSOLE = "https://platform.claude.com/settings/keys"      # page officielle des clés (documentation Anthropic)
 _SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 ENTETE = ("# Clé API de la Console Claude (facultatif) : une seule ligne qui commence par sk-ant-\n"
-          "# Ce fichier reste sur ce PC. Pour l'enlever, dis « retire ma clé API » à Jarvis.\n")
+          "# Ce fichier reste sur ce PC. Pour l'enlever, dites « retire ma clé API » à Jarvis.\n")
 _MOTIF_CLE = re.compile(r"sk-ant-[A-Za-z0-9_\-]{30,}")
 _ERREUR_CREDIT = re.compile(r"credit balance|billing|insufficient|payment", re.I)
 _ERREUR_REFUS = re.compile(r"api[ _-]?key|authentication|permission_error|\b40[13]\b|invalid x-api", re.I)
@@ -141,8 +141,8 @@ def _reserver_au_compte(chemin):
 
 
 AVERTISSEMENT_FICHIER = ("Attention : le coffre de Windows n'a pas accepté la clé sur ce PC. Elle est donc gardée dans "
-                         "le fichier cle_api.txt du dossier de Jarvis, lisible seulement par ton compte Windows, mais pas "
-                         "chiffrée. Si quelqu'un d'autre utilise ce compte, dis « retire ma clé API ».")
+                         "le fichier cle_api.txt du dossier de Jarvis, lisible seulement par votre compte Windows, mais pas "
+                         "chiffrée. Si quelqu'un d'autre utilise ce compte, dites « retire ma clé API ».")
 
 
 def en_clair():
@@ -244,13 +244,13 @@ def tester(cle, delai=60):
 
 
 MESSAGES_TEST = {
-    "ok": "Ta clé API est enregistrée et elle fonctionne. Jarvis l'utilise maintenant, et reviendra tout seul sur ton "
+    "ok": "Votre clé API est enregistrée et elle fonctionne. Jarvis l'utilise maintenant, et reviendra tout seul sur votre "
           "abonnement si elle échoue.",
     "refusee": "Claude refuse cette clé : elle est fausse, désactivée ou mal copiée. Je ne l'ai pas gardée.",
-    "credit": "Cette clé n'a plus de crédit. Je ne l'ai pas gardée : Jarvis reste sur ton abonnement.",
-    "limite": "Cette clé a atteint sa limite pour le moment. Je ne l'ai pas gardée, réessaie plus tard.",
+    "credit": "Cette clé n'a plus de crédit. Je ne l'ai pas gardée : Jarvis reste sur votre abonnement.",
+    "limite": "Cette clé a atteint sa limite pour le moment. Je ne l'ai pas gardée, réessayez plus tard.",
     "absent": "Claude n'est pas installé sur ce PC, je ne peux pas tester la clé.",
-    "reseau": "Je n'ai pas pu tester la clé (pas de réseau ou Claude ne répond pas). Je ne l'ai pas gardée, réessaie.",
+    "reseau": "Je n'ai pas pu tester la clé (pas de réseau ou Claude ne répond pas). Je ne l'ai pas gardée, réessayez.",
 }
 
 
@@ -396,9 +396,9 @@ def _fenetre():
     tk.Label(cadre, text="Clé API de la Console Claude (facultatif)", font=("Segoe UI", 12, "bold"),
              anchor="w").pack(fill="x")
     explication = tk.Label(cadre, justify="left", anchor="w", wraplength=largeur - int(40 * echelle), text=(
-        "Avec un forfait Claude Max, ton compte a un crédit API mensuel. En collant une clé ici, Jarvis l'utilise. "
-        "Sans clé, ou si elle échoue, Jarvis garde ton abonnement.\n"
-        "Attention : une clé API se facture à l'usage. Si tu n'as pas de crédit, laisse ce champ vide."))
+        "Avec un forfait Claude Max, votre compte a un crédit API mensuel. En collant une clé ici, Jarvis l'utilise. "
+        "Sans clé, ou si elle échoue, Jarvis garde votre abonnement.\n"
+        "Attention : une clé API se facture à l'usage. Si vous n'avez pas de crédit, laissez ce champ vide."))
     explication.pack(fill="x", pady=(6, 8))
     tk.Button(cadre, text="Ouvrir la Console pour créer une clé",
               command=lambda: webbrowser.open(ADRESSE_CONSOLE)).pack(anchor="w")
@@ -426,7 +426,7 @@ def _fenetre():
         cle = saisie.get().strip()
         if not cle_valide(cle):
             etat.config(text="Cette clé n'a pas la bonne forme : elle commence par sk-ant- et ne contient pas "
-                             "d'espace. Copie-la en entier depuis la Console.", fg="#ff8797")
+                             "d'espace. Copiez-la en entier depuis la Console.", fg="#ff8797")
             return
         bouton.config(state="disabled")
         etat.config(text="Je teste la clé (quelques secondes)...", fg=theme["DISCRET"])

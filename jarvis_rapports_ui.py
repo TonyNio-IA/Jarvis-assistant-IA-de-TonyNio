@@ -10,6 +10,7 @@ import threading
 import webbrowser
 
 import jarvis_config
+import os
 import jarvis_rapports
 
 FOND, PANNEAU, PANNEAU2 = "#05090e", "#0b121b", "#111b27"
@@ -513,6 +514,41 @@ def _conditions():
 
 
 import re
+
+
+def ouvrir_apercu():
+    """2.23 (n° 205) : « Voir ce qui partirait », en français simple."""
+    _lancer("apercu", _apercu)
+
+
+def _apercu():
+    import tkinter as tk
+    import jarvis_prive
+    accent = _accent()
+    rapport, nombre = jarvis_rapports.construire_rapport()
+    r, sc = _fenetre("Jarvis - Voir ce qui partirait", 560, 560)
+    _titre(r, "Ce qui partirait maintenant", accent)
+    for titre, phrases in jarvis_prive.resume(rapport, nombre):              # (la fenêtre défile toute seule si elle est trop petite)
+        tk.Label(r, text=titre, bg=FOND, fg=accent, font=("Segoe UI Semibold", 11)).pack(anchor="w", padx=24, pady=(10, 2))
+        for p in phrases:
+            tk.Label(r, text=p, bg=FOND, fg=TEXTE, font=("Segoe UI", 10), wraplength=int(500 * sc), justify="left").pack(anchor="w", padx=24)
+    bas = tk.Frame(r, bg=FOND)
+    bas.pack(fill="x", padx=24, pady=18)
+
+    def fichier():
+        """Le fichier brut, pour les curieux : ouvert avec le Bloc-notes, jamais avec « Choisir une application »."""
+        import json
+        import subprocess
+        import tempfile
+        chemin = os.path.join(tempfile.gettempdir(), "Jarvis - prochain rapport.txt")
+        with open(chemin, "w", encoding="utf-8") as f:
+            json.dump(rapport, f, ensure_ascii=False, indent=2)
+        subprocess.Popen(["notepad.exe", chemin])
+    _bouton(bas, "Fermer", r.destroy, fort=True, accent=accent).pack(side="right")
+    lien = tk.Label(bas, text="Fichier technique", bg=FOND, fg=DISCRET, cursor="hand2", font=("Segoe UI", 9, "underline"))
+    lien.bind("<Button-1>", lambda e: fichier())
+    lien.pack(side="left")
+    r.mainloop()
 
 
 def _ancien_utilisateur(maintenant=None):

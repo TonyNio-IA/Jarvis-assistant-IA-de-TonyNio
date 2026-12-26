@@ -155,7 +155,7 @@ r5 = conversation((True, "raconte une histoire", "Raconte une histoire.", "Il é
 verifier(r5[1] == [("contestee", "Ouvre Zorglub.")], "« non, pas ça » vise la phrase dite juste avant, à la suite : c'est elle qui est déposée", r5)
 r7 = conversation((True, "quelle heure est-il", "Quelle heure est-il ?", "Il est 13 heures 39."), (False, "ouvre genre globe", "Ouvre Zorglub.", "Je ne trouve pas « zorglub » sur ce PC."), (False, "mets le mode turbo", "Mets le mode turbo.", "Cette action n'est pas possible pour le moment."))
 verifier(r7[0] == ["pret"] * 3 and sorted(d for _, d in r7[1]) == ["Mets le mode turbo.", "Ouvre Zorglub."], "deux suites ratées sans redire « Jarvis » : deux extraits", r7)
-r8 = conversation((True, "envoie un message à paul", "Envoie un message à Paul.", "Quel est le texte ?"), (False, "je suis malade", "Je suis malade.", "Je n'ai pas compris."), (False, "ouvre genre globe", "Ouvre Zorglub.", "Je ne trouve pas « zorglub » sur ce PC."))
+r8 = conversation((True, "envoie un message à paul", "Envoie un message à Paul.", "Quel est le texte ?"), (False, "je serai en retard", "Je serai en retard.", "Je n'ai pas compris."), (False, "ouvre genre globe", "Ouvre Zorglub.", "Je ne trouve pas « zorglub » sur ce PC."))
 verifier(r8[0][:2] == ["confidentiel", "confidentiel"] and [d for _, d in r8[1]] == ["Ouvre Zorglub."], "juste après un sujet confidentiel, la réponse dictée n'est jamais gardée", r8)
 r9 = conversation((True, "envoie un message à paul", "Envoie un message à Paul.", "Quel est le texte ?"), (False, "jarvis ouvre genre globe", "Jarvis, ouvre Zorglub.", "Je ne trouve pas « zorglub » sur ce PC."))
 verifier(r9[0][1] == "pret" and len(r9[1]) == 1, "« Jarvis » redit après un sujet confidentiel : nouvel appel, gardé", r9)

@@ -15,14 +15,14 @@ def extraire(fichier, nom, **env):
     return env[nom]
 
 def verifier():
-    etat = NS(invite=False, profil="A")
+    etat = NS(invite=False, profil="A", enfant=False)
     extras = NS(invite=lambda: etat.invite)
     profils = NS(actif=lambda: etat.profil, auteur_memoire=lambda x: x)
     t = time.time() + 900
     liste = [dict(quand=t, pour="A", message="Privé A"),
              dict(quand=t+1, pour="B", message="Privé B"),
              dict(quand=t+2, foyer=True, message="Famille")]
-    prochain = extraire("jarvis_commandes.py", "prochain_rappel", jarvis_extras=extras,
+    prochain = extraire("jarvis_commandes.py", "prochain_rappel", jarvis_extras=extras, jarvis_enfant=NS(actif=lambda: etat.enfant),
                         _pour_qui=lambda: etat.profil, _lire_rappels=lambda: liste)
     lire = extraire("jarvis_affichage.py", "_prochain_rappel",
                     jarvis_claude=NS(jarvis_commandes=NS(prochain_rappel=prochain)))
@@ -39,7 +39,11 @@ def verifier():
         assert prochain()[2] == "Minuteur"
         etat.invite = False
         assert lire(ecran)[2] == "Famille"
-    print("Bandeau des rappels : 6/6")
+        etat.enfant = True                              # 2.23 (n° 157) : un enfant ne voit que ses rappels, pas ceux de la maison
+        assert prochain() is None
+        etat.profil = "B"
+        assert prochain()[2] == "Privé B"
+    print("Bandeau des rappels : 8/8")
 
 if __name__ == "__main__":
     verifier()

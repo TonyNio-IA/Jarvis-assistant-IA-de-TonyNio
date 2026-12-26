@@ -133,6 +133,43 @@ def _trouver(nom):
     return meilleur if note >= 0.78 else None
 
 
+_reprise_notee = None             # le profil enfant écrit sur le disque (n° 166)
+
+
+def _noter_reprise(ident):
+    """2.23 (n° 166) : le profil ENFANT en cours est écrit dans profils.json : après une coupure ou une mise à jour, Jarvis y
+    revient au lieu de donner à l'enfant le profil (mémoire, notes, rappels) du parent."""
+    global _reprise_notee
+    try:
+        donnees = jarvis_donnees.lire_json(FICHIER, signaler=False)
+        if not isinstance(donnees, dict):
+            return
+        if ident:
+            donnees["enfant_en_cours"] = {"profil": ident, "avant": bool(_enfant_avant)}
+        else:
+            donnees.pop("enfant_en_cours", None)
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER, donnees, indent=1)
+        _reprise_notee = ident
+    except (OSError, ValueError) as erreur:
+        print("Profil enfant (reprise) :", erreur)
+
+
+def reprendre():
+    """Au démarrage : revient sur le profil enfant qui était en cours."""
+    global _enfant_avant, _reprise_notee
+    donnees = jarvis_donnees.lire_json(FICHIER, signaler=False)
+    note = donnees.get("enfant_en_cours") if isinstance(donnees, dict) else None
+    ident = note.get("profil") if isinstance(note, dict) else None
+    if _actif is not None or not ident or not _lire().get(ident, {}).get("enfant"):
+        return None
+    _enfant_avant, _reprise_notee = bool(note.get("avant")), ident
+    prenom = activer(ident)
+    import jarvis_enfant
+    jarvis_enfant._regler(True)
+    print("(Profil enfant repris au démarrage.)")
+    return prenom
+
+
 def activer(ident):
     """Passe sur un profil (None ou "" = profil principal). Renvoie le prénom."""
     global _actif, _enfant_avant, _auteur_actif
@@ -172,6 +209,8 @@ def activer(ident):
     elif not enfant and _enfant_avant is not None:
         jarvis_enfant._regler(_enfant_avant)
         _enfant_avant = None
+    if (enfant or _reprise_notee) and not (enfant and _reprise_notee == ident):
+        _noter_reprise(ident if enfant else None)
     changement = ident != _actif
     if changement:
         import jarvis_contexte
@@ -213,6 +252,8 @@ def _creer(prenom, enfant):
     if not ident:
         return None
     if ident not in profils:
+        if not profils:
+            __import__("jarvis_commandes").rappels_au_principal()      # 2.23 (n° 269) : avant, plus personne ne pouvait les annuler
         profils[ident] = {"prenom": prenom, "enfant": bool(enfant), "cree": time.strftime("%Y-%m-%d")}
         archives = os.path.join(DOSSIER, "_supprimes")
         if os.path.isdir(archives) and any(
@@ -413,6 +454,8 @@ def commande(t, demander_confirmation):
                     "Pour le profil principal, dis : passe sur le profil principal.")
         if re.search(r"\b(quels?|liste|combien|montre|dis-moi)\b.*\bprofils\b|\bprofils\b.*\b(existent|disponibles)\b", t):
             noms = _noms()
+            if noms and not PRINCIPAL["prenom"]:
+                noms = ["principal"] + noms
             if len(noms) <= 1:
                 return "Il n'y a que le profil principal. Pour en ajouter un, dis : crée un profil pour Marie."
             return "Les profils sont : " + ", ".join(noms[:-1]) + " et " + noms[-1] + "."
@@ -462,6 +505,7 @@ def _passer(ident, voix_confirmee=False):
     if (ident or None) == _actif:
         prenom = prenom_actif()
         return f"Je suis déjà sur le profil de {prenom}." if prenom else "Je suis déjà sur le profil principal."
+    quitte_enfant = profil_enfant_actif()
     prenom = activer(ident)
     try:                                             # sa voix vient d'être entendue : l'empreinte s'affine
         import jarvis_locuteur
@@ -472,7 +516,16 @@ def _passer(ident, voix_confirmee=False):
     except Exception as erreur:
         print("Empreinte de voix :", erreur)
     enfant = ident and _lire().get(ident, {}).get("enfant")
-    return f"Bonjour {prenom} ! Je passe sur ton profil" + (", en mode enfant." if enfant else ".")
+    fin = "Attention, le mode enfant est terminé. " if quitte_enfant and not enfant else ""      # 2.23 (n° 132) : un parent l'entend
+    if not prenom:
+        return fin + "Je passe sur le profil principal."
+    attente = ""
+    try:                                             # 2.23 : un message laissé pour cette personne se dit maintenant, pas à la demande d'après
+        import jarvis_foyer
+        attente = jarvis_foyer.messages_en_attente(ident).strip() if ident else ""
+    except Exception as erreur:
+        print("Messages :", type(erreur).__name__, erreur)
+    return fin + f"Bonjour {prenom} ! Je passe sur ton profil" + (", en mode enfant." if enfant else ".") + (" " + attente if attente else "")
 
 
 def refus(t):

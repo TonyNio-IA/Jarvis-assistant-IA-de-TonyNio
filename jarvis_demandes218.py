@@ -122,10 +122,26 @@ def _a_fermer():
     return sortie
 
 
+def _nom_lisible(hwnd, programme):
+    """2.23 (n° 17) : « le Bloc-notes », « Paint », et le vrai nom d'une application du Store (« Applicationframehost »)."""
+    if programme == "applicationframehost":
+        try:
+            import jarvis_fenetres
+            nom = jarvis_fenetres.nom_court(hwnd)
+            return "une application Windows" if nom == "la fenêtre" else nom
+        except Exception:
+            return "une application Windows"
+    try:
+        import jarvis_sante_pc
+        return jarvis_sante_pc._nom_programme(programme)
+    except Exception:
+        return programme[:1].upper() + programme[1:]
+
+
 def _noms_dits(liste):
     noms = []
-    for _h, nom in liste:
-        joli = nom[:1].upper() + nom[1:]
+    for h, nom in liste:
+        joli = _nom_lisible(h, nom)
         if joli not in noms:
             noms.append(joli)
     if len(noms) > _MAX_NOMS:
@@ -201,6 +217,9 @@ def _fermer_en_cours(demander_confirmation, garder=()):
     n = len(liste)
     if gardees:
         reste = f"Je garde {_noms_dits(gardees)}. " + (f"Les {n} autres fenêtres : " if n > 1 else "L'autre fenêtre : ") + _noms_dits(liste) + ". "
+        if n == 1:
+            return _tu(reste + "Elle peut te proposer d'enregistrer ton travail. Tu veux que je la ferme ? Dis oui.",
+                       reste + "Elle peut vous proposer d'enregistrer votre travail. Voulez-vous que je la ferme ? Dites oui.")
         return _tu(reste + "Elles peuvent te proposer d'enregistrer ton travail. Tu veux que je les ferme ? Dis oui.",
                    reste + "Elles peuvent vous proposer d'enregistrer votre travail. Voulez-vous que je les ferme ? Dites oui.")
     return _tu(f"{n} fenêtre" + ("s sont ouvertes" if n > 1 else " est ouverte") + f" : {_noms_dits(liste)}. Je les ferme "

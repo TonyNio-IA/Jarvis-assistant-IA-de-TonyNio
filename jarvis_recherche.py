@@ -75,6 +75,9 @@ _POLI = re.compile(r"\b(?:dis-moi|dites-moi|explique-moi|expliquez-moi|raconte-m
                    r"s'il vous pla[iî]t|comme si j'étais [^,.?!]+)", re.I)
 _MOMENT = re.compile(r"\b(?:aujourd'hui|demain|hier|ce soir|ce matin|maintenant|actuel\w*|en ce moment|cette (?:année|semaine)|"
                      r"dernières? nouvelles|actualit\w+|météo|meteo|quel temps|heure|score|résultat du match|prix de|cours de)\b", re.I)
+# 2.23 (n° 347) : la suite d'une réponse, ou une chose de la maison : jamais pour une encyclopédie
+_PAS_ENCYCLOPEDIE = re.compile(r"^(?:mieux|plus|encore|autrement|autre(?:ment)? chose|simplement|[çc]a|cela|la suite|le reste)\b|^(?:le |la |l'|les )?(?:code|mot de passe|cl[ée]s?|num[ée]ro|adresse) (?:du|de la|de l'|des) "
+                               r"(?:garage|portail|maison|immeuble|porte|bo[iî]te|wifi|wi-fi|box|cave|alarme|voisins?|[ée]cole|bureau)\b", re.I)
 _VIDES = wiki._VIDES | {"est", "sont", "qui", "que", "quoi", "quel", "quelle", "quels", "quelles", "comment", "pourquoi", "combien",
                         "ou", "où", "quand", "c'est", "cest", "il", "elle", "y", "a", "t", "fait", "faire", "moi", "dis", "explique",
                         "raconte", "parle", "cherche", "trouve", "sur", "internet", "google", "stp", "plait", "plaît"}
@@ -97,7 +100,7 @@ def analyser(brut):
         if m:
             s = m.group("s").strip(" ?!.,;:«»\"")
             s = re.sub(r"\s+(?:comme si|s'il te pla[iî]t|stp)\b.*$", "", s, flags=re.I).strip()
-            if not s or len(s.split()) > 8 or _PERSONNEL.search(s) or _MOMENT.search(s):
+            if not s or len(s.split()) > 8 or _PERSONNEL.search(s) or _MOMENT.search(s) or _PAS_ENCYCLOPEDIE.search(s):
                 return None
             verbe = (m.groupdict().get("v") or "").lower()
             return s, mots, verbe
@@ -113,24 +116,12 @@ def _phrases(texte):
 
 def _article(titre_ou_sujet, long=False):
     """(titre, texte de l'introduction) du meilleur article, sans résumer, ou None."""
-    parametres = {"action": "query", "format": "json", "generator": "search", "gsrsearch": titre_ou_sujet, "gsrlimit": "1",
-                  "gsrnamespace": "0", "prop": "extracts|pageprops", "exintro": "1", "explaintext": "1",
-                  "exsentences": "20" if long else "4", "redirects": "1", "ppprop": "disambiguation"}
-    requete = urllib.request.Request(wiki.ADRESSE + "?" + urllib.parse.urlencode(parametres), headers={"User-Agent": wiki.AGENT})
-    with urllib.request.urlopen(requete, timeout=DELAI) as r:
-        donnees = json.load(r)
-    pages = list((donnees.get("query") or {}).get("pages", {}).values())
-    if not pages or "disambiguation" in (pages[0].get("pageprops") or {}):
+    import jarvis_encyclopedie                                # 2.23 (n° 352) : le titre exact d'abord, tous les mots du sujet dans le titre
+    page = jarvis_encyclopedie.page(titre_ou_sujet, 20 if long else 4)
+    if not page:
         return None
-    titre, texte = str(pages[0].get("title") or ""), str(pages[0].get("extract") or "")
-    if not titre or len(texte) < 40:
-        return None
-    voulu = [m for m in wiki._simple(titre_ou_sujet).split() if m not in wiki._VIDES and len(m) > 1]
-    dans_titre = set(wiki._simple(titre).split())
-    trouve = dans_titre | set(wiki._simple(texte).split())
-    if not voulu or sum(1 for m in voulu if m in trouve) * 2 < len(voulu) or not any(m in dans_titre for m in voulu):
-        return None                          # l'article ne parle pas du sujet demandé
-    return titre, texte
+    titre, texte = str(page.get("title") or ""), str(page.get("extract") or "")
+    return (titre, texte) if titre and len(texte) >= 40 else None
 
 
 _NUMERIQUES = {"mètres", "metres", "habitants", "population", "kilomètres", "km", "km2", "km²", "altitude", "kg", "tonnes", "longueur",
@@ -185,8 +176,7 @@ def _ciblee(s, cibles):
 
 def _nettoyer(phrase):
     t = re.sub(r"\[[^\]]{0,12}\]", "", phrase)
-    for _ in range(3):
-        t = re.sub(r"\s*\([^()]*\)", "", t)
+    t = wiki.sans_parentheses(t)
     return re.sub(r"\s+([,.;:])", r"\1", " ".join(t.split()))
 
 
@@ -197,8 +187,20 @@ def _indices(verbe):
     return ()
 
 
+_PESE = re.compile(r"\bpese\w*\b|\bpoids\b")
+_QUI_A = re.compile(r"\bqui (?:a|est-ce qui a|ont)\b", re.I)
+_derniere = {"demande": ""}
+
+
 def _chercher(analyse):
     s, mots, verbe = analyse
+    import jarvis_encyclopedie
+    if mots and "kg" in mots and len(mots) > 6:              # 2.23 (n° 351) : « combien mesure » ou « combien pèse »
+        import jarvis_reponses
+        chiffre = jarvis_encyclopedie.mesure(s, "poids" if _PESE.search(jarvis_reponses.plat(_derniere["demande"])) else "taille")
+        return (chiffre[0], _nettoyer(_avec_sujet(chiffre[1], chiffre[0]))[:450]) if chiffre else None
+    if verbe and _QUI_A.search(_derniere["demande"]):        # 2.23 (n° 355) : « qui a inventé le téléphone »
+        return jarvis_encyclopedie.auteur(s, verbe)
     trouve = _article(s, long=bool(mots or verbe))
     if not trouve:
         proposee = wiki._suggestion(s)       # faute de frappe ou de reconnaissance
@@ -231,6 +233,7 @@ def repondre(brut, patienter=None):
     analyse = analyser(brut)
     if not analyse:
         return None
+    _derniere["demande"] = str(brut or "")
     retour = {}
 
     def travail():

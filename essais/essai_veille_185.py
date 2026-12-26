@@ -60,8 +60,11 @@ V.lecteur = faux
 # ---- eteinte par defaut
 verif("eteinte par defaut", not V.actif("Tony"))
 r = V.commande("surveille les prix des PS5 pour moi")
-verif("refus si eteinte", r and "Réglages" in r, r)
-verif("rien enregistre", not V.sujets("Tony"))
+# 2.23 : la demander à la voix l'allume (réglages à la voix), au lieu de renvoyer vers les réglages
+verif("demandée : allumée et dite", r and "allume la veille" in r and V.actif("Tony") and len(V.sujets("Tony")) == 1, r)
+time.sleep(0.5)
+for _c in list(V.sujets("Tony")): V.retirer("Tony", _c)
+V.regler_actif(False, "Tony"); lu["appels"] = 0 if isinstance(lu["appels"], int) else []
 verif("un tour eteint : rien", V.un_tour("Tony", lambda: True, lambda: False) == [] and not lu["appels"])
 
 V.regler_actif(True, "Tony")
@@ -159,7 +162,7 @@ V.ajouter("Tony", "Mon sujet")
 profil[0] = "Elise"
 verif("Elise : eteinte", not V.actif() and not V.sujets())
 r = V.commande("surveille la meteo des plages")
-verif("Elise : refus (eteinte)", r and "éteinte" in r, r)
+verif("Elise : l'allume pour elle", r and "allume la veille" in r and V.actif(), r)
 V.regler_actif(True)
 V.commande("surveille la meteo des plages")
 time.sleep(0.5)

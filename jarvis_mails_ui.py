@@ -21,56 +21,56 @@ import jarvis_mails
 # (clé, nom affiché, page d'aide à ouvrir ou « », étapes)
 SERVICES = (
     ("gmail", "Gmail", "https://myaccount.google.com/apppasswords",
-     ("Gmail demande un « mot de passe d'application » : un code réservé à Jarvis, pas ton mot de passe Google.",
-      "1. La validation en deux étapes doit être activée sur ton compte Google.",
-      "2. Ouvre la page « Mots de passe des applications » (bouton ci-dessous).",
-      "3. Donne-lui un nom, par exemple Jarvis, puis crée-le.",
-      "4. Copie le code de 16 lettres et colle-le dans « Mot de passe ».")),
+     ("Gmail demande un « mot de passe d'application » : un code réservé à Jarvis, pas votre mot de passe Google.",
+      "1. La validation en deux étapes doit être activée sur votre compte Google.",
+      "2. Ouvrez la page « Mots de passe des applications » (bouton ci-dessous).",
+      "3. Donnez-lui un nom, par exemple Jarvis, puis créez-le.",
+      "4. Copiez le code de 16 lettres et collez-le dans « Mot de passe ».")),
     ("orange", "Orange", "",
-     ("1. Ouvre ta messagerie Orange dans ton navigateur, puis ses paramètres.",
-      "2. Vérifie que l'accès « POP/IMAP » (pour les logiciels de messagerie) est autorisé.",
-      "3. Si Orange t'a fait créer un mot de passe réservé aux logiciels de messagerie, c'est celui-là "
-      "qu'il faut écrire ici. Sinon, c'est le mot de passe de ta boîte mail.",
-      "Ton adresse peut finir par @orange.fr ou @wanadoo.fr.")),
+     ("1. Ouvrez votre messagerie Orange dans votre navigateur, puis ses paramètres.",
+      "2. Vérifiez que l'accès « POP/IMAP » (pour les logiciels de messagerie) est autorisé.",
+      "3. Si Orange vous a fait créer un mot de passe réservé aux logiciels de messagerie, c'est celui-là "
+      "qu'il faut écrire ici. Sinon, c'est le mot de passe de votre boîte mail.",
+      "Votre adresse peut finir par @orange.fr ou @wanadoo.fr.")),
     ("free", "Free", "",
      ("Rien à préparer.",
-      "Écris ton adresse @free.fr en entier et le mot de passe de ta boîte mail Free",
-      "(celui du webmail, pas celui de ton espace abonné).")),
+      "Écrivez votre adresse @free.fr en entier et le mot de passe de votre boîte mail Free",
+      "(celui du webmail, pas celui de votre espace abonné).")),
     ("laposte", "La Poste", "",
      ("Rien à préparer.",
-      "Écris ton adresse @laposte.net en entier et le mot de passe de ta boîte mail.")),
+      "Écrivez votre adresse @laposte.net en entier et le mot de passe de votre boîte mail.")),
     ("yahoo", "Yahoo", "https://login.yahoo.com/account/security",
      ("Yahoo demande un « mot de passe d'application » : un code réservé à Jarvis.",
-      "1. Ouvre la page « Sécurité du compte » de Yahoo (bouton ci-dessous).",
+      "1. Ouvrez la page « Sécurité du compte » de Yahoo (bouton ci-dessous).",
       "2. Choisis « Générer un mot de passe d'application ».",
-      "3. Donne-lui un nom, par exemple Jarvis.",
-      "4. Copie le code affiché et colle-le dans « Mot de passe ».")),
+      "3. Donnez-lui un nom, par exemple Jarvis.",
+      "4. Copiez le code affiché et collez-le dans « Mot de passe ».")),
     ("icloud", "iCloud", "https://account.apple.com",
-     ("Apple demande un « mot de passe pour app » : un code réservé à Jarvis, pas ton mot de passe Apple.",
-      "1. Ouvre account.apple.com (bouton ci-dessous), rubrique « Connexion et sécurité ».",
-      "2. Choisis « Mots de passe pour app » et crée-en un, nommé Jarvis.",
-      "3. Copie le code affiché et colle-le dans « Mot de passe ».",
-      "Ton adresse peut finir par @icloud.com, @me.com ou @mac.com.")),
+     ("Apple demande un « mot de passe pour app » : un code réservé à Jarvis, pas votre mot de passe Apple.",
+      "1. Ouvrez account.apple.com (bouton ci-dessous), rubrique « Connexion et sécurité ».",
+      "2. Choisissez « Mots de passe pour app » et créez-en un, nommé Jarvis.",
+      "3. Copiez le code affiché et collez-le dans « Mot de passe ».",
+      "Votre adresse peut finir par @icloud.com, @me.com ou @mac.com.")),
     ("microsoft", "Outlook / Hotmail", "",
      ("Pas encore possible.",
       "Depuis septembre 2024, Microsoft n'accepte plus les mots de passe pour les applications comme Jarvis",
       "sur les adresses Outlook.com, Hotmail, Live et MSN.",
       "C'est prévu pour une prochaine version de Jarvis.")),
     ("autre", "Autre", "",
-     ("Pour une autre messagerie, il faut ses serveurs : cherche « paramètres IMAP » dans son aide.",
+     ("Pour une autre messagerie, il faut ses serveurs : cherchez « paramètres IMAP » dans son aide.",
       "Réception : le serveur « IMAP » (par exemple imap.exemple.fr), en connexion sécurisée, port 993.",
-      "Envoi : le serveur « SMTP ». Laisse vide et Jarvis essaiera de le trouver.")),
+      "Envoi : le serveur « SMTP ». Laissez vide et Jarvis essaiera de le trouver.")),
 )
 # Ce qu'il faut vérifier quand la messagerie refuse le mot de passe
 SI_REFUS = {
-    "gmail": "Gmail a refusé. Il faut le code de 16 lettres créé à l'étape 3, pas ton mot de passe Google.",
-    "orange": ("Orange a refusé. Vérifie le mot de passe, et que l'accès « POP/IMAP » est bien autorisé dans les "
-               "paramètres de ta messagerie Orange."),
-    "free": "Free a refusé. Vérifie l'adresse (en entier) et le mot de passe de ta boîte mail Free.",
-    "laposte": "La Poste a refusé. Vérifie l'adresse (en entier) et le mot de passe de ta boîte mail.",
-    "yahoo": "Yahoo a refusé. Il faut le code créé à l'étape 2, pas ton mot de passe Yahoo.",
-    "icloud": "Apple a refusé. Il faut le « mot de passe pour app » créé à l'étape 2, pas ton mot de passe Apple.",
-    "autre": "Ta messagerie a refusé. Vérifie l'adresse et le mot de passe.",
+    "gmail": "Gmail a refusé. Il faut le code de 16 lettres créé à l'étape 3, pas votre mot de passe Google.",
+    "orange": ("Orange a refusé. Vérifiez le mot de passe, et que l'accès « POP/IMAP » est bien autorisé dans les "
+               "paramètres de votre messagerie Orange."),
+    "free": "Free a refusé. Vérifiez l'adresse (en entier) et le mot de passe de votre boîte mail Free.",
+    "laposte": "La Poste a refusé. Vérifiez l'adresse (en entier) et le mot de passe de votre boîte mail.",
+    "yahoo": "Yahoo a refusé. Il faut le code créé à l'étape 2, pas votre mot de passe Yahoo.",
+    "icloud": "Apple a refusé. Il faut le « mot de passe pour app » créé à l'étape 2, pas votre mot de passe Apple.",
+    "autre": "Votre messagerie a refusé. Vérifiez l'adresse et le mot de passe.",
 }
 AVERTISSEMENT = ("Ton mot de passe reste sur ce PC, dans le coffre de Windows. Jarvis ne lit tes mails que quand tu le "
                  "demandes, et n'en envoie jamais sans ton « oui ».")
@@ -100,7 +100,7 @@ def essayer(cle, adresse, mot, imap=None, smtp=None):
         resultat["message"] = jarvis_mails.REFUS_MICROSOFT
         return resultat
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s.]+", adresse):
-        resultat["message"] = "Écris ton adresse mail en entier, par exemple prenom.nom@exemple.fr."
+        resultat["message"] = "Écrivez votre adresse mail en entier, par exemple prenom.nom@exemple.fr."
         return resultat
     devine = jarvis_mails.fournisseur_de(adresse)
     if devine == "microsoft" and cle != "autre":
@@ -112,23 +112,23 @@ def essayer(cle, adresse, mot, imap=None, smtp=None):
         return resultat
     mot = nettoyer_mot(cle, mot)
     if not mot:
-        resultat["message"] = "Écris le mot de passe (ou le code créé pour Jarvis)."
+        resultat["message"] = "Écrivez le mot de passe (ou le code créé pour Jarvis)."
         return resultat
     if len(mot) > jarvis_coffre.TAILLE_MAX:
-        resultat["message"] = "Ce mot de passe est trop long. Vérifie que tu n'as collé que le code."
+        resultat["message"] = "Ce mot de passe est trop long. Vérifiez que vous n'avez collé que le code."
         return resultat
     if cle == "autre":
         if not re.fullmatch(r"[\w.-]+\.[a-zA-Z]{2,}", re.sub(r"^\w+://", "", (imap or "").strip()).strip("/")):
-            resultat["message"] = "Écris le serveur de réception (IMAP), par exemple imap.exemple.fr."
+            resultat["message"] = "Écrivez le serveur de réception (IMAP), par exemple imap.exemple.fr."
             return resultat
         regl = jarvis_mails.reglages_pour(None, imap, smtp)
     elif cle in jarvis_mails.FOURNISSEURS:
         regl = jarvis_mails.reglages_pour(cle)
     else:
-        resultat["message"] = "Choisis d'abord ta messagerie, en haut."
+        resultat["message"] = "Choisissez d'abord votre messagerie, en haut."
         return resultat
     resultat.update(reglages=regl, mot=mot)
-    nom = regl["nom"] if regl["cle"] != "autre" else "Ta messagerie"
+    nom = regl["nom"] if regl["cle"] != "autre" else "Votre messagerie"
     boite = None
     try:                                           # 1. la lecture
         boite = imaplib.IMAP4_SSL(regl["imap"], 993, timeout=15)
@@ -138,17 +138,17 @@ def essayer(cle, adresse, mot, imap=None, smtp=None):
         resultat["message"] = SI_REFUS.get(regl["cle"], SI_REFUS["autre"])
         return resultat
     except socket.gaierror:
-        resultat["message"] = (f"Le serveur « {regl['imap']} » est introuvable. Vérifie son nom, et qu'Internet marche."
+        resultat["message"] = (f"Le serveur « {regl['imap']} » est introuvable. Vérifiez son nom, et qu'Internet marche."
                                if regl["cle"] == "autre" else
-                               f"Je n'arrive pas à joindre {nom}. Vérifie qu'Internet marche, puis réessaie.")
+                               f"Je n'arrive pas à joindre {nom}. Vérifiez qu'Internet marche, puis réessayez.")
         return resultat
     except (OSError, EOFError) as erreur:
         print("Mails (essai) :", type(erreur).__name__)
-        resultat["message"] = f"Je n'arrive pas à joindre {nom}. Vérifie qu'Internet marche, puis réessaie."
+        resultat["message"] = f"Je n'arrive pas à joindre {nom}. Vérifiez qu'Internet marche, puis réessayez."
         return resultat
     except Exception as erreur:
         print("Mails (essai) :", type(erreur).__name__)
-        resultat["message"] = "La connexion n'a pas marché. Réessaie dans un moment."
+        resultat["message"] = "La connexion n'a pas marché. Réessayez dans un moment."
         return resultat
     finally:
         try:
@@ -161,12 +161,12 @@ def essayer(cle, adresse, mot, imap=None, smtp=None):
         essais = [(regl["smtp"], port, mode) for port, mode in regl["envoi"]]
         jarvis_mails._fermer(jarvis_mails._ouvrir_smtp((adresse, mot), essais, delai=15))
         resultat["envoi"] = True
-        resultat["message"] = "C'est bon : je peux lire tes mails et en envoyer."
+        resultat["message"] = "C'est bon : je peux lire vos mails et en envoyer."
     except Exception as erreur:
         print("Mails (essai de l'envoi) :", type(erreur).__name__)
-        resultat["message"] = ("C'est bon pour lire tes mails. L'envoi, lui, n'a pas répondu"
-                               + (" : indique le serveur d'envoi (SMTP) de ta messagerie." if regl["cle"] == "autre"
-                                  else " pour l'instant : tu pourras réessayer plus tard."))
+        resultat["message"] = ("C'est bon pour lire vos mails. L'envoi, lui, n'a pas répondu"
+                               + (" : indiquez le serveur d'envoi (SMTP) de votre messagerie." if regl["cle"] == "autre"
+                                  else " pour l'instant : vous pourrez réessayer plus tard."))
     return resultat
 
 
@@ -284,7 +284,7 @@ def _fenetre_mails(fermer_apres=None, choix_initial=None):
         case.pack(side="left", fill="x", expand=True, ipady=5)
         return cadre, case
 
-    cadre_adresse, case_adresse = champ("Ton adresse mail :")
+    cadre_adresse, case_adresse = champ("Votre adresse mail :")
     cadre_mot, case_mot = champ("Mot de passe :", masque=True)
     cadre_imap, case_imap = champ("Serveur de réception :")
     cadre_smtp, case_smtp = champ("Serveur d'envoi :")

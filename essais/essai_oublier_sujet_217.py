@@ -32,14 +32,15 @@ for p in ("retiens que mon chien s'appelle Rex", "retiens que ma voisine Julie a
     dit(p)
 # rappel à la 2e personne (« ton chien », pas « mon chien ») et questions « où habite / quel âge a … »
 r = dit("comment s'appelle mon chien")
-verifier("ton chien s'appelle Rex" in r and "mon chien" not in r, "rappel à la 2e personne", r)
+verifier("ton chien s'appelle rex" in r.lower() and "mon chien" not in r, "rappel à la 2e personne", r)
 dit("retiens que ma soeur habite à Lyon")
 r = dit("où habite ma soeur")
-verifier("ta soeur habite à Lyon" in r, "« où habite ma soeur » répondu par la mémoire", r)
+verifier("ta soeur habite à lyon" in r.lower(), "« où habite ma soeur » répondu par la mémoire", r)
 dit("retiens que je suis né à Brest")
 r = dit("qu'est-ce que tu as retenu")
 verifier("je suis né à Brest" in r and "ta soeur" in r, "phrase avec « je » laissée intacte (pas de mélange)", r)
-verifier(dit("où habite mon cousin") in ("", None) or "cousin" not in dit("où habite mon cousin"),
+verifier(dit("où habite mon cousin") in ("", None) or "cousin" not in dit("où habite mon cousin") or dit("où habite mon cousin").startswith("Je ne le sais pas"),   # 2.23 (n° 102) : dit franchement
+        
          "rien retenu : la question continue son chemin (pas de réponse inventée)", dit("où habite mon cousin"))
 dit("oublie que ma soeur habite à Lyon")
 dit("oublie que je suis né à Brest")

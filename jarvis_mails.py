@@ -851,6 +851,12 @@ def trouver(nom, liste):
         if all(any(m == s or (len(m) > 3 and difflib.SequenceMatcher(None, m, s).ratio() >= 0.8) for s in siens)
                for m in dits):
             trouves.append(contact)
+    if not trouves:                                          # 2.23 (n° 227) : « ma mère » est la fiche « Maman », et l'inverse
+        import jarvis_mails_suite
+        n = re.sub(r"^(?:à |a )?(?:mon |ma |le |la )?", "", _sans_accents(nom)).strip()
+        autre = jarvis_mails_suite._FAMILLE.get(n) or next((k for k, v in jarvis_mails_suite._FAMILLE.items() if v == n), None)
+        if autre:
+            trouves = [c for c in liste if _mots(c[0]) == _mots(autre)]
     return trouves
 
 
@@ -957,12 +963,21 @@ def commande_envoi(t, brut, confirmer, enfant=False, invite=False):
     if len(message) < 3:
         return "Je n'ai pas compris le message à envoyer. Redis-moi tout d'une traite."
     demande = "demand" in debut_message
+    import jarvis_mails_suite as suite                       # 2.23 (n° 137, 138, 226)
+    sujet, _suite_dite["sujet"] = _suite_dite["sujet"], None
+    if not pour_moi and re.search(r"(?i)\s+et\s+|,", qui) and not trouver(qui, _contacts["liste"]):
+        ensemble = suite.plusieurs(qui, message, demande, confirmer, sujet)
+        if ensemble:
+            return ensemble
+    _suite_dite["contacts"] = []
     dest = _destinataire(qui, pour_moi)
     if isinstance(dest, str):
         if dest.startswith("Je ne trouve pas"):             # la suite peut ne donner que l'adresse
             _brouillon.update(qui=qui, adresse="", message=message, demande=demande, quand=time.time())
+        elif _suite_dite["contacts"]:
+            suite.plusieurs_contacts(qui, _suite_dite["contacts"], message, demande, sujet)
         return dest
-    return _preparer(dest[0], dest[1], message, demande, confirmer)
+    return suite.preparer(dest[0], dest[1], message, "moi" if pour_moi else qui, demande, confirmer, sujet)
 
 
 # ---------- Mail en plusieurs fois (04/12/2026, rapport du PC ef2a20) ----------
@@ -977,6 +992,7 @@ def commande_envoi(t, brut, confirmer, enfant=False, invite=False):
 # Rien ne part jamais sans « oui » (même confirmation qu'avant), ni en mode enfant ou invité.
 
 _brouillon = {"qui": "", "adresse": "", "message": "", "demande": False, "quand": 0.0}
+_suite_dite = {"sujet": None, "contacts": []}                # 2.23 : le sujet dit, et les personnes entre lesquelles choisir
 BROUILLON_DUREE = 300
 _ADRESSE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _ADRESSE_DITE = re.compile(r"([a-z0-9_-]+(?:\s+(?:point|tiret|underscore)\s+[a-z0-9_-]+)*)\s+(?:arobase|arobas|@)\s+"
@@ -1045,7 +1061,8 @@ def _destinataire(qui, pour_moi=False):
                     "daniel@gmail.com.")
         if len(adresses) > 1 and adresses[0][2] < 3 * adresses[1][2]:
             noms = " ; ".join(f"{_nom_dit(c)}, {c[1].split('@')[0]}" for c in adresses[:3])
-            return f"J'ai plusieurs {qui.title()} : {noms}. Redis-moi la demande avec le nom de famille."
+            _suite_dite["contacts"] = adresses[:3]
+            return f"J'ai plusieurs {qui.title()} : {noms}. Lequel ? Dis son nom de famille, ou : le premier, le deuxième."
         return adresses[0][1], _nom_dit(adresses[0])
     except Exception as erreur:
         if not isinstance(erreur, LookupError):
@@ -1088,11 +1105,11 @@ def commande_suite_envoi(t, brut, confirmer, enfant=False, invite=False):
     if m and (_brouillon["qui"] or _brouillon["adresse"]) and not _brouillon["message"]:
         if enfant or invite:
             return None
-        return _finir(_brouillon["adresse"] or _brouillon["qui"], m.group("m"), False, confirmer)
+        return _finir(_brouillon["adresse"] or _brouillon["qui"], m.group("m"), False, confirmer, a_la_personne=True)
     return None
 
 
-def _finir(qui, message, demande, confirmer):
+def _finir(qui, message, demande, confirmer, a_la_personne=False):
     """Prépare le mail du brouillon : destinataire trouvé (ou adresse donnée), message nettoyé, puis « oui »."""
     message = _message_propre(message)
     if len(message) < 3:
@@ -1103,16 +1120,19 @@ def _finir(qui, message, demande, confirmer):
             _brouillon.update(qui=qui, adresse="", message=message, demande=demande, quand=time.time())
         return dest
     _brouillon.update(qui="", adresse="", message="", demande=False, quand=0.0)
-    return _preparer(dest[0], dest[1], message, demande, confirmer)
+    import jarvis_mails_suite
+    if a_la_personne:
+        return jarvis_mails_suite.preparer(dest[0], dest[1], message, qui, demande, confirmer)
+    return jarvis_mails_suite.relire(dest[0], dest[1], message, demande, confirmer)
 
 
-def _preparer(adresse, nom, message, demande, confirmer):
+def _preparer(adresse, nom, message, demande, confirmer, sujet_dit=None):
     """Lit et affiche le mail, puis attend « oui » (rien ne part avant)."""
     _brouillon.update(qui="", adresse="", message="", demande=False, quand=0.0)
     if demande and not message.endswith("?"):
         message = message.rstrip(".") + " ?"
     prenom = jarvis_config.PRENOM
-    sujet = ("Rappel" if nom == "toi" else (f"Message de {prenom}" if prenom else "Message"))
+    sujet = sujet_dit or ("Rappel" if nom == "toi" else (f"Message de {prenom}" if prenom else "Message"))
     corps = (message + "\n") if nom == "toi" else (f"Bonjour,\n\n{message}\n\n{prenom}\n" if prenom else
                                                    f"Bonjour,\n\n{message}\n")
     if nom != "toi" and re.match(r"(?i)(?:bonjour|bonsoir|salut|coucou|hello|cher|chère|madame|monsieur)\b", message):

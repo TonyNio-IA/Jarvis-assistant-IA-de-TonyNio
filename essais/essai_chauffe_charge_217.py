@@ -27,6 +27,6 @@ with patch.object(pc, "processus", return_value=({"AtelierFictif": (61, 100)}, {
     r = pc.commande("quel processus utilise le plus de processeur")
     assert "AtelierFictif" in r, r
     assert "avec Claude" not in r, r
-    assert "avec Claude" in pc.gourmands("ram")
+    assert "Claude, que je fais tourner" in pc.gourmands("ram")      # 2.23 (n° 270)
     sondes.assert_not_called()
 print("OK température, charge, absence de capteur, processus")

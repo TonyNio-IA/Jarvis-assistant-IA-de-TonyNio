@@ -56,7 +56,7 @@ with patch.object(h,'appel',appel),patch.object(h,'charger',lambda p:cfg),patch.
     r,e=parcours(rep)
     if attendu:
         check(not e and len(actions)==1 and actions[0][1].get("entity_id")==attendu and actions[0][0].endswith(verbe)
-              and actions[0][1].get("brightness_pct")==niveau and "confirm" in r,(q,rep,r,e,actions))
+              and actions[0][1].get("brightness_pct")==niveau and ("confirm" in r or " est allumé" in r or " est éteint" in r),(q,rep,r,e,actions))
     else:check(not actions and not str(r).startswith("ERREUR"),(q,rep,r,actions))
     if rep in ("annule","non","salon ||| cuisine","salon ||| autre"):check(not e and r!="None",rep)
  for q,rep,dest,op,niv in [
@@ -87,7 +87,7 @@ with patch.object(h,'appel',appel),patch.object(h,'charger',lambda p:cfg),patch.
  parcours("quelle heure est-il")
  parcours("salon")
  check(not actions,"sujet changé")
- verifier("mets le volume de la télévision à 6 %","salon","media_player.tv","volume_set")
+ actions.clear(); r_,e_=parcours("mets le volume de la télévision à 6 %"); check(not e_ and "confirmé à 6 pour cent" in r_ and actions[0][1].get("entity_id")=="media_player.tv",(r_,e_,actions))      # 2.23 (n° 135) : une seule télé, plus de question
  check(actions[0][1].get("volume_level")==0.06,"niveau télé")
  with patch.dict(cfg["appareils"]):
     cfg["appareils"].update({"lumiere bureau":"light.b","lumiere le salon":"light.duplicate","lumiere salle de bain":"light.bain","lumiere atelier 2":"light.atelier2"})

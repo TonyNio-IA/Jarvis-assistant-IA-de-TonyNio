@@ -75,7 +75,7 @@ def annees_en_chiffres(texte):
 
 
 def _phrase(t):
-    s = _sans_accents((t or "").lower())
+    s = _sans_accents((t or "").lower().replace("œ", "oe").replace("æ", "ae"))
     s = re.sub(r"[^a-z0-9' ,.]", " ", s.replace("’", "'"))
     return re.sub(r"\s+", " ", s).strip(" .!?,")
 
@@ -132,8 +132,15 @@ def _jour_mois_annee(s):
 
 # ---------------------------------------------------------------- calendrier
 
+# 2.23 (n° 247) : seulement quand la question porte sur aujourd'hui (« en quelle année est né Napoléon » donnait « nous sommes en 2026 »)
+_MOMENT_SEUL = re.compile(r"(?:(?:jarvis|dis[- ]moi|rappelle[- ]moi|c'est|donne[- ]moi|tu sais|tu peux me dire|est[- ]ce que tu sais|et|alors) )*(?:en |dans |on est en |on est dans |nous sommes en |on est |on est au |a |au )?quel(?:le)? (?:annee|mois|saison)"
+                          r"(?: (?:est[- ]on|on est|sommes[- ]nous|nous sommes|c'est|est[- ]ce(?: qu'on est)?|qu'on est|en ce moment|actuelle?|actuellement|maintenant|aujourd'hui|est en cours|on|sommes nous|est on|qu'il est|s'il te plait|stp|jarvis))*")
+
+
 def _mois_annee(s, aujourdhui):
     if re.search(r"\b(sera|prochain|dernier|demain|hier|passe|suivant)\b", s):
+        return None
+    if not _MOMENT_SEUL.fullmatch(s):
         return None
     if re.search(r"\bquel mois\b", s):
         return f"Nous sommes en {_NOM_MOIS[aujourdhui.month - 1]} {aujourdhui.year}."
@@ -146,7 +153,7 @@ _SAISONS = [("printemps", (3, 20)), ("été", (6, 21)), ("automne", (9, 22)), ("
 
 
 def _saison(s, aujourdhui):
-    if re.search(r"\bquelle saison\b", s) and not re.search(r"\b(sera|prochaine)\b", s):
+    if re.search(r"\bquelle saison\b", s) and _MOMENT_SEUL.fullmatch(s) and not re.search(r"\b(sera|prochaine)\b", s):
         md = (aujourdhui.month, aujourdhui.day)
         nom = "hiver"
         for n, debut in _SAISONS:

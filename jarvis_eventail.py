@@ -401,6 +401,12 @@ def entre_deux_dates(t, aujourdhui=None):
         return None
     a, annee_a = _une_date(m.group(2), aujourdhui)
     b, annee_b = _une_date(m.group(3), aujourdhui)
+    if a and b and annee_b and not annee_a:
+        try:
+            a = a.replace(year=b.year)
+            a = a.replace(year=b.year - 1) if a > b else a
+        except ValueError:
+            pass
     if not a or not b:
         return None
     if b < a and not annee_b:
@@ -416,7 +422,7 @@ def entre_deux_dates(t, aujourdhui=None):
         detail = f"{mois} mois" + ("" if fin.day == debut.day else f" (et {jours} jours en tout)")
     else:
         detail = f"{jours} jour{'s' if jours > 1 else ''}"
-    return f"Entre le {_date_longue(debut)} et le {_date_longue(fin)}, il y a {detail}."
+    return f"Du {_date_longue(debut)} au {_date_longue(fin)}, il y a {detail}."       # 2.23 : « Entre » devenait « Entrez » au vouvoiement
 
 
 def _avant_une_heure(s, maintenant):
@@ -482,6 +488,9 @@ def _dates(s, aujourdhui):
     if re.search(r"\bcombien (?:de |d')?jours? (?:il )?(?:reste(?:nt)?(?:[- ]t[- ]ils?)? |y a[- ]t[- ]il |)?(?:dans|avant (?:la fin de )?|jusqu'a (?:la fin de )?|d'ici (?:la fin de )?)"
                  r"(?:l'annee|cette annee|le nouvel an|le jour de l'an|le premier janvier|le 1er janvier)", s) \
             or _motif_fixe(r"\bcombien (?:de |d')?jours? (?:il )?reste(?:nt)?(?:[- ]t[- ]ils?)? (?:dans|avant la fin de|jusqu'a la fin de) (?:l'annee|cette annee)").search(s):
+        if re.search(r"janvier|nouvel an|jour de l'an", s):
+            n = (datetime.date(aujourdhui.year + 1, 1, 1) - aujourdhui).days
+            return f"Il reste {n} jour{'s' if n > 1 else ''} avant le premier janvier {aujourdhui.year + 1}."
         n = (datetime.date(aujourdhui.year, 12, 31) - aujourdhui).days
         if n == 0:
             return "C'est le dernier jour de l'année : nous sommes le 31 décembre."
@@ -506,6 +515,11 @@ def _dates(s, aujourdhui):
         annee, semaine, _ = aujourdhui.isocalendar()
         lundi = aujourdhui - datetime.timedelta(days=aujourdhui.weekday())
         return (f"Nous sommes en semaine {semaine}, du {_date_longue(lundi, False)} au "
+                f"{_date_longue(lundi + datetime.timedelta(days=6), False)}.")
+    m = _motif_fixe(r"^(?:quelle (?:est|sera) |c'est quoi |on sera en quelle |c'est quand )?(?:la |le numero de la |les dates de la )?semaine (prochaine|d'apres|suivante)$").search(s)
+    if m and not s.startswith("semaine"):
+        lundi = aujourdhui + datetime.timedelta(days=7 - aujourdhui.weekday())
+        return (f"La semaine prochaine est la semaine {lundi.isocalendar()[1]}, du {_date_longue(lundi, False)} au "
                 f"{_date_longue(lundi + datetime.timedelta(days=6), False)}.")
     if re.search(r"\bchangement d'heure\b|\bquand (?:passe[- ]t[- ]on|on passe|est[- ]ce qu'on passe) a l'heure d'(?:ete|hiver)\b|"
                  r"\b(?:prochain )?passage a l'heure d'(?:ete|hiver)\b", s) and _motif_fixe(r"\b(quand|quel|quelle|date|c'est)\b").search(s):

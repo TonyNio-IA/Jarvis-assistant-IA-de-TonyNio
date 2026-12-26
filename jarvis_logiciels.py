@@ -112,7 +112,14 @@ def etat_fenetres(t):
     if liste:
         # Pas de titres, chemins, ni de noms arbitraires de processus lus à voix haute.
         connus = {_cle_executable(exe):nom for nom,exe in _APPLIS_FENETRES.values()}
-        noms = sorted({connus[k] for k in map(_cle_executable,programmes) if k in connus})
+        for exe, nom in (("mspaint", "Paint"), ("notepad", "le Bloc-notes"), ("explorer", "l'Explorateur de fichiers"), ("taskmgr", "le Gestionnaire des tâches"), ("winword", "Word"), ("excel", "Excel"),
+                         ("powerpnt", "PowerPoint"), ("vlc", "VLC"), ("opera", "Opera"), ("brave", "Brave"), ("vivaldi", "Vivaldi"), ("firefox", "Firefox"), ("snippingtool", "l'Outil Capture")):
+            connus.setdefault(_cle_executable(exe), nom)       # 2.23 : les programmes de Windows les plus courants
+        noms = {connus[k] for k in map(_cle_executable,programmes) if k in connus}
+        for _, titre, p in jarvis_fenetres.fenetres():            # 2.23 : Paramètres, Calculatrice, Photos… : leur titre est leur nom
+            if str(p or "").lower().removesuffix(".exe") == "applicationframehost" and titre and len(titre) <= 30 and " - " not in titre:
+                noms.add(titre.strip())
+        noms = sorted(noms)
         return ("Je vois notamment " + ", ".join(noms[:8]) + ".") if noms else "Je ne reconnais aucune application avec une fenêtre visible."
     nom = m["nom"]
     connu = _APPLIS_FENETRES.get(nom)

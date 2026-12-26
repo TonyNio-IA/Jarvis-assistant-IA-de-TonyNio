@@ -64,7 +64,7 @@ $CLE        = 'HKCU:\Software\Jarvis-TonyNio'
 $AUTO       = [bool]$env:JARVIS_AUTO          # mode sans question (essais automatiques)
 $JOURNAL    = Join-Path $env:TEMP 'Jarvis-installation.log'
 $TEMP       = Join-Path $env:TEMP 'Jarvis-installation'
-$PERSONNELS = 'config.json','ville.txt','position.txt','volumes.json','reglages_voix.json','apparence.json','accueil.json','preferences.json','enfant.json','profils.json','personnalite.json','nom_appel.json','mode_leger.json','obsidian.json','rapports.json','permissions.json','jeux_autorisation.json','bonjour_ouverture.json','applications.json','cameras.json','tablette.json','vigilance.json','modules_etat.json','veille.json','alertes.json','audio_choix.json','messagerie_choisie.txt','memoire.json','memoire_foyer.json','memoire.avant_foyer.json','memoire_index.db','notes.txt','liste.json','rappels.json','rappels_faits.json','calendrier.json','messages.json','recette.json','infos.json','routines.json','routines_prog.json','anniversaires.date','salutation.date','sites_perso.json','corrections.json','apprentissage.json','initiative.json','regles.json','assistants.json','assistants_journal.jsonl','historique_actions.db','mission.json','mission_rapport.txt','mise_a_jour.json','reprise.json','profils','tele','mot_appel','tablette','Jarvis-demarrage-desactive.lnk'   # = jarvis_personnels.py (outils\ligne_personnels_ps.py)
+$PERSONNELS = 'config.json','ville.txt','position.txt','volumes.json','reglages_voix.json','apparence.json','accueil.json','preferences.json','enfant.json','profils.json','personnalite.json','nom_appel.json','mode_leger.json','obsidian.json','rapports.json','permissions.json','jeux_autorisation.json','bonjour_ouverture.json','applications.json','cameras.json','tablette.json','vigilance.json','modules_etat.json','veille.json','alertes.json','audio_choix.json','messagerie_choisie.txt','memoire.json','memoire_foyer.json','memoire.avant_foyer.json','memoire_index.db','notes.txt','liste.json','rappels.json','rappels_faits.json','calendrier.json','messages.json','recette.json','infos.json','routines.json','routines_prog.json','anniversaires.date','salutation.date','mails_ton.json','sites_perso.json','corrections.json','apprentissage.json','initiative.json','regles.json','assistants.json','assistants_journal.jsonl','historique_actions.db','mission.json','mission_rapport.txt','mise_a_jour.json','reprise.json','profils','tele','mot_appel','tablette','Jarvis-demarrage-desactive.lnk'   # = jarvis_personnels.py (outils\ligne_personnels_ps.py)
 $UTF8       = New-Object Text.UTF8Encoding $false
 $FERMER     = $false                          # vrai quand la fenêtre de l'installateur peut se fermer sans attendre
 
@@ -142,6 +142,21 @@ function Console-Visible($oui) {
 }
 function Pomper { if ($FEN) { try { [Windows.Forms.Application]::DoEvents() } catch {} } }
 function Patienter($p) { $null = $p.Handle; while (-not $p.WaitForExit(150)) { Pomper } }
+
+function Patienter-Longtemps($p, $quoi) {
+    # 2.23 (n° 390) : sur un PC chargé, la fenêtre avait l'air bloquée : un mot chaque minute, et la fenêtre reste vivante
+    $null = $p.Handle
+    $debut = Get-Date; $dit = 0
+    while (-not $p.WaitForExit(150)) {
+        Pomper
+        $minutes = [int][Math]::Floor(((Get-Date) - $debut).TotalMinutes)
+        if ($minutes -gt $dit) {
+            $dit = $minutes
+            if ($minutes -eq 3) { Dire "  C'est plus long que d'habitude sur ce PC. Laissez faire, tout va bien." }
+            else { Dire "  $quoi toujours... ($minutes minute$(if ($minutes -gt 1) { 's' }))" }
+        }
+    }
+}
 
 function Nouvelle-Fenetre($titre, $largeur, $hauteur) {
     $f = New-Object Windows.Forms.Form
@@ -410,7 +425,7 @@ function Texte-PC-Modeste($nom, $go, $fils) {
     if ("$nom".Trim()) { $quoi += "$nom".Trim() }
     if ($go -gt 0) { $quoi += "$go Go de mémoire" }
     $detail = $(if ($quoi.Count) { ' (' + ($quoi -join ', ') + ')' } else { '' })
-    return ("Ton PC est modeste$detail : Jarvis fonctionnera, mais il mettra plusieurs secondes à comprendre " +
+    return ("Votre PC est modeste$detail : Jarvis fonctionnera, mais il mettra plusieurs secondes à comprendre " +
             "chaque phrase. Il passera tout seul en « mode léger » pour répondre plus vite aux commandes courantes.")
 }
 function PC-Modeste {
@@ -430,8 +445,8 @@ function Fenetre-Questions($gardes) {
     Console-Visible $false
     $script:FERMER = $true                      # console cachée : elle se fermera toute seule à la fin
     $carteFond = [Drawing.Color]::FromArgb(23, 38, 55)
-    [void](Fenetre-Entete $f 'Bienvenue dans Jarvis' ("Ton assistant vocal en français. Réponds à ces questions,`n" +
-                                                      "puis choisis un bouton en bas : le reste se fait tout seul (10 à 20 min).") 96)
+    [void](Fenetre-Entete $f 'Bienvenue dans Jarvis' ("Votre assistant vocal en français. Répondez à ces questions,`n" +
+                                                      "puis choisissez un bouton en bas : le reste se fait tout seul (10 à 20 min).") 96)
     # 1. Qui es-tu ?
     $y1 = 108
     $lent = PC-Modeste
@@ -442,9 +457,9 @@ function Fenetre-Questions($gardes) {
         $y1 = $c0.Bottom + 10
     }
     $c1 = Fenetre-Carte $f 24 $y1 552 124
-    $etiquettePrenom = Etiquette $c1 "Ton prénom (obligatoire)" 16 10 182 20 9 $false $GRIS
+    $etiquettePrenom = Etiquette $c1 "Votre prénom (obligatoire)" 16 10 182 20 9 $false $GRIS
     $prenom = Saisie $c1 16 36 170
-    [void](Etiquette $c1 'Ta ville, pour la météo' 200 10 210 20 9 $false $GRIS)
+    [void](Etiquette $c1 'Votre ville, pour la météo' 200 10 210 20 9 $false $GRIS)
     $ville = Saisie $c1 200 36 210
     [void](Etiquette $c1 'Code postal' 424 10 112 20 9 $false $GRIS)
     $codePostal = Saisie $c1 424 36 112
@@ -455,11 +470,11 @@ function Fenetre-Questions($gardes) {
     # 2. Les options : d'abord Gemini (gratuit mais limité), puis Claude (payant). Pas de case pour Gemini :
     #    sans Claude, le guide Gemini s'ouvre tout seul au premier lancement (voir Ecrire-Repere-Gemini).
     $c2 = Fenetre-Carte $f 24 ($c1.Bottom + 10) 552 $(if ($gardes) { 252 } else { 208 })
-    [void](Etiquette $c2 "Si tu veux que Jarvis soit entièrement gratuit, connecte Gemini, un assistant IA gratuit mais limité." 16 8 520 40 9.5 $true ([Drawing.Color]::FromArgb(0, 150, 60)))
-    [void](Etiquette $c2 "Je te guiderai pas à pas juste après l'installation, ou plus tard : dis « branche Gemini »." 16 48 520 20 9 $false $GRIS)
+    [void](Etiquette $c2 "Si vous voulez que Jarvis soit entièrement gratuit, connectez Gemini, un assistant IA gratuit mais limité." 16 8 520 40 9.5 $true ([Drawing.Color]::FromArgb(0, 150, 60)))
+    [void](Etiquette $c2 "Je vous guiderai pas à pas juste après l'installation, ou plus tard : dis « branche Gemini »." 16 48 520 20 9 $false $GRIS)
     $claude = Case $c2 "J'ai un abonnement Claude (Pro ou supérieur) : Jarvis pourra répondre à toutes mes questions" 16 78 520 $false
     [void](Etiquette $c2 ("Claude est payant : l'abonnement Pro est nécessaire pour profiter de tout son potentiel, car Jarvis a été " +
-                          "développé d'abord pour lui. Tu pourras l'ajouter plus tard.") 35 122 500 40 9 $false $GRIS)
+                          "développé d'abord pour lui. Vous pourrez l'ajouter plus tard.") 35 122 500 40 9 $false $GRIS)
     $demarrage = Case $c2 'Lancer Jarvis au démarrage de Windows' 16 168 520 $true
     $reprendre = $null
     if ($gardes) {
@@ -467,7 +482,7 @@ function Fenetre-Questions($gardes) {
     }
     # 3. Ce qui sera installé
     $liste = @('Jarvis et son modèle de voix (environ 800 Mo en tout)')
-    if (-not (Python-314)) { $liste += 'Python, le langage de Jarvis (dans ton dossier personnel)' }
+    if (-not (Python-314)) { $liste += 'Python, le langage de Jarvis (dans votre dossier personnel)' }
     $liste += 'Un raccourci « Jarvis » sur le Bureau'
     $avecAccord = -not (VC-Present)
     $y = $c2.Bottom + 10
@@ -477,7 +492,7 @@ function Fenetre-Questions($gardes) {
     [void](Etiquette $c3 ('•  ' + ($liste -join "`n•  ")) 16 28 520 (17 * $liste.Count) 9 $false $GRIS)
     if ($avecAccord) {
         # la demande de Windows, en vert et à part, pour qu'on ne la manque pas
-        [void](Etiquette $c3 '•  Des composants de Microsoft : Windows demandera ton accord, clique sur le bouton « Oui »' 16 (30 + 17 * $liste.Count) 520 36 9 $true ([Drawing.Color]::FromArgb(90, 235, 125)))
+        [void](Etiquette $c3 '•  Des composants de Microsoft : Windows demandera votre accord, cliquez sur le bouton « Oui »' 16 (30 + 17 * $liste.Count) 520 36 9 $true ([Drawing.Color]::FromArgb(90, 235, 125)))
     }
     # 4. Les conditions d'utilisation et les rapports : un clic sur l'un des deux boutons vaut acceptation, et choisit le rapport
     $c4 = Fenetre-Carte $f 24 ($c3.Bottom + 10) 552 156
@@ -521,7 +536,7 @@ function Fenetre-Questions($gardes) {
         if ($s.DialogResult -eq 'OK' -and -not $repris -and -not $t.Prenom.Text.Trim()) {
             $e.Cancel = $true
             $s.DialogResult = 'None'
-            $t.Etiquette.Text = 'Écris ton prénom ici'
+            $t.Etiquette.Text = 'Écrivez votre prénom ici'
             $t.Etiquette.ForeColor = [Drawing.Color]::FromArgb(255, 196, 92)
             $t.Prenom.Focus()
         }
@@ -546,9 +561,9 @@ function Fenetre-Choix($version, $dossier, $sansClaude, $claudeInstalle) {
     $f = Nouvelle-Fenetre 'Installer Jarvis' 540 330
     Console-Visible $false
     $script:FERMER = $true
-    [void](Fenetre-Entete $f "Jarvis $version est déjà installé" "Dossier : $dossier`nQue veux-tu faire ?" 92)
+    [void](Fenetre-Entete $f "Jarvis $version est déjà installé" "Dossier : $dossier`nQue voulez-vous faire ?" 92)
     $choix = @()
-    $textes = @('Mettre à jour (ou réparer) — tes réglages et ta mémoire sont gardés', 'Désinstaller Jarvis')
+    $textes = @('Mettre à jour (ou réparer) — vos réglages et votre mémoire sont gardés', 'Désinstaller Jarvis')
     if ($sansClaude) { $textes += $(if ($claudeInstalle) { 'Connecter Claude à mon compte' } else { 'Ajouter Claude (demande un abonnement Claude)' }) }
     $carte = Fenetre-Carte $f 24 106 492 (20 + 36 * $textes.Count)
     $y = 10
@@ -584,7 +599,7 @@ function Fenetre-Progression($titre, $etapes = 0) {
     $f = Nouvelle-Fenetre 'Installer Jarvis' 600 478
     $f.ControlBox = $false                      # pas de croix pendant l'installation : elle s'arrêterait au milieu
     $f.TopMost = $false                         # le navigateur (connexion à Claude) doit pouvoir passer devant
-    [void](Fenetre-Entete $f $titre "Tout se fait tout seul : laisse cette fenêtre ouverte jusqu'à la fin." 84)
+    [void](Fenetre-Entete $f $titre "Tout se fait tout seul : laissez cette fenêtre ouverte jusqu'à la fin." 84)
     $etape = Etiquette $f 'Préparation...' 24 98 552 26 12 $true
     # barre d'avancement arrondie, en dégradé bleu
     $barre = New-Object Windows.Forms.Panel
@@ -670,7 +685,7 @@ function Fenetre-Fin($titre) {
         $FEN.Etape.Text = $titre
         $FEN.Etape.ForeColor = [Drawing.Color]::FromArgb(84, 231, 255)       # le vert reste réservé aux consignes « clique sur Oui »
         $FEN.Detail.ForeColor = [Drawing.Color]::White
-        $FEN.Detail.Text = $(if ($AUTO) { 'Jarvis redémarre tout seul : cette fenêtre se ferme.' } else { 'Lis « À RETENIR » ci-dessous, puis clique sur Terminer.' })
+        $FEN.Detail.Text = $(if ($AUTO) { 'Jarvis redémarre tout seul : cette fenêtre se ferme.' } else { 'Lisez « À RETENIR » ci-dessous, puis cliquez sur Terminer.' })
         $FEN.Bouton.Visible = $true
         $FEN.Form.ControlBox = $true
         $FEN.Form.AcceptButton = $FEN.Bouton
@@ -721,7 +736,7 @@ function Fenetre-Erreur($message) {
         if ($FEN) { $FEN.Form.Hide() }
         Console-Visible $true                   # la console montre aussi l'erreur, et attend une touche pour se fermer
         $texte = ("L'installation s'est arrêtée :`n`n" + $message +
-            "`n`nQue faire :`n  1. Vérifie que le PC est connecté à Internet.`n  2. Relance l'installateur : il reprendra sans rien casser." +
+            "`n`nQue faire :`n  1. Vérifiez que le PC est connecté à Internet.`n  2. Relancez l'installateur : il reprendra sans rien casser." +
             "`n  3. Si ça recommence, le journal explique ce qui s'est passé :`n     $JOURNAL"),
             'Installer Jarvis'
         if (-not (Fenetre-Message $null $texte)) { [void][Windows.Forms.MessageBox]::Show($texte, 'Installer Jarvis', 'OK', 'Warning') }
@@ -752,16 +767,16 @@ function Demander($question, $defaut, $variable) {
 function Demander-Prenom {
     # 2.0 : le prénom est obligatoire (Jarvis appelle chacun par son prénom). En console, la question revient tant qu'il
     # est vide. Sans prénom (essais automatiques), Jarvis ne met rien.
-    $p = Demander "Ton prénom (obligatoire : Jarvis t'appellera ainsi), puis Entrée" '' 'JARVIS_PRENOM'
+    $p = Demander "Votre prénom (obligatoire : Jarvis vous appellera ainsi), puis Entrée" '' 'JARVIS_PRENOM'
     while (-not $AUTO -and [string]::IsNullOrWhiteSpace($p) -and -not $REPONSES.ContainsKey('JARVIS_PRENOM')) {
-        $p = Demander "Ton prénom est obligatoire. Écris-le, puis Entrée" '' ''
+        $p = Demander "Votre prénom est obligatoire. Écrivez-le, puis Entrée" '' ''
     }
     return $p
 }
 function OuiNon($question, $defautOui, $variable) {
     $defaut = if ($defautOui) { 'o' } else { 'n' }
     while ($true) {
-        $r = (Demander "$question Tape o (oui) ou n (non), puis Entrée. Entrée seule = $(if ($defautOui) { 'oui' } else { 'non' })" $defaut $variable).ToLower()
+        $r = (Demander "$question Tapez o (oui) ou n (non), puis Entrée. Entrée seule = $(if ($defautOui) { 'oui' } else { 'non' })" $defaut $variable).ToLower()
         if ($r -in 'o','oui','y','yes','1') { return $true }
         if ($r -in 'n','non','no','0') { return $false }
     }
@@ -805,7 +820,7 @@ function Controle-Applications {
     if ($etat -in 1, 2) {
         Attention "Le « Contrôle intelligent des applications » de Windows est $(if ($etat -eq 1) { 'activé' } else { 'en évaluation' }) sur ce PC."
         Dire "       Il vérifie un à un les fichiers de Jarvis : l'installation et le premier démarrage peuvent être"
-        Dire "       bien plus longs que d'habitude (jusqu'à 20 minutes). C'est normal : ne ferme pas cette fenêtre."
+        Dire "       bien plus longs que d'habitude (jusqu'à 20 minutes). C'est normal : ne fermez pas cette fenêtre."
     }
 }
 
@@ -826,7 +841,7 @@ function Telecharger($adresse, $fichier, $quoi, $secours) {
         if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $fichier) -and (Get-Item -LiteralPath $fichier).Length -ge 1000) { return }
         Journal "Téléchargement raté (code curl $LASTEXITCODE) : $de"
     }
-    Echec "Le téléchargement a échoué : $quoi.`n  Adresse : $adresse`n  Vérifie ta connexion Internet, puis relance l'installateur. Si l'erreur persiste, l'adresse a peut-être changé : signale-le sur la page GitHub du projet."
+    Echec "Le téléchargement a échoué : $quoi.`n  Adresse : $adresse`n  Vérifiez votre connexion Internet, puis relancez l'installateur. Si l'erreur persiste, l'adresse a peut-être changé : signalez-le sur la page GitHub du projet."
 }
 
 function Dossier-Installe {
@@ -879,10 +894,10 @@ function Installer-VC {
         Journal "Composants Microsoft non téléchargés : $($_.Exception.Message)"
         Attention "Les composants Microsoft Visual C++ n'ont pas pu être téléchargés : l'installation continue sans eux."
         Attention "Jarvis fonctionnera, mais comprendra moins bien (reconnaissance simple seulement)."
-        Attention "Pour corriger plus tard : relance ce fichier et choisis 1 (mettre à jour ou réparer)."
+        Attention "Pour corriger plus tard : relancez ce fichier et choisissez 1 (mettre à jour ou réparer)."
         return
     }
-    Dire "  Windows va te demander l'autorisation de les installer : clique sur le bouton « Oui » (Entrée seule répondrait « Non »)." 'Green' $true
+    Dire "  Windows va vous demander l'autorisation de les installer : cliquez sur le bouton « Oui » (Entrée seule répondrait « Non »)." 'Green' $true
     try {
         $p = Start-Process -FilePath $programme -ArgumentList '/install','/quiet','/norestart' -Wait -PassThru
         if ($p.ExitCode -in 0, 3010) { Noter 'VCInstalle' }       # 1638 : une version plus récente était déjà là
@@ -891,7 +906,7 @@ function Installer-VC {
     } catch { Attention "Installation des composants Microsoft refusée ou impossible." }
     if (-not (VC-Present)) {
         Attention "Sans eux, Jarvis fonctionne quand même, mais comprend moins bien (reconnaissance simple seulement)."
-        Attention "Pour corriger plus tard : relance cet installateur et réponds Oui à la demande de Windows."
+        Attention "Pour corriger plus tard : relancez cet installateur et répondez Oui à la demande de Windows."
     }
 }
 function Raccourci($chemin, $pythonw, $dossier) {
@@ -939,10 +954,10 @@ function Reprendre-Fichiers($source, $dossier) {
             Copy-Item -LiteralPath $_.FullName -Destination $dossier -Recurse -Force
             $n++
         }
-        Bon "Tes fichiers personnels sont repris ($n éléments). Tu peux garder ou supprimer « $(Split-Path -Leaf $source) » sur le Bureau."
+        Bon "Vos fichiers personnels sont repris ($n éléments). Vous pouvez garder ou supprimer « $(Split-Path -Leaf $source) » sur le Bureau."
     } catch {
         Journal "Reprise des fichiers personnels : $($_.Exception.Message)"
-        Attention "Tes fichiers personnels n'ont pas pu être repris. Ils sont toujours ici : $source"
+        Attention "Vos fichiers personnels n'ont pas pu être repris. Ils sont toujours ici : $source"
     }
 }
 
@@ -1014,7 +1029,7 @@ function Lire-Manifeste($etiquette) {
         $base = if ($etiquette -eq 'main') { "https://github.com/$DEPOT/releases/latest/download" } else { "https://github.com/$DEPOT/releases/download/$etiquette" }
         if ($env:JARVIS_URL_MANIFESTES) { $base = $env:JARVIS_URL_MANIFESTES + '/' + $etiquette }     # essais
         if (-not (Telecharger-Petit "$base/manifeste.json" $json) -or -not (Telecharger-Petit "$base/manifeste.sig" $sig)) {
-            Echec "Par sécurité, l'installation s'arrête : la version $etiquette n'a pas de manifeste signé (ou il n'a pas pu être téléchargé).`n  Rien n'a été modifié sur ce PC. Vérifie la connexion Internet, puis relance l'installateur."
+            Echec "Par sécurité, l'installation s'arrête : la version $etiquette n'a pas de manifeste signé (ou il n'a pas pu être téléchargé).`n  Rien n'a été modifié sur ce PC. Vérifiez la connexion Internet, puis relancez l'installateur."
         }
     }
     $octets = [IO.File]::ReadAllBytes($json)
@@ -1132,9 +1147,9 @@ function Installer-Modules($dossier, $python) {
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $env_py)) { Echec "Impossible de créer l'espace Python de Jarvis." }
     }
     Dire "  Installation des modules de Jarvis (environ 600 Mo : 3 à 10 minutes selon le PC et la connexion)..."
-    Dire "  Ne ferme pas la fenêtre : une ligne « toujours en cours » s'affiche de temps en temps."
+    Dire "  Ne fermez pas la fenêtre : une ligne « toujours en cours » s'affiche de temps en temps."
     $code = Pip $env_py ('-m pip install --disable-pip-version-check --no-warn-script-location --progress-bar off ' + (Arguments-Modules $dossier $env_py 'modules' 'requirements.txt')) "Modules de Jarvis"
-    if ($code -ne 0) { Echec "L'installation des modules de Jarvis a échoué (le détail est dans le journal : $JOURNAL). Vérifie la connexion à Internet, puis relance l'installateur ; si l'erreur revient, signale-la sur GitHub." }
+    if ($code -ne 0) { Echec "L'installation des modules de Jarvis a échoué (le détail est dans le journal : $JOURNAL). Vérifiez la connexion à Internet, puis relancez l'installateur ; si l'erreur revient, signalez-la sur GitHub." }
     Bon "Modules Python installés."
     Installer-Modules-PS5 $dossier $env_py
     return $env_py
@@ -1154,7 +1169,7 @@ function Installer-Modules-PS5($dossier, $env_py) {
     if ($ok) { Bon "Modules de la PlayStation 5 installés." }
     else {
         Attention "Les modules de la PlayStation 5 n'ont pas pu être installés : l'installation continue sans eux."
-        Attention "Jarvis dira quand même si la PS5 est allumée. Pour réessayer : relance ce fichier et choisis 1."
+        Attention "Jarvis dira quand même si la PS5 est allumée. Pour réessayer : relancez ce fichier et choisissez 1."
     }
 }
 
@@ -1176,7 +1191,7 @@ function Installer-Vosk($dossier) {
         Telecharger "$SECOURS_URL/$VOSK_NOM.zip" $zip "modèle de reconnaissance vocale (nouvel essai)" $VOSK_URL       # un téléchargement abîmé : un seul nouvel essai
         if (-not (Verifier-Empreinte-Fichier $zip $VOSK_SHA256 'le modèle vocal')) {
             Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
-            Echec "Par sécurité, l'installation s'arrête : le modèle vocal téléchargé n'est pas celui attendu (empreinte différente).`n  Rien n'a été décompressé. Relance l'installateur ; si cela se répète, signale-le sur la page GitHub du projet."
+            Echec "Par sécurité, l'installation s'arrête : le modèle vocal téléchargé n'est pas celui attendu (empreinte différente).`n  Rien n'a été décompressé. Relancez l'installateur ; si cela se répète, signalez-le sur la page GitHub du projet."
         }
     }
     Decompresser-Zip $zip $dossier
@@ -1205,7 +1220,7 @@ function Installer-Vosk-Voix($dossier) {
     } catch {
         Journal "Modèle des empreintes de voix : $($_.Exception.Message)"
         Attention "Le modèle des empreintes de voix n'a pas pu être installé : l'installation continue sans lui."
-        Attention "Jarvis marche normalement, mais ne reconnaîtra pas qui parle. Pour réessayer : relance ce fichier et choisis 1."
+        Attention "Jarvis marche normalement, mais ne reconnaîtra pas qui parle. Pour réessayer : relancez ce fichier et choisissez 1."
     }
 }
 
@@ -1281,7 +1296,7 @@ function Trouver-Ville($ville, $codePostal) {
             } elseif ($communes.Count -eq 1) { return Ville-Resultat $communes[0] '' }
             $plusieurs = @($communes | Sort-Object { [int]$_.population } -Descending)[0]
             if (-not $nom) {
-                return Ville-Resultat $plusieurs ("Plusieurs communes ont le code postal $cp : j'ai pris la plus peuplée. Si ce n'est pas la tienne, dis « Jarvis, ma ville est … » avec son nom.")
+                return Ville-Resultat $plusieurs ("Plusieurs communes ont le code postal $cp : j'ai pris la plus peuplée. Si ce n'est pas la vôtre, dis « Jarvis, ma ville est … » avec son nom.")
             }
         }
     }
@@ -1300,15 +1315,15 @@ function Trouver-Ville($ville, $codePostal) {
             return Ville-Resultat $exactes[0] $note
         }
         if ($exactes.Count -gt 1) {
-            return Ville-Resultat $exactes[0] ("Il existe $($exactes.Count) communes nommées $($exactes[0].nom) : j'ai pris la plus peuplée. Si ce n'est pas la tienne, dis « Jarvis, ma ville est $($exactes[0].nom), » suivi de ton code postal.")
+            return Ville-Resultat $exactes[0] ("Il existe $($exactes.Count) communes nommées $($exactes[0].nom) : j'ai pris la plus peuplée. Si ce n'est pas la vôtre, dis « Jarvis, ma ville est $($exactes[0].nom), » suivi de votre code postal.")
         }
         $proches = @($communes | Sort-Object { Ville-Ressemblance $nom $_.nom } -Descending)
         if ($proches.Count -and (Ville-Ressemblance $nom $proches[0].nom) -ge 0.75) {
-            return Ville-Resultat $proches[0] ("Je n'ai pas trouvé « $nom » : j'ai pris « $($proches[0].nom) ». Si ce n'est pas ta ville, dis « Jarvis, ma ville est … ».")
+            return Ville-Resultat $proches[0] ("Je n'ai pas trouvé « $nom » : j'ai pris « $($proches[0].nom) ». Si ce n'est pas votre ville, dis « Jarvis, ma ville est … ».")
         }
         $debut = @($communes | Where-Object { (Ville-Simple $_.nom).StartsWith($simple + ' ') } | Sort-Object { [int]$_.population } -Descending)
         if ($plusieurs) {
-            return Ville-Resultat $plusieurs ("Je n'ai pas trouvé « $nom » avec le code postal $cp : j'ai pris la commune la plus peuplée de ce code. Si ce n'est pas la tienne, dis « Jarvis, ma ville est … ».")
+            return Ville-Resultat $plusieurs ("Je n'ai pas trouvé « $nom » avec le code postal $cp : j'ai pris la commune la plus peuplée de ce code. Si ce n'est pas la vôtre, dis « Jarvis, ma ville est … ».")
         }
         # 3. Ailleurs dans le monde (une ville de France passe d'abord, puis le nom le plus proche)
         try {
@@ -1317,18 +1332,18 @@ function Trouver-Ville($ville, $codePostal) {
             $choix = @($memes | Where-Object { $_.country_code -eq 'FR' })[0]
             if (-not $choix) { $choix = $memes[0] }
             if (-not $choix -and $debut.Count) {
-                return Ville-Resultat $debut[0] ("Je n'ai pas trouvé « $nom » : j'ai pris « $($debut[0].nom) ». Si ce n'est pas ta ville, dis « Jarvis, ma ville est … ».")
+                return Ville-Resultat $debut[0] ("Je n'ai pas trouvé « $nom » : j'ai pris « $($debut[0].nom) ». Si ce n'est pas votre ville, dis « Jarvis, ma ville est … ».")
             }
             if (-not $choix) { $choix = @($r | Where-Object { $_.country_code -eq 'FR' })[0] }
             if (-not $choix) { $choix = $r[0] }
             if ($choix) {
                 $ou = @($choix.admin1, $choix.country) | Where-Object { $_ }
-                $note = $(if ((Ville-Simple $choix.name) -ne $simple) { "Je n'ai pas trouvé « $nom » : j'ai pris « $($choix.name) ». Si ce n'est pas ta ville, dis « Jarvis, ma ville est … »." } else { '' })
+                $note = $(if ((Ville-Simple $choix.name) -ne $simple) { "Je n'ai pas trouvé « $nom » : j'ai pris « $($choix.name) ». Si ce n'est pas votre ville, dis « Jarvis, ma ville est … »." } else { '' })
                 return @{ Nom = [string]$choix.name; Lat = [double]$choix.latitude; Lon = [double]$choix.longitude; Ou = ($ou -join ', '); Note = $note }
             }
         } catch { Journal "Recherche de la ville dans le monde : $($_.Exception.Message)" }
         if ($debut.Count) {
-            return Ville-Resultat $debut[0] ("Je n'ai pas trouvé « $nom » : j'ai pris « $($debut[0].nom) ». Si ce n'est pas ta ville, dis « Jarvis, ma ville est … ».")
+            return Ville-Resultat $debut[0] ("Je n'ai pas trouvé « $nom » : j'ai pris « $($debut[0].nom) ». Si ce n'est pas votre ville, dis « Jarvis, ma ville est … ».")
         }
     }
     return $null
@@ -1374,7 +1389,7 @@ function Ecrire-Reglages($dossier, $prenom, $ville, $codePostal = '', $voix = ''
         if ($propre -ceq $propre.ToLower()) { $propre = (Get-Culture).TextInfo.ToTitleCase($propre) }   # « alex » -> « Alex »
         $texte = [regex]::Replace($texte, '"prenom"\s*:\s*"[^"]*"', ('"prenom": "' + $propre.Replace('$', '$$') + '"'))
         [IO.File]::WriteAllText($config, $texte, $UTF8)
-        Bon "Réglages créés ($(if ($propre) { "prénom : $propre" } else { 'sans prénom' })). Tu pourras les changer en disant « Jarvis, ouvre les réglages »."
+        Bon "Réglages créés ($(if ($propre) { "prénom : $propre" } else { 'sans prénom' })). Vous pourrez les changer en disant « Jarvis, ouvre les réglages »."
         # nouvel utilisateur : Jarvis fera connaissance pendant les premières conversations (voix, tutoiement...)
         # ... sauf pour ce qui a déjà été choisi dans l'installateur : la voix et le tutoiement ou le vouvoiement
         $faites = @()
@@ -1395,14 +1410,14 @@ function Ecrire-Reglages($dossier, $prenom, $ville, $codePostal = '', $voix = ''
         [IO.File]::WriteAllText((Join-Path $dossier 'accueil.json'), ($accueil + '}'), $UTF8)
         $dit = @()
         if ($voixChoisie) { $dit += "parlera avec une voix $(if ($voixChoisie -eq 'denise') { 'de femme' } else { "d'homme" })" }
-        if ($vousChoisi) { $dit += "te $(if ($vousChoisi -eq 'true') { 'vouvoiera' } else { 'tutoiera' })" }
+        if ($vousChoisi) { $dit += "vous $(if ($vousChoisi -eq 'true') { 'vouvoiera' } else { 'tutoiera' })" }
         if ($dit.Count) { Bon ("Jarvis " + ($dit -join ' et ') + ".") }
     }
     $fichierVille = Join-Path $dossier 'ville.txt'
     if ((Test-Path -LiteralPath $fichierVille) -or -not ("$ville$codePostal".Trim())) { return }
     try {
         $trouvee = Trouver-Ville $ville $codePostal
-        if (-not $trouvee) { Attention "Ville « $("$ville $codePostal".Trim()) » introuvable : la météo sera celle de Paris. Plus tard, dis « Jarvis, ma ville est … » (avec le nom de ta ville)."; return }
+        if (-not $trouvee) { Attention "Ville « $("$ville $codePostal".Trim()) » introuvable : la météo sera celle de Paris. Plus tard, dis « Jarvis, ma ville est … » (avec le nom de votre ville)."; return }
         $ic = [Globalization.CultureInfo]::InvariantCulture
         $ligne = '{0};{1};{2}' -f ($trouvee.Nom -replace ';', ' '), $trouvee.Lat.ToString('0.####', $ic), $trouvee.Lon.ToString('0.####', $ic)
         [IO.File]::WriteAllText($fichierVille, $ligne + "`r`n", $UTF8)
@@ -1425,7 +1440,7 @@ function Installer-Claude {
             Get-Content -LiteralPath $f -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { Journal "claude | $_" }
         }
         if (-not (Test-Path -LiteralPath $CLAUDE_EXE)) {
-            Attention "Claude Code n'a pas pu être installé. Jarvis fonctionnera avec les commandes immédiates. Tu pourras réessayer en relançant ce fichier (« Ajouter Claude »)."
+            Attention "Claude Code n'a pas pu être installé. Jarvis fonctionnera avec les commandes immédiates. Vous pourrez réessayer en relançant ce fichier (« Ajouter Claude »)."
             return
         }
         Noter 'ClaudeInstalle'
@@ -1442,6 +1457,14 @@ function Raccourcis-Obsidian {
     @($bureaux | ForEach-Object { Get-ChildItem -LiteralPath $_ -Filter 'Obsidian*.lnk' -ErrorAction SilentlyContinue } | ForEach-Object { $_.FullName })
 }
 
+function Retirer-Raccourci-Obsidian {
+    # pas de raccourci sur le Bureau : on n'y va pas fouiner ; un raccourci qui existait avant est gardé
+    if ($null -eq $script:ObsidianAvant) { return }
+    foreach ($lien in (Raccourcis-Obsidian)) {
+        if ($script:ObsidianAvant -notcontains $lien) { Remove-Item -LiteralPath $lien -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 function Installer-Obsidian($dossier) {
     # 1.85 (TonyNio, 01/12/2026) : Obsidian, le carnet de notes de Jarvis, s'installe avec Jarvis, avant son premier
     # lancement. Au démarrage, Jarvis crée son coffre « Notes de Jarvis ». Gratuit (usage personnel), sans compte.
@@ -1452,7 +1475,7 @@ function Installer-Obsidian($dossier) {
         Attention "Obsidian est facultatif. Jarvis continue sans lui. Pour l'installer automatiquement, installez ou mettez à jour le Programme d'installation d'application (winget) depuis le Microsoft Store puis relancez Jarvis."
         return
     }
-    $avant = Raccourcis-Obsidian
+    $avant = @(Raccourcis-Obsidian)
     Dire "  Installation d'Obsidian, le carnet de notes de Jarvis (gratuit, une à trois minutes)..."
     $sortie = Join-Path $TEMP 'obsidian-installation.txt'
     try {
@@ -1469,10 +1492,12 @@ function Installer-Obsidian($dossier) {
         return
     }
     Noter 'ObsidianInstalle'
-    Start-Sleep -Seconds 2
-    foreach ($lien in (Raccourcis-Obsidian)) {           # pas de raccourci sur le Bureau : on n'y va pas fouiner
-        if ($avant -notcontains $lien) { Remove-Item -LiteralPath $lien -Force -ErrorAction SilentlyContinue }
+    $script:ObsidianAvant = $avant
+    for ($i = 0; $i -lt 20; $i++) {                       # 2.23 (n° 1) : le raccourci arrive parfois plusieurs secondes après
+        Start-Sleep -Milliseconds 500; Pomper
+        if (@(Raccourcis-Obsidian | Where-Object { $avant -notcontains $_ }).Count) { break }
     }
+    Retirer-Raccourci-Obsidian
     try {                                                 # Jarvis sait que c'est lui qui l'a installé
         $suivi = '{"etat": "installe", "essais": 0, "resultat": "ok (installateur)", "dernier": ' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + '}'
         [IO.File]::WriteAllText((Join-Path $dossier 'obsidian_auto.json'), $suivi, $UTF8)
@@ -1488,22 +1513,22 @@ function Claude-Connecte {
 }
 
 function Connecter-Claude {
-    if (Claude-Connecte) { Bon "Claude est déjà connecté à ton compte."; return }
+    if (Claude-Connecte) { Bon "Claude est déjà connecté à votre compte."; return }
     Dire ''
-    Dire "  Dernière étape pour Claude : la connexion à ton compte Claude." 'White'
-    Dire "    1. Ton navigateur va s'ouvrir sur la page de connexion de Claude."
+    Dire "  Dernière étape pour Claude : la connexion à votre compte Claude." 'White'
+    Dire "    1. Votre navigateur va s'ouvrir sur la page de connexion de Claude."
     Dire "       Sur un PC neuf, il montre peut-être d'abord son propre écran d'accueil : passe-le"
     Dire "       (sur Microsoft Edge : « Commencer sans vos données »)."
-    Dire "    2. Connecte-toi au compte Claude de ton abonnement, puis accepte l'autorisation."
+    Dire "    2. Connectez-vous au compte Claude de votre abonnement, puis acceptez l'autorisation."
     Dire "    3. Reviens dans cette fenêtre : la suite se fait toute seule."
     Dire "  Les messages en anglais qui vont s'afficher viennent du programme de Claude : c'est normal."
-    Dire "  Si le navigateur ne s'ouvre pas, copie dans ton navigateur l'adresse qui va s'afficher."
+    Dire "  Si le navigateur ne s'ouvre pas, copiez dans votre navigateur l'adresse qui va s'afficher."
     $ErrorActionPreference = 'Continue'
     if ($FEN) {
-        $consigne = ("Dernière étape : la connexion à ton compte Claude.`n`n" +
-            "1. Clique sur OK : ton navigateur s'ouvre sur la page de connexion de Claude (une petite fenêtre noire " +
-            "de Claude s'ouvre aussi : laisse-la, elle se fermera toute seule).`n" +
-            "2. Connecte-toi au compte de ton abonnement, puis accepte l'autorisation.`n" +
+        $consigne = ("Dernière étape : la connexion à votre compte Claude.`n`n" +
+            "1. Cliquez sur OK : votre navigateur s'ouvre sur la page de connexion de Claude (une petite fenêtre noire " +
+            "de Claude s'ouvre aussi : laissez-la, elle se fermera toute seule).`n" +
+            "2. Connectez-vous au compte de votre abonnement, puis acceptez l'autorisation.`n" +
             "3. Reviens ici : la suite se fait toute seule.")
         if (-not (Fenetre-Message $FEN.Form $consigne)) { [void][Windows.Forms.MessageBox]::Show($FEN.Form, $consigne, 'Installer Jarvis', 'OK', 'Information') }
         try { $p = Start-Process -FilePath $CLAUDE_EXE -ArgumentList 'auth','login','--claudeai' -PassThru; Patienter $p }
@@ -1513,8 +1538,8 @@ function Connecter-Claude {
         try { & $CLAUDE_EXE auth login --claudeai } catch { Journal "Connexion à Claude : $($_.Exception.Message)" }
     }
     try { $Host.UI.RawUI.WindowTitle = 'Installer Jarvis' } catch {}     # Claude renomme la fenêtre « claude »
-    if (Claude-Connecte) { Bon "Claude est connecté à ton compte." }
-    else { Attention "La connexion à Claude n'a pas abouti. Pour la refaire : relance ce fichier et choisis 3 (« Connecter Claude »)." }
+    if (Claude-Connecte) { Bon "Claude est connecté à votre compte." }
+    else { Attention "La connexion à Claude n'a pas abouti. Pour la refaire : relancez ce fichier et choisissez 3 (« Connecter Claude »)." }
 }
 
 function Essai-Python($env_py, $dossier, $instructions, $delai = 120) {
@@ -1577,16 +1602,16 @@ function Verifier-Modules($env_py, $dossier) {
     if ($lignes.Count -lt $modules.Count) {
         $dernier = if ($lignes.Count) { ($lignes[-1] -split ' ')[1] } else { 'aucun' }
         Journal "Vérification des modules interrompue après $duree s (dernier module : $dernier). Erreurs : $((Get-Content -LiteralPath $erreurs -Encoding UTF8 -ErrorAction SilentlyContinue | Select-Object -Last 3) -join ' ')"
-        if ($fini) { Attention "La vérification des modules s'est arrêtée en cours de route : relance ce fichier et choisis 1 (mettre à jour ou réparer)." }
+        if ($fini) { Attention "La vérification des modules s'est arrêtée en cours de route : relancez ce fichier et choisissez 1 (mettre à jour ou réparer)." }
         else {
             Attention "La vérification des modules n'est pas finie au bout de 15 minutes. Ce n'est pas forcément une panne"
-            Attention "(Windows examine peut-être encore les nouveaux fichiers). Si Jarvis ne démarre pas, relance ce fichier et choisis 1."
+            Attention "(Windows examine peut-être encore les nouveaux fichiers). Si Jarvis ne démarre pas, relancez ce fichier et choisissez 1."
         }
         return
     }
     if ($autres.Count) {
         $noms = ($autres | ForEach-Object { ($_ -split ' ')[1] }) -join ', '
-        Attention "Module de Jarvis qui ne se charge pas : $noms. Relance ce fichier et choisis 1 (mettre à jour ou réparer)."
+        Attention "Module de Jarvis qui ne se charge pas : $noms. Relancez ce fichier et choisissez 1 (mettre à jour ou réparer)."
     } else { Bon "Les modules de Jarvis se chargent." }
     if ($whisper.Count) {
         if (($whisper -join ' ') -match '4551|contr.le d.application|application control') {
@@ -1612,9 +1637,9 @@ function Verifier($dossier, $env_py) {
     }
     $micro = Essai-Python $env_py $dossier "import sounddevice as sd; n = sd.query_devices(kind='input')['name']; l = [d['name'] for d in sd.query_devices() if d['max_input_channels'] > 0 and len(d['name']) > len(n) and d['name'].startswith(n)]; print(max(l, key=len) if l else n)" 60
     if ($micro) { Bon "Micro détecté : $micro" }
-    else { Attention "Aucun micro détecté. Jarvis en a besoin pour t'entendre : branche un micro, puis relance Jarvis." }
+    else { Attention "Aucun micro détecté. Jarvis en a besoin pour vous entendre : branchez un micro, puis relancez Jarvis." }
     if (-not $env:JARVIS_SANS_VOIX) {
-        if (Essai-Python $env_py $dossier "import jarvis_voix; jarvis_voix.speak('Bonjour. Je suis Jarvis. Tout est en place.')" 60) { Bon "Voix : tu devrais avoir entendu Jarvis." }
+        if (Essai-Python $env_py $dossier "import jarvis_voix; jarvis_voix.speak('Bonjour. Je suis Jarvis. Tout est en place.')" 60) { Bon "Voix : vous devriez avoir entendu Jarvis." }
         else { Attention "La voix n'a pas pu être testée (pas de haut-parleur ou pas d'Internet)." }
     }
 }
@@ -1659,7 +1684,7 @@ function Autoriser-Tablettes {
     if ($LASTEXITCODE -eq 0) { return }
     if ($AUTO) { return }                          # mise à jour automatique : personne pour répondre à Windows
     Titre "Tablettes"
-    Dire "  Pour que les tablettes de la maison puissent joindre Jarvis, Windows va demander une autorisation : clique sur le bouton « Oui » (Entrée seule répondrait « Non »)." 'Green' $true
+    Dire "  Pour que les tablettes de la maison puissent joindre Jarvis, Windows va demander une autorisation : cliquez sur le bouton « Oui » (Entrée seule répondrait « Non »)." 'Green' $true
     $regle = 'advfirewall firewall add rule name="' + $nom + '" dir=in action=allow protocol=TCP localport=47826 ' +
              'remoteip=LocalSubnet,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16 profile=any'
     try {
@@ -1683,20 +1708,20 @@ function Installer($dossierExistant) {
     Controle-Applications
     if (-not $env:JARVIS_SOURCE) {
         & curl.exe -sS -I --connect-timeout 15 -o NUL "https://github.com/$DEPOT"
-        if ($LASTEXITCODE -ne 0) { Echec "Pas de connexion à Internet (GitHub injoignable). Connecte le PC, puis relance l'installateur." }
+        if ($LASTEXITCODE -ne 0) { Echec "Pas de connexion à Internet (GitHub injoignable). Connectez le PC, puis relancez l'installateur." }
     }
 
     if ($maj) {
         $dossier = $dossierExistant
         Dire "  Jarvis $(Version-Installee $dossier) est installé dans $dossier."
-        Dire "  La mise à jour remplace le programme. Tes réglages, ta mémoire et tes rappels sont conservés."
+        Dire "  La mise à jour remplace le programme. Vos réglages, votre mémoire et vos rappels sont conservés."
         if (-not (OuiNon "Mettre Jarvis à jour maintenant ?" $true 'JARVIS_OK')) { Dire "  Rien n'a été modifié."; return }
         $avecClaude = Test-Path -LiteralPath $CLAUDE_EXE
         $prenom = ''; $ville = ''; $codePostal = ''; $voix = ''; $vous = ''; $auDemarrage = Test-Path -LiteralPath (Chemins-Raccourcis).Demarrage
     } else {
         $gardesVus = Fichiers-Gardes
         if ((Fenetre-Possible) -and -not (Fenetre-Questions $gardesVus)) { Dire "  Installation annulée : rien n'a été installé."; return }
-        Dire "  Bienvenue. Trois petites questions (ton prénom, ta ville, et Claude), puis l'installation se fait toute seule."
+        Dire "  Bienvenue. Trois petites questions (votre prénom, votre ville, et Claude), puis l'installation se fait toute seule."
         $lent = PC-Modeste
         if ($lent) { if (Fenetre-Possible) { Journal $lent } else { Attention $lent } }
         Dire ''
@@ -1706,16 +1731,16 @@ function Installer($dossierExistant) {
         if ($gardes) {
             Dire "  Des fichiers personnels d'une ancienne installation de Jarvis ont été trouvés :" 'White'
             Dire "    $gardes"
-            $reprendre = OuiNon "Les reprendre (tes réglages, les profils et les voix, la mémoire, les rappels, les notes) ?" (-not $AUTO) 'JARVIS_REPRENDRE'
+            $reprendre = OuiNon "Les reprendre (vos réglages, les profils et les voix, la mémoire, les rappels, les notes) ?" (-not $AUTO) 'JARVIS_REPRENDRE'
             Dire ''
         }
         $prenom = ''
         if (-not $reprendre) { $prenom = Demander-Prenom }
         # La ville, pour la météo (sinon Paris). Le dossier et le démarrage avec Windows restent ceux par défaut.
-        $ville = Demander "Ta ville, pour la météo (ou Entrée seule pour la donner plus tard)" '' 'JARVIS_VILLE'
-        $codePostal = Demander "Ton code postal, pour trouver la bonne ville (ou Entrée seule)" '' 'JARVIS_CP'
-        $voix = Demander "La voix de Jarvis : tape h (voix d'homme) ou f (voix de femme), ou Entrée seule pour choisir plus tard" '' 'JARVIS_VOIX'
-        $vous = Demander "Jarvis te tutoie ou te vouvoie ? Tape t (tutoie) ou v (vouvoie), ou Entrée seule pour choisir plus tard" '' 'JARVIS_VOUS'
+        $ville = Demander "Votre ville, pour la météo (ou Entrée seule pour la donner plus tard)" '' 'JARVIS_VILLE'
+        $codePostal = Demander "Votre code postal, pour trouver la bonne ville (ou Entrée seule)" '' 'JARVIS_CP'
+        $voix = Demander "La voix de Jarvis : tapez h (voix d'homme) ou f (voix de femme), ou Entrée seule pour choisir plus tard" '' 'JARVIS_VOIX'
+        $vous = Demander "Jarvis vous tutoie ou vous vouvoie ? Tapez t (tutoie) ou v (vouvoie), ou Entrée seule pour choisir plus tard" '' 'JARVIS_VOUS'
         $dossier = if ($env:JARVIS_DOSSIER) { $env:JARVIS_DOSSIER } else { 'C:\Jarvis' }
         $dossier = [IO.Path]::GetFullPath($dossier.Trim('"'))
         if (-not $env:JARVIS_DOSSIER -and (Test-Path -LiteralPath $dossier) -and (Get-ChildItem -LiteralPath $dossier -Force | Select-Object -First 1) -and -not (Test-Path -LiteralPath (Join-Path $dossier 'jarvis_gardien.py'))) {
@@ -1723,18 +1748,18 @@ function Installer($dossierExistant) {
         }
         $auDemarrage = $env:JARVIS_DEMARRAGE -notin 'n','non','0'
         Dire ''
-        Dire "  Pour que Jarvis soit entièrement gratuit, connecte Gemini, un assistant IA gratuit mais limité : un guide s'ouvrira"
+        Dire "  Pour que Jarvis soit entièrement gratuit, connectez Gemini, un assistant IA gratuit mais limité : un guide s'ouvrira"
         Dire "  juste après l'installation. Claude, lui, est payant (l'abonnement Pro est nécessaire pour tout son potentiel)."
         Dire ''
         Dire "  Sans abonnement, Jarvis répond seul à ses commandes immédiates : l'heure, la météo, les minuteurs et les rappels,"
         Dire "  la musique, les fenêtres et les applications du PC."
         Dire "  Avec un abonnement Claude (Pro ou supérieur), il fait beaucoup plus : de vraies conversations, des réponses à"
-        Dire "  toutes tes questions, et tout ce qui demande de réfléchir, de rédiger ou de chercher sur Internet."
-        Dire "  Sans cet abonnement, tu auras donc accès à moins de fonctionnalités de Jarvis." 'White'
-        Dire "  Tu pourras le relier plus tard, quand tu voudras, en relançant cet installateur."
-        $avecClaude = OuiNon "As-tu un abonnement Claude et veux-tu l'utiliser avec Jarvis ?" $false 'JARVIS_CLAUDE'
+        Dire "  toutes vos questions, et tout ce qui demande de réfléchir, de rédiger ou de chercher sur Internet."
+        Dire "  Sans cet abonnement, vous aurez donc accès à moins de fonctionnalités de Jarvis." 'White'
+        Dire "  Vous pourrez le relier plus tard, quand vous voudrez, en relançant cet installateur."
+        $avecClaude = OuiNon "Avez-vous un abonnement Claude et voulez-vous l'utiliser avec Jarvis ?" $false 'JARVIS_CLAUDE'
         if ((Test-Path -LiteralPath $dossier) -and (Get-ChildItem -LiteralPath $dossier -Force | Select-Object -First 1) -and -not (Test-Path -LiteralPath (Join-Path $dossier 'jarvis_gardien.py'))) {
-            Echec "Le dossier $dossier existe déjà et contient autre chose. Choisis un dossier vide ou nouveau."
+            Echec "Le dossier $dossier existe déjà et contient autre chose. Choisissez un dossier vide ou nouveau."
         }
         $libre = (Get-PSDrive -Name ([IO.Path]::GetPathRoot($dossier).Substring(0, 1))).Free
         if ($libre -lt 3GB) { Echec ("Il faut environ 3 Go libres sur le disque ; il n'y en a que {0:N1}." -f ($libre / 1GB)) }
@@ -1745,8 +1770,8 @@ function Installer($dossierExistant) {
     if (-not $maj) {
         Titre "Ce qui va être installé"
         Dire "  - Jarvis, dans $dossier"
-        if (-not $python) { Dire "  - Python $PYTHON_VER (depuis python.org), dans ton dossier personnel" }
-        if (-not (VC-Present)) { Dire "  - Les composants Microsoft Visual C++ (depuis microsoft.com) : Windows demandera ton autorisation, clique sur le bouton « Oui »" 'Green' $true }
+        if (-not $python) { Dire "  - Python $PYTHON_VER (depuis python.org), dans votre dossier personnel" }
+        if (-not (VC-Present)) { Dire "  - Les composants Microsoft Visual C++ (depuis microsoft.com) : Windows demandera votre autorisation, cliquez sur le bouton « Oui »" 'Green' $true }
         Dire "  - Les modules Python de Jarvis, dans son propre dossier (environ 600 Mo), y compris ceux de la PlayStation 5"
         Dire "  - Le modèle de reconnaissance vocale Vosk (environ 40 Mo) et celui qui reconnaît qui parle (environ 13 Mo)"
         if ($avecClaude -and -not (Test-Path -LiteralPath $CLAUDE_EXE)) { Dire "  - Claude Code (depuis claude.ai, environ 370 Mo)" }
@@ -1768,9 +1793,10 @@ function Installer($dossierExistant) {
         $programme = Join-Path $TEMP "python-$PYTHON_VER-amd64.exe"
         Telecharger $PYTHON_URL $programme "Python $PYTHON_VER (environ 30 Mo)"
         Dire "  Installation de Python (une à deux minutes)..."
-        $p = Start-Process -FilePath $programme -ArgumentList '/quiet','InstallAllUsers=0','PrependPath=0','Include_launcher=0','Include_test=0','Include_doc=0' -Wait -PassThru
+        $p = Start-Process -FilePath $programme -ArgumentList '/quiet','InstallAllUsers=0','PrependPath=0','Include_launcher=0','Include_test=0','Include_doc=0' -PassThru
+        Patienter-Longtemps $p "Python s'installe"
         $python = Python-314
-        if (-not $python) { Echec "Python n'a pas pu être installé (code $($p.ExitCode)). Installe Python 3.14 depuis https://www.python.org/downloads/ puis relance l'installateur." }
+        if (-not $python) { Echec "Python n'a pas pu être installé (code $($p.ExitCode)). Installez Python 3.14 depuis https://www.python.org/downloads/ puis relancez l'installateur." }
         Noter 'PythonInstalle'
         Bon "Python $PYTHON_VER installé."
     }
@@ -1831,19 +1857,19 @@ function Installer($dossierExistant) {
     if (-not (Test-Path -LiteralPath $CLAUDE_EXE)) {
         Dire ''
         Dire "  Claude n'est pas installé : Jarvis répond aux commandes immédiates (heure, météo, minuteurs, fenêtres, musique)." 'White'
-        Dire "  Pour un assistant IA gratuit (mais limité), dis « Jarvis, branche Gemini » : il te guide pas à pas." 'White'
-        Dire "  Pour ajouter Claude plus tard, et lui poser toutes tes questions :"
+        Dire "  Pour un assistant IA gratuit (mais limité), dis « Jarvis, branche Gemini » : il vous guide pas à pas." 'White'
+        Dire "  Pour ajouter Claude plus tard, et lui poser toutes vos questions :"
         Dire "    1. Prends un abonnement Claude (Pro ou supérieur) sur https://claude.ai"
-        Dire "    2. Dis « Jarvis, ouvre les réglages », va dans l'onglet « Assistants », clique sur « Installer Claude »,"
+        Dire "    2. Dis « Jarvis, ouvre les réglages », allez dans l'onglet « Assistants », cliquez sur « Installer Claude »,"
         Dire "       puis sur « Connecter mon compte »."
-        Dire "    Autre façon : double-clique sur le fichier $nomInstallateur (une copie est rangée dans $dossier)"
-        Dire "    et choisis « Ajouter Claude »."
+        Dire "    Autre façon : double-cliquez sur le fichier $nomInstallateur (une copie est rangée dans $dossier)"
+        Dire "    et choisissez « Ajouter Claude »."
         Dire ''
     } elseif (-not $AUTO -and -not (Claude-Connecte)) {
         Dire ''
-        Dire "  Claude est installé mais pas connecté à ton compte : dis « Jarvis, ouvre les réglages », va dans l'onglet" 'White'
-        Dire "  « Assistants » et clique sur « Connecter mon compte ». Autre façon : double-clique sur $nomInstallateur" 'White'
-        Dire "  (une copie est rangée dans $dossier) et choisis « Connecter Claude à mon compte »." 'White'
+        Dire "  Claude est installé mais pas connecté à votre compte : dis « Jarvis, ouvre les réglages », allez dans l'onglet" 'White'
+        Dire "  « Assistants » et cliquez sur « Connecter mon compte ». Autre façon : double-cliquez sur $nomInstallateur" 'White'
+        Dire "  (une copie est rangée dans $dossier) et choisissez « Connecter Claude à mon compte »." 'White'
         Dire ''
     }
     Dire ''
@@ -1852,22 +1878,20 @@ function Installer($dossierExistant) {
     Dire '  ------------------------------------------------------------' 'Cyan'
     Dire "   Lui parler : dis « Jarvis », attends le bip, puis ta demande. Exemple : « Jarvis, quelle heure est-il ? »" 'White'
     if (-not (Test-Path -LiteralPath (Join-Path $dossier 'ville.txt'))) {
-        Dire "   La météo de chez toi : dis-lui une fois « Jarvis, ma ville est Toulouse » (avec le nom de ta ville)."
+        Dire "   La météo de chez vous : dites-lui une fois « Jarvis, ma ville est Toulouse » (avec le nom de votre ville)."
     }
-    Dire "   Ses réglages : dis « Jarvis, ouvre les réglages ». Tu y choisis aussi s'il se lance avec Windows (onglet Système)."
+    Dire "   Ses réglages : dis « Jarvis, ouvre les réglages ». Vous y choisissez aussi s'il se lance avec Windows (onglet Système)."
     Dire "   L'arrêter : clic droit sur le réacteur."
-    Dire "   Le mettre à jour : dis « Jarvis, mets-toi à jour », ou relance ce fichier."
-    Dire "   Le désinstaller : dans ses réglages, onglet « À propos », bouton « Désinstaller Jarvis » (ou relance ce fichier)." 'White'
-    Dire "   Tout ce qui a été installé pour lui est alors retiré, après ta confirmation, et Windows revient comme avant."
-    Dire "   Une copie de cet installateur est rangée dans $dossier (touche Windows + R, tape $dossier, puis Entrée)."
+    Dire "   Le mettre à jour : dis « Jarvis, mets-toi à jour », ou relancez ce fichier."
+    Dire "   Le désinstaller : dans ses réglages, onglet « À propos », bouton « Désinstaller Jarvis » (ou relancez ce fichier)." 'White'
+    Dire "   Tout ce qui a été installé pour lui est alors retiré, après votre confirmation, et Windows revient comme avant."
+    Dire "   Une copie de cet installateur est rangée dans $dossier (touche Windows + R, tapez $dossier, puis Entrée)."
     Dire '  ------------------------------------------------------------' 'Cyan'
     if (-not $env:JARVIS_SANS_LANCEMENT) {
         Start-Process -FilePath (Join-Path $dossier 'Jarvis.lnk')
-        if (-not $AUTO -and -not $maj) {
-            try {
-                $invitation = Join-Path $dossier 'jarvis_discord.py'
-                Start-Process -FilePath $pythonw -ArgumentList ('"' + $invitation + '" ' + $nouvelleVersion) -WorkingDirectory $dossier
-            } catch { Dire "Invitation Discord indisponible." }
+        Retirer-Raccourci-Obsidian
+        if (-not $AUTO -and -not $maj) {                  # 2.23 (n° 2) : le premier jour, seulement « Premiers pas » ; l'invitation attend le lendemain
+            try { [IO.File]::WriteAllText((Join-Path $dossier 'invitation_discord.flag'), '1', $UTF8) } catch {}
         }
         Dire "  Jarvis démarre (le premier lancement prend une minute ou deux : il prépare sa reconnaissance vocale)." 'Green'
     }
@@ -1891,8 +1915,8 @@ function Desinstaller($dossier) {
     $fenetre = Join-Path $dossier 'jarvis_desinstaller.py'
     $pythonw = Join-Path $dossier 'python-env\Scripts\pythonw.exe'
     if (-not $AUTO -and (Test-Path -LiteralPath $fenetre) -and (Test-Path -LiteralPath $pythonw)) {
-        Dire "  La fenêtre de désinstallation de Jarvis s'ouvre : suis ses indications." 'White'
-        Dire "  Elle te demande si tu veux garder tes fichiers personnels, puis une dernière confirmation."
+        Dire "  La fenêtre de désinstallation de Jarvis s'ouvre : suivez ses indications." 'White'
+        Dire "  Elle vous demande si vous voulez garder vos fichiers personnels, puis une dernière confirmation."
         Dire "  Rien n'est supprimé avant cette confirmation. Cette fenêtre noire va se fermer toute seule."
         Start-Process -FilePath $pythonw -ArgumentList ('"' + $fenetre + '"') -WorkingDirectory $env:TEMP
         Start-Sleep -Seconds 6
@@ -1900,7 +1924,7 @@ function Desinstaller($dossier) {
         return
     }
     if (-not (OuiNon "Désinstaller Jarvis de ce PC ?" $false 'JARVIS_OK')) { Dire "  Rien n'a été modifié."; return }
-    $garder = -not (OuiNon "Supprimer aussi tes réglages, sa mémoire, tes rappels et tes notes ?" $false 'JARVIS_TOUT_SUPPRIMER')
+    $garder = -not (OuiNon "Supprimer aussi vos réglages, sa mémoire, vos rappels et vos notes ?" $false 'JARVIS_TOUT_SUPPRIMER')
     # Garde-fou : on ne supprime qu'un vrai dossier de Jarvis, jamais un disque ni le dossier personnel
     $complet = [IO.Path]::GetFullPath($dossier).TrimEnd('\')
     if ($complet.Length -le 3 -or $complet -eq $env:USERPROFILE.TrimEnd('\') -or -not (Test-Path -LiteralPath (Join-Path $complet 'jarvis_gardien.py'))) {
@@ -1921,9 +1945,9 @@ function Desinstaller($dossier) {
     if ($plusTard.Count) { Supprimer-Apres $plusTard $(if ($garder) { $null } else { $complet }) }
     elseif (-not $garder) { Remove-Item -LiteralPath $complet -Recurse -Force -ErrorAction SilentlyContinue }
     if ($restes) { Attention "Certains fichiers n'ont pas pu être supprimés (voir le journal) : supprime le dossier $complet à la main." }
-    elseif ($garder) { Bon "Jarvis est désinstallé. Tes réglages et sa mémoire sont gardés dans $complet." }
+    elseif ($garder) { Bon "Jarvis est désinstallé. Vos réglages et sa mémoire sont gardés dans $complet." }
     else { Bon "Jarvis et toutes ses données sont supprimés." }
-    if ($plusTard.Count) { Dire "  Le fichier de l'installateur, encore ouvert, s'effacera tout seul quand tu fermeras cette fenêtre." }
+    if ($plusTard.Count) { Dire "  Le fichier de l'installateur, encore ouvert, s'effacera tout seul quand vous fermerez cette fenêtre." }
     Remove-Item -Path $CLE -Recurse -Force -ErrorAction SilentlyContinue
     Dire "  Python et Claude Code ne sont pas désinstallés : d'autres programmes peuvent s'en servir."
     Dire "  Pour les retirer : Paramètres de Windows, Applications, Applications installées."
@@ -1933,7 +1957,7 @@ function Ajouter-Claude($dossier) {
     $installe = Test-Path -LiteralPath $CLAUDE_EXE
     Titre $(if ($installe) { "Connexion de Claude" } else { "Ajout de Claude" })
     Dire "  Claude Code permet à Jarvis de répondre aux questions libres. Il demande un abonnement Claude (Pro ou supérieur)."
-    if (-not (OuiNon $(if ($installe) { "Connecter Claude à ton compte maintenant ?" } else { "Installer Claude Code maintenant ?" }) $true 'JARVIS_OK')) { Dire "  Rien n'a été modifié."; return }
+    if (-not (OuiNon $(if ($installe) { "Connecter Claude à votre compte maintenant ?" } else { "Installer Claude Code maintenant ?" }) $true 'JARVIS_OK')) { Dire "  Rien n'a été modifié."; return }
     New-Item -ItemType Directory -Path $TEMP -Force | Out-Null
     Installer-Claude
     if (Test-Path -LiteralPath $CLAUDE_EXE) {
@@ -1962,12 +1986,12 @@ try {
         Dire "    1. Mettre à jour (ou réparer)"
         Dire "    2. Désinstaller"
         if ($sansClaude) {
-            if ($claudeInstalle) { Dire "    3. Connecter Claude à ton compte (pour les questions libres)" }
+            if ($claudeInstalle) { Dire "    3. Connecter Claude à votre compte (pour les questions libres)" }
             else { Dire "    3. Ajouter Claude (pour les questions libres ; demande un abonnement Claude)" }
         }
         Dire "    0. Ne rien faire"
         if (Fenetre-Possible) { $script:REPONSES['JARVIS_ACTION'] = Fenetre-Choix (Version-Installee $existant) $existant $sansClaude $claudeInstalle }
-        $choix = Demander "Ton choix, puis Entrée" '0' 'JARVIS_ACTION'
+        $choix = Demander "Votre choix, puis Entrée" '0' 'JARVIS_ACTION'
         if ($choix -eq '1') { Installer $existant }
         elseif ($choix -eq '2') { Desinstaller $existant }
         elseif ($choix -eq '3' -and $sansClaude) {
@@ -1982,7 +2006,7 @@ try {
     Write-Host ''
     Write-Host ("  ERREUR : " + $_.Exception.Message) -ForegroundColor Red
     Journal ("ERREUR : " + $_.Exception.Message + " | " + $_.ScriptStackTrace)
-    Write-Host "  L'installation s'est arrêtée. Tu peux relancer ce fichier : il reprendra sans rien casser." -ForegroundColor Yellow
+    Write-Host "  L'installation s'est arrêtée. Vous pouvez relancer ce fichier : il reprendra sans rien casser." -ForegroundColor Yellow
     Write-Host "  Journal : $JOURNAL" -ForegroundColor DarkGray
     Fenetre-Erreur $_.Exception.Message
 } finally {

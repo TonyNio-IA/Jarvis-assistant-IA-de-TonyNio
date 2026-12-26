@@ -309,7 +309,51 @@ def noter_au_journal(coffre, quoi, textes):
                       f"Fait partie de [[{os.path.basename(dossier_memoire(coffre))}]].\n\n")
         heure = time.strftime("%H:%M")
         for t in textes:
-            f.write(f"- {heure} · {quoi} : {avec_liens(t, noms)}\n")
+            f.write(f"- {heure} · {quoi} : {avec_liens(t, noms)}\n" if quoi else f"- {heure} · {t}\n")
+
+
+def effacer_traces(coffre, textes):
+    """2.23 (n° 327, décision du 25/12/2026) : un souvenir oublié disparaît aussi du journal et de la corbeille d'Obsidian.
+    Il reste seulement « un souvenir oublié », avec l'heure. Seules les lignes qui portent ce souvenir EXACT sont retirées."""
+    import jarvis_memoire as M
+    cles = [k for k in (M._simple(t) for t in textes) if len(k) >= 3]
+    if not cles:
+        return 0
+    journal, corbeille = os.path.join(dossier_memoire(coffre), DOSSIER_JOURNAL), os.path.join(coffre, ".trash")
+    retirees = 0
+    for dossier in (journal, corbeille):
+        if not os.path.isdir(dossier):
+            continue
+        for nom in os.listdir(dossier):
+            chemin = os.path.join(dossier, nom)
+            if not nom.endswith(".md") or not O._dans(coffre, chemin):
+                continue
+            if dossier == corbeille and not _est_de_jarvis(chemin):
+                continue                             # une note à la personne : jamais touchée
+            try:
+                with open(chemin, encoding="utf-8", errors="replace") as f:
+                    lignes = f.read().split("\n")
+                gardees = []
+                for l in lignes:
+                    s = M._simple(re.sub(r"^\s*[-*]\s*(?:\d{1,2}:\d{2}\s*·\s*)?(?:(?:retenu|oublié)(?: \([^)]*\))?\s*:\s*)?", "", sans_liens(l)))
+                    if not (l.lstrip().startswith(("-", "*")) and s in cles):
+                        gardees.append(l)
+                if len(gardees) != len(lignes):
+                    retirees += len(lignes) - len(gardees)
+                    if dossier == corbeille and not any(l.lstrip().startswith(("- ", "* ")) for l in gardees):
+                        os.remove(chemin)            # une note de Jarvis, vidée par l'oubli
+                    else:
+                        _ecrire(chemin, "\n".join(gardees))
+            except OSError as erreur:
+                print("Mémoire dans Obsidian (oubli) :", type(erreur).__name__)
+    return retirees
+
+
+def _noter_oublis(coffre, textes):
+    """Le journal garde l'heure de l'oubli, jamais le texte."""
+    if textes:
+        effacer_traces(coffre, textes)
+        noter_au_journal(coffre, None, ["un souvenir oublié"] * len(textes))
 
 
 def _ecrire(chemin, texte):
@@ -386,6 +430,7 @@ def synchroniser(force=False):
             return ""                               # tu es peut-être en train d'écrire : on repassera
         etat = O.etat_memoire()
         compte = []
+        a_effacer = []
         if etat is not None and "fichiers" not in etat:
             etat = None                             # état de l'ancienne note unique : on repart de la mémoire
         _reprendre_ancienne_note(coffre, compte)
@@ -416,7 +461,7 @@ def synchroniser(force=False):
             for k, (t, theme) in dans_notes.items():
                 if k not in avant and k not in memoire and M.retenir(t, "toi"):
                     appris.append(t)
-            compte += ["oublié : " + t for t in oublies] + ["retenu : " + t for t in appris]
+            compte += ["un souvenir oublié" for _ in oublies] + ["retenu : " + t for t in appris]
             # une ligne dans une autre note de thème (ou une note renommée, ou nouvelle) : le thème suit
             montres = _themes_montres()
             vrais = {simple(t): t for t in _faits_actuels()}
@@ -425,14 +470,16 @@ def synchroniser(force=False):
                     if M.changer_theme(vrais[k], theme):
                         compte.append(f"rangé dans « {theme} » : {vrais[k]}")
             noter_au_journal(coffre, "retenu (ajouté dans Obsidian)", appris)
-            noter_au_journal(coffre, "oublié (effacé dans Obsidian)", oublies)
+            _noter_oublis(coffre, oublies)
+            a_effacer = oublies
         elif etat is not None:
             # changements venus de la voix (ou d'une conversation) depuis la dernière fois : au journal
             avant = {simple(t) for t in etat.get("lignes", [])}
             maintenant = _faits_actuels()
             noter_au_journal(coffre, "retenu", [t for t in maintenant if simple(t) not in avant])
             gardes = {simple(t) for t in maintenant}
-            noter_au_journal(coffre, "oublié", [t for t in etat.get("lignes", []) if simple(t) not in gardes])
+            a_effacer = [t for t in etat.get("lignes", []) if simple(t) not in gardes]
+            _noter_oublis(coffre, a_effacer)
         # réécrire les notes tenues par Jarvis (seulement celles qui changent)
         complets = _faits_actuels(True)
         voulues = notes_voulues(complets, dossier)
@@ -455,6 +502,7 @@ def synchroniser(force=False):
         for chemin in a_voir:
             if chemin not in voulues and _est_de_jarvis(chemin):
                 _a_la_corbeille(coffre, chemin)
+        effacer_traces(coffre, a_effacer)                     # les notes rangées à l'instant dans la corbeille aussi
         O.garder_etat_memoire([f["texte"] for f in complets], _signature(dossier), themes=sorted(_notes_de_theme(dossier)))
         _dernier_tour["cle"] = _cle_tour(coffre, dossier)          # après les écritures : le prochain tour sait qu'il est à jour
         if compte:

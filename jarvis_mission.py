@@ -27,6 +27,7 @@ import time
 import unicodedata
 
 import jarvis_config
+import jarvis_donnees
 
 NB_ETAPES_MAX = 6
 DELAI_PLAN = 90                 # secondes pour que Claude propose le plan
@@ -85,20 +86,12 @@ def _fichier(nom="mission.json"):
 
 
 def _lire():
-    try:
-        with open(_fichier(), encoding="utf-8-sig") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else None
-    except Exception:
-        return None
+    d = jarvis_donnees.lire_json(_fichier(), signaler=False)
+    return d if isinstance(d, dict) else None
 
 
 def _ecrire(d):
-    try:
-        with open(_fichier(), "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False, indent=1)
-    except Exception as erreur:
-        print("Mission (écriture) :", erreur)
+    jarvis_donnees.ecrire_json(_fichier(), d)
 
 
 def etat():

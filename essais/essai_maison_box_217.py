@@ -129,13 +129,13 @@ with patch.object(h, 'appel', appel), patch.object(h, 'charger', lambda p: cfg),
     # --- rallumer, pièce seule
     remise()
     r, e = parcours("rallume la lumière du salon")
-    verifier(actions == [('turn_on', {'entity_id': 'light.salon'})] and 'allumage confirmé' in r, "« rallume la lumière du salon »", (r, actions))
+    verifier(actions == [('turn_on', {'entity_id': 'light.salon'})] and 'La lumière du salon est allumée' in r, "« rallume la lumière du salon »", (r, actions))
     remise()
     r, e = parcours("allume le salon")
-    verifier(actions == [('turn_on', {'entity_id': 'light.salon'})] and 'allumage confirmé' in r and not e, "« allume le salon » : la lumière associée à cette pièce", (r, actions, e))
+    verifier(actions == [('turn_on', {'entity_id': 'light.salon'})] and 'La lumière du salon est allumée' in r and not e, "« allume le salon » : la lumière associée à cette pièce", (r, actions, e))
     remise()
     r, e = parcours("éteins la salle de bain")
-    verifier(actions == [('turn_off', {'entity_id': 'light.sdb'})] and 'extinction confirmée' in r, "« éteins la salle de bain »", (r, actions))
+    verifier(actions == [('turn_off', {'entity_id': 'light.sdb'})] and 'est éteinte' in r, "« éteins la salle de bain »", (r, actions))
     for q in ["allume le bureau", "allume la cave", "éteins le pc", "allume la console"]:
         remise()
         verifier(h.commande(q) is None and not actions and not lectures, f"« {q} » : aucune lumière sous ce nom, laissé aux autres modules")
@@ -150,7 +150,7 @@ with patch.object(h, 'appel', appel), patch.object(h, 'charger', lambda p: cfg),
     remise()
     etat['light.sdb']['state'] = 'unavailable'
     r = h.commande("allume toutes les lumières")
-    verifier('Allumage confirmé : lumiere salon.' in r and 'Non confirmé : lumiere salle de bain.' in r, "une lumière muette : dite non confirmée, l'autre faite", r)
+    verifier('Allumage confirmé : la lumière du salon.' in r and 'Non confirmé : la lumière de la salle de bain.' in r, "une lumière muette : dite non confirmée, l'autre faite", r)
     remise()
     r = h.commande("éteins toutes les prises")
     verifier(sorted(a[1]['entity_id'] for a in actions) == ['switch.lampe', 'switch.pc'], "« éteins toutes les prises » : les prises seulement", actions)
@@ -265,8 +265,10 @@ with patch.object(B, 'operateur', lambda attendre=False: OP["v"]), patch.object(
     verifier("piloter la Livebox" in r and "connecte-toi" not in r, "opérateur inconnu, « redémarre la livebox » : limite de la Livebox", r)
     r = B.commande("redémarre la bbox") or ""
     verifier("piloter la Bbox" in r, "opérateur inconnu, « redémarre la bbox »", r)
-    verifier(B.commande("qui est connecté au wifi", relancer=relancer) is None and B.commande("connecte-toi à la box", relancer=relancer) is None,
-             "opérateur inconnu : appareils connectés et connexion laissés à la Freebox (comme avant)")
+    B._freebox_reliee = lambda: False                                                  # aucune Freebox reliée (simulé)
+    r = B.commande("qui est connecté au wifi", relancer=relancer) or ""        # 2.23 : dit pourquoi, au lieu de se taire
+    verifier("quelle box" in r and B.commande("connecte-toi à la box", relancer=relancer) is None,
+             "opérateur inconnu : appareils connectés, la limite est dite ; connexion laissée à la Freebox (comme avant)", r)
     r = B.commande("qu'est-ce que tu sais faire avec ma box") or ""
     verifier("débit" in r and "laquelle" in r, "opérateur inconnu : capacités réelles", r)
     OP["v"] = "free"
@@ -300,7 +302,9 @@ with patch.object(tv, 'associe', lambda: True), patch.object(tv, 'teles', lambda
         patch.object(tv, 'executer', lambda *a, **k: (envoyes.append(a), (True, None))[1]):
     r = tv.commande("quelle télé est associée") or ""
     verifier("enregistrée" in r and "salon" in r and "pas vérifié" in r and not envoyes, "télé associée : citée, disponibilité non affirmée", r)
-    for q in ["éteins la télé dans dix minutes", "allume la télé dans 2 heures", "éteins la télé tout à l'heure"]:
+    r = tv.commande("éteins la télé dans dix minutes") or ""                   # 2.23 : l'extinction plus tard est possible
+    verifier("j'éteindrai la télé" in r and "annule" in r and not envoyes, "« éteins la télé dans dix minutes » : prévu, rien d'envoyé tout de suite", (r, envoyes))
+    for q in ["allume la télé dans 2 heures", "éteins la télé tout à l'heure"]:
         r = tv.commande(q) or ""
         verifier("programmer" in r and "rien changé" in r and not envoyes, f"« {q} » : rien n'est programmé ni envoyé", (r, envoyes))
     r = tv.commande("éteins la télé de la cave") or ""

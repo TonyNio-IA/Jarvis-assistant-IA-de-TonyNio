@@ -177,7 +177,7 @@ TEXTES = {
                "Sans lui, Jarvis fait les commandes immédiates (heure, météo, minuteurs, applications, fenêtres, "
                "musique, mails). Avec Claude, il répond aussi à n'importe quelle question, résume une page et écrit "
                "des textes. Il faut un abonnement Claude (Pro ou supérieur) : prends-le sur claude.ai, puis clique "
-               "sur « Installer Claude ». Tu préfères un autre assistant (Gemini, Mistral, ChatGPT…) ? Ouvre la page « Assistants IA » des réglages."),
+               "sur « Installer Claude ». Tu préfères un autre assistant (Gemini, Mistral, ChatGPT…) ? Choisis-le dans la page « Assistants IA » de mes réglages, un peu plus bas."),
     "deconnecte": ("Claude est installé, mais pas relié à ton compte.",
                    "La session de l’application Claude et celle de Claude Code sont distinctes. Clique sur « Connecter mon compte ». "
                    "Connecte-toi avec le compte de ton abonnement et accepte l'autorisation. Ton mot de passe ne "

@@ -23,44 +23,44 @@ NB_ETAPES = 6
 
 TEXTES = {
     "accueil": ("Une IA gratuite pour Jarvis",
-                "Avec une IA branchée, Jarvis peut répondre à tes questions quand il ne sait pas : une recette, une explication, "
+                "Avec une IA branchée, Jarvis peut répondre à vos questions quand il ne sait pas : une recette, une explication, "
                 "un petit texte à écrire.\n\n"
                 "On va utiliser Gemini, de Google. C'est gratuit, mais limité : Google fixe un nombre de questions par minute et "
                 "par jour. Quand la limite est atteinte, Jarvis continue avec ce qu'il sait faire tout seul (heure, météo, "
-                "minuteurs, musique, applications) et réessaie plus tard. Les offres gratuites peuvent changer, vérifie "
+                "minuteurs, musique, applications) et réessaie plus tard. Les offres gratuites peuvent changer, vérifiez "
                 "sur le site de Google.\n\n"
-                "Il te faut seulement un compte Google (une adresse Gmail). Ça prend environ cinq minutes, "
-                "et je te guide pas à pas."),
-    "accord": ("Étape 1 sur 6 : ton accord",
-               "Quand tu poseras une question qui passe par Gemini, le texte de ta question est envoyé par Internet à Google, "
-               "qui le traite avec ses propres règles de confidentialité. Ne lui demande donc rien de très privé.\n\n"
-               "Rien d'autre n'est envoyé : ni tes fichiers, ni ta mémoire, ni tes mots de passe. Et tant que tu n'as pas "
-               "donné ton accord, rien ne part. Tu peux retirer Gemini quand tu veux : Réglages > Assistants IA, « Retirer »."),
-    "ouvrir": ("Étape 2 sur 6 : va sur Google AI Studio",
-               "Clique sur le bouton ci-dessous : la page de Google s'ouvre dans ton navigateur.\n\n"
-               "• Connecte-toi avec ton compte Google (ton adresse Gmail et ton mot de passe, sur le site de Google : "
+                "Il vous faut seulement un compte Google (une adresse Gmail). Ça prend environ cinq minutes, "
+                "et je vous guide pas à pas."),
+    "accord": ("Étape 1 sur 6 : votre accord",
+               "Quand vous poserez une question qui passe par Gemini, le texte de votre question est envoyé par Internet à Google, "
+               "qui le traite avec ses propres règles de confidentialité. Ne lui demandez donc rien de très privé.\n\n"
+               "Rien d'autre n'est envoyé : ni vos fichiers, ni votre mémoire, ni vos mots de passe. Et tant que vous n'avez pas "
+               "donné votre accord, rien ne part. Vous pouvez retirer Gemini quand vous voulez : Réglages > Assistants IA, « Retirer »."),
+    "ouvrir": ("Étape 2 sur 6 : allez sur Google AI Studio",
+               "Cliquez sur le bouton ci-dessous : la page de Google s'ouvre dans votre navigateur.\n\n"
+               "• Connectez-vous avec votre compte Google (votre adresse Gmail et votre mot de passe, sur le site de Google : "
                "Jarvis ne les voit jamais).\n"
-               "• Si Google te montre ses conditions d'utilisation, lis-les et accepte-les.\n\n"
-               "Quand la page « Clés API » est ouverte, reviens ici et clique sur « Suivant »."),
-    "creer": ("Étape 3 sur 6 : crée ta clé",
+               "• Si Google vous montre ses conditions d'utilisation, lisez-les et acceptez-les.\n\n"
+               "Quand la page « Clés API » est ouverte, revenez ici et cliquez sur « Suivant »."),
+    "creer": ("Étape 3 sur 6 : créez votre clé",
               "Une « clé API » est une longue suite de lettres et de chiffres, comme un mot de passe spécial réservé aux "
-              "programmes. Tu la crées toi-même, gratuitement.\n\n"
-              "• Sur la page de Google, clique sur « Créer une clé API » (en anglais : « Create API key »).\n"
-              "• Si Google demande un projet, choisis d'en créer un nouveau, ou prends celui qu'il propose.\n"
-              "• La clé s'affiche : clique sur le bouton « Copier » juste à côté (ou sélectionne-la et fais Ctrl+C).\n\n"
-              "Garde-la secrète : ne la montre à personne. Quand c'est copié, clique sur « Suivant »."),
-    "coller": ("Étape 4 sur 6 : colle ta clé",
-               "Si tu viens de copier ta clé, Jarvis la reconnaît tout seul (il regarde seulement si ce que tu copies ressemble "
+              "programmes. Vous la créez vous-même, gratuitement.\n\n"
+              "• Sur la page de Google, cliquez sur « Créer une clé API » (en anglais : « Create API key »).\n"
+              "• Si Google demande un projet, choisissez d'en créer un nouveau, ou prenez celui qu'il propose.\n"
+              "• La clé s'affiche : cliquez sur le bouton « Copier » juste à côté (ou sélectionnez-la et faites Ctrl+C).\n\n"
+              "Gardez-la secrète : ne la montrez à personne. Quand c'est copié, cliquez sur « Suivant »."),
+    "coller": ("Étape 4 sur 6 : collez votre clé",
+               "Si vous venez de copier votre clé, Jarvis la reconnaît tout seul (il regarde seulement si ce que vous copiez ressemble "
                "à une clé Google, et ne garde rien d'autre).\n\n"
-               "Sinon, clique sur « Coller la clé », ou colle-la dans la case avec Ctrl+V."),
+               "Sinon, cliquez sur « Coller la clé », ou collez-la dans la case avec Ctrl+V."),
     "essai": ("Étape 5 sur 6 : l'essai",
-              "Jarvis enregistre ta clé (chiffrée par Windows, elle ne quitte pas ce PC) puis pose une toute petite "
+              "Jarvis enregistre votre clé (chiffrée par Windows, elle ne quitte pas ce PC) puis pose une toute petite "
               "question à Gemini pour vérifier que tout marche."),
     "fin": ("Étape 6 sur 6 : c'est prêt !",
-            "Gemini est branché. Quand Jarvis ne saura pas répondre tout seul, il posera la question à Gemini et te lira "
-            "la réponse.\n\nEssaie, par exemple : « Jarvis, explique-moi comment fonctionne un arc-en-ciel ».\n\n"
+            "Gemini est branché. Quand Jarvis ne saura pas répondre tout seul, il posera la question à Gemini et vous lira "
+            "la réponse.\n\nEssayez, par exemple : « Jarvis, explique-moi comment fonctionne un arc-en-ciel ».\n\n"
             "Rappel : Gemini est gratuit mais limité (questions par minute et par jour). Si la limite est atteinte, Jarvis "
-            "te le dit une fois, continue avec ce qu'il fait tout seul (heure, météo, minuteurs, musique, applications) "
+            "vous le dit une fois, continue avec ce qu'il fait tout seul (heure, météo, minuteurs, musique, applications) "
             "et réessaie plus tard. Pour retirer Gemini, ou en ajouter d'autres : Réglages > Assistants."),
 }
 
@@ -169,13 +169,13 @@ class Guide:
             return True, m2
         if genre == "cle":
             ja.supprimer_compte(cid)
-            return False, ("Google n'a pas accepté cette clé. Vérifie qu'elle est copiée en entier (elle commence par AQ. ou AIza), "
-                           "ou crée-en une nouvelle sur la page de Google, puis colle-la ici.")
+            return False, ("Google n'a pas accepté cette clé. Vérifiez qu'elle est copiée en entier (elle commence par AQ. ou AIza), "
+                           "ou créez-en une nouvelle sur la page de Google, puis collez-la ici.")
         if genre in ("adresse", "modele", "autre"):
             ja.supprimer_compte(cid)
-            return False, f"Le test n'a pas marché ({m2}). Je n'ai pas gardé ce compte : réessaie dans un moment."
+            return False, f"Le test n'a pas marché ({m2}). Je n'ai pas gardé ce compte : réessayez dans un moment."
         self.garde = True               # limite atteinte ou panne passagère : le compte est bon, on le garde
-        return True, m2 + " Je garde ta clé : Jarvis réessaiera tout seul."
+        return True, m2 + " Je garde votre clé : Jarvis réessaiera tout seul."
 
 
 def fenetre(boucle=True):
@@ -186,8 +186,7 @@ def fenetre(boucle=True):
     T = jarvis_theme_fenetre.appliquer(f)
     jarvis_theme_fenetre.bandeau(f, T, "J A R V I S    /    ASSISTANTS IA")
     f.title(TITRE_FENETRE)
-    larg = min(660, f.winfo_screenwidth() - 60)
-    haut = min(560, f.winfo_screenheight() - 100)
+    larg, haut = jarvis_theme_fenetre.taille(f, 660, 560, 100)
     f.geometry(f"{larg}x{haut}+{max(0, (f.winfo_screenwidth() - larg) // 2)}+{max(0, (f.winfo_screenheight() - haut) // 3)}")
     f.minsize(420, 380)
     g = Guide()
@@ -223,7 +222,7 @@ def fenetre(boucle=True):
         titre.config(text=t)
         extra = ""
         if p == "accueil" and gemini_deja_branche():
-            extra = "\n\nBonne nouvelle : Gemini est déjà branché chez toi. Tu peux en ajouter un second compte, ou fermer ce guide."
+            extra = "\n\nBonne nouvelle : Gemini est déjà branché chez vous. Vous pouvez en ajouter un second compte, ou fermer ce guide."
         if p == "coller" and g.message:
             extra = "\n\n" + g.message
         texte.config(text=corps + extra)
@@ -261,8 +260,8 @@ def fenetre(boucle=True):
         if not s or not s.winfo_exists():
             return
         n = len(var_cle.get().strip())
-        s.config(text="Clé reçue : tu peux cliquer sur « Suivant »." if n >= 20 else
-                 ("Cette clé semble trop courte : copie-la en entier." if n else "Rien de collé pour l'instant."))
+        s.config(text="Clé reçue : vous pouvez cliquer sur « Suivant »." if n >= 20 else
+                 ("Cette clé semble trop courte : copiez-la en entier." if n else "Rien de collé pour l'instant."))
         b = widgets.get("suivant")
         if b and b.winfo_exists():
             b.config(state="normal" if g.peut_avancer() else "disabled")
@@ -276,7 +275,7 @@ def fenetre(boucle=True):
         if cle:
             var_cle.set(cle)
         else:
-            g.message = "Je ne trouve rien à coller : copie d'abord la clé (Ctrl+C)."
+            g.message = "Je ne trouve rien à coller : copiez d'abord la clé (Ctrl+C)."
             dessiner()
 
     def basculer_vue():

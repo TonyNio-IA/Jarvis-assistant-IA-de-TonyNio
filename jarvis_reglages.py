@@ -73,6 +73,13 @@ def commande_mode_nuit(t):
     if not re.search(r"\bmode (?:nuit|silencieux|silence|jour)\b|\bparle normalement\b|\btu peux (?:re)?parler\b(?: (?:maintenant|de nouveau|stp|svp|s'il te pla[iî]t))?[ .!?]*$|"
                      r"\bne parle plus\b|\bchuchote\b", t):
         return None
+    if re.search(r"\bmode (?:nuit|silencieux|silence)\b", t):          # 2.23 (n° 271)
+        import jarvis_nature
+        sens = jarvis_nature.sens_mode(t)
+        if sens == "rien":
+            return "D'accord, je ne change rien."
+        if sens == "couper":
+            t = "désactive le mode nuit"
     # une question (« est-ce que le mode nuit est activé ? », écrit parfois « … est active ») ne change jamais rien
     if (re.search(r"\b(?:est-ce que|est-ce qu'|es-tu|tu es|t'es|c'est)\b.*\bmode nuit\b|\bmode nuit\b.*\b(?:activé|actif)\s*$", t)
             and not re.search(r"\b(active|désactive|desactive|passe|mets|enlève|enleve|coupe|arrête|arrete)\b", t)

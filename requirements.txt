@@ -20,3 +20,5 @@ srptools==1.0.1
 segno==1.6.6
 cryptography==50.0.2
 pypdf==7.2.0
+# 2.23 : la liste des fuseaux horaires, que Windows n'a pas (« quelle heure est-il à Tokyo », agendas d'un autre pays)
+tzdata==2026.6

@@ -164,6 +164,17 @@ _REGLES = [
     (re.compile(r"^(\W*(?:jarvis\W+)?)(?:fais[- ]moi|tu me fais|faudra me faire|il faut me faire|pense à me faire|tu peux me faire) penser "
                 r"(?:à |a |de |d')(?=\w+(?:er|ir|re|oir)\b)"),
      lambda m: m.group(1) + "rappelle-moi d" + ("'" if m.string[m.end():m.end() + 1] in "aeiouyhéèêàâîôû" else "e ")),
+    (re.compile(r"^(\W*(?:jarvis\W+)?(?:c'est|le son est|la musique est|t'es|tu parles) (?:beaucoup |vraiment |bien )?trop (?:fort|bas|vite)e?) l[aà]\W*$"), r"\1"),
+    # 2.23 (n° 182) : « n'oublie pas de me rappeler… », « il faut que tu me rappelles… », « tu peux me rappeler de… » : un rappel
+    # (avant : rangé dans les souvenirs, rien ne sonnait)
+    (re.compile(r"^(\W*(?:jarvis\W+)?)(?:n'oublie(?:z)? (?:pas|surtout pas) (?:de |d')|oublie(?:z)? pas (?:de |d')|(?:pense|pensez) (?:à|a) |"
+                r"(?:est-ce que )?(?:tu peux|tu pourrais|vous pouvez|vous pourriez) |(?:peux|pourrais)-tu |(?:pouvez|pourriez)-vous |"
+                r"(?:il )?(?:faut|faudra|faudrait) (?:absolument )?que tu |je veux que tu |je voudrais que tu |j'aimerais que tu )"
+                r"(?:me|m')\s*(?:rappeler|rappelles?|pr[ée]venir|pr[ée]viennes?|avertir|avertisses?|dire de|dises de|faire penser (?:à|a|au)|fasses penser (?:à|a|au)) ?"
+                r"(?!(?:de )?(?:ce|cette|ces|toi|lui|elle|quand|si)\b)(?=\S)"),
+     lambda m: m.group(1) + "rappelle-moi " + (
+         "de " if m.group(0).rstrip().endswith((" dire de", "dises de")) else
+         "de ne pas oublier " if re.match(r"(?:les?|la|mon|ma|mes|une?|au|notre|nos) |l'", m.string[m.end():]) else "")),
     # « trouve-moi le site des impôts » : l'ouvrir
     (re.compile(r"^(\W*(?:jarvis\W+)?)(?:trouve|montre)(?:[- ]moi)? le site (?=(?:de |des |du |d'|de la |de l'))"), r"\1ouvre le site "),
     # « arrête de m'écouter » : couper le micro (avec une durée, rien : la coupure existante ne sait pas se rallumer seule)
@@ -410,10 +421,8 @@ _COUPEE = re.compile(r"^\W*(?:jarvis\W+)?(?:\w+\W+){0,2}(?:est-ce|est ce|mets|ou
                      r"dans|à|au|aux|mon|ma|mes|ton|ta|tes|je|tu|il|elle|on|peux|veux|voudrais|comment|pourquoi|quel|quelle)\W*$")
 
 
-_PLUS_MALIN = (" Sans Claude, je comprends surtout les demandes simples : dis « qu'est-ce que tu sais faire » pour la liste, "
-               "ou « ouvre les assistants » pour brancher une IA gratuite qui me rendra plus malin.",
-               " Sans Claude, je comprends surtout les demandes simples : dites « qu'est-ce que tu sais faire » pour la liste, "
-               "ou « ouvre les assistants » pour brancher une IA gratuite qui me rendra plus malin.")
+_PLUS_MALIN = (" Je comprends mieux les demandes simples : dis « qu'est-ce que tu sais faire » pour voir la liste.",
+               " Je comprends mieux les demandes simples : dites « qu'est-ce que tu sais faire » pour voir la liste.")
 _CAUSETTE = [
     # (2.17, corpus E : « tu t'appelles comment déjà », « au fait, c'est quoi ton nom »)
     (re.compile(r"^\W*(?:jarvis\W+)?(?:au fait\W+)?(?:c'est quoi ton nom|quel est ton nom|tu t'appelles comment|comment t'appelles-tu|"
@@ -426,8 +435,8 @@ _CAUSETTE = [
     (re.compile(r"^\W*(?:jarvis\W+)?(?:je t'aime|je t'adore|t'es mon ami|tu es mon ami|je t'aime bien)(?:\W+jarvis)?\W*$"),
      "C'est gentil ! Moi aussi, je t'aime bien.", "C'est gentil ! Moi aussi, je vous apprécie beaucoup."),
     (re.compile(r"^\W*(?:jarvis\W+)?(?:raconte|dis|lis)(?:-moi| moi)? (?:une|un|l')?\s*(?:histoire|conte)\b"),
-     "Sans Claude, je ne sais pas inventer d'histoire. Je peux te raconter une blague ou te poser une devinette : dis « raconte une blague ».",
-     "Sans Claude, je ne sais pas inventer d'histoire. Je peux vous raconter une blague ou vous poser une devinette : dites « raconte une blague »."),
+     "Je ne sais pas inventer d'histoire tout seul. Je peux te raconter une blague ou te poser une devinette : dis « raconte une blague ».",
+     "Je ne sais pas inventer d'histoire tout seul. Je peux vous raconter une blague ou vous poser une devinette : dites « raconte une blague »."),
     (re.compile(r"^\W*(?:jarvis\W+)?(?:j'ai faim|j'ai la dalle|qu'est-ce que je mange|qu'est-ce que je pourrais manger|je mange quoi)\W*$"),
      "Je peux te chercher une recette : dis par exemple « cherche une recette de pâtes ».",
      "Je peux vous chercher une recette : dites par exemple « cherche une recette de pâtes »."),

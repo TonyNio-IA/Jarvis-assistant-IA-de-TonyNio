@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.22** · [Guide pratique](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/wiki) · [Discord de Jarvis](https://discord.gg/7y6fTYR5VP)
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.23** · [Guide pratique](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/wiki) · [Discord de Jarvis](https://discord.gg/7y6fTYR5VP)
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant ton accord dans la fenêtre. Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -54,6 +54,19 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+## Nouveau en 2.23
+
+- **Langage de tous les jours** — « On n’a plus de lait », « décale mon réveil à 7 heures », « corrige, elle est garée au parking sud » : Jarvis comprend beaucoup plus de façons de parler, et vous pouvez vous reprendre.
+- **Plus de choses sans IA** — Tables et petits calculs, place sur le disque, fête du jour, fichiers à retrouver ou à créer, mot à chercher dans une page, réglages de Jarvis et de Windows : ces demandes n’ont plus besoin d’une IA.
+- **Urgences** — Si vous parlez d’un danger ou d’un grand mal-être, Jarvis donne tout de suite le bon numéro et l’affiche en grand. Il ne peut pas appeler à votre place.
+- **Enfants** — Pas d’installation en mode enfant, sites pour adultes bloqués, pages réservées aux parents fermées. Un ordre dit pour rire ou mal entendu passe moins facilement.
+- **Vie privée** — Aucun rapport ne part avant votre choix. Demandez « qu’est-ce que tu envoies ? » ou « n’envoie rien à ton créateur ». Un bouton montre ce qui partirait. Les phrases sur la santé, l’argent et les codes sont écartées.
+- **Votre accord avant d’agir** — Jarvis demande avant d’imprimer, d’installer, de supprimer un fichier ou de lancer un jeu Steam. Il ne clique jamais à votre place sur Acheter, Payer, Supprimer ou Envoyer.
+- **Mémoire et listes** — Jarvis retrouve mieux ce que vous lui avez confié, le corrige quand vous le demandez, et l’oublie vraiment partout.
+- **Couper Jarvis quand il parle** — Il reconnaît mieux « Jarvis » pendant qu’il parle dans des enceintes (essayé avec des voix enregistrées).
+- **Télés Android TV et Google TV** — Jarvis cherche les télés compatibles sur votre réseau, même sans Freebox. La commande a été essayée sur Freebox Player ; dites-nous si elle marche chez vous.
+- **Réacteur et réglages** — L’heure, la météo et l’état du micro restent lisibles sur un fond clair. La recherche des réglages est mieux classée.
 
 ## Nouveau en 2.22
 
@@ -989,6 +1002,7 @@ Jarvis crée aussi ses propres fichiers au fil de l'usage (mémoire, rappels, no
 - Voix : « prends une voix de femme », « reprends la voix d'Henri », « parle plus vite », « parle plus lentement », « parle à vitesse normale ».
 - « Jarvis, qu'est-ce que tu sais faire ? » : il résume ses commandes.
 - Mails, seulement quand tu les demandes : « est-ce que j'ai des nouveaux mails ? », « lis-moi mes mails » (expéditeur et objet des 5 derniers non lus), « lis-moi le premier mail ». Jarvis ne fait que lire : il n'envoie, ne supprime et ne déplace rien, les mails restent « non lus », et leur contenu n'est pas envoyé à Claude. Mise en place une fois, voir la rubrique [Mails](#mails).
+- Urgences : si tu parles d'un danger (« il ne respire plus », « ça sent le gaz ») ou d'un grand mal-être, Jarvis donne tout de suite le numéro à appeler (15, 17, 18, 112, 114 par SMS, 3114) et l'affiche en grand. Il ne peut pas appeler à ta place.
 - Mode enfant : « Active le mode enfant ». Les vidéos et la musique passent par YouTube Kids (« mets une vidéo de dinosaures »), les recherches Google sont filtrées (SafeSearch), les sites d'achat ne s'ouvrent pas, et Claude répond avec des mots simples. Quiz et devinettes (« on fait un quiz sur les animaux ? ») : une question à la fois, Jarvis attend la réponse. Longues histoires d'environ 10 minutes (« raconte-moi une histoire de pirates »), lues au fur et à mesure, avec la suite le lendemain (« raconte la suite »). « Désactive le mode enfant » pour revenir à la normale. Jarvis ne filtre que ce qu'on lui demande : ce n'est pas un contrôle parental.
 - Alertes météo de Météo-France : dès qu'une vigilance jaune, orange ou rouge touche ton département (retrouvé tout seul à partir de ta ville), Jarvis te prévient une fois et le réacteur s'anime à la couleur de l'alerte, avec un symbole (éclair, gouttes, flocon, soleil, vent). Aussi à la voix : « y a-t-il une alerte météo ? ». Sans compte ni clé, voir la rubrique [Alertes météo](#alertes-météo).
 - « Quelle heure est-il à Tokyo ? » : l'heure dans n'importe quelle ville du monde, avec le décalage.
@@ -1058,7 +1072,7 @@ Ensuite : « c'est quand le dentiste ? », « c'est quand mon prochain rendez-vo
 Tout se passe sur ton réseau, sans compte ni service en ligne. Chaque appareil s'associe une seule fois.
 
 - **Freebox** : dis « **connecte-toi à la Freebox** », puis valide sur l'écran de la box. Ensuite : « est-ce que j'ai eu des appels ? », « est-ce qu'Internet marche ? », « combien d'appareils sont connectés ? ». Pour le Wi-Fi invité et le journal des appels, coche ensuite les droits de l'application « Jarvis » dans Freebox OS (Paramètres de la Freebox, Gestion des accès, onglet Applications), notamment la modification des réglages de la Freebox et l'accès aux appels. Puis « **crée un Wi-Fi invité pour 2 heures** » : Jarvis ouvre un **QR code** à l'écran, que tes invités scannent avec l'appareil photo de leur téléphone. Le mot de passe n'est jamais dit à voix haute. « Montre le QR code du Wi-Fi invité », « ferme le Wi-Fi invité ».
-- **Télé (Freebox Player POP ou autre Android TV)** : dis « **associe la télé** » et tape le code qui s'affiche sur l'écran. Ensuite : « allume la télé », « éteins la télé », « mets France 2 », « mets la chaîne 27 », « chaîne suivante », « monte le son de la télé de 5 », « coupe le son de la télé », « mets la télé en pause », « lance Netflix sur la télé ».
+- **Télé (Freebox Player POP ou autre Android TV)** : dis « **associe la télé** » et tape le code qui s'affiche sur l'écran. Ensuite : « allume la télé », « éteins la télé », « mets France 2 », « mets la chaîne 27 », « chaîne suivante », « monte le son de la télé de 5 », « coupe le son de la télé », « mets la télé en pause », « lance Netflix sur la télé ». Sans Freebox, Jarvis cherche les télés Android TV et Google TV allumées sur ton réseau ; la commande n'a été essayée que sur un Freebox Player.
 - **Apple TV** : dis « **associe l'Apple TV** » et tape les deux codes à 4 chiffres qui s'affichent. Ensuite : « allume l'Apple TV », « mets l'Apple TV en pause », « reprends l'Apple TV », « qu'est-ce qui passe sur l'Apple TV ? », « lance YouTube sur l'Apple TV » (n'importe quelle app installée).
 - **Plusieurs télés** (facultatif) : décris-les dans le fichier `tele/teles.json` (un exemple est donné en tête de `jarvis_tele.py`), puis dis « associe la télé de la chambre ». Ensuite : « allume la télé de la chambre », « mets France 2 sur la télé du salon ». Sans précision, Jarvis s'adresse à la télé par défaut.
 - **PlayStation 5** : « est-ce que la PS5 est allumée ? », « la PlayStation est en veille ? » : Jarvis dit si elle est allumée, en veille ou éteinte, sans rien régler. Pour l'allumer ou la mettre en veille à la voix, relie-la une fois : dis « **relie la PS5** », connecte-toi à ton compte PlayStation dans la fenêtre qui s'ouvre, puis tape le code affiché par la console (Paramètres, Système, Lecture à distance, Lier un appareil). Ensuite : « allume la PS5 » (elle doit être en mode repos), « mets la PS5 en veille » (Jarvis demande confirmation, car une partie en cours s'arrête). Le lien avec ton compte reste dans ton dossier personnel (`.pyremoteplay`), jamais publié. En mode enfant, Jarvis n'allume pas la console.
@@ -1144,6 +1158,10 @@ Facultatif : avec une clé de l'API officielle de Météo-France (portail-api.me
 | `jarvis_fenetre_qr.py` | La fenêtre des QR codes (Wi-Fi invité, tablette), dessinés à l'écran et jamais enregistrés ; pour la tablette, les étapes à toucher sont dessinées |
 | `jarvis_parefeu.py` | La règle du pare-feu de Windows qui laisse les tablettes de la maison joindre Jarvis, et le diagnostic quand elles n'y arrivent pas |
 | `jarvis_tele.py` | La télé par le Freebox Player ou une autre Android TV |
+| `jarvis_tele_reseau.py` | Les télés Android TV et Google TV trouvées sur le réseau, sans Freebox |
+| `jarvis_urgences.py` | Les numéros d'urgence, dits et affichés tout de suite |
+| `jarvis_courant.py` | Le langage de tous les jours : la même demande dite autrement |
+| `jarvis_prive.py` | Ce qui ne part jamais dans un rapport ; les questions et les refus sur les envois |
 | `jarvis_appletv.py` | L'Apple TV |
 | `jarvis_imprimante.py` | L'encre et l'état de l'imprimante réseau (lecture seule) |
 | `jarvis_ps5.py`, `jarvis_associer_ps5.py` | La PlayStation 5 : état, allumage et mise en veille ; la fenêtre pour la relier une fois |
@@ -1260,6 +1278,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.23 | Grosse mise à jour de corrections : Jarvis comprend mieux le langage de tous les jours, fait plus de choses sans IA et protège mieux les enfants et votre vie privée |
 | 2.22 | Jarvis demande moins de processeur et de mémoire pour vous comprendre, et ses téléchargements ont une copie de secours |
 | 2.21 | Écoute réparée sur les PC où Jarvis comprenait moins bien, avec récupération automatique du bon fichier |
 | 2.20 | Micro coupé entièrement, lecture de l'écran avec tous les assistants, réglages du PC à la voix, recherche dans les réglages, audio des demandes ratées (rapport complet) |

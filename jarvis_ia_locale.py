@@ -474,6 +474,10 @@ def commande_tot(t):
                 "et à relier l'IA de ton choix, ou celle que tu as déjà.")
     locaux = _locaux()
     if _QUEL.search(s):
+        if not locaux and a.utilisable_maintenant():
+            prets = [a.nom_affiche(c) for c in a._utilisables()]
+            if prets:
+                return f"J'utilise {' et '.join(prets[:2])}, seulement quand je ne sais pas répondre seul."
         if not locaux:
             return ("Je n'ai pas d'IA locale reliée sur ce PC. Dis « connecte mon IA locale » et je t'aide pas à pas.")
         c = locaux[0]

@@ -26,6 +26,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 import jarvis_config
+import jarvis_donnees
 import jarvis_routines as R
 
 FICHIER = jarvis_config.chemin("veille.json")
@@ -51,7 +52,7 @@ _AJOUT = re.compile(r"\b(?:surveille|surveiller|garde un oeil sur|fais(?: moi)? 
                     r"suis les actualites (?:de|du|des|d'|sur)|mets en veille le sujet|ajoute .{1,60} a ma veille)\b")
 _RETRAIT = re.compile(r"\b(?:arrete|arreter|retire|retirer|enleve|enlever|supprime|supprimer|annule|annuler|stoppe|plus de)\b")
 _LISTE = re.compile(r"\b(?:quels?|quelles?|liste|dis moi|montre|donne)\b.*\b(?:sujets?|veille|surveilles?)\b|"
-                    r"\bque (?:surveilles|suis) tu\b|\bqu'est ce que tu surveilles\b")
+                    r"\bque (?:surveilles|suis) tu\b|\bmes veilles\b|\bqu'est ce que tu surveilles\b")
 _NOUVEAU = re.compile(r"\b(?:du nouveau|des nouveautes|quoi de neuf|rien de nouveau|un nouveau)\b.*\b(?:veille|sujets?)\b|"
                       r"\bma veille\b.*\b(?:nouveau|nouveautes|quoi de neuf)\b|\b(?:fais|lance) (?:le |un )?point (?:de|sur) ma veille\b")
 _OUI = re.compile(r"^(?:oui|ouais|ok|d'accord|vas y|c'est bon|parfait|bien sur)\b")
@@ -64,26 +65,12 @@ def _now():
 
 
 def _lire():
-    try:
-        with open(FICHIER, encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    d = jarvis_donnees.lire_json(FICHIER, signaler=False)
+    return d if isinstance(d, dict) else {}
 
 
 def _ecrire(d):
-    tmp = FICHIER + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=1)
-    for essai in range(5):              # 1.85 : Windows refuse parfois un instant (fichier lu au même moment) : on réessaie
-        try:
-            os.replace(tmp, FICHIER)
-            return
-        except PermissionError:
-            if essai == 4:
-                raise
-            time.sleep(0.1)
+    jarvis_donnees.ecrire_json_ou_erreur(FICHIER, d)
 
 
 def _cle(profil=None):
@@ -304,6 +291,7 @@ def _nettoyer_sujet(n):
     reste = n[m.end():] if m else n
     reste = re.sub(r"\b(?:pour moi|s'il te plait|stp|en continu|tous les jours|regulierement|le sujet|sur le sujet)\b", " ", reste)
     reste = re.sub(r"^\s*(?:le |la |les |l'|un |une |des |du |de |d')+", "", reste.strip())
+    reste = re.sub(r"^(?:actualites?|actus?|infos?|informations|nouvelles) (?:sur |de |du |des |d'|autour de )(?:le |la |les |l')?(?=\S{3})", "", reste)      # 2.23
     return re.sub(r"\s+", " ", reste).strip(" '")
 
 
@@ -313,7 +301,15 @@ def commande(t, enfant=False, invite=False):
     if not n or len(n) > 200:
         return None
     profil = R._profil()
-    liste = _LISTE.search(n) and re.search(r"\b(?:veille|sujets?|surveilles?|suis tu)\b", n)
+    bouton = re.fullmatch(r"(?:jarvis )?(?P<v>active|allume|rallume|reactive|mets|desactive|eteins|coupe|arrete)(?: moi)? (?:la |ma )?veille (?:d'?|de |des |sur les )?(?:l'?)?actualites?", n)
+    if bouton:
+        if enfant or invite:
+            return R._tv("Demande à un adulte pour la veille.", "Demandez à un adulte pour la veille.")
+        oui = bouton["v"] in ("active", "allume", "rallume", "reactive", "mets")
+        regler_actif(oui, profil)
+        return ("La veille d'actualités est allumée. Dis par exemple : surveille l'actualité sur les volcans." if oui
+                else "La veille d'actualités est éteinte. Tes sujets sont gardés.")
+    liste = _LISTE.search(n) and re.search(r"\b(?:veilles?|sujets?|surveilles?|suis tu)\b", n)
     nouveau = _NOUVEAU.search(n)
     ajout = _AJOUT.search(n)
     retrait = _RETRAIT.search(n) and re.search(r"\bveille\b|\bsurveill\w*\b", n)
@@ -338,8 +334,9 @@ def _ajouter_voix(n, profil):
     nom = _nettoyer_sujet(n)
     if len(nom) < 3 or len(nom) > 80:
         return "Quel sujet veux-tu que je surveille ?"
-    if not actif(profil):
-        return "La veille est éteinte. Allume-la dans les Réglages, rubrique Mon PC, partie Alertes et automatismes, puis redis-le-moi."
+    allumee = not actif(profil)
+    if allumee:                                  # 2.23 : la demande est claire : pas besoin d'aller dans les Réglages
+        regler_actif(True, profil)
     cle = R._n(nom)
     if cle in sujets(profil):
         return f"Je surveille déjà « {nom} »."
@@ -353,7 +350,7 @@ def _ajouter_voix(n, profil):
         __import__("jarvis_incidents").noter('annulation non retenue', 'annuler la dernière action', erreur_incident,
                                             "« Annule ça » ne pourra pas défaire cette action : elle n'a pas pu être retenue.")
     threading.Thread(target=_premier_regard, args=(profil, cle), daemon=True).start()
-    return (f"C'est noté, je surveille « {nom} » dans les actualités d'Internet. Je te dirai le nouveau à ta prochaine demande, "
+    return ("J'allume la veille d'actualités. " if allumee else "") + (f"C'est noté, je surveille « {nom} » dans les actualités d'Internet. Je te dirai le nouveau à ta prochaine demande, "
             f"jamais en pleine conversation.")
 
 

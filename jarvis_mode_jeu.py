@@ -272,7 +272,11 @@ def commande(t, ouvrir=None):
             return ("Oui, je suis en mode jeu" + (" automatique" if raison() == "auto" else "") +
                     ". Pour en sortir : « fin du mode jeu ».")
         return "Non, je ne suis pas en mode jeu. Pour l'activer : « active le mode jeu »."
-    if _FIN.search(s) and not re.search(r"\bne (?:\w+ )?(?:pas|plus)\b", s):
+    import jarvis_nature
+    sens = jarvis_nature.sens_mode(t)                          # 2.23 (n° 271) : « supprime le mode jeu » l'activait
+    if sens == "rien":
+        return "D'accord, je ne change rien."
+    if sens == "couper" or _FIN.search(s) and not re.search(r"\bne (?:\w+ )?(?:pas|plus)\b", s):
         n = desactiver("voix")
         if n is None:
             return "Le mode jeu n'était pas activé."

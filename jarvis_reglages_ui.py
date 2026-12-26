@@ -25,6 +25,7 @@ import time
 import zipfile
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("preferences.json")
 DOSSIER_SAUVEGARDES = os.path.join(os.path.expanduser("~"), "Documents", "Jarvis - sauvegardes")
@@ -212,7 +213,7 @@ REGLAGES = [
      "jarvis_routines_prog", "ACTIF_AFFICHE", None),
     ("veille", "Alertes", "Surveiller pour moi des sujets d'actualité (5 au plus)", "bool", "jarvis_veille", "ACTIF_AFFICHE", None),
     ("mode_jeu_auto", "Alertes", "Mode jeu automatique : me faire discret quand un jeu est lancé", "bool", "jarvis_mode_jeu", "AUTO", None),
-    ("boutons_windows", "Système", "Lire et cliquer les boutons des fenêtres Windows (avec ton accord à chaque clic)", "bool",
+    ("boutons_windows", "Système", "Lire et cliquer les boutons des fenêtres Windows (avec votre accord à chaque clic)", "bool",
      "jarvis_boutons", "ACTIF", None),
     # 2.14 : le soutien volontaire (bandeau au-dessus du réacteur et propositions à la voix)
     ("soutien_suggestions", "Soutenir Jarvis", "Afficher de temps en temps les suggestions de soutien (bandeau et voix)",
@@ -224,40 +225,40 @@ JAUGES_POSSIBLES = (("CPU", "Processeur"), ("RAM", "Mémoire"), ("GPU", "Carte g
 
 # Une courte phrase grise sous les réglages qui ne s'expliquent pas tout seuls
 AIDES = {
-    "conversation": "Jarvis dit sa réponse pendant que Claude l'écrit, et tu peux lui couper la parole "
+    "conversation": "Jarvis dit sa réponse pendant que Claude l'écrit, et vous pouvez lui couper la parole "
                     "en parlant, sans dire « stop » ni « Jarvis ». Éteint, Jarvis fonctionne comme avant.",
-    "conv_casque": "Avec des haut-parleurs, Jarvis ne prend jamais sa propre voix pour la tienne (la coupure est un peu "
-                   "moins immédiate). Avec un casque, ta voix seule suffit.",
-    "conv_session": "Après chaque réponse, la conversation reste ouverte ce temps-là : tu continues sans redire « Jarvis ».",
+    "conv_casque": "Avec des haut-parleurs, Jarvis ne prend jamais sa propre voix pour la vôtre (la coupure est un peu "
+                   "moins immédiate). Avec un casque, votre voix seule suffit.",
+    "conv_session": "Après chaque réponse, la conversation reste ouverte ce temps-là : vous continuez sans redire « Jarvis ».",
     "conv_sans_nom": "Jarvis répond aussi aux phrases dites sans « Jarvis » (pas quand le PC joue du son). "
                      "À éviter s'il y a du bruit de fond ou de la télé.",
     "cycle": "Plus le nombre est petit, plus les couleurs défilent vite.",
     "discret": "Quand Jarvis est au repos, le réacteur se réduit pour moins gêner sur le Bureau.",
     "delai_discret": "Temps de repos avant que le réacteur se réduise. À droite du curseur : il ne se réduit jamais.",
-    "delai_suite": "Après une réponse, Jarvis écoute encore ce temps-là : tu peux enchaîner sans redire « Jarvis ». Plus c'est "
+    "delai_suite": "Après une réponse, Jarvis écoute encore ce temps-là : vous pouvez enchaîner sans redire « Jarvis ». Plus c'est "
                    "long, plus la conversation est naturelle, mais Jarvis risque de prendre pour lui une phrase dite à quelqu'un "
                    "d'autre. Il n'écoute jamais de suite quand le PC joue du son.",
     "volume_fin": "Réglé en part du bip de réveil : tout à gauche, ce son est muet.",
-    "routines_prog": "Une routine peut partir à une heure précise, au démarrage de Jarvis ou à ton retour. Jarvis annonce toujours ce "
-                     "qu'il lance, même pendant les heures calmes. Propre à chaque profil, jamais en mode enfant ni invité. Éteint tant que tu ne l'as pas activé. "
-                     "Programme à la voix : « programme la routine du matin à 7 h 30 tous les jours ».",
-    "boutons_windows": "« Quels sont les boutons ? » : Jarvis lit ceux de la fenêtre au premier plan. « Clique sur Suivant » : il te "
-                       "demande « oui » avant CHAQUE clic. Jamais Supprimer, Envoyer, Payer ni Installer, même si tu l'acceptes. "
+    "routines_prog": "Une routine peut partir à une heure précise, au démarrage de Jarvis ou à votre retour. Jarvis annonce toujours ce "
+                     "qu'il lance, même pendant les heures calmes. Propre à chaque profil, jamais en mode enfant ni invité. Éteint tant que vous ne l'avez pas activé. "
+                     "Programmez à la voix : « programme la routine du matin à 7 h 30 tous les jours ».",
+    "boutons_windows": "« Quels sont les boutons ? » : Jarvis lit ceux de la fenêtre au premier plan. « Clique sur Suivant » : il vous "
+                       "demande « oui » avant CHAQUE clic. Jamais Supprimer, Envoyer, Payer ni Installer, même si vous l'acceptez. "
                        "Rien en mode enfant ou invité. Activé par défaut.",
-    "veille": "Jarvis regarde de temps en temps les actualités d'Internet sur tes sujets (« surveille les prix des PS5 pour moi ») et te dit "
-              "le nouveau à ta prochaine demande : le titre et le journal, rien d'autre. Propre à chaque profil, jamais en mode enfant "
-              "ni invité, jamais pendant les heures calmes. Éteinte tant que tu ne l'as pas activée.",
+    "veille": "Jarvis regarde de temps en temps les actualités d'Internet sur vos sujets (« surveille les prix des PS5 pour moi ») et vous dit "
+              "le nouveau à votre prochaine demande : le titre et le journal, rien d'autre. Propre à chaque profil, jamais en mode enfant "
+              "ni invité, jamais pendant les heures calmes. Éteinte tant que vous ne l'avez pas activée.",
     "niveau_alertes": "« jaune » annonce tout, « rouge » seulement les alertes les plus graves.",
     "mode_jeu_auto": "Quand un jeu reste au premier plan une trentaine de secondes, Jarvis passe en mode jeu : il ne dit plus rien "
-                     "de lui-même (sauf tes rappels, minuteurs, alarmes et alertes météo), n'écoute que son nom et son réacteur se "
-                     "fait sobre. Il reprend une minute après la fermeture du jeu et te dit alors ce qu'il a gardé. Il ne touche ni "
+                     "de lui-même (sauf vos rappels, minuteurs, alarmes et alertes météo), n'écoute que son nom et son réacteur se "
+                     "fait sobre. Il reprend une minute après la fermeture du jeu et vous dit alors ce qu'il a gardé. Il ne touche ni "
                      "au jeu ni à Windows. À la voix, à tout moment : « active le mode jeu », « fin du mode jeu ». "
-                     "Coupé tant que tu ne l'as pas activé.",
+                     "Coupé tant que vous ne l'avez pas activé.",
     "soutien_suggestions": "Une fois de temps en temps, le message au-dessus du réacteur présente le soutien à la place de "
                            "la chaîne YouTube, et Jarvis peut le proposer une seule fois par profil. Jamais pour un enfant. "
                            "Une demande directe (« je veux soutenir Jarvis ») ouvre toujours cette page.",
-    "alertes_materiel": "Jarvis te dit quel programme ralentit le PC (processeur à fond depuis 5 minutes, mémoire presque pleine). "
-                        "Au plus deux fois par jour, jamais la nuit. Coupé tant que tu ne l'as pas activé.",
+    "alertes_materiel": "Jarvis vous dit quel programme ralentit le PC (processeur à fond depuis 5 minutes, mémoire presque pleine). "
+                        "Au plus deux fois par jour, jamais la nuit. Coupé tant que vous ne l'avez pas activé.",
 }
 # Comment afficher la valeur d'un curseur : "pour_cent" (0,72 -> 72 %), "plage" (sa place entre le mini et le maxi), "px"
 FORMATS = {
@@ -271,19 +272,12 @@ _charge = False
 
 
 def _lire():
-    try:
-        with open(FICHIER, encoding="utf-8") as f:
-            donnees = json.load(f)
-        return donnees if isinstance(donnees, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    d = jarvis_donnees.lire_json(FICHIER, signaler=False)
+    return d if isinstance(d, dict) else {}
 
 
 def _ecrire(donnees):
-    provisoire = FICHIER + ".tmp"
-    with open(provisoire, "w", encoding="utf-8") as f:
-        json.dump(donnees, f, ensure_ascii=False, indent=1)
-    os.replace(provisoire, FICHIER)
+    jarvis_donnees.ecrire_json_ou_erreur(FICHIER, donnees)
 
 
 def valeur(cle):
@@ -494,7 +488,10 @@ def demarrage_windows(actif):
 def sauvegarder():
     os.makedirs(DOSSIER_SAUVEGARDES, exist_ok=True)
     chemin = os.path.join(DOSSIER_SAUVEGARDES, "Jarvis-sauvegarde-" + time.strftime("%Y-%m-%d_%Hh%M") + ".zip")
-    with zipfile.ZipFile(chemin, "w", zipfile.ZIP_DEFLATED) as z:
+    debut, numero = chemin[:-4], 2
+    while os.path.exists(chemin):                     # 2.23 (n° 127) : jamais par-dessus une sauvegarde de la même minute
+        chemin, numero = f"{debut}-{numero}.zip", numero + 1
+    with zipfile.ZipFile(chemin, "x", zipfile.ZIP_DEFLATED) as z:
         for nom in FICHIERS_SAUVEGARDE:
             if os.path.isfile(jarvis_config.chemin(nom)):
                 z.write(jarvis_config.chemin(nom), nom)
@@ -509,41 +506,68 @@ def sauvegarder():
 
 def restaurer(chemin):
     """Remet les fichiers d'une sauvegarde (seulement des fichiers personnels connus, jamais de programme)."""
+    import zlib
     autorises = set(FICHIERS_SAUVEGARDE)
-    remis = 0
-    with zipfile.ZipFile(chemin) as z:
-        for nom in z.namelist():
-            propre = nom.replace("\\", "/")
-            if ".." in propre or propre.startswith("/"):
-                continue
-            if propre in autorises or (propre.split("/")[0] in DOSSIERS_SAUVEGARDE and not propre.endswith(".py")):
-                cible = jarvis_config.chemin(*propre.split("/"))
-                os.makedirs(os.path.dirname(cible), exist_ok=True)
-                with z.open(nom) as source, open(cible, "wb") as sortie:
-                    sortie.write(source.read())
-                remis += 1
-    return remis
+    contenus = {}
+    try:                                               # 2.23 (n° 128) : tout est lu et vérifié avant de toucher à un seul fichier
+        with zipfile.ZipFile(chemin) as z:
+            for nom in z.namelist():
+                propre = nom.replace("\\", "/")
+                if ".." in propre or propre.startswith("/") or propre.endswith("/"):
+                    continue
+                if propre in autorises or (propre.split("/")[0] in DOSSIERS_SAUVEGARDE and not propre.endswith(".py")):
+                    donnees = z.read(nom)              # vérifie aussi que le fichier n'est pas abîmé
+                    if propre.endswith(".json") and donnees.strip():
+                        json.loads(donnees.decode("utf-8-sig"))
+                    contenus[propre] = donnees
+    except (zipfile.BadZipFile, ValueError, EOFError, zlib.error, NotImplementedError, RuntimeError) as erreur:
+        raise ValueError("cette sauvegarde est abîmée. Rien n'a été changé.") from erreur
+    if not contenus:
+        raise ValueError("ce fichier n'est pas une sauvegarde de Jarvis. Rien n'a été changé.")
+    avant, faits = {}, []
+    try:
+        for propre, donnees in contenus.items():
+            cible = jarvis_config.chemin(*propre.split("/"))
+            os.makedirs(os.path.dirname(cible), exist_ok=True)
+            if os.path.isfile(cible):
+                with open(cible, "rb") as f:
+                    avant[cible] = f.read()
+            faits.append(cible)
+            with open(cible, "wb") as sortie:
+                sortie.write(donnees)
+    except OSError:
+        for cible in faits:                            # un fichier n'a pas pu être écrit : tout redevient comme avant
+            try:
+                if cible in avant:
+                    with open(cible, "wb") as f:
+                        f.write(avant[cible])
+                elif os.path.exists(cible):
+                    os.remove(cible)
+            except OSError as erreur:
+                print("Restauration (retour) :", type(erreur).__name__)
+        raise
+    return len(contenus)
 
 
 # ---------- Aide ----------
 
 AIDE = [
-    ("Nouveau (1.85)", "« appelle-toi Max »", "Un autre nom pour me réveiller, en plus de « Jarvis ». Jarvis apprend comment "
-     "tu le dis, puis le teste. Aussi dans Réglages, rubrique Voix et son, partie Mot d'appel."),
-    ("Nouveau (1.85)", "« quel est le prix de la PS5 ? », « compare la PS5 et la Xbox Series X »",
+    ("À découvrir", "« appelle-toi Max »", "Un autre nom pour me réveiller, en plus de « Jarvis ». Jarvis apprend comment "
+     "vous le dites, puis le teste. Aussi dans Réglages, rubrique Voix et son, partie Mot d'appel."),
+    ("À découvrir", "« quel est le prix de la PS5 ? », « compare la PS5 et la Xbox Series X »",
      "Une fourchette de prix et les différences, avec les sources. Le tableau s'affiche et reste dans le dossier des rapports."),
-    ("Nouveau (1.85)", "« les actualités sur la PS5 »", "Les dernières nouvelles d'un sujet, avec leur date."),
-    ("Nouveau (1.85)", "« surveille les prix de la PS5 pour moi »",
-     "Jarvis regarde de temps en temps et te dit ce qui est nouveau (à allumer d'abord dans les Réglages)."),
-    ("Nouveau (1.85)", "« programme la routine du matin à 7 h 30 tous les jours »",
+    ("À découvrir", "« les actualités sur la PS5 »", "Les dernières nouvelles d'un sujet, avec leur date."),
+    ("À découvrir", "« surveille les prix de la PS5 pour moi »",
+     "Jarvis regarde de temps en temps et vous dit ce qui est nouveau (à allumer d'abord dans les Réglages)."),
+    ("À découvrir", "« programme la routine du matin à 7 h 30 tous les jours »",
      "Une routine part toute seule à l'heure dite (à allumer d'abord dans les Réglages)."),
-    ("Nouveau (1.85)", "« quels sont les boutons ? », « clique sur Suivant »",
+    ("À découvrir", "« quels sont les boutons ? », « clique sur Suivant »",
      "Jarvis lit les boutons de la fenêtre devant toi et clique après ton « oui »."),
-    ("Nouveau (1.85)", "« note dans mes notes : … »", "Dans Obsidian, si les notes sont reliées (rubrique Mémoire)."),
-    ("Nouveau (1.85)", "« change de micro », « état de la batterie », « tutoie-moi », « arrête de m'appeler Monsieur »", ""),
-    ("Nouveau (1.85)", "« active le mode léger », « désactive le mode léger »",
+    ("À découvrir", "« note dans mes notes : … »", "Dans Obsidian, si les notes sont reliées (rubrique Mémoire)."),
+    ("À découvrir", "« change de micro », « état de la batterie », « tutoie-moi », « arrête de m'appeler Monsieur »", ""),
+    ("À découvrir", "« active le mode léger », « désactive le mode léger »",
      "Le mode léger garde l'ancien réacteur et répond plus vite aux commandes simples sur les PC peu puissants."),
-    ("Bases", "« Jarvis », puis ta demande", "Un bip : Jarvis écoute. Un son léger : il a entendu."),
+    ("Bases", "« Jarvis », puis votre demande", "Un bip : Jarvis écoute. Un son léger : il a entendu."),
     ("Bases", "« Jarvis, stop » / « tais-toi »", "Il se tait. Dire « Jarvis » pendant qu'il parle lui coupe la parole."),
     ("Bases", "« Jarvis, répète »", "Redit la dernière réponse."),
     ("Bases", "« nouvelle conversation »", "Repart de zéro."),
@@ -557,20 +581,20 @@ AIDE = [
     ("Bases", "« fais un diagnostic »", "Vérifie le micro, le son, Whisper, Claude et la connexion (Réglages, rubrique Mon PC, partie Santé)."),
     ("Bases", "« envoie ton rapport »", "Envoie tout de suite le rapport, si les rapports sont allumés (Réglages, rubrique Vie privée)."),
     ("Bases", "« envoie un message à ton créateur »",
-     "Jarvis répond « Oui, je t'écoute » : ta phrase suivante part au créateur de Jarvis. Sa réponse arrive dans Réglages, "
-     "rubrique Aide (où tu peux aussi lui écrire), et Jarvis te la lit. « non, laisse tomber » annule."),
+     "Jarvis répond « Oui, je t'écoute » : votre phrase suivante part au créateur de Jarvis. Sa réponse arrive dans Réglages, "
+     "rubrique Aide (où vous pouvez aussi lui écrire), et Jarvis vous la lit. « non, laisse tomber » annule."),
     ("Bases", "« réessaie les assistants »", "Remet en service les assistants mis en pause après une limite, ou dit pourquoi ils ne répondent pas."),
     ("Bases", "Suivre les nouveautés de Jarvis",
-     "Sur la page GitHub du projet, clique sur « Watch », puis « Custom », puis coche « Releases » : GitHub te prévient à chaque nouvelle "
-     "version. Tu peux aussi suivre le flux https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases.atom dans un lecteur RSS."),
+     "Sur la page GitHub du projet, cliquez sur « Watch », puis « Custom », puis cochez « Releases » : GitHub vous prévient à chaque nouvelle "
+     "version. Vous pouvez aussi suivre le flux https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases.atom dans un lecteur RSS."),
     ("Windows", "« fais les mises à jour de Windows »", "Ouvre Windows Update (la mise à jour de Jarvis, c'est « mets-toi à jour »)."),
     ("Windows", "« ouvre le menu Démarrer », « prends une photo »", "Le menu Démarrer ; l'application Caméra de Windows."),
     ("Windows", "« ouvre le fichier lettre de motivation », « ouvre le PDF facture »",
      "Cherche dans le Bureau, les Documents, les Téléchargements et OneDrive, et ouvre le plus récent."),
     ("Heure et météo", "« quelle heure est-il ? », « quel jour sommes-nous ? »", ""),
     ("Heure et météo", "« quelle heure est-il à Tokyo ? »", "L'heure dans une autre ville."),
-    ("Heure et météo", "« quel temps fait-il demain ? »", "La météo de ta ville (« ma ville est … » pour la changer)."),
-    ("Heure et météo", "« y a-t-il une alerte météo ? »", "La vigilance de Météo-France pour ton département."),
+    ("Heure et météo", "« quel temps fait-il demain ? »", "La météo de votre ville (« ma ville est … » pour la changer)."),
+    ("Heure et météo", "« y a-t-il une alerte météo ? »", "La vigilance de Météo-France pour votre département."),
     ("Rappels", "« minuteur pâtes 10 minutes »", "« combien de temps pour les pâtes ? », « annule le minuteur du four »."),
     ("Rappels", "« rappelle-moi à 18 h d'appeler le garage »", "« quels sont mes rappels ? », « annule mes rappels »."),
     ("Rappels", "« réveille-moi demain à 7 h »", ""),
@@ -597,7 +621,7 @@ AIDE = [
     ("Navigateur", "« cherche des recettes de crêpes sur YouTube »", "Aussi Google, Amazon, Wikipédia, Leboncoin..."),
     ("Navigateur", "« clique sur Connexion », « la deuxième vidéo »", "« fais défiler », « reviens en arrière »."),
     ("Navigateur", "« lis-moi cette page », « résume cette page »", ""),
-    ("Navigateur", "« où j'en étais ? »", "Rouvre tes onglets (Chrome, Edge, Firefox, Brave...)."),
+    ("Navigateur", "« où j'en étais ? »", "Rouvre vos onglets (Chrome, Edge, Firefox, Brave...)."),
     ("PC", "« ouvre le navigateur », « ouvre Chrome », « ferme Firefox », « ferme tout »",
      "Le navigateur est celui choisi dans Windows. « ferme tout » demande confirmation."),
     ("PC", "« mets Chrome à gauche », « affiche le bureau »", ""),
@@ -614,7 +638,7 @@ AIDE = [
      "La bonne page des paramètres de Windows : affichage, son, Wi-Fi, Bluetooth, alimentation."),
     ("PC", "« ouvre les options de connexion », « ouvre les applications installées »",
      "Pages sensibles : seulement après « oui », jamais pour un enfant ou un invité. Jarvis ne touche jamais à "
-     "l'antivirus, au registre ni à tes fichiers."),
+     "l'antivirus, au registre ni à vos fichiers."),
     ("PC", "« vide la corbeille »", "Jarvis dit ce qu'elle contient, puis la vide seulement après « oui »."),
     ("PC", "« ouvre le panneau de configuration », « va sur Ameli », « ouvre Leboncoin »",
      "Sites courants : Amazon, Gmail, CAF, Ameli, impôts, La Poste, Doctolib…"),
@@ -636,12 +660,12 @@ AIDE = [
     ("Modes", "« active le mode cinéma », « active le mode invité »", ""),
     ("Modes", "« mets le réacteur en bleu »", "Thèmes : Vice City, Iron Man, Océan, Forêt, Aurore, Galaxie, bleu, vert, rouge, violet, orange."),
     ("Voix", "« prends une voix de femme », « parle plus vite »", ""),
-    ("Agenda", "« relie mon agenda »", "Google Agenda, Outlook, iCloud ou un autre : une fenêtre te guide."),
+    ("Agenda", "« relie mon agenda »", "Google Agenda, Outlook, iCloud ou un autre : une fenêtre vous guide."),
     ("Agenda", "« qu'est-ce que j'ai demain ? », « c'est quand le dentiste ? »", "Rappel la veille à 19 h."),
-    ("Mails", "« relie mes mails »", "Gmail, Orange, Free, La Poste, Yahoo, iCloud ou une autre : une fenêtre te guide."),
+    ("Mails", "« relie mes mails »", "Gmail, Orange, Free, La Poste, Yahoo, iCloud ou une autre : une fenêtre vous guide."),
     ("Mails", "« est-ce que j'ai des nouveaux mails ? », « lis-moi mes mails »", "Chaque profil a sa boîte mail."),
     ("Mails", "« envoie un mail à Marie pour lui dire que… », « envoie-moi un mail pour me rappeler de… »",
-     "Lu et affiché, puis envoyé seulement après « oui ». Destinataire : quelqu'un à qui tu as déjà écrit "
+     "Lu et affiché, puis envoyé seulement après « oui ». Destinataire : quelqu'un à qui vous avez déjà écrit "
      "(ou un contact iCloud)."),
     ("Maison", "« allume la télé », « mets France 2 », « monte le son de la télé », « lance Netflix sur la télé »",
      "Par le Freebox Player POP. Une fois au début : « associe la télé »."),
@@ -659,8 +683,8 @@ AIDE = [
     ("Jarvis", "« qu'est-ce que j'ai manqué ? », « mes notifications », « efface les notifications »",
      "Lit les nouveautés de Jarvis pas encore lues, trois à la fois. Elles restent dans l'onglet Notifications."),
     ("Jarvis", "« est-ce que j'ai un rappel pour le garage ? », « mes rappels de demain », « mes rappels de la semaine prochaine », « ma dernière mission »",
-     "Jarvis cherche dans tes rappels (par mot ou par jour) et dans ta dernière mission, sur ton PC, sans passer par Claude."),
-    ("Jarvis", "Écrire au lieu de parler : clique dans la fenêtre au-dessus du réacteur, écris, puis Entrée",
+     "Jarvis cherche dans vos rappels (par mot ou par jour) et dans votre dernière mission, sur votre PC, sans passer par Claude."),
+    ("Jarvis", "Écrire au lieu de parler : cliquez dans la fenêtre au-dessus du réacteur, écrivez, puis Entrée",
      "Jarvis répond au même endroit, et à voix haute (sauf en mode nuit). Échap annule, Ctrl+V colle."),
     ("Jarvis", "« active la tablette », « montre le QR code de la tablette », « désactive la tablette »",
      "Jarvis sur une tablette de la maison : on vise le QR code, puis on ajoute la page à l'écran d'accueil. "
@@ -669,7 +693,7 @@ AIDE = [
     ("Jarvis", "« cherche les mises à jour », « mets-toi à jour », « quelle est ta version ? »", ""),
     ("Jarvis", "« redémarre-toi »", ""),
     ("Jarvis", "Désinstaller Jarvis : onglet « À propos », bouton « Désinstaller Jarvis »",
-     "Retire tout ce qui a été installé pour lui, après une dernière confirmation. Tu peux garder tes fichiers personnels."),
+     "Retirez tout ce qui a été installé pour lui, après une dernière confirmation. Vous pouvez garder vos fichiers personnels."),
 ]
 
 
@@ -709,7 +733,7 @@ def historique(nombre=60):
     from collections import deque
     try:
         with open(jarvis_config.chemin("jarvis.log"), encoding="utf-8", errors="replace") as f:
-            lignes = deque(f, maxlen=4000)
+            lignes = deque((l.lstrip("\u2063") for l in f), maxlen=4000)      # (2.23 : la marque des lignes jamais jointes à un rapport)
     except OSError:
         return []
     attentes = _phrases_d_attente()
@@ -895,7 +919,7 @@ EXTRAS_RECHERCHE = (("Horizon ou Astra, modèle du réacteur", "Apparence"),
           ("IA locale, Ollama, IA sur mon PC, sans Internet, hors ligne", "Assistants"),
           ("ChatGPT, OpenAI, DeepSeek, clé API, ordre des assistants", "Assistants"),
           ("Mot d'appel : changer le nom Jarvis, mot de réveil, comment m'appeler", "Son"),
-          ("Couper le micro, micro coupé, rallumer le micro, écoute", "Son"),
+          ("Couper le micro, micro coupé, rallumer le micro, écoutez", "Son"),
           ("Haut-parleurs, casque, enceinte, sortie audio, choix du micro, périphérique", "Son"),
           ("Bips, sons de Jarvis, bruitages", "Son"),
           ("Alertes météo, vigilance, batterie, automatismes, routines", "Alertes"),
@@ -995,7 +1019,15 @@ def correspond(requete, texte):
 
 
 def chercher_reglages(requete, index):
-    """[(texte, page)] de l'index qui répondent à la requête, sans doublon, dans l'ordre de l'index."""
+    """[(texte, page)] de l'index qui répondent à la requête, sans doublon, le plus proche d'abord (2.23, n° 20 et 76)."""
+    index = list(index)
+    try:
+        import jarvis_recherche_reglages
+        classes = jarvis_recherche_reglages.chercher(requete, index)
+        if classes:
+            return classes
+    except Exception as erreur:
+        print("Recherche des réglages :", type(erreur).__name__, erreur)
     vus, trouves = set(), []
     for texte, sous in index:
         if texte in vus:
@@ -1272,6 +1304,18 @@ def _construire():
         for w in page.winfo_children()[debut:]:
             w.destroy()
 
+    def elargir_textes(_e=None):
+        """2.23 (n° 146) : les textes seuls sur une ligne prennent la largeur de la page."""
+        try:
+            large = page.winfo_width() - 2 * 22 - px(12)
+            if large < px(300):
+                return
+            for w in page.winfo_children():
+                if isinstance(w, tk.Label) and int(float(str(w.cget("wraplength") or 0))) >= px(500) - 2 and not str(w.cget("image")):
+                    w.configure(wraplength=max(px(520), large))
+        except tk.TclError:
+            pass
+
     def ajuster_lignes(racine_w=None):
         """Dans chaque carte, le texte de gauche cède la place aux boutons/curseurs/valeurs de droite : il passe à la
         ligne au lieu de les écraser (petits écrans, grandes échelles Windows). Ne change rien quand tout tient."""
@@ -1279,6 +1323,8 @@ def _construire():
             for c_ in w.winfo_children():
                 yield c_
                 yield from enfants(c_)
+        if racine_w is None:
+            elargir_textes()
         for f_ in enfants(racine_w or page):
             if not isinstance(f_, tk.Frame):
                 continue
@@ -1317,7 +1363,7 @@ def _construire():
 
     def titre(texte, sous=""):
         fin_masque()
-        if texte in ("Aide", "Assistance"):
+        if texte in ("Aide", "Assistance") and not (texte == "Aide" and fusion["saute"]):      # 2.23 (n° 150) : un seul bloc Discord par page
             import jarvis_discord
             entete = tk.Frame(page, bg=PANNEAU)
             entete.pack(fill="x", padx=22, pady=(18, 0))
@@ -1336,7 +1382,7 @@ def _construire():
                              font=POLICE).pack(side="left", padx=12, pady=8)
                     boutons_lien = (("Nouveau code", False), ("Délier", True))
                 else:
-                    boutons_lien = (("Relier mon Discord", False), ("Délier", True))
+                    boutons_lien = (("Relier mon Discord", False),)
                 for nom, retrait in boutons_lien:
                     bouton(actions, nom, lambda r=retrait: jarvis_liaison.fenetre(page, r)).pack(side="left", padx=8, pady=4)
             tk.Label(entete, text=texte, bg=PANNEAU, fg=TEXTE, font=(HUD, 17)).pack(side="left")
@@ -1811,7 +1857,7 @@ def _construire():
             rafraichir_apparence()
 
     def supprimer_actuel(nom):
-        if not messagebox.askyesno("Jarvis", f"Supprimer ton thème « {nom.title()} » ?\n\nLe réacteur repasse en Vice City.", parent=racine):
+        if not messagebox.askyesno("Jarvis", f"Supprimer votre thème « {nom.title()} » ?\n\nLe réacteur repasse en Vice City.", parent=racine):
             return
         jarvis_extras.supprimer_theme(nom)
         plies["edition"] = None
@@ -1832,7 +1878,7 @@ def _construire():
         saisie.pack(side="right", padx=12, pady=6, ipady=4)
         saisie.bind("<Return>", lambda e: enregistrer_edition())
         if not ed["nom"]:
-            tk.Label(cadre, text="écris le nom ici →", bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 9)).pack(side="right")
+            tk.Label(cadre, text="écrivez le nom ici →", bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 9)).pack(side="right")
         if not ed.get("focus_mis"):
             ed["focus_mis"] = True
             racine.after(80, lambda: saisie.winfo_exists() and (saisie.focus_set(), saisie.icursor("end")))
@@ -2007,7 +2053,7 @@ def _construire():
         groupe("Taille et place", remplir_taille, ("taille", "devant"))
         section("Performances et mode léger")
         explication = tk.Label(page, text="Horizon par défaut. Le mode léger conserve le réacteur classique "
-                            "sans effacer ton choix. Le mode léger se règle aussi dans Mon PC, partie Vitesse.",
+                            "sans effacer votre choix. Le mode léger se règle aussi dans Mon PC, partie Vitesse.",
                  bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(360), justify="left", anchor="w")
         explication.pack(fill="x", padx=22, pady=(0, 4))
         explication.bind("<Configure>", lambda e: explication.config(wraplength=max(100, e.width - 8)))
@@ -2040,7 +2086,7 @@ def _construire():
     def page_conversation():
         vider()
         titre("Conversation vocale", "Parler à Jarvis comme à une personne.")
-        tk.Label(page, text="Allumé, Jarvis dit sa réponse pendant que Claude l'écrit, et tu peux lui couper la parole "
+        tk.Label(page, text="Allumé, Jarvis dit sa réponse pendant que Claude l'écrit, et vous pouvez lui couper la parole "
                             "simplement en parlant. Éteint, Jarvis fonctionne exactement comme avant.",
                  bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(0, 8))
         tk.Label(page, text="Pour utiliser cette fonctionnalité, il faut au minimum un abonnement Claude Pro, avec Claude "
@@ -2077,8 +2123,8 @@ def _construire():
                 tk.Label(page, text=("Le micro de Jarvis est entièrement coupé : le micro de Windows est fermé, Jarvis n'entend "
                                      "plus rien. Pour le rallumer : clic droit sur le réacteur, puis « Rallumer le micro »."
                                      if getattr(jarvis_claude, "micro_total", False) else
-                                     "Le micro de Jarvis est coupé en ce moment : il n'écoute rien. Dis « Jarvis, rallume ton micro » "
-                                     "ou utilise le menu du réacteur."), bg=PANNEAU, fg="#ffa53a", font=POLICE,
+                                     "Le micro de Jarvis est coupé en ce moment : il n'écoute rien. Dites « Jarvis, rallume ton micro » "
+                                     "ou utilisez le menu du réacteur."), bg=PANNEAU, fg="#ffa53a", font=POLICE,
                          wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=8)
         except Exception:
             pass
@@ -2096,6 +2142,35 @@ def _construire():
             r = next(x for x in REGLAGES if x[0] == c)
             reglage(c, r[2], r[3], r[6], "Alertes")
         remise_page("Alertes", (), page_alertes)
+
+    def _apres_profil(dit, erreur=False):
+        (messagebox.showerror if erreur else messagebox.showinfo)("Jarvis", dit, parent=racine)
+        aller("Profils")
+
+    def ajouter_profil(prenom, enfant):
+        propre = jarvis_profils._prenom_propre(" ".join(str(prenom).split()))[:30]
+        refus = jarvis_profils._refus_gestion()
+        if refus or not propre:
+            messagebox.showinfo("Jarvis", refus or "Écrivez d'abord un prénom.", parent=racine)
+            return
+        if jarvis_profils._simple(propre) in jarvis_profils._lire():
+            messagebox.showinfo("Jarvis", f"Il y a déjà un profil {propre}.", parent=racine)
+            return
+        if jarvis_profils._creer(propre, bool(enfant)) is None:
+            _apres_profil("Je n'ai pas réussi à créer ce profil. Vérifiez le prénom.", True)
+        else:
+            _apres_profil(f"Le profil{' enfant' if enfant else ''} de {propre} est créé, avec sa propre mémoire.")
+
+    def utiliser_profil(ident):
+        _apres_profil(jarvis_profils._passer(ident or None))
+
+    def supprimer_profil(ident, prenom):
+        refus = jarvis_profils._refus_gestion()
+        if refus:
+            messagebox.showinfo("Jarvis", refus, parent=racine)
+            return
+        if messagebox.askyesno("Jarvis", f"Supprimer le profil de {prenom} ? Sa mémoire, ses notes et ses rappels ne seront plus utilisés.", parent=racine):
+            _apres_profil(str(jarvis_profils._supprimer(ident)))
 
     def page_profils():
         vider()
@@ -2117,8 +2192,22 @@ def _construire():
                 infos.append(f"{etoiles} étoile{'s' if etoiles > 1 else ''}")
             if (jarvis_profils.actif() or "") == ident:
                 infos.append("en ce moment")
-            tk.Label(cadre, text=" · ".join(infos), bg=PANNEAU2, fg=DISCRET, font=POLICE, wraplength=px(330),
+            if ident:
+                bouton(cadre, "Supprimer", lambda i=ident, p=prenom: supprimer_profil(i, p)).pack(side="right", padx=(4, 12), pady=6)
+            if (jarvis_profils.actif() or "") != ident:
+                bouton(cadre, "Utiliser", lambda i=ident: utiliser_profil(i)).pack(side="right", padx=4, pady=6)
+            tk.Label(cadre, text=" · ".join(infos), bg=PANNEAU2, fg=DISCRET, font=POLICE, wraplength=px(230),
                      justify="right").pack(side="right", padx=12)
+        cadre = ligne()                                 # 2.23 (n° 148) : sans micro, un débutant ne savait pas quoi faire
+        nouveau, enfant_var = tk.StringVar(racine), tk.BooleanVar(racine, value=False)
+        bouton(cadre, "Ajouter", lambda: ajouter_profil(nouveau.get(), enfant_var.get()), fort=True).pack(side="right", padx=12, pady=8)
+        tk.Checkbutton(cadre, text="Enfant", variable=enfant_var, bg=PANNEAU2, fg=TEXTE, selectcolor=PANNEAU, activebackground=PANNEAU2,
+                       activeforeground=TEXTE, font=POLICE).pack(side="right", padx=6)
+        tk.Label(cadre, text="Prénom :", bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", padx=(12, 6), pady=8)
+        champ_nom = tk.Entry(cadre, textvariable=nouveau, bg=BORD, fg=TEXTE, insertbackground=TEXTE, relief="flat", font=POLICE,
+                             highlightthickness=1, highlightbackground=SURVOL, highlightcolor=accent["c"])
+        champ_nom.pack(side="left", fill="x", expand=True, padx=4, pady=8, ipady=5)
+        champ_nom.bind("<Return>", lambda _e: ajouter_profil(nouveau.get(), enfant_var.get()))
         tk.Label(page, text="À la voix : « crée un profil pour Marie », « crée un profil enfant pour Léo », « Jarvis, c'est "
                             "Marie », « apprends ma voix », « supprime le profil de Marie ».", bg=PANNEAU, fg=DISCRET,
                  font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=12)
@@ -2129,7 +2218,7 @@ def _construire():
 
     def page_aide():
         vider()
-        titre("Aide", "Toutes les commandes, rangées par thème. Tape un mot pour chercher.")
+        titre("Aide", "Toutes les commandes, rangées par thème. Pour chercher, écrivez un mot dans la case, par exemple : minuteur.")
         recherche = tk.StringVar(racine)
         champ = tk.Entry(page, textvariable=recherche, bg=BORD, fg=TEXTE, insertbackground=TEXTE, relief="flat",
                          font=("Segoe UI", 11), highlightthickness=1, highlightbackground=SURVOL, highlightcolor=accent["c"])
@@ -2158,7 +2247,7 @@ def _construire():
 
     def page_historique():
         vider()
-        titre("Historique", "Tes dernières demandes et les réponses de Jarvis. Tout reste sur ce PC. "
+        titre("Historique", "Vos dernières demandes et les réponses de Jarvis. Tout reste sur ce PC. "
                             "(Ce que Jarvis a retenu est dans la catégorie « Mémoire ».)")
         section("Dernières demandes")
         import jarvis_permissions as permissions
@@ -2183,13 +2272,13 @@ def _construire():
         for demande, reponse in echanges:
             cadre = tk.Frame(zone_historique, bg=PANNEAU2)
             cadre.pack(fill="x", padx=12, pady=4)
-            tk.Label(cadre, text="Toi : " + demande, bg=PANNEAU2, fg=TEXTE, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=12, pady=(7, 0))
+            tk.Label(cadre, text="Vous : " + demande, bg=PANNEAU2, fg=TEXTE, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=12, pady=(7, 0))
             tk.Label(cadre, text="Jarvis : " + reponse[:400], bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 9), wraplength=px(520), justify="left").pack(anchor="w", padx=12, pady=(1, 7))
 
     def page_sante():
         vider()
-        titre("Santé", "Vérifie que tout ce dont Jarvis a besoin fonctionne. "
-                       "Tu peux aussi dire « Jarvis, fais un diagnostic ».")
+        titre("Santé", "Vérifiez que tout ce dont Jarvis a besoin fonctionne. "
+                       "Vous pouvez aussi dire « Jarvis, fais un diagnostic ».")
         section("Diagnostic")
         couleurs = {"ok": "#3ddc84", "attention": "#ffb340", "erreur": "#ff5c5c", "inconnu": DISCRET}
         zone = tk.Frame(page, bg=PANNEAU)
@@ -2268,6 +2357,8 @@ def _construire():
             side="right", padx=12, pady=4)
 
     def page_systeme():
+        if jarvis_reglages_pages.reserve_aux_adultes(_ui, "Système"):
+            return
         vider()
         titre("Système", "Démarrage, sauvegarde et remise à zéro des réglages.")
         section("Démarrage")
@@ -2300,7 +2391,7 @@ def _construire():
                                                 filetypes=[("Sauvegarde de Jarvis", "*.zip")])
             if not chemin:
                 return
-            if not messagebox.askyesno("Jarvis", "Remettre cette sauvegarde ? Tes réglages, profils, mémoires, rappels et "
+            if not messagebox.askyesno("Jarvis", "Remettre cette sauvegarde ? Vos réglages, profils, mémoires, rappels et "
                                                  "notes actuels seront remplacés par ceux de la sauvegarde.\n\n"
                                                  "Jarvis redémarrera ensuite.", parent=racine):
                 return
@@ -2372,7 +2463,7 @@ def _construire():
                 import jarvis_obsidian_memoire
                 if jarvis_obsidian_memoire.ouvrir() is None:
                     racine.after(0, lambda: messagebox.showinfo(
-                        "Jarvis", "La mémoire n'est pas encore dans Obsidian : relie d'abord ton coffre (bouton « Me guider "
+                        "Jarvis", "La mémoire n'est pas encore dans Obsidian : reliez d'abord votre coffre (bouton « Me guider "
                                   "pas à pas »).", parent=racine))
             except Exception as erreur:
                 print("Réglages (ouvrir la mémoire) :", erreur)
@@ -2393,6 +2484,8 @@ def _construire():
             tk.Label(page, text="Mode invité : la mémoire n'est pas affichée.", bg=PANNEAU, fg=DISCRET,
                      font=POLICE).pack(anchor="w", padx=22)
         elif jarvis_memoire is not None:
+            tk.Label(page, text="Écrivez ici ce que Jarvis doit retenir. Par exemple : les clés du garage sont dans l'entrée.", bg=PANNEAU,
+                     fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22)
             cadre = ligne()
             saisie = tk.StringVar(racine)
 
@@ -2409,7 +2502,7 @@ def _construire():
             champ.bind("<Return>", ajouter)
             faits = jarvis_memoire.tous()
             if not faits:
-                tk.Label(page, text="Rien pour l'instant. Dis « Jarvis, retiens que… », ou écris-le dans la case.",
+                tk.Label(page, text="Rien pour l'instant. Dites « Jarvis, retiens que… », ou écrivez-le dans la case.",
                          bg=PANNEAU, fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22)
 
             def oublier(texte):
@@ -2437,26 +2530,27 @@ def _construire():
 
     def page_memoire():
         vider()
-        titre("Mémoire de Jarvis", "Ce que Jarvis retient de toi et de ta famille. Avec Obsidian, sa mémoire devient un "
-                                   "vrai cerveau de notes : tu peux la lire, la modifier, et voir en graphique comment "
+        titre("Mémoire de Jarvis", "Ce que Jarvis retient de vous et de votre famille. Avec Obsidian, sa mémoire devient un "
+                                   "vrai cerveau de notes : vous pouvez la lire, la modifier, et voir en graphique comment "
                                    "tout est relié.")
         relie = obsidian_relie()
         vedette = carte_lumineuse("obsidian") if not relie else tk.Frame(ligne(), bg=PANNEAU2)
         if relie:
             vedette.pack(fill="x", padx=12, pady=9)
         tk.Label(vedette, text="Obsidian : le cerveau de Jarvis", bg=PANNEAU2, fg=TEXTE, font=(HUD, 14)).pack(anchor="w")
-        tk.Label(vedette, text=("✓ Relié : sa mémoire est rangée dans ton coffre, une note par thème, une par personne ou "
+        tk.Label(vedette, text=("✓ Relié : sa mémoire est rangée dans votre coffre, une note par thème, une par personne ou "
                                 "chose qu'il connaît, et un journal de ce qu'il apprend chaque jour."
                                 if relie else
-                                "Pas encore relié. Obsidian est gratuit : avec lui, tu vois tout ce que Jarvis sait, tu le "
-                                "corriges en écrivant, et la vue graphique montre la toile de ses souvenirs."),
+                                "Pas encore relié. Obsidian est gratuit : avec lui, vous voyez tout ce que Jarvis sait, vous le "
+                                "corrigez en écrivant, et la vue graphique montre la toile de ses souvenirs."),
                  bg=PANNEAU2, fg="#5FBF7F" if relie else TEXTE, font=("Segoe UI Semibold", 10) if relie else POLICE,
                  wraplength=px(470), justify="left").pack(anchor="w", pady=(3, 0))
+        suite_obsidian = vedette.winfo_children()[-1]             # 2.23 (n° 124) : le texte suit la largeur de la carte
+        vedette.bind("<Configure>", lambda e: suite_obsidian.winfo_exists() and suite_obsidian.configure(wraplength=max(px(300), e.width - px(24))), add="+")
         rv = tk.Frame(vedette, bg=PANNEAU2)
         rv.pack(anchor="w", pady=(10, 0))
         if relie:
             bouton(rv, "Ouvrir sa mémoire dans Obsidian", ouvrir_memoire_obsidian, fort=True).pack(side="left", padx=(0, 8))
-            bouton(rv, "Comment ça marche", lambda: __import__("jarvis_aide_obsidian").ouvrir()).pack(side="left")
         else:
             bouton(rv, "Me guider pas à pas", lambda: __import__("jarvis_guide_obsidian").ouvrir(), fort=True).pack(side="left")
         bloc_obsidian()
@@ -2487,7 +2581,7 @@ def _construire():
         """1.86 : la carte « IA locale » (une IA qui tourne sur le PC, avec Ollama), sous Claude.
         PC trop modeste : un message en rouge à la place du bouton (choix de TonyNio, sans détail)."""
         import jarvis_assistants as ja
-        section("IA locale : une IA sur ton PC")
+        section("IA locale : une IA sur votre PC")
         cl = tk.Frame(ligne(), bg=PANNEAU2)
         cl.pack(fill="x", padx=12, pady=9)
         tk.Label(cl, text="IA locale (sur ce PC)", bg=PANNEAU2, fg=TEXTE, font=("Segoe UI Semibold", 14)).pack(anchor="w")
@@ -2498,12 +2592,12 @@ def _construire():
             texte(cl, "✓ Reliée à Jarvis : " + ", ".join(
                 (c.get("modele") or "modèle choisi automatiquement") + ("" if c.get("actif", True) else " (mise de côté)")
                 for c in branchee), fort=True, couleur="#5FBF7F", haut=2)
-        texte(cl, "Elle marche sans Internet, gratuitement et sans limite, et rien ne sort de ton PC. En échange, elle "
-                  "utilise la mémoire et la puissance de ton PC quand elle répond, et elle ne peut pas chercher sur "
-                  "Internet (pas d'actualités). Le guide t'explique tout avant d'installer quoi que ce soit.", haut=4)
+        texte(cl, "Elle marche sans Internet, gratuitement et sans limite, et rien ne sort de votre PC. En échange, elle "
+                  "utilise la mémoire et la puissance de votre PC quand elle répond, et elle ne peut pas chercher sur "
+                  "Internet (pas d'actualités). Le guide vous explique tout avant d'installer quoi que ce soit.", haut=4)
         a = ia_locale_pc["analyse"]
         if a is None:
-            texte(cl, "Je regarde ce que ton PC permet…", haut=8)
+            texte(cl, "Je regarde ce que votre PC permet…", haut=8)
             if not ia_locale_pc["en_cours"]:
                 ia_locale_pc["en_cours"] = True
 
@@ -3006,7 +3100,7 @@ def _construire():
             bouton(cadre, "Ouvrir", lambda s=sous, x=texte: aller(s, x)).pack(side="right", padx=10, pady=4)
             tk.Label(cadre, text=CAT_DE.get(sous, sous), bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 9)).pack(side="right", padx=6)
         if len(trouves) > 30:
-            tk.Label(page, text="… et %d autres : précise ta recherche." % (len(trouves) - 30), bg=PANNEAU, fg=DISCRET,
+            tk.Label(page, text="… et %d autres : précisez votre recherche." % (len(trouves) - 30), bg=PANNEAU, fg=DISCRET,
                      font=POLICE).pack(anchor="w", padx=22, pady=6)
 
     MARQUE_RECHERCHE = "Rechercher un réglage…"
@@ -3136,10 +3230,10 @@ def _construire():
     def texte_mode():
         if mode_avance():
             etiquette_mode.configure(text="Mode : Avancé")
-            aide_mode.configure(text="Tous les réglages sont affichés. Clique pour simplifier.")
+            aide_mode.configure(text="Tous les réglages sont affichés. Cliquez pour simplifier.")
         else:
             etiquette_mode.configure(text="Mode : Essentiel")
-            aide_mode.configure(text="Seuls les réglages utiles sont affichés. Clique pour tout voir.")
+            aide_mode.configure(text="Seuls les réglages utiles sont affichés. Cliquez pour tout voir.")
 
     def basculer_mode(_e=None):
         donnees = _lire()

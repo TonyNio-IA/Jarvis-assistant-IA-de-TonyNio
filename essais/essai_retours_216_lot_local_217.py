@@ -73,6 +73,8 @@ class _Permis:
     session_historique = staticmethod(lambda: ("session fictive", "profil test"))
     niveau = staticmethod(lambda quoi: "demander")
 sys.modules["jarvis_permissions"] = _Permis
+import jarvis_installation
+jarvis_installation.installe = lambda ident: False       # jamais les vrais logiciels de ce PC
 def installer(p):
     D._installation.update(id=None, nom=None, quand=0.0)
     del recherches[:]
@@ -101,8 +103,10 @@ for p in ("installe-moi et pi game", "installe ou deux logiciels"):
     r = installer(p) or ""
     verifier("épeler" in r and not recherches and not D._installation["id"], "nom ambigu sans lancement", r)
 r = installer("installe photoshop") or ""
-verifier(recherches == ["photoshop", "photoshop"] or recherches[:1] == ["photoshop"], "nom ordinaire : cherché tel quel", str(recherches))
-verifier("rien trouvé" in r and "photoshop" in r, "logiciel absent du catalogue : dit, rien d'installé", r)
+verifier("payant" in r and not recherches, "2.23 (n° 80) : logiciel payant : dit, rien d'installé", r)
+r = installer("installe zorglubix") or ""
+verifier(recherches[:1] == ["zorglubix"], "nom ordinaire : cherché tel quel", str(recherches))
+verifier("rien trouvé" in r and "zorglubix" in r, "logiciel absent du catalogue : dit, rien d'installé", r)
 D._vous = lambda: True
 r = installer("installe vlc") or ""
 verifier("Dites oui" in r and "Dis oui" not in r, "confirmation au vouvoiement", r)

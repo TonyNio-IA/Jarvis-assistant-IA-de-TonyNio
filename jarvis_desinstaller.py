@@ -173,12 +173,15 @@ def traces_diverses():
     pistes = [os.path.join(temp, n) for n in ("Jarvis-installation.log", "Jarvis-installation", "Jarvis-mise-a-jour",
                                               "Jarvis-installateur", "jarvis-essai.txt", "jarvis-essai-erreurs.txt",
                                               "jarvis-essai-modules.py", "jarvis-essai-modules.txt",
-                                              "jarvis-essai-modules-erreurs.txt")]
+                                              "jarvis-essai-modules-erreurs.txt",
+                                              "Jarvis - prochain rapport.json", "jarvis-musique", "Installer-Jarvis.bat")]     # 2.23 (n° 389)
     try:
         pistes += [os.path.join(temp, n) for n in os.listdir(temp) if re.fullmatch(r"jarvis_\w+_\d+\.mp3", n)]
     except OSError:
         pass
     pistes.append(os.path.join(os.path.expanduser("~"), ".pyremoteplay"))      # liaison avec la PS5
+    if os.environ.get("LOCALAPPDATA"):
+        pistes.append(os.path.join(os.environ["LOCALAPPDATA"], "Jarvis"))
     for base in (os.environ.get("LOCALAPPDATA"), os.path.expanduser("~")):   # 04/12/2026 : dossiers de secours de la mise à jour
         if base:
             pistes.append(os.path.join(base, "Jarvis-mise-a-jour"))
@@ -528,7 +531,13 @@ if ($p.cle -and ([string]$p.cle) -like 'HKCU:\Software\Jarvis-TonyNio*' -and (Te
 
 # 9. Le dossier de Jarvis
 Dire "Suppression du dossier $d..."
+try {                                                   # 2.23 (n° 388) : une fenêtre de l'explorateur ouverte sur le dossier le retient
+    foreach ($w in @((New-Object -ComObject Shell.Application).Windows())) {
+        try { if (([Uri]$w.LocationURL).IsFile -and (([Uri]$w.LocationURL).LocalPath.TrimEnd('\') + '\').StartsWith($d + '\', [StringComparison]::OrdinalIgnoreCase)) { $w.Quit() } } catch {}
+    }
+} catch {}
 if (Supprimer $d) { Fait "Jarvis et tout son dossier ($d)" }
+elseif (-not @(Get-ChildItem -LiteralPath $d -Recurse -Force -File -ErrorAction SilentlyContinue).Count) { Fait "Jarvis et tous ses fichiers ; il reste un dossier vide ($d), que tu peux supprimer quand tu veux" }
 else { Probleme "le dossier $d n'a pas pu être supprimé en entier (un fichier est encore utilisé) : supprime-le à la main après avoir redémarré le PC" }
 
 # 10. Ce programme s'efface lui-même, puis le bilan

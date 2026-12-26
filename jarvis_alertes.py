@@ -27,6 +27,7 @@ import xml.etree.ElementTree as ET
 import zlib
 
 import jarvis_config
+import jarvis_donnees
 
 NOM_FICHIER = "alertes.json"
 _fichier_force = None                # essais : chemin imposé
@@ -77,20 +78,12 @@ def _chemin():
 
 
 def _lire():
-    try:
-        with open(_chemin(), encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    d = jarvis_donnees.lire_json(_chemin(), signaler=False)
+    return d if isinstance(d, dict) else {}
 
 
 def _ecrire(d):
-    try:
-        with open(_chemin(), "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False, indent=1)
-    except OSError as erreur:
-        print("Alertes (écriture) :", erreur)
+    jarvis_donnees.ecrire_json(_chemin(), d)
 
 
 def actif(genre=None):
@@ -509,6 +502,28 @@ def noter_consommation():
         print("Consommation de Jarvis :", erreur)
 
 
+def raccourcir_journal(chemin=None, limite=2_000_000, garde=600_000):
+    """2.23 (n° 222) : le journal n'était raccourci qu'au démarrage. Il l'est aussi pendant que Jarvis tourne : la fin est
+    gardée. Vrai si quelque chose a été retiré. Le fichier reste ouvert « en ajout » par Jarvis : il continue à la suite."""
+    import os
+    try:
+        if chemin is None:
+            import jarvis_config
+            chemin = jarvis_config.chemin("jarvis.log")
+        if os.path.getsize(chemin) <= limite:
+            return False
+        with open(chemin, "r+b") as f:
+            f.seek(-garde, 2)
+            fin = f.read()
+            fin = fin[fin.find(b"\n") + 1:]
+            f.seek(0)
+            f.write(fin)
+            f.truncate()
+        return True
+    except OSError:
+        return False
+
+
 def surveiller():
     """Un fil léger : un passage par minute. Ne gêne jamais Jarvis ; chaque sonde est protégée."""
     def boucle():
@@ -517,6 +532,7 @@ def surveiller():
         while True:
             if tour % 15 == 0:
                 noter_consommation()
+                raccourcir_journal()
             try:
                 un_tour(tour)
             except Exception as erreur:

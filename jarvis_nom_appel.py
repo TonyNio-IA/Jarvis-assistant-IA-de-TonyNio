@@ -15,6 +15,7 @@ import time
 import unicodedata
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("nom_appel.json")
 NB_PRONONCIATIONS = 10
@@ -45,8 +46,7 @@ def _lire():
         return {"nom": "", "variantes": []}
     if _cache["mtime"] != m:
         try:
-            with open(FICHIER, encoding="utf-8") as f:
-                d = json.load(f)
+            d = jarvis_donnees.lire_json(FICHIER, signaler=False)
             nom = normaliser(d.get("nom"))
             _cache["data"] = {"nom": nom, "variantes": [v for v in (normaliser(x) for x in d.get("variantes", [])) if v]} if nom else \
                 {"nom": "", "variantes": []}
@@ -57,11 +57,7 @@ def _lire():
 
 
 def _ecrire(nom, variantes):
-    donnees = {"nom": nom, "variantes": variantes}
-    provisoire = FICHIER + ".tmp"
-    with open(provisoire, "w", encoding="utf-8") as f:
-        json.dump(donnees, f, ensure_ascii=False, indent=1)
-    os.replace(provisoire, FICHIER)
+    jarvis_donnees.ecrire_json_ou_erreur(FICHIER, {"nom": nom, "variantes": variantes})
     _cache["mtime"] = None
 
 
@@ -217,8 +213,8 @@ def commande(t, enfant=False, invite=False):
         if not n:
             return raison
         _etat.update(phase="apprend", nom=n, recus=[], essais=0, quand=time.time())
-        return (f"D'accord, tu pourras m'appeler {n} en plus de Jarvis, sur tout le PC. Je dois apprendre comment tu le dis : "
-                f"dis {n}, une seule fois à chaque fois, {NB_PRONONCIATIONS} fois. Dis annule pour arrêter.")
+        return (f"D'accord, tu pourras m'appeler {n.title()} en plus de Jarvis, sur tout le PC. Je dois apprendre comment tu le dis. "
+                f"Dis {n.title()}, une seule fois à chaque fois, {NB_PRONONCIATIONS} fois. Dis annule pour arrêter.")
     if _RETIRER.search(bas):
         if not nom():
             return "Je n'ai pas d'autre nom que Jarvis."

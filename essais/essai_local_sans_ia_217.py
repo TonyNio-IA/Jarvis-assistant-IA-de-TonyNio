@@ -61,7 +61,7 @@ for q in ["combien de temps il reste sur le minuteur", "combien de temps avant l
           "combien de temps met la lumière avant d'arriver", "combien de temps avant midi et quart de travers"]:
     verifier(E._avant_une_heure(E._phrase(q), soir) is None, f"« {q} » : pas cette question")
 avant = E.commande("combien de jours avant le premier janvier", aujourdhui=datetime.date(2026, 12, 19), maintenant=soir)
-verifier(avant == "Il reste 12 jours avant la fin de l'année, le 31 décembre 2026.", "le compte de jours d'avant est inchangé", avant)
+verifier(avant == "Il reste 13 jours avant le premier janvier 2027.", "2.23 : le premier janvier est compté lui-même, pas la veille", avant)
 
 print("4. Par le moteur : plus d'assistant externe, aucun effet")
 for q in ["divise mille deux cents par huit", "multiplie six par sept", "trois heures et demie en minutes",

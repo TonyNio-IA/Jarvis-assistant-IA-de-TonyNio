@@ -14,6 +14,11 @@ epic=base/'Epic/EpicGamesLauncher/Data/Manifests'
 epic.mkdir(parents=True)
 (epic/'orbite.item').write_text(json.dumps(dict(DisplayName="Orbite",AppName="test",CatalogNamespace="jeu",CatalogItemId="id")))
 nav=[]
+garde=[]
+_demander=c.demander_confirmation
+def _garder(action):
+    garde.append(action);_demander(action)
+c.demander_confirmation=_garder
 import jarvis_profils_navigateur as N
 with contextlib.ExitStack() as pile:
     def mock(*a,**k):return pile.enter_context(patch.object(*a,create=True,**k))
@@ -59,6 +64,10 @@ with contextlib.ExitStack() as pile:
         ("dans Epic Games, si je dis lance Orbite",None)]:
         ouvrir.reset_mock();nav.clear()
         local,r,a=b.essayer(t)
+        if att and att.startswith("steam:"):       # 2.23 (n° 385) : un « oui » avant de lancer un jeu Steam
+            assert not ouvrir.called,t
+            garde.pop()()
+            a=[]
         appels=nav+[str(x.args[0]) for x in ouvrir.call_args_list]+a
         ok=local and not str(r).startswith("ERREUR") and appels==([att] if att else [])
         resultats.append(ok)

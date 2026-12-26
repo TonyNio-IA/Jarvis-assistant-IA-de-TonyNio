@@ -28,6 +28,7 @@ import queue
 import uuid
 
 import jarvis_config
+import jarvis_donnees
 
 # Une tâche de fond commence toujours par un vrai travail à faire (« mets la vidéo en arrière-plan » n'en est pas une)
 _VERBE = (r"(?:cherche|recherche|trouve|compare|regarde|renseigne[- ]toi|fais(?:-moi)? (?:une |des )?(?:recherches?|liste|"
@@ -48,6 +49,13 @@ _ETAT = re.compile(r"\b(?:o[ùu] en est|c'est pr[êe]t|elle est finie|elle avanc
                    r"(?:est[- ]elle|avance|est pr[êe]te|est finie)|\b(?:o[ùu] en sont|quelles sont) (?:mes|les) (?:recherches|t[âa]ches)")
 _ANNULER = re.compile(r"\b(?:annule|arr[êe]te|stoppe|laisse tomber)\b.{0,15}\b(?:la |ma |les |mes |toutes les |tous les )?"
                       r"(?:recherches?|t[âa]ches?)(?: de fond| en arri[èe]re[- ]plan| approfondies?)?\b")
+
+
+def _sa_liste(bas):
+    """Vrai si « tâches » parle de la liste de la personne (2.23), pas d'une recherche de Jarvis en arrière-plan."""
+    return bool(re.search(r"\bt[âa]ches?\b", bas)) and not re.search(r"\b(?:de fond|arri[èe]re|recherches?|approfondie|cours|avance|finie|pr[êe]te)\b", bas)
+
+
 _TOUTES = re.compile(r"\b(?:toutes|tous|les deux|mes|les)\b.{0,12}\b(?:recherches|t[âa]ches)\b")
 _OUI = re.compile(r"^\W*(?:jarvis\W+)?(?:oui|ouais|ok|d'accord|vas[- ]y|relance(?:-les|-la)?|bien s[ûu]r|c'est bon|parfait)\b")
 _NON = re.compile(r"^\W*(?:jarvis\W+)?(?:non|nan|laisse tomber|oublie(?:-les|-la)?|pas la peine|surtout pas|annule)\b")
@@ -100,27 +108,16 @@ _courant = threading.local()
 # ---------- ce qui survit à un arrêt ----------
 
 def _lire():
-    try:
-        with open(FICHIER, encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    d = jarvis_donnees.lire_json(FICHIER, signaler=False)
+    return d if isinstance(d, dict) else {}
 
 
 def _ecrire(d):
-    tmp = FICHIER + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=1)
-    # 13/12/2026 : sous Windows, le remplacement est refusé (« Accès refusé ») pendant l'instant où le fichier est lu
-    # (« où en est ma recherche ? », antivirus) : la tâche de fond s'arrêtait net (« Je n'ai pas pu lancer la tâche de
-    # fond »). On réessaie quelques instants ; une sauvegarde d'étape manquée n'arrête plus jamais la tâche.
-    for essai in range(40):
-        try:
-            os.replace(tmp, FICHIER)
+    # 13/12/2026 : une sauvegarde d'étape manquée (fichier occupé) n'arrête jamais la tâche : on réessaie, puis on continue.
+    for _essai in range(6):
+        if jarvis_donnees.ecrire_json(FICHIER, d):
             return
-        except PermissionError:
-            time.sleep(0.05)
+        time.sleep(0.05)
     print("Tâche de fond : sauvegarde de l'étape impossible pour l'instant (fichier occupé), je continue.")
 
 
@@ -473,7 +470,7 @@ def commande(textes, enfant=False):
             with _verrou:
                 ids = list(_taches)
             if not ids:
-                return "Aucune tâche de fond n'est en cours."
+                return None if _sa_liste(bas) else "Aucune tâche de fond n'est en cours."
             if len(ids) > 1 and _TOUTES.search(bas):
                 _annuler(ids)
                 return "D'accord, j'annule les deux tâches de fond."
@@ -506,7 +503,7 @@ def commande(textes, enfant=False):
             with _verrou:
                 vivantes = list(_taches.values())
             if not vivantes:
-                return "Aucune tâche de fond n'est en cours."
+                return None if _sa_liste(bas) else "Aucune tâche de fond n'est en cours."
             if len(vivantes) == 1:
                 return (f"J'y travaille encore, {_depuis(vivantes[0]['debut'])}.{_avancement(vivantes[0])} "
                         "Je te préviens dès que c'est prêt.")
@@ -523,6 +520,14 @@ def commande(textes, enfant=False):
             tache = _FIN.sub("", t[m.start("tache"):m.end("tache")]).strip(" ,.")
             if len(tache) < 8:
                 return None
+            try:
+                import jarvis_comprendre
+                sans_ia = jarvis_comprendre._sans_aide()
+            except Exception:
+                sans_ia = False
+            if sans_ia:                                   # 2.23
+                return ("Une recherche approfondie demande une IA branchée, et je n'en ai pas sur ce PC. Je peux te lire Wikipédia ou ouvrir Google : "
+                        "dis par exemple « cherche les volcans sur Wikipédia ».")
             if motif is _LANCER[2]:
                 tache = PREFIXE_APPROFONDIE + tache
             if _demarrer(tache) is None:

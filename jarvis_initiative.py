@@ -55,6 +55,7 @@ _COUPER = re.compile(r"\b(?:arrete|cesse|stop)\w*\b.{0,20}\b(?:propositions?|sug
                      r"|\bplus de (?:propositions?|suggestions?)\b"
                      # 2.17 (objectif 14) : « arrête de me proposer des routines », « cesse de me proposer des choses »
                      r"|\b(?:arrete|cesse)\w* de (?:me |nous )?proposer\b")
+_SUGGESTIONS = re.compile(r"\b(?:tes|les|des|de) (?:propositions?|suggestions?|initiatives?)\b")
 _REMETTRE = re.compile(r"\b(?:tu peux (?:de nouveau|a nouveau|encore) me proposer|reactive\w*\b.{0,15}\b(?:propositions?|"
                        r"suggestions?|initiatives?)|remets? (?:tes|les) (?:propositions?|suggestions?)|active\w*\b.{0,15}\b"
                        r"(?:propositions?|suggestions?|initiatives?))\b")
@@ -459,7 +460,11 @@ def commande(t):
     reponse = _humour(n) or _habitudes(n)
     if reponse:
         return reponse
-    if _COUPER.search(n):
+    remettre = _REMETTRE.search(n)
+    sens = __import__("jarvis_nature").sens_mode(t) if remettre or _SUGGESTIONS.search(n) else ""      # 2.23 (n° 271)
+    if remettre and sens == "rien":
+        return "D'accord, je ne change rien."
+    if _COUPER.search(n) or (sens == "couper" and _SUGGESTIONS.search(n)):
         with _verrou:
             d = _lire()
             d["actif"] = False
@@ -467,7 +472,7 @@ def commande(t):
                 return "Je n'ai pas pu enregistrer ce réglage. Les propositions restent inchangées."
         return ("Entendu, je ne vous proposerai plus rien de moi-même." if _vous() else
                 "D'accord, je ne te proposerai plus rien de moi-même.")
-    if _REMETTRE.search(n):
+    if remettre:
         with _verrou:
             d = _lire()
             d["actif"] = True

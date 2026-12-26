@@ -84,12 +84,18 @@ def image_vivante(img, interp=None):
     """2.16 : vrai si cette image Tk existe encore dans l'interpréteur Tk actuel.
     Une image fabriquée pour une fenêtre de réglages FERMÉE appartient à son ancien interpréteur : la réutiliser dans la
     fenêtre suivante donnait « image "pyimage1" does not exist » (reproduit : 1re ouverture puis réouverture)."""
-    import tkinter as tk
     try:
-        it = interp if interp is not None else (tk._default_root.tk if tk._default_root is not None else None)
+        it = interp if interp is not None else _interpreteur()
         return it is not None and img.tk is it and str(img) in it.call("image", "names")
     except Exception:
         return False
+
+
+def _interpreteur():
+    """L'interpréteur Tk de la fenêtre de ce fil (2.23 : plus celui d'une autre fenêtre de Jarvis ouverte en même temps)."""
+    import jarvis_tk_sur
+    r = jarvis_tk_sur.racine()
+    return r.tk if r is not None else None
 
 
 def vider_images():
@@ -98,8 +104,8 @@ def vider_images():
 
 
 def _garder(cle, fabrique):
-    import tkinter as tk
-    it = tk._default_root.tk if tk._default_root is not None else None
+    it = _interpreteur()
+    cle = (cle, id(it))                      # une image par fenêtre : jamais celle d'une autre
     img = _IMG.get(cle)
     if img is None or not image_vivante(img, it):
         if len(_IMG) > 300:
@@ -447,7 +453,7 @@ def page_soutien(ui):
     petit = jarvis_soutien.enfant()                # un enfant (ou un profil non reconnu) : ni QR code, ni PayPal
     ui.soutien_enfant = petit
     if petit:
-        et = tk.Label(dedans, text="Les dons sont réservés aux adultes. Si tu veux aider Jarvis, demande à un adulte.",
+        et = tk.Label(dedans, text="Les dons sont réservés aux adultes. Si vous voulez aider Jarvis, demandez à un adulte.",
                       font=("Segoe UI", 10), bg=fond_carte, fg=texte_carte, justify="center")
         et.pack(fill="x", pady=(px(12), 0))
         envelopper(et, dedans)

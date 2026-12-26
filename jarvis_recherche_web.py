@@ -316,7 +316,9 @@ def _claude_dispo():
         return True
     try:
         import jarvis_taches
-        return bool(jarvis_taches._reglages.get("executable"))
+        import os, shutil
+        chemin = jarvis_taches._reglages.get("executable")
+        return bool(chemin and (os.path.isfile(str(chemin)) or shutil.which(str(chemin))))      # 2.23 : annoncé seulement s'il est vraiment là
     except Exception:
         return False
 

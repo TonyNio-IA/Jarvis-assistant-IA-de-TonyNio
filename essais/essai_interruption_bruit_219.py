@@ -22,6 +22,8 @@ extraire("jarvis_conversation", """_mots _recents _dernier_dit FENETRE_ECHO MOTS
 AUTORISE CASQUE actif noter_dit _texte_recent mots_propres est_echo coupure_par_la_voix
 _coupure_en_pause coupure_en_pause bruit_probable parole_faible""")
 extraire("jarvis_voix", "ReferenceParole")
+import queue
+demandes_ecrites = queue.Queue()                    # 2.23 (n° 11) : une demande écrite passe avant
 horloge = [1000.]
 time = SimpleNamespace(time=lambda: horloge[0], monotonic=lambda: horloge[0])
 _coupure = SimpleNamespace(voix_entendue=lambda *a, **k: True, blocs=[])

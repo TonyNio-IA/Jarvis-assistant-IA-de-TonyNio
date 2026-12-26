@@ -64,6 +64,8 @@ verifier(not jouees, "aucun son en ligne joué en plus (pas de réponse doublée
 comportement["mode"] = "normal"
 dit_windows.clear()
 jouees.clear()
+verifier(V._voix_en_ligne["bloquee"] > time.monotonic(), "après la panne : pause de la voix en ligne")
+V._voix_en_ligne["bloquee"] = 0.0                    # la pause de 5 minutes est passée
 V.speak(TEXTE)
 verifier(not dit_windows and len(jouees) >= 2, f"service normal : {len(jouees)} morceaux joués en ligne, voix Windows non utilisée")
 

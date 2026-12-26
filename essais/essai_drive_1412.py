@@ -9,6 +9,8 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RACINE)
 os.chdir(RACINE)
 import jarvis_demandes1412 as D
+import jarvis_musique
+jarvis_musique.joue_en_ce_moment = lambda: None        # 2.23 : jamais ce qui joue vraiment sur ce PC
 import jarvis_demandes as JD
 import jarvis_commandes as C
 import jarvis_commandes_base as CB
@@ -98,7 +100,7 @@ for p in ("mais en pose la musique", "Mais en pause la musique.", "mets en pause
           "mes pauses la vidéo"):
     r = dire(p)
     verifier("pause" in r and touches == [0xB3], f"pause : « {p} » -> {r}")
-verifier(dire("appuie sur lecture") == "J'ai appuyé sur lecture." and touches == [0xB3], "appuie sur lecture")
+verifier(dire("appuie sur lecture") == "J'ai relancé la lecture." and touches == [0xB3], "appuie sur lecture")
 for p in ("remets le son", "remets le son Spotify", "remets la musique au début", "mets daft punk sur spotify",
           "mets la musique de la télé", "lecture de mes mails", "mets de la musique", "coupe le son", "relance le jeu"):
     verifier(dire(p) == "" and not touches, f"laissé aux autres commandes : « {p} »")

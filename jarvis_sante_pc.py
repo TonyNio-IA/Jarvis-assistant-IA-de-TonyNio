@@ -43,6 +43,11 @@ NOMS = {   # noms de programmes parlés (sinon : le nom du fichier sans « .exe 
     "runtimebroker": "Windows", "wmiprvse": "Windows", "lsass": "Windows", "services": "Windows",
     "searchindexer": "l'indexation de Windows", "audiodg": "le son de Windows", "taskmgr": "le Gestionnaire des tâches",
     "python": "Python", "pythonw": "Python", "node": "Node.js", "java": "Java", "javaw": "Java",
+    # 2.23 (n° 17)
+    "notepad": "le Bloc-notes", "mspaint": "Paint", "calculatorapp": "la Calculatrice", "calc": "la Calculatrice", "powerpnt": "PowerPoint", "soffice.bin": "LibreOffice",
+    "soffice": "LibreOffice", "windowsterminal": "le Terminal", "cmd": "l'invite de commandes", "powershell": "PowerShell", "snippingtool": "l'Outil Capture d'écran",
+    "systemsettings": "les Paramètres de Windows", "photos": "Photos", "acrobat": "Acrobat", "acrord32": "Acrobat Reader", "gimp-2.10": "GIMP", "gimp-3": "GIMP", "thunderbird": "Thunderbird",
+    "msteams": "Teams", "wmplayer": "le Lecteur Windows Media", "eadesktop": "l'application EA", "upc": "Ubisoft Connect", "galaxyclient": "GOG Galaxy",
 }
 # Au démarrage : jamais conseillé de désactiver Jarvis lui-même, ni la sécurité de Windows
 DEMARRAGE_A_GARDER = re.compile(r"jarvis|securityhealth|windows defender|ctfmon", re.I)
@@ -131,7 +136,14 @@ def _pids_jarvis():
             haut = parent
         if not _de_jarvis(haut, racine):            # (essai lancé hors de Jarvis : on ne compte que lui)
             return {moi.pid}
-        return {haut.pid} | {e.pid for e in haut.children(recursive=True)}
+        miens = {haut.pid}
+        for e in haut.children(recursive=True):       # 2.23 (n° 354) : seulement ses programmes, pas ceux qu'il a ouverts
+            try:
+                if _de_jarvis(e, racine) or e.name().lower().startswith("claude"):
+                    miens.add(e.pid)
+            except Exception:
+                pass
+        return miens
     except Exception:
         return set()
 
@@ -365,9 +377,14 @@ def bilan():
 def gourmands(quoi="tout", *, temperature=None):
     """Les programmes qui prennent le plus de mémoire et/ou de processeur, en ce moment."""
     par_nom, moi = processus()
+    par_nom = dict(par_nom)
+    if moi.get("cpu") or moi.get("ram"):
+        par_nom["moi, Jarvis"] = [moi.get("cpu", 0), moi.get("ram", 0)]                      # 2.23 (n° 270)
+    if moi.get("claude_ram"):
+        par_nom["Claude, que je fais tourner"] = [moi.get("claude_cpu", 0), moi["claude_ram"]]
     ram = psutil.virtual_memory()
     top_ram = sorted(par_nom.items(), key=lambda x: -x[1][1])[:3]
-    top_cpu = [x for x in sorted(par_nom.items(), key=lambda x: -x[1][0])[:3] if x[1][0] >= 2]
+    top_cpu = [x for x in sorted(par_nom.items(), key=lambda x: -x[1][0])[:3] if x[1][0] >= (5 if x[0] == "moi, Jarvis" else 2)]
     morceaux = [temperature] if temperature else []
     if quoi in ("tout", "cpu"):
         if top_cpu:
@@ -376,11 +393,12 @@ def gourmands(quoi="tout", *, temperature=None):
         else:
             morceaux.append(f"Le processeur est calme ({charge_processeur():.0f} %) : aucun programme ne le charge vraiment.")
     if quoi in ("tout", "ram"):
-        morceaux.append(f"Mémoire utilisée à {ram.percent:.0f} % sur {_taille(ram.total)}. Ce qui en prend le plus : "
-                        + _liste([f"{n} ({_taille(v[1])})" for n, v in top_ram]) + ".")
-        jarvis = moi["ram"] + moi["claude_ram"]
-        if jarvis:
-            morceaux.append(f"Moi, avec Claude, j'en prends {_taille(jarvis)}.")
+        morceaux.append(f"Mémoire utilisée à {ram.percent:.0f} % sur {_taille(ram.total)}."
+                        + (" Ce qui en prend le plus : " + _liste([f"{n} ({_taille(v[1])})" for n, v in top_ram]) + "." if top_ram else ""))
+        if moi["ram"] and "moi, Jarvis" not in [n for n, _ in top_ram]:
+            morceaux.append(f"Moi, j'en prends {_taille(moi['ram'])}.")
+    if top_cpu and top_cpu[0][0] == "moi, Jarvis":
+        morceaux.append("Le plus gourmand, c'est moi : pour m'alléger, dis « active le mode léger ».")
     if quoi == "tout" and (ram.percent >= RAM_A_SURVEILLER or top_cpu):
         morceaux.append("Tu peux fermer ceux que tu n'utilises pas ; je ne ferme rien moi-même.")
     return _dire(" ".join(morceaux))

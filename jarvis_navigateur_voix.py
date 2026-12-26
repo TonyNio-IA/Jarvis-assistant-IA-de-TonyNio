@@ -77,6 +77,14 @@ def _navigateur_devant():
     try:
         import jarvis_web
         programme = jarvis_web._programme_actif()
+        if programme not in jarvis_web.NAVIGATEURS:
+            import jarvis_fenetres, jarvis_pratique
+            if jarvis_pratique._devant()[1] is None:              # 2.23 : c'est Jarvis qui est devant (demande écrite)
+                autre, son = jarvis_pratique._derniere_fenetre()
+                if autre and son in jarvis_web.NAVIGATEURS:
+                    jarvis_fenetres.premier_plan(autre)
+                    if jarvis_fenetres._constate(lambda: jarvis_pratique._premiere_fenetre() == autre) is True:
+                        programme = son
         return programme if programme in jarvis_web.NAVIGATEURS else None
     except Exception:
         return None
@@ -94,8 +102,8 @@ def _envoyer(codes, dit, delicat=False, prive=False, attendu=None):
     if delicat and _restreint():
         return "Je ne touche pas à l'historique ni aux favoris du navigateur avec ce profil. " + RIEN
     import jarvis_pratique
-    fenetre = jarvis_pratique._premiere_fenetre()
     programme = _navigateur_devant()
+    fenetre = jarvis_pratique._premiere_fenetre()
     if not fenetre or not programme:
         return "Mets d'abord le navigateur au premier plan, puis redemande-le-moi. " + RIEN
     if attendu and programme != attendu:
@@ -106,6 +114,8 @@ def _envoyer(codes, dit, delicat=False, prive=False, attendu=None):
             if programme not in _PRIVES and programme not in ("chrome","msedge","brave","vivaldi","opera"):
                 return "Je ne connais pas le raccourci de navigation privée de ce navigateur. " + RIEN
             codes = _PRIVES.get(programme,(CTRL, MAJ, 0x4E))
+        if programme == "vivaldi":                     # 2.23 (n° 89)
+            codes = {(CTRL, MAJ, 0x09): (CTRL, 0x21), (CTRL, 0x09): (CTRL, 0x22)}.get(tuple(codes), codes)
         if _navigateur_devant() != programme or jarvis_pratique._premiere_fenetre() != fenetre:
             return "Je n'ai pas pu envoyer la commande au navigateur."
         envoyes = jarvis_pratique.touches(*codes)

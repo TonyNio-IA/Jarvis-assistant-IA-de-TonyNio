@@ -153,10 +153,10 @@ def departement():
     return code
 
 
-def lire():
-    """{"aujourdhui": [(phénomène, niveau)], "demain": [...]} pour ton département.
+def lire(dep=None):
+    """{"aujourdhui": [(phénomène, niveau)], "demain": [...]} pour ton département (ou celui donné).
     Lève ValueError si le département est inconnu."""
-    dep = departement()
+    dep = dep or departement()
     if not dep:
         raise ValueError
     donnees = _carte()
@@ -216,14 +216,67 @@ _DEMANDE = re.compile(r"\b(?:alertes? (?:météo|meteo|orange|rouge|jaune)|vigil
                       r"jaune)?|vigilance|météo[- ]france)\b")
 
 
+def _reglage_a_la_voix(t):
+    """« préviens-moi s'il y a une vigilance orange », « arrête de me prévenir pour la météo » (n° 278)."""
+    import jarvis_enfant
+    import jarvis_extras
+    s = t.lower().replace("’", "'")
+    stop = re.search(r"\b(?:arr[êe]te[rz]?|ne)\b.{0,14}\b(?:m'|me |nous )?(?:pr[ée]ven\w*|avert\w*|annonce\w*|pr[ée]viens)\b", s)
+    va = re.search(r"\b(?:pr[ée]viens|avertis|pr[ée]venez|alerte)[- ](?:moi|nous)\b", s)
+    if not (stop or va):
+        return None
+    if jarvis_enfant.actif() or jarvis_extras.invite():
+        return "Ce réglage, c'est pour la personne qui gère ce PC."
+    import jarvis_reglages_ui
+    if stop:
+        jarvis_reglages_ui.regler("alertes", False, annulable=True)
+        return "D'accord, je ne t'annonce plus les alertes météo. Pour les remettre : préviens-moi des alertes météo."
+    niveau = 4 if re.search(r"\brouges?\b", s) else 2 if re.search(r"\bjaunes?\b", s) else 3
+    jarvis_reglages_ui.regler("alertes", True, annulable=True)
+    jarvis_reglages_ui.regler("niveau_alertes", niveau)
+    suite = "" if departement() else " Il me faut ta ville : dis par exemple, ma ville est Bordeaux."
+    return f"C'est réglé : je t'annonce les vigilances {'orange et rouges' if niveau == 3 else 'rouges' if niveau == 4 else 'à partir du jaune'} de ton département." + suite
+
+
+def _lieu_demande(t):
+    """(numéro, nom) du département cité ou de la ville citée ; « INCONNU » si une ville est dite mais introuvable ; sinon None."""
+    import jarvis_eventail
+    d = jarvis_eventail._departement_cite(t)
+    if d:
+        return d[0], d[1]
+    m = re.search(r"\b(?:à|a|sur|pour)\s+(?:la ville de )?((?!moi\b|la météo|la meteo|le |la |les |mon |ma |mes |partir|demain|ce |cette |aujourd)[A-Za-zÀ-ÿ][\w'’\- ]{1,30}?)(?:\s+(?:demain|aujourd'hui|ce soir))?\W*$", t)
+    if not m:
+        return None
+    trouve = jarvis_eventail._departement_de_la_ville(m[1].strip())
+    if not trouve:
+        return "INCONNU"
+    d = re.search(r"département (.+?) \((\w+)\)", str(trouve))
+    return (d[2], d[1]) if d else "INCONNU"
+
+
 def commande(t):
     """« y a-t-il une alerte météo ? », « quelle est la vigilance météo ? »"""
-    if not _DEMANDE.search(t.replace("’", "'").lower()):
+    if not _DEMANDE.search(t.replace("’", "'").lower()) and not re.search(r"\b(?:pr[ée]ven\w*|pr[ée]viens|avert\w*)\b.{0,20}\b(?:m[ée]t[ée]o|orages?|temp[êe]tes?)\b", t.lower()):
         return None
     # 2.17 (corpus E) : « ouvre le site de Météo-France » donnait la vigilance (et demandait la ville) : c'est le site
     if re.search(r"\b(?:ouvre|ouvrir|va sur|aller sur|site|appli|application|page)\b", t.lower()) \
             and not re.search(r"\b(?:alertes?|vigilances?)\b", t.lower()):
         return None
+    reglage = _reglage_a_la_voix(t)
+    if reglage:
+        return reglage
+    lieu = _lieu_demande(t)
+    if lieu == "INCONNU":
+        return "Je ne trouve pas cette ville. Redis-moi son nom, ou celui du département."
+    if lieu:
+        try:
+            alertes = lire(lieu[0])
+        except Exception as erreur:
+            print("Vigilance :", type(erreur).__name__, erreur)
+            return _erreur(erreur)
+        if not alertes["aujourdhui"] and not alertes["demain"]:
+            return f"Aucune vigilance météo dans le département {lieu[0]}, {lieu[1]}, ni aujourd'hui ni demain."
+        return " ".join(_phrase(j, alertes[j]).replace("dans ton département", f"dans le département {lieu[0]}, {lieu[1]}") for j in ("aujourdhui", "demain") if alertes[j])
     try:
         alertes = lire()
     except Exception as erreur:

@@ -19,6 +19,9 @@ FICHIER = "audio_choix.json"
 LONGUEUR_COMPARAISON = 28      # Windows (MME) coupe les noms à 31 signes : on compare le début
 _verrou = threading.Lock()
 _source_appareils = None       # pour les essais : renvoie la liste de sounddevice
+import warnings
+warnings.filterwarnings("ignore", message=r"COMError attempting to get property")      # 2.23 (n° 86) : 40 % du journal
+
 _source_volumes = None         # pour les essais : renvoie les haut-parleurs de pycaw
 PILOTES_RENVOI = ("mappeur de sons", "pilote de capture", "p\u00e9riph\u00e9rique audio principal",
                   "microsoft sound mapper", "primary ")

@@ -106,7 +106,7 @@ rep = dire("crée une routine bonjour")
 verif(rep and "trop court" in rep.lower() or rep and "pris" in rep, f"nom réservé refusé : {rep}")
 dire("annule")
 dire("crée une routine neuf actions")
-for i in range(9):
+for i in range(8):                       # 2.23 (n° 264) : à la 8e, la question vient tout de suite
     rep = dire(f"ouvre le site numéro {i}")
 verif(rep and "Je la garde ?" in rep, f"limite de 8 actions : {rep}")
 dire("non")

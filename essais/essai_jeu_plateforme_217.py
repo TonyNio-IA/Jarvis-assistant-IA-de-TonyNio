@@ -1,6 +1,7 @@
 """Plateforme explicite, bibliothèques et actions fictives, sans lancement."""
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -36,7 +37,11 @@ with patch.object(c, "_dossier_steam", return_value=str(steam)), \
     installer(123, 123)
     def essai(phrase, cible=None):
         lancer.reset_mock()
+        c._attente = None
         resultat = c._commande_ouvrir(phrase)
+        if cible and cible.startswith("steam:"):                 # 2.23 (n° 385) : un « oui » avant de lancer un jeu Steam
+            lancer.assert_not_called()
+            c._attente[0]()
         if cible:
             lancer.assert_called_once_with(cible)
         else:
@@ -62,8 +67,9 @@ with patch.object(c, "_dossier_steam", return_value=str(steam)), \
     for demande, client in [("lance nova sur steam", "Steam"), ("ouvre nova avec epic games", "Epic Games")]:
         lancer.reset_mock()
         _, reponse, effets = bac.essayer(demande)
-        assert client in str(reponse) and "lancer Nova" in str(reponse), (demande, reponse, effets)
+        assert client in str(reponse) and re.search("lancer? Nova", str(reponse), re.I), (demande, reponse, effets)
         print("OK parcours", demande)
     lancer.side_effect = OSError()
-    assert "pas pu" in c._commande_ouvrir("lance nova sur steam")
+    c._commande_ouvrir("lance nova sur steam")
+    assert "pas pu" in c._attente[0]()
     print("OK client indisponible")

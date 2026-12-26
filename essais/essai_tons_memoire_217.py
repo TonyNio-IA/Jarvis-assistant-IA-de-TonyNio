@@ -37,7 +37,7 @@ for mode,choix,attendu in [("naturel",None,False),("majordome",None,True),("majo
     with patch.dict(os.environ,JARVIS_STYLE_ESSAI=mode),patch.object(perso,"reglages",return_value={"vous":choix}):
         chien=dit("comment s'appelle mon chien")
         gout=dit("quelles sont mes préférences")
-        controle((mode,choix,"chien"),("votre chien" if attendu else "ton chien")+" s'appelle Pixel" in chien)
+        controle((mode,choix,"chien"),("votre chien" if attendu else "ton chien")+" s'appelle pixel" in chien.lower())
         controle((mode,choix,"goût"), ("vous aimez" if attendu else "tu aimes")+" le café sans sucre" in gout)
         controle((mode,choix,"invariance"),avant==[f["texte"] for f in mem._charger()["faits"]])
 print(sum(ok),"/",len(ok))

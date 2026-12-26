@@ -7,6 +7,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bac_a_sable as bac
 import jarvis_contexte
 c = bac.c
+import jarvis_musique
+jarvis_musique.joue_en_ce_moment = lambda: None        # 2.23 : jamais ce qui joue vraiment sur ce PC
 defaut = []
 with patch.object(c.jarvis_web, "ouvrir_devant") as ouvrir:
     def dire(q, attendu=None):
@@ -21,8 +23,8 @@ with patch.object(c.jarvis_web, "ouvrir_devant") as ouvrir:
     dire("sur Netflix")
     dire("lance la série Lupin sur Netflix", "netflix.com/search?q=lupin")
     dire("non, sur Prime Video", "primevideo.com/search/?phrase=lupin")
-    dire("sur Disney+", "disneyplus.com/search?q=lupin")
-    dire("mets le film Coco sur Disney+", "disneyplus.com/search?q=coco")
+    dire("sur Disney+", "disneyplus.com")
+    dire("mets le film Coco sur Disney+", "disneyplus.com")
     dire("pas sur Netflix")
     dire("mets Daft Punk sur Deezer", "deezer.com/search/daft punk")
     dire("surtout pas sur Spotify")

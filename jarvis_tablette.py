@@ -60,6 +60,7 @@ import urllib.parse
 import zlib
 
 import jarvis_config
+import jarvis_donnees
 from jarvis_tablette_base import (  # noqa: F401  Jarvis 2 : outils purs sortis de ce fichier (voir jarvis_tablette_base.py)
     PAQUET, TAILLE_MAX, LONGUEUR_MAX, DELAI_CLAUDE, OUTILS, PRINCIPAL,
     DEFAUT, ESSAIS_CODE, BLOCAGE_CODE, DUREE_SESSION, DUREE_SESSION_GARDEE, DUREE_REGLAGE,
@@ -100,17 +101,12 @@ _reglage_fin = 0.0               # jusqu'à quand un code peut être choisi depu
 # ---------- Réglages ----------
 
 def _lire():
-    try:
-        with open(FICHIER, encoding="utf-8") as f:
-            donnees = json.load(f)
-        return donnees if isinstance(donnees, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    d = jarvis_donnees.lire_json(FICHIER, signaler=False)
+    return d if isinstance(d, dict) else {}
 
 
 def _ecrire(donnees):
-    with open(FICHIER, "w", encoding="utf-8") as f:
-        json.dump(donnees, f, ensure_ascii=False, indent=1)
+    jarvis_donnees.ecrire_json_ou_erreur(FICHIER, donnees)
 
 
 def actif():

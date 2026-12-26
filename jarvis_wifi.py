@@ -114,6 +114,8 @@ def stabilite(t):
 
 
 def diagnostic(t):
+    if re.match(r"\W*(?:jarvis\W+)?(?:prends? (?:une )?note|ajoute une note|notes?|retiens|souviens-toi|rappelle-moi)\b", t):
+        return None                                    # 2.23 (n° 112) : une note, pas une mesure
     if not (re.search(r"\b(?:wi[- ]?fi|livebox|r[ée]seau)\b", t)
             and re.search(r"\b(?:analyse|teste|diagnostic|diagnostique|v[ée]rifie|rame|lent[e]?|lag|partie|fivem|joue|jeu)\b", t)
             and not _AILLEURS.search(t)):

@@ -30,6 +30,7 @@ _motif_fixe = _cache_motifs(maxsize=69)(re.compile)
 import shutil
 import socket
 import subprocess
+import threading
 import time
 import unicodedata
 import urllib.parse
@@ -233,11 +234,16 @@ _FETES = [
     (r"fete des meres", _fete_des_meres, "la fête des mères"),
     (r"fete des peres", lambda a: _dimanche(a, 6, 3), "la fête des pères"),
     (r"black friday", _black_friday, "le Black Friday"),
+    # 2.23 (n° 52) : les saisons ; « été » seul est aussi un participe (« quand a été construit »)
+    (r"(?:en |l'|d'|cet |prochain |a l')ete(?! \w+(?:e|es|it|is)\b)", lambda a: datetime.date(a, 6, 21), "l'été"),
+    (r"(?:le |au |du |de |ce )printemps", lambda a: datetime.date(a, 3, 20), "le printemps"),
+    (r"(?:en |l'|d'|cet )automne", lambda a: datetime.date(a, 9, 23), "l'automne"),
+    (r"(?:en |l'|d'|cet )hiver", lambda a: datetime.date(a, 12, 21), "l'hiver"),
 ]
 _NOMS_MOIS = "|".join(_MOIS_SANS)
 _JOUR_DIT = (r"(?:premier|1er|\d{1,2}|(?:(?:vingt|trente|un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|"
              r"douze|treize|quatorze|quinze|seize|et)[ -]?)+)")
-_DATE_DITE = re.compile(r"(?:le )?(?P<j>" + _JOUR_DIT + r")\s*(?P<m>" + _NOMS_MOIS + r")(?:\s+(?P<a>20\d\d))?\b")
+_DATE_DITE = re.compile(r"(?:le )?(?P<j>" + _JOUR_DIT + r")\s*(?P<m>" + _NOMS_MOIS + r")(?:\s+(?P<a>(?:19|20)\d\d))?\b")
 _DATE_CHIFFRES = re.compile(r"\b(?P<j>\d{1,2})[/.](?P<m>\d{1,2})(?:[/.](?P<a>20\d\d|\d\d))?\b")
 
 
@@ -268,8 +274,16 @@ def _prochaine(jour, mois, annee=None, aujourdhui=None):
 def _evenement(s):
     """Ce que la phrase désigne : (date, nom dit, est une fête) ou None. Une fête ou une date précise."""
     aujourdhui = datetime.date.today()
-    annee = _motif_fixe(r"\b(20\d\d)\b").search(s)
+    annee = _motif_fixe(r"\b((?:19|20)\d\d)\b").search(s)
     annee = int(annee.group(1)) if annee else None
+    # 2.23 (n° 283) : « Noël l'année prochaine », « dans deux ans »
+    if annee is None:
+        dans = _motif_fixe(r"\bdans (\w+) ans\b").search(s)
+        combien = _nombres(dans.group(1)) if dans else []
+        plus = 1 if _motif_fixe(r"\b(?:l'annee|l'an) prochaine?\b|\bl'annee d'apres\b").search(s) else \
+            int(combien[0]) if len(combien) == 1 and 0 < combien[0] < 100 else \
+            -1 if _motif_fixe(r"\b(?:l'annee|l'an) (?:derniere?|passee?)\b").search(s) else 0
+        annee = aujourdhui.year + plus if plus else None
     for motif, calcul, nom in _FETES:
         if re.search(r"(?<![a-z])(?:" + motif + r")(?![a-z])", s):
             for a in ([annee] if annee else [aujourdhui.year, aujourdhui.year + 1]):
@@ -281,7 +295,7 @@ def _evenement(s):
         j = _jour_en_nombre(m.group("j"))
         mois = _MOIS_SANS.index(m.group("m")) + 1
         if j and 1 <= j <= 31:
-            d = _prochaine(j, mois, int(m.group("a")) if m.group("a") else None)
+            d = _prochaine(j, mois, int(m.group("a")) if m.group("a") else annee)
             if d:
                 return d, "", False
     m = _DATE_CHIFFRES.search(s)
@@ -385,6 +399,21 @@ def _calendrier(s):
     if re.search(r"\bcombien (?:y a[- ]t[- ]il )?(?:de )?jours? (?:y a[- ]t[- ]il |il y a )?(?:(?:dans|en) (?:le mois d[eu'] ?|un |le )?|d'un |d un )"
                  r"(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b", s):
         return None
+    # 2.23 (n° 120) : « combien de jours depuis le 1er janvier » comptait les jours AVANT le prochain
+    m = re.match(r"^(?:il y a |ca fait )?combien (?:de )?(jours?|semaines?|mois|temps)(?: (?:se sont|sont) (?:ecoules?|passes?)| ont passe| se sont passes)? depuis (.+)$", s)
+    if m:
+        quoi = _evenement(m[2])
+        if not quoi:
+            return None
+        d, nom, _ = quoi
+        while d > aujourdhui:
+            try:
+                d = d.replace(year=d.year - 1) if not nom else next(c for mo, c, no in _FETES if no == nom)(d.year - 1)
+            except ValueError:
+                return None
+        n = (aujourdhui - d).days
+        suite = f", soit environ {n // 7} semaines" if n >= 21 else ""
+        return f"{_maj(nom) + ', c' + chr(39) + 'était' if nom else 'C' + chr(39) + 'était'} le {_date_longue(d)} : il y a {n} jour{'s' if n > 1 else ''}{suite}."
     # « dans combien de jours c'est Noël », « combien de jours avant le 14 juillet »
     m = _COMBIEN.match(s)
     if m:
@@ -392,6 +421,8 @@ def _calendrier(s):
         if quoi:
             d, nom, _ = quoi
             n = (d - aujourdhui).days
+            if n < 0:
+                return f"C'était {_distance(d)}, le {_date_longue(d)}."
             if n == 0:
                 return f"C'est aujourd'hui : {nom} !" if nom else "C'est aujourd'hui !"
             if n == 1:
@@ -408,7 +439,7 @@ def _calendrier(s):
             d, nom, _ = quoi
             if nom:
                 return f"{_maj(nom)}, c'est le {_date_longue(d)} : {_distance(d)}."
-            return f"Le {_jour_mois(d, annee=d.year != aujourdhui.year)}, c'est un {JOURS[d.weekday()]}."
+            return f"Le {_jour_mois(d, annee=d.year != aujourdhui.year)}, {'c' + chr(39) + 'était' if d < aujourdhui else 'c' + chr(39) + 'est'} un {JOURS[d.weekday()]}."
     return None
 
 
@@ -516,10 +547,32 @@ def _adresse_ip():
     return f"L'adresse de ce PC sur ton réseau est {ip.replace('.', ' point ')}."
 
 
+def _sites_trouves(noms=("www.google.com", "www.wikipedia.org"), attente=2.5):
+    """2.23 (n° 339) : vrai si au moins un nom de site est trouvé (recherche faite à côté, 2,5 secondes au plus)."""
+    trouve = threading.Event()
+
+    def chercher(nom):
+        try:
+            socket.getaddrinfo(nom, 443)
+            trouve.set()
+        except OSError:
+            pass
+    fils = [threading.Thread(target=chercher, args=(n,), daemon=True) for n in noms]
+    for f in fils:
+        f.start()
+    fin = time.monotonic() + attente
+    while time.monotonic() < fin and not trouve.is_set() and any(f.is_alive() for f in fils):
+        trouve.wait(0.05)
+    return trouve.is_set()
+
+
 def _internet():
     for hote, port in (("1.1.1.1", 443), ("8.8.8.8", 53), ("9.9.9.9", 443)):
         try:
             socket.create_connection((hote, port), timeout=3).close()
+            if not _sites_trouves():
+                return ("Ton PC est bien relié au réseau, mais il n'arrive pas à trouver les sites : c'est souvent une panne de la box "
+                        "ou de l'opérateur. Éteins la box une minute, puis rallume-la.")
             return "Oui, tu es bien connecté à Internet."
         except OSError:
             continue
@@ -1222,11 +1275,11 @@ def commande(t, brut=""):
 
 # ---------- Sans Claude : chercher la réponse sur Google (après un « oui ») ----------
 
-_QUESTION = re.compile(r"^(?:qui|que|quoi|qu'|quel|quelle|quels|quelles|combien|comment|pourquoi|ou |quand|lequel|laquelle|"
+_QUESTION = re.compile(r"^(?:qui|en quel|que|quoi|qu'|quel|quelle|quels|quelles|combien|comment|pourquoi|ou |quand|lequel|laquelle|"
                        r"est[- ]ce|c'est (?:quoi|qui|quand|ou|combien)|definition|definis|explique|dis[- ]moi (?:qui|ce que|comment|"
                        r"pourquoi|ou|quand|combien|quel)|parle[- ]moi de|traduis|comment dit[- ]on|synonyme|contraire|conjugue|"
                        r"(?:fais|fait) (?:une |moi une )?recherche|cherche|recherche|trouve[- ]moi|ou (?:est|se trouve)|"
-                       r"y a[- ]t[- ]il|(?:donne|donne[- ]moi) (?:les |des |la |le )?(?:nouvelles|infos|actualites|resultats?|score))")
+                       r"y a[- ]t[- ]il|(?:est|serait|sera)[- ]il (?:vraiment |encore |donc )?possible|peut[- ]on|pourrait[- ]on|existe[- ]t[- ]il|a[- ]t[- ]on|(?:donne|donne[- ]moi) (?:les |des |la |le )?(?:nouvelles|infos|actualites|resultats?|score))")
 _ACTU = re.compile(r"\b(?:actualites?|nouvelles|infos du jour|informations du jour|a la une)\b")
 
 
@@ -1248,9 +1301,9 @@ def _astuce_ia(vous):
         return ""
     if vous:
         return (" Astuce : vous pouvez me brancher une IA gratuite, comme Gemini ou Groq, dans les Réglages, "
-                "page Assistants, ou dites : branchez une IA gratuite, et je vous guide pas à pas. Vos questions lui seront alors envoyées.")
+                "page Assistants, ou dites « branche une IA gratuite », et je vous guide pas à pas. Vos questions lui seront alors envoyées.")
     return (" Astuce : tu peux me brancher une IA gratuite, comme Gemini ou Groq, dans les Réglages, "
-            "page Assistants, ou dis : branche une IA gratuite, et je te guide pas à pas. Tes questions lui seront alors envoyées.")
+            "page Assistants, ou dis « branche une IA gratuite », et je te guide pas à pas. Tes questions lui seront alors envoyées.")
 
 
 def _claude_installe():
@@ -1336,6 +1389,12 @@ def sans_claude(t, brut, demander_confirmation, ouvrir):
             return reponse
     except Exception as erreur:
         print("Style hors ligne :", type(erreur).__name__, erreur)
+    try:                                    # 2.23 (n° 363) : « où sont mes clés » : jamais sur Google
+        import jarvis_souvenirs
+        if jarvis_souvenirs.prive(brut):
+            return jarvis_souvenirs.pas_retenu(brut)
+    except Exception as erreur:
+        print("Souvenirs :", type(erreur).__name__, erreur)
     try:                                    # « résumé de la dernière mise à jour du jeu X », « fais une recherche google »
         import jarvis_notes_maj
         reponse = jarvis_notes_maj.repondre(brut, demander_confirmation, ouvrir, _vous())

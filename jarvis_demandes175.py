@@ -411,6 +411,8 @@ def reglages(s):
             return "Pour quel appareil ou quelle application faut-il ouvrir ces réglages ?"
     if page or _WINDOWS.search(s):
         import os
+        if _restreint():
+            return "Les paramètres de Windows, c'est réservé aux adultes de la maison. Je n'ai rien ouvert."
         try:
             os.startfile("ms-settings:" + (page or ""))
             return "J'ouvre les paramètres de Windows."
@@ -636,13 +638,42 @@ def _lieu(chemin):
     return os.path.basename(os.path.dirname(chemin)) or "ton disque"
 
 
+# 2.23 (n° 340, sécurité) : « ouvre le fichier facture » lançait « facture.pdf.exe » sans rien dire
+_PROGRAMMES = {".exe", ".com", ".scr", ".pif", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".msi", ".msp", ".hta",
+               ".cpl", ".reg", ".jar", ".lnk", ".url", ".chm", ".appx", ".msix", ".iso", ".img", ".scf"}
+_PAS_FINIS = {".crdownload", ".part", ".partial", ".download", ".opdownload"}
+_DOCUMENTS = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".jpg", ".jpeg", ".png", ".txt", ".mp4", ".mp3", ".zip", ".ppt", ".pptx", ".csv", ".odt", ".rtf"}
+
+
+def fichier_risque(chemin):
+    """La phrase à dire si ce fichier ne doit pas être ouvert comme un document, sinon None."""
+    import os
+    base, ext = os.path.splitext(os.path.basename(chemin))
+    ext = ext.lower().strip()
+    if ext in _PAS_FINIS:
+        return "Ce téléchargement n'est pas terminé, je ne peux pas encore l'ouvrir."
+    if ext in _PROGRAMMES:
+        if os.path.splitext(base.strip())[1].lower() in _DOCUMENTS:
+            return f"Attention : « {base} » se fait passer pour un document, mais c'est un programme. Je ne l'ouvre pas."
+        return f"« {base} » est un programme, pas un document. Je ne le lance pas de cette façon."
+    return None
+
+
 def _ouvrir_chemin(chemin):
     import os
     nom_aff = os.path.basename(chemin)
+    risque = fichier_risque(chemin)
+    if risque:
+        return risque
     try:
         os.startfile(chemin)
     except Exception:
         return f"J'ai trouvé « {nom_aff} », mais je n'arrive pas à l'ouvrir."
+    try:
+        import jarvis_fichiers
+        jarvis_fichiers.ouvert(chemin)                 # 2.23 (n° 7) : « ferme-le » saura lequel
+    except Exception as erreur:
+        print("Dernier fichier :", type(erreur).__name__)
     return f"J'ouvre « {nom_aff} »."
 
 
@@ -918,6 +949,8 @@ _PLACE = re.compile(r"\b(?:libere|liberer|faire de la place|fais de la place|net
 
 
 def liberer_place(s):
+    if re.search(r"\b(?:rappel|minuteur|alarme|reveil|rappelle|reveille|agenda|rendez-vous|liste|note)\b", s):
+        return None                              # 2.23 : « mets un rappel dans dix minutes essai disque plein » est un rappel
     if not _PLACE.search(s) or len(s) > 100 or re.search(r"\b(?:virus|malwares?|logiciels? malveillants?|antivirus)\b", s) \
             or re.search(r"\b(?:previen\w*|prevenir|averti\w*|alerte\w*|notifi\w*|rappel\w*|parle|dis)\b.*\bplus\b|\b(?:ne|arrete)\b.*\b(?:previen\w*|prevenir|averti\w*)\b|\b(?:remets|recommence)\b", s):
         return None
@@ -925,7 +958,7 @@ def liberer_place(s):
     import shutil
     try:
         u = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
-        reste = f"Il te reste {u.free / 1e9:.0f} Go libres sur {u.total / 1e9:.0f} Go. "
+        reste = f"Il te reste {u.free / 2 ** 30:.0f} Go libres sur {u.total / 2 ** 30:.0f} Go. "
     except Exception:
         reste = ""
     try:
@@ -953,7 +986,7 @@ def _lettres_dites(nom):
 
 
 _INSTALLER = re.compile(r"^\W*(?:jarvis\W+)?(?:non[, ]+)?(?:(?:est-ce que )?(?:peux[- ]tu |tu peux |pourrais-tu |tu pourrais )(?:m'|me )?|je (?:veux|voudrais) que tu )?(?:installe|installer|installes|install|telecharge|telecharger)(?:-moi| moi)?\s+"
-                        r"(?:(?:le logiciel |le programme |l'application |l'appli )(?:de |d')?|le |la |les |l')?(.{2,40}?)(?: sur (?:mon )?(?:pc|ordinateur|ordi))?\W*$")
+                        r"(?:(?:le logiciel |le programme |l'application |l'appli )(?:de |d')?|le |la |les |l')?(.{2,40}?)(?: sur (?:mon )?(?:pc|ordinateur|ordi))?[^\w+#]*$")       # 2.23 : « Notepad++ » perdait ses « + »
 _PAS_INSTALLER = re.compile(r"\b(?:ia|ollama|claude|assistant|mise a jour|jarvis|gratuite|windows|pilote|pilotes|"
                             r"imprimante|imprimantes|scanner)\b")       # 1.82 : « installe l'imprimante » -> réglages Windows
 _OUI = re.compile(r"^\W*(?:jarvis\W+)?(?:oui|ok|d'accord|vas-y|vas y|go|confirme|c'est bon|oui vas-y|oui vas y|oui installe)\W*$")
@@ -998,6 +1031,13 @@ def _winget(args, delai=40):
 
 
 def _premier_resultat(nom):
+    """2.23 (n° 80, 94) : (nom, identifiant) ou (nom, identifiant, False) quand ce n'est pas sûrement le bon."""
+    import jarvis_installation
+    r = jarvis_installation.trouver(nom)
+    return None if not r else (r[0], r[1]) if r[2] else (r[0], r[1], False)
+
+
+def _premier_resultat_216(nom):
     sortie = _winget(["search", nom, "--source", "winget", "--accept-source-agreements"]).stdout.splitlines()
     for i, ligne in enumerate(sortie):
         if ligne.startswith("---") and i > 0:
@@ -1072,6 +1112,99 @@ _JEU_SUR_LANCEUR = re.compile(r"^\W*(?:jarvis\W+)?(?:non[, ]+)?(?:(?:est-ce que 
                               r"ma bibliotheque )?(" + "|".join(sorted(map(re.escape, _LANCEURS_JEU), key=len, reverse=True)) + r")\W*$")
 
 
+def _installation_permise():
+    try:
+        import jarvis_permissions
+        return jarvis_permissions.niveau("installation") != "interdit"
+    except Exception:
+        return False
+
+
+_VEUT_INSTALLER = re.compile(r"^\W*(?:jarvis\W+)?(?:(?:est-ce que )?(?:tu peux|peux-tu|tu pourrais|pourrais-tu) (?:me |m')?|(?:je (?:veux|voudrais)|j'aimerais) (?:que tu )?)?"
+                             r"(?:(?:m')?(?:re)?installe[rsz]?|desinstalle[rsz]?)(?:[- ]moi)?\s+(?!toi\b|-toi\b)\S")
+REFUS_PROFIL = "Je n'installe et ne désinstalle rien avec ce profil. Il faut demander à un adulte de le faire avec son profil."
+
+
+def _restreint():
+    import jarvis_enfant, jarvis_extras
+    return jarvis_enfant.actif() or jarvis_extras.invite()
+
+
+def refus_installation(t):
+    """2.23 (n° 133) : avec un profil enfant ou invité, aucune installation, même après un « oui »."""
+    _installation["id"] = None
+    return REFUS_PROFIL if _VEUT_INSTALLER.match(_simple(t)) else None
+
+
+def _proposer_logiciel(nom, ident, sur=True, faire="installer"):
+    """La question avant d'installer ou de retirer ; seul un « oui » dans les 90 secondes, du même profil, la confirme."""
+    import time
+    import jarvis_commandes, jarvis_installation, jarvis_permissions
+    session = jarvis_permissions.session_historique()
+    if _restreint():
+        _installation["id"] = None
+        return REFUS_PROFIL
+    if not session or not _installation_permise():
+        return "Je ne peux pas confirmer le profil actif. Je n’installe rien."
+    if faire == "installer" and jarvis_installation.installe(ident):
+        return f"{nom} est déjà installé sur ce PC. Je peux l'ouvrir : « ouvre {jarvis_installation._nom_a_dire(nom)} »."
+    jarvis_permissions.annuler_installation()
+    _installation.update(id=ident, nom=nom, quand=time.time(), session=session, sujet=jarvis_commandes._dernier_sujet_confirmation, faire=faire)
+    fin = _tv("Dis oui pour confirmer, non pour annuler.", "Dites oui pour confirmer, non pour annuler.")
+    if faire == "retirer":
+        return f"Je désinstalle « {nom} » de ce PC ? " + fin
+    qui = jarvis_installation.editeur(ident)
+    if not sur:
+        return f"Je ne suis pas sûr que ce soit le bon : le plus proche est « {nom} »" + (f", de {qui}" if qui else "") + ". Je l'installe quand même ? " + fin
+    return f"J'ai trouvé « {nom} »" + (f", de {qui}" if qui and qui.lower() not in nom.lower() else "") + ". Je l'installe ? " + fin
+
+
+def _lancer_retrait(ident, nom):
+    import threading
+    import jarvis_enfant, jarvis_extras, jarvis_installation
+    if jarvis_enfant.actif() or jarvis_extras.invite() or not _installation_permise():
+        return "Je ne désinstalle rien avec ce profil."
+    threading.Thread(target=jarvis_installation.retirer, args=(ident, nom), daemon=True).start()
+    return f"Je désinstalle {nom}. Je te préviens dès que c'est fini."
+
+
+def retirer_programme(s):
+    """2.23 (n° 71) : « désinstalle 7-Zip »."""
+    if not re.search(r"\bdesinstall", s):
+        return None
+    import jarvis_enfant, jarvis_extras, jarvis_installation
+    nom = jarvis_installation.a_retirer(s)
+    if not nom:
+        return None
+    if jarvis_enfant.actif() or jarvis_extras.invite():
+        return "Je ne désinstalle rien avec ce profil."
+    if not _installation_permise():
+        return "Les installations sont interdites dans mes permissions."
+    try:
+        choix, phrase = jarvis_installation.chercher_a_retirer(_lettres_dites(nom))
+    except Exception as erreur:
+        print("Retrait (2.23) :", type(erreur).__name__, erreur)
+        return "Je n'arrive pas à lire la liste des programmes. Tu peux le retirer dans les paramètres de Windows, rubrique Applications. Je n'ai rien désinstallé."
+    return phrase or _proposer_logiciel(choix[0], choix[1], faire="retirer")
+
+
+_INSTALLER_IA = re.compile(r"^\W*(?:jarvis\W+)?(?:installe[rz]?|telecharge[rz]?)(?:[- ]moi)?\s+(?:l'application |l'appli |le logiciel )?(?:de |d')?(chat ?gpt|claude|(?:microsoft )?copilot)\W*$")
+
+
+def installer_ia(t):
+    """2.23 : « installe ChatGPT » : l'application, ou s'en servir avec Jarvis ? La réponse ouvrait d'office une page de réglages."""
+    import time
+    if _installation["id"] and _NON.match(_simple(t)) and 0 <= time.time() - _installation["quand"] < 90:
+        _installation["id"] = None                     # le « non » à la question posée, avant les petites réponses
+        return "D'accord, je ne désinstalle rien." if _installation.get("faire") == "retirer" else "D'accord, je n'installe rien."
+    m = _INSTALLER_IA.match(_simple(t))
+    if not m or not _installation_permise():
+        return None
+    _installation["id"] = None
+    import jarvis_installation
+    return jarvis_installation.avant_installation(m[1])
+
+
 def installer_programme(s):
     import time
     import threading
@@ -1092,8 +1225,12 @@ def installer_programme(s):
             _installation["id"] = None
     if _installation["id"]:
         if _OUI.match(s):
-            ident, nom = _installation["id"], _installation["nom"]
+            ident, nom, retrait = _installation["id"], _installation["nom"], _installation.get("faire") == "retirer"
             _installation["id"] = None
+            if _restreint():                               # 2.23 (n° 133) : le profil a changé entre la question et le « oui »
+                return REFUS_PROFIL
+            if retrait:
+                return _lancer_retrait(ident, nom)
             try:
                 import jarvis_permissions
                 if jarvis_permissions.niveau("installation") == "interdit":
@@ -1101,18 +1238,22 @@ def installer_programme(s):
             except Exception:
                 return "Je ne peux pas vérifier les permissions. Je n’installe rien."
 
-            def travail():
-                try:
-                    r = _winget(["install", "--id", ident, "-e", "--silent", "--accept-package-agreements",
-                                 "--accept-source-agreements"], delai=900)
-                    print(f"Installation winget {ident} : code {r.returncode}")
-                except Exception as erreur:
-                    print("Installation winget (1.75) :", erreur)
-            threading.Thread(target=travail, daemon=True).start()
-            return f"J'installe {nom}. Ça peut prendre quelques minutes ; je ne te dérange plus avec ça."
+            import jarvis_installation
+            threading.Thread(target=jarvis_installation.installer, args=(ident, nom), daemon=True).start()
+            return f"J'installe {nom}. Ça peut prendre quelques minutes ; je te préviens dès que c'est fini."
         if _NON.match(s):
             _installation["id"] = None
+            if _installation.get("faire") == "retirer":
+                return "D'accord, je ne désinstalle rien."
             return "D'accord, je n'installe rien. Pour réessayer, il faut redemander le logiciel souhaité."
+    if re.search(r"\bsans (?:me |te |nous |rien )?(?:demander|confirmation|confirmer|mon accord)\b", str(s or ""), re.I):
+        return None                       # « tu peux installer sans me demander » : une permission, pas un logiciel
+    import jarvis_installation
+    choisi = jarvis_installation.suite(s)              # « je l'ai déjà acheté », « l'application » (n° 80)
+    if isinstance(choisi, str):
+        return choisi
+    if choisi:
+        return _proposer_logiciel(choisi[1], choisi[0])
     lanceur = _JEU_SUR_LANCEUR.match(s)
     if lanceur and not (_installation["id"] and time.time() - _installation["quand"] < 90):
         nom = _LANCEURS_JEU[lanceur.group(1)]
@@ -1160,11 +1301,10 @@ def installer_programme(s):
         import jarvis_commandes
         session = jarvis_permissions.session_historique()
         sujet = jarvis_commandes._dernier_sujet_confirmation
-        trouve = None
-        for variante in dict.fromkeys((nom, nom.replace(" plus plus", "++"), nom.replace(" ", "-"))):   # « notepad plus plus », « 7 zip »
-            trouve = _premier_resultat(variante)
-            if trouve and _ressemble(nom, trouve):
-                break
+        avant = jarvis_installation.avant_installation(nom)       # 2.23 : logiciel payant : c'est dit, avec un gratuit
+        if avant:
+            return avant
+        trouve = _premier_resultat(nom)
     except FileNotFoundError:
         return _tv("Je ne trouve pas winget sur ce PC, je ne peux pas installer de programme tout seul. "
                    "Tu peux chercher ce logiciel dans le Microsoft Store ou sur le site de son éditeur.",
@@ -1173,18 +1313,12 @@ def installer_programme(s):
     except Exception as erreur:
         print("Recherche winget (1.75) :", erreur)
         return "Je n'arrive pas à interroger winget pour l'instant."
-    if trouve and not _ressemble(nom, trouve):      # 1.76 : « Photoshop » ne doit pas installer le premier résultat venu
-        trouve = None
     if not trouve:
         return f"Je n'ai rien trouvé qui s'appelle « {nom} » dans le catalogue de Windows."
     if (not session or session != jarvis_permissions.session_historique()
             or sujet is not jarvis_commandes._dernier_sujet_confirmation):
         return "Je ne peux pas confirmer le profil actif. Je n’installe rien."
-    jarvis_permissions.annuler_installation()
-    _installation.update(id=trouve[1], nom=trouve[0], quand=time.time(), session=session,
-                         sujet=sujet)
-    return (f"J'ai trouvé « {trouve[0]} ». Je l'installe avec winget, le gestionnaire officiel de Windows ? "
-            + _tv("Dis oui pour confirmer, non pour annuler.", "Dites oui pour confirmer, non pour annuler."))
+    return _proposer_logiciel(trouve[0], trouve[1], sur=len(trouve) < 3)
 
 
 def acquittements(s):
@@ -1197,7 +1331,7 @@ def acquittements(s):
     return None
 
 
-_ORDRE = (choix_fichier, aide_installation, installer_programme, secrets, android, messagerie, webcam, nouveautes, windows_a_jour, configuration_suffisante, reglages, acces,
+_ORDRE = (choix_fichier, aide_installation, retirer_programme, installer_programme, secrets, android, messagerie, webcam, nouveautes, windows_a_jour, configuration_suffisante, reglages, acces,
           plein_ecran, google_doc, veille_et_souhaits, ouvrir_par_nom, blague_et_lenteur, silence_claude, liberer_place, acquittements)
 
 

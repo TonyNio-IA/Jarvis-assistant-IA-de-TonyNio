@@ -55,8 +55,13 @@ journal = jarvis_config.chemin("jarvis.log")
 verifier(os.path.abspath(journal).lower().startswith(os.path.abspath(tempfile.gettempdir()).lower()), "journal fictif dans le dossier provisoire", journal)
 with open(journal, "w", encoding="utf-8") as f:
     f.write("\n".join(ANCIENNES) + "\n")
+# 2.23 (n° 221) : les conversations ne sont jointes que d'un journal où les lignes d'enfant et d'invité sont repérées
+import jarvis_config, jarvis_prive
+_log = jarvis_config.chemin("jarvis.log"); _texte = open(_log, encoding="utf-8").read()
+open(_log, "w", encoding="utf-8").write(jarvis_prive.DEBUT_223 + "\n" + _texte)
+jr.niveau = lambda: "complet"                      # (en « Technique », ces lignes de conversation ne sont plus jointes du tout)
 lues = jr._dernieres_lignes_log(50)
-verifier(len(lues) == len(ANCIENNES) and not any(s in " ".join(lues) for s in SECRETS), "_dernieres_lignes_log : rien ne passe", lues)
+verifier(len(lues) == len(ANCIENNES) + 1 and not any(s in " ".join(lues) for s in SECRETS), "_dernieres_lignes_log : rien ne passe", lues)
 pour_rapport = jr.journal_pour_rapport(50)
 verifier(not any(s in " ".join(pour_rapport) for s in SECRETS), "journal_pour_rapport : rien ne passe", pour_rapport)
 verifier(any("J'ouvre Chrome" in l for l in pour_rapport), "journal_pour_rapport : les lignes utiles restent")

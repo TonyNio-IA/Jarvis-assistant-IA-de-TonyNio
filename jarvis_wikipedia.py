@@ -63,8 +63,7 @@ def sujet(brut):
 
 def _resume(extrait):
     t = re.sub(r"\[[^\]]{0,12}\]", "", str(extrait or ""))
-    for _ in range(3):                                         # parenthèses (prononciation, sigles...), même imbriquées
-        t = re.sub(r"\s*\([^()]*\)", "", t)
+    t = sans_parentheses(t)                                    # prononciation, sigles...
     t = " ".join(t.split())
     t = re.sub(r"\s+([,.;:])", r"\1", t)
     if not t:
@@ -91,7 +90,41 @@ def _suggestion(s):
     with urllib.request.urlopen(requete, timeout=DELAI) as r:
         donnees = json.load(r)
     proposee = ((donnees.get("query") or {}).get("searchinfo") or {}).get("suggestion")
-    return proposee if proposee and _simple(proposee) != _simple(s) else None
+    return proposee if proposee and _simple(proposee) != _simple(s) and _proche(proposee, s) else None
+
+
+def _proche(a, b):
+    """2.23 (n° 347, 350) : une correction change des lettres, pas le mot (« troue noire » oui ; « tour Eiffel » en « tour effet »,
+    « Marie Curie » en « marie cure » non)."""
+    import difflib
+    a, b = _simple(a).split(), _simple(b).split()
+    return len(a) == len(b) and all(x == y or (len(x) > 3 and difflib.SequenceMatcher(None, x, y).ratio() >= 0.8 and not _MOT_COURANT.fullmatch(x))
+                                    for x, y in zip(a, b))
+
+
+_MOT_COURANT = re.compile(r"effets?|cures?|m ?ont|tant|mieux")
+
+
+def sans_parentheses(t):
+    """Retire les parenthèses même imbriquées, même quand l'extrait est coupé avant la dernière (« Machu Picchu (prononcé… »)."""
+    sortie, profondeur = [], 0
+    for c in t:
+        if c == "(":
+            profondeur += 1
+        elif c == ")" and profondeur:
+            profondeur -= 1
+        elif not profondeur:
+            sortie.append(c)
+    return "".join(sortie)
+
+
+def du_sujet(titre, s):
+    """L'article porte-t-il sur le sujet demandé ? Tous les mots importants du sujet dans le titre, ou tout le titre dans le sujet."""
+    voulu = [m for m in _simple(s).split() if m not in _VIDES and len(m) > 1]
+    dans = [m for m in _simple(re.sub(r"\s*\([^)]*\)", "", titre)).split() if m not in _VIDES and len(m) > 1]
+    racine = lambda m: re.sub(r"(?:es|e|s|x)$", "", m) if len(m) > 3 else m
+    v, d = {racine(m) for m in voulu}, {racine(m) for m in dans}
+    return bool(v and d) and (v <= d or d <= v)
 
 
 def chercher(s, deja_corrige=False):
@@ -114,28 +147,12 @@ def chercher(s, deja_corrige=False):
 
 
 def _chercher(s):
-    parametres = {"action": "query", "format": "json", "generator": "search", "gsrsearch": s, "gsrlimit": "1",
-                  "gsrnamespace": "0", "prop": "extracts|pageprops", "exintro": "1", "explaintext": "1",
-                  "exsentences": "4", "redirects": "1", "ppprop": "disambiguation"}
-    requete = urllib.request.Request(ADRESSE + "?" + urllib.parse.urlencode(parametres), headers={"User-Agent": AGENT})
-    with urllib.request.urlopen(requete, timeout=DELAI) as r:
-        donnees = json.load(r)
-    pages = list((donnees.get("query") or {}).get("pages", {}).values())
-    if not pages:
-        return None
-    page = pages[0]
-    if "disambiguation" in (page.get("pageprops") or {}):      # page d'homonymie : rien de sûr à lire
+    import jarvis_encyclopedie                                # 2.23 (n° 352) : le titre exact d'abord, la recherche ensuite
+    page = jarvis_encyclopedie.page(s)
+    if not page:
         return None
     titre, texte = str(page.get("title") or ""), _resume(page.get("extract"))
-    if not titre or len(texte) < 40:
-        return None
-    voulu = [m for m in _simple(s).split() if m not in _VIDES and len(m) > 1]
-    trouve = set((_simple(titre) + " " + _simple(texte)).split())
-    if not voulu or sum(1 for m in voulu if m in trouve) * 2 < len(voulu):     # l'article ne parle pas du sujet demandé
-        return None
-    if not any(m in set(_simple(titre).split()) for m in voulu):
-        return None
-    return titre, texte
+    return (titre, texte) if titre and len(texte) >= 40 else None
 
 
 def repondre(brut):

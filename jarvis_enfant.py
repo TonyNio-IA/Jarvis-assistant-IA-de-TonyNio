@@ -25,6 +25,7 @@ import time
 import urllib.parse
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("enfant.json")
 _verrou = threading.Lock()
@@ -33,38 +34,58 @@ YOUTUBE_KIDS = "https://www.youtubekids.com"
 RECHERCHE_YOUTUBE_KIDS = "https://www.youtubekids.com/search?q={}"
 RECHERCHE_GOOGLE_PROTEGEE = "https://www.google.com/search?safe=active&q={}"
 IMAGES_GOOGLE_PROTEGEES = "https://www.google.com/search?safe=active&tbm=isch&q={}"
-SITES_INTERDITS = r"amazon|le ?bon ?coin|leboncoin|cdiscount|vinted|ebay|aliexpress|temu|shein|fnac"
+SITES_INTERDITS = r"amazone?s?|le ?bon ?coin|leboncoin|cdiscount|vinted|ebay|aliexpress|temu|shein|fnac"
+
+
+def porte(adresse):
+    """2.23 (n° 131) : l'adresse à ouvrir vraiment. En mode enfant, quelle que soit la phrase qui l'a demandée : Google avec
+    le filtre, YouTube remplacé par YouTube Kids. Le reste ne change pas."""
+    a = str(adresse or "")
+    if not re.match(r"(?i)(?:https?://|www\.)", a) or not actif():
+        return adresse
+    p = urllib.parse.urlsplit(a if "://" in a else "https://" + a)
+    hote = re.sub(r"^(?:www|m)\.", "", (p.hostname or "").lower())
+    champs = urllib.parse.parse_qs(p.query)
+    if hote in ("youtube.com", "youtu.be", "music.youtube.com"):
+        quoi = (champs.get("search_query") or champs.get("q") or [""])[0]
+        return RECHERCHE_YOUTUBE_KIDS.format(urllib.parse.quote(quoi)) if quoi else YOUTUBE_KIDS
+    if re.fullmatch(r"(?:images\.)?google\.(?:com|fr|be|ch|ca|lu)", hote) and not p.path.startswith(("/maps", "/travel")):
+        garde = [(k, v[0]) for k, v in champs.items() if k != "safe"]
+        return urllib.parse.urlunsplit((p.scheme, p.netloc, p.path or "/", urllib.parse.urlencode([("safe", "active")] + garde), ""))
+    if hote in ("bing.com", "duckduckgo.com", "qwant.com", "ecosia.org", "search.brave.com", "fr.search.yahoo.com") and champs.get("q"):
+        return RECHERCHE_GOOGLE_PROTEGEE.format(urllib.parse.quote(champs["q"][0]))
+    return adresse
 
 
 _cache = (None, None)      # (chemin, date, taille), contenu : actif() est demandé à chaque phrase, on ne relit que si le fichier a changé
 
 
+_connu = None              # le dernier contenu lu sans erreur
+
+
 def _lire():
-    global _cache
+    global _cache, _connu
     try:
         etat = os.stat(FICHIER)
         cle = (FICHIER, etat.st_mtime_ns, etat.st_size)
         if _cache[0] == cle and time.time() - etat.st_mtime > 2:     # (fichier tout juste écrit : toujours relu)
             return dict(_cache[1])
-        with open(FICHIER, encoding="utf-8-sig") as f:
-            donnees = json.load(f)
-        donnees = donnees if isinstance(donnees, dict) else {}
+        donnees = jarvis_donnees.lire_json(FICHIER, signaler=False)
+        if not isinstance(donnees, dict):          # occupé ou illisible : jamais gardé en mémoire, relu à la phrase suivante
+            # 2.23 (n° 167) : le dernier état connu ; sans état connu, les protections restent en place
+            return dict(_connu) if _connu is not None else {"actif": True}
         _cache = (cle, donnees)
+        _connu = donnees
         return dict(donnees)
     except (OSError, ValueError):
         return {}
 
 
 def _ecrire(donnees):
-    global _cache
+    global _cache, _connu
     _cache = (None, None)
-    try:
-        provisoire = FICHIER + ".tmp"
-        with open(provisoire, "w", encoding="utf-8") as f:
-            json.dump(donnees, f, ensure_ascii=False, indent=1)
-        os.replace(provisoire, FICHIER)            # jamais de fichier à moitié écrit
-    except OSError as erreur:
-        print("Mode enfant non enregistré :", erreur)
+    if jarvis_donnees.ecrire_json(FICHIER, donnees):
+        _connu = dict(donnees)
 
 
 def profil_enfant():
@@ -192,6 +213,35 @@ def _lancer_premiere_video(quoi=""):
     print("(YouTube Kids : la première vidéo n'a pas pu être lancée toute seule.)")
 
 
+# ---------- Ce qui marche vraiment sur ce PC (2.23, n° 27 et 260) ----------
+
+def _avec_ia():
+    try:
+        import jarvis_assistants
+        import jarvis_local
+        return bool(jarvis_local._claude_installe() or jarvis_assistants.utilisable_maintenant())
+    except Exception:
+        return False
+
+
+def ce_que_je_sais_faire():
+    if _avec_ia():
+        return "Je peux aussi faire un quiz, des devinettes ou raconter une longue histoire."
+    return "Je peux aussi poser des devinettes, raconter des blagues et faire réviser les tables de multiplication."
+
+
+_VEUT_IA = re.compile(r"\b(?:(?:raconte|lis|dis)(?:-moi| moi)? (?:une |l'|la suite de l')?(?:petite |longue |autre |belle )?histoire|"
+                      r"(?:fais|faire|lance|on fait)(?:-moi| moi)? (?:un |des )?quiz|(?:un|une autre) histoire)\b", re.I)
+
+
+def sans_ia(t):
+    """Une histoire ou un quiz demandés par un enfant alors qu'aucune IA n'est là : proposer tout de suite ce qui marche."""
+    if not actif() or _avec_ia() or not _VEUT_IA.search(t.replace("’", "'")):
+        return None
+    quoi = "Les histoires" if re.search(r"histoire", t, re.I) else "Les quiz"
+    return quoi + ", je ne sais pas encore les faire tout seul. Mais je peux te poser une devinette ou te raconter une blague : tu veux quoi ?"
+
+
 # ---------- Activer, désactiver ----------
 
 _MODE = re.compile(r"\bmode (?:enfants?|enfance|en fan|enfin|en face|gamins?|kids?|junior)\b")
@@ -218,14 +268,13 @@ def commande(t):
         _regler(False)
         if actif():
             return "Je n'ai pas pu désactiver le mode enfant."
-        return "Mode enfant désactivé."
+        return "Attention, le mode enfant est terminé."
     if re.search(r"\b(?:active|mets|passe|lance|démarre|demarre)\b|\ben mode\b", t):
         _regler(True)
         if not actif():
             return "Je n'ai pas pu activer le mode enfant."
         return ("Mode enfant activé. Les vidéos passent par YouTube Kids, les recherches sont filtrées, "
-                "et je réponds comme à un enfant. Je peux aussi faire un quiz, des devinettes "
-                "ou raconter une longue histoire.")
+                "et je réponds comme à un enfant. " + ce_que_je_sais_faire())
     return "Tu veux que j'active ou que je désactive le mode enfant ?"
 
 

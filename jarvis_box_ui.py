@@ -15,32 +15,32 @@ import jarvis_box_locale as B  # noqa: E402
 
 TITRE_FENETRE = "Jarvis - relier ma box"
 OU_TROUVER = {
-    "sfr": ("ÉTAPE 1 — Trouve le mot de passe de ta box SFR.\n"
-            "Retourne la box : sur l'étiquette, cherche la « clé de sécurité » ou « clé Wi-Fi » (une longue suite de lettres "
+    "sfr": ("ÉTAPE 1 — Trouvez le mot de passe de votre box SFR.\n"
+            "Retournez la box : sur l'étiquette, cherchez la « clé de sécurité » ou « clé Wi-Fi » (une longue suite de lettres "
             "et de chiffres). C'est aussi le mot de passe de la box, sauf si quelqu'un l'a changé.\n"
-            "Si tu l'as changé : c'est celui que tu tapes sur la page http://monmodem (identifiant admin)."),
-    "orange": ("ÉTAPE 1 — Trouve le mot de passe de ta Livebox.\n"
-               "Regarde l'étiquette au dos ou sous la Livebox : cherche la « clé de sécurité » (clé Wi-Fi). Le mot de passe "
+            "Si vous l'avez changé : c'est celui que vous tapez sur la page http://monmodem (identifiant admin)."),
+    "orange": ("ÉTAPE 1 — Trouvez le mot de passe de votre Livebox.\n"
+               "Regardez l'étiquette au dos ou sous la Livebox : cherchez la « clé de sécurité » (clé Wi-Fi). Le mot de passe "
                "est fait de ses 8 PREMIERS caractères, sans espace, sauf si quelqu'un l'a changé.\n"
-               "Si tu l'as changé : c'est celui que tu tapes sur la page http://livebox (identifiant admin)."),
-    "bouygues": ("ÉTAPE 1 — Trouve le mot de passe de ta Bbox.\n"
-                 "C'est le mot de passe d'administration que tu as choisi la première fois que tu as ouvert la page "
-                 "https://mabbox.bytel.fr dans ton navigateur.\n"
-                 "Si tu ne l'as jamais fait ou si tu l'as oublié : ouvre cette page, elle te propose de le créer ou de le "
+               "Si vous l'avez changé : c'est celui que vous tapez sur la page http://livebox (identifiant admin)."),
+    "bouygues": ("ÉTAPE 1 — Trouvez le mot de passe de votre Bbox.\n"
+                 "C'est le mot de passe d'administration que vous avez choisi la première fois que vous avez ouvert la page "
+                 "https://mabbox.bytel.fr dans votre navigateur.\n"
+                 "Si vous ne l'avez jamais fait ou si vous l'avez oublié : ouvrez cette page, elle vous propose de le créer ou de le "
                  "retrouver en appuyant sur un bouton de la Bbox."),
 }
-ETAPE_2 = ("ÉTAPE 2 — Tape ce mot de passe dans la case ci-dessous (attention aux majuscules), puis clique sur "
-           "« Vérifier et enregistrer ». Je l'essaie une seule fois auprès de ta box, et s'il est bon je le range dans le "
-           "coffre de Windows. Tu n'auras plus jamais à le redonner.")
-REUSSI = ("C'est enregistré. Tu peux fermer cette fenêtre.\n\nTu peux maintenant me dire, par exemple :\n"
-          "  • « Jarvis, redémarre la box » (je te demanderai de confirmer)\n"
+ETAPE_2 = ("ÉTAPE 2 — Tapez ce mot de passe dans la case ci-dessous (attention aux majuscules), puis cliquez sur "
+           "« Vérifier et enregistrer ». Je l'essaie une seule fois auprès de votre box, et s'il est bon je le range dans le "
+           "coffre de Windows. Vous n'aurez plus jamais à le redonner.")
+REUSSI = ("C'est enregistré. Vous pouvez fermer cette fenêtre.\n\nVous pouvez maintenant me dire, par exemple :\n"
+          "  • « Jarvis, redémarre la box » (je vous demanderai de confirmer)\n"
           "  • « Jarvis, quels appareils sont connectés ? »\n"
           "  • « Jarvis, oublie le mot de passe de la box »")
-ECHEC = ("La box n'a pas accepté ce mot de passe, ou elle ne répond pas. Vérifie trois choses :\n"
-         "  1. ce PC est bien branché à ta box (Wi-Fi ou câble), pas à un partage de connexion ;\n"
+ECHEC = ("La box n'a pas accepté ce mot de passe, ou elle ne répond pas. Vérifiez trois choses :\n"
+         "  1. ce PC est bien branché à votre box (Wi-Fi ou câble), pas à un partage de connexion ;\n"
          "  2. le mot de passe est tapé exactement comme sur l'étiquette (majuscules, pas d'espace) ;\n"
-         "  3. si tu l'as changé un jour, c'est le nouveau qu'il faut.\n"
-         "Attends une minute avant de réessayer : après plusieurs erreurs, une box se bloque quelques minutes.")
+         "  3. si vous l'avez changé un jour, c'est le nouveau qu'il faut.\n"
+         "Attendez une minute avant de réessayer : après plusieurs erreurs, une box se bloque quelques minutes.")
 
 
 def fenetre(cle, boucle=True):
@@ -74,7 +74,7 @@ def fenetre(cle, boucle=True):
                      insertbackground=C["TEXTE"], relief="flat")
     champ.pack(fill="x", padx=16, pady=(10, 6), ipady=4)
     statut = tk.Label(f, font=("Segoe UI", 10), anchor="nw", justify="left", bg=C["FOND"], fg=C["DISCRET"], wraplength=620,
-                      text="Rien n'est modifié sur ta box pendant la vérification.")
+                      text="Rien n'est modifié sur votre box pendant la vérification.")
     statut.pack(fill="both", expand=True, padx=16, pady=(4, 6))
     barre = tk.Frame(f, bg=C["FOND"])
     barre.pack(fill="x", padx=12, pady=12, side="bottom")
@@ -96,7 +96,7 @@ def fenetre(cle, boucle=True):
         if etat["occupe"]:
             return
         if not mot:
-            statut.config(text="Tape d'abord le mot de passe de la box dans la case.", fg=C["TEXTE"])
+            statut.config(text="Tapez d'abord le mot de passe de la box dans la case.", fg=C["TEXTE"])
             return
         etat["occupe"] = True
         valider.config(state="disabled")
@@ -127,7 +127,7 @@ def fenetre(cle, boucle=True):
         if bon and range_:
             statut.config(text=REUSSI, fg=C["TEXTE"])
         elif bon:
-            statut.config(text="Le mot de passe est bon, mais Windows a refusé de le ranger dans son coffre. Réessaie.", fg=C["TEXTE"])
+            statut.config(text="Le mot de passe est bon, mais Windows a refusé de le ranger dans son coffre. Réessayez.", fg=C["TEXTE"])
         else:
             statut.config(text=ECHEC, fg=C["TEXTE"])
 

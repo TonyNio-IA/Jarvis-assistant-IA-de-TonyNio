@@ -1540,6 +1540,7 @@ def nouveautes_de(version, notes=None, maximum=3):
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
 # Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
+    "2.23": "C’est une grosse mise à jour de corrections. Je comprends mieux ta façon de parler, je fais plus de choses sans intelligence artificielle, et je protège mieux les enfants et ta vie privée. Tes réglages et tes souvenirs sont gardés. Pour le reste, demande-moi : quoi de neuf ?",
     "2.22": "Je suis plus économe : te comprendre me demande moins de processeur et moins de mémoire, sans attendre plus longtemps. Et si un fichier dont j’ai besoin disparaît d’Internet, j’ai maintenant une copie de secours.",
     "2.21": "J’ai réparé mon écoute : sur certains PC, je comprenais moins bien depuis quelques jours. Si le tien est concerné, je récupère seul le bon fichier, environ 640 mégaoctets, et tu peux continuer à me parler pendant ce temps.",
     "2.20": "Je sais maintenant couper complètement mon micro, et t’aider à lire ce qui est affiché à l’écran avec tes différents assistants. Tu peux aussi ouvrir et changer plusieurs réglages de ton PC à la voix. Les rapports complets ont été modifiés : tout est expliqué dans les réglages, page Rapports. Pour le reste, demande-moi : quoi de neuf ?",
@@ -1638,6 +1639,8 @@ def phrase_de_version(depuis, actuelle):
     version = max(franchies, key=_nombres)
     if version in ("2.02", "2.06", "2.07", "2.08") and "2.0" in franchies:
         version = "2.0"               # qui arrive d'avant Jarvis 2 entend d'abord la grande nouvelle (Jarvis 2)
+    if version == "2.23":
+        return "C’est une grosse mise à jour de corrections. Je comprends mieux votre façon de parler, je fais plus de choses sans intelligence artificielle, et je protège mieux les enfants et votre vie privée. Vos réglages et vos souvenirs sont gardés. Pour le reste, demandez-moi : quoi de neuf ?" if _vous() else PHRASES_DE_VERSION[version]
     if version == "2.22":
         return "Je suis plus économe : vous comprendre me demande moins de processeur et moins de mémoire, sans attendre plus longtemps. Et si un fichier dont j’ai besoin disparaît d’Internet, j’ai maintenant une copie de secours." if _vous() else PHRASES_DE_VERSION[version]
     if version == "2.21":

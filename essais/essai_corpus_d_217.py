@@ -85,10 +85,10 @@ verifier("veille" not in r, "« endors le bébé » : rien à voir avec le PC", 
 dit("retiens que ma voiture est garée rue des Tilleuls")
 with patch("jarvis_personnalite.reglages", return_value=dict(vous=False)):
     r = dit("où est garée ma voiture")
-    verifier("rue des Tilleuls" in r and "ta voiture" in r, "« où est garée ma voiture » : la mémoire répond", r)
+    verifier("rue des Tilleuls" in r and "ta voiture" in r.lower(), "« où est garée ma voiture » : la mémoire répond", r)
 with patch("jarvis_personnalite.reglages", return_value=dict(vous=True)):
     r = dit("où est garée ma voiture")
-    verifier("rue des Tilleuls" in r and "votre voiture" in r, "« où est garée ma voiture » : la mémoire répond (vous)", r)
+    verifier("rue des Tilleuls" in r and "votre voiture" in r.lower(), "« où est garée ma voiture » : la mémoire répond (vous)", r)
 r = dit("oublie où est garée ma voiture")
 faits = [f["texte"] for f in M._charger()["faits"]]
 verifier("oubli" in r.lower() and not any("Tilleuls" in f for f in faits), "« oublie où est garée ma voiture »", (r, faits))

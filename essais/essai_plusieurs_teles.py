@@ -34,11 +34,11 @@ cas = [("allume la télé", "player", [("allumer", True)], "J'allume la télé. 
        ("allume la télé de la chambre de Marie", "TeleTest", [("allumer", True)], "J'allume la télé de la chambre de Marie. Je l'ai lancé, mais je ne peux pas le confirmer."),
        ("Jarvis, éteins la télé de Marie.", "TeleTest", [("allumer", False)], "J'éteins la télé de la chambre de Marie. Je l'ai lancé, mais je ne peux pas le confirmer."),
        ("mets France 2 sur la télé de la chambre de Marie", "TeleTest", [("allumer", True), ("touche", "KEYCODE_2")],
-        "Je mets la chaîne 2, sur la télé de la chambre de Marie. Je l'ai lancé, mais je ne peux pas le confirmer."),
+        "Chaîne 2 demandée à la télé de la chambre de Marie."),
        ("monte le son de la télé dans la chambre de Marie", "TeleTest", [("touche", "KEYCODE_VOLUME_UP")] * 3,
         "Je monte le son de la télé de la chambre de Marie. Je l'ai lancé, mais je ne peux pas le confirmer."),
        ("lance Netflix sur la télé de Marie", "TeleTest", [("allumer", True), ("appli", "com.netflix.ninja")], None),
-       ("mets la chaîne 6", "player", [("allumer", True), ("touche", "KEYCODE_6")], "Je mets la chaîne 6. Je l'ai lancé, mais je ne peux pas le confirmer.")]
+       ("mets la chaîne 6", "player", [("allumer", True), ("touche", "KEYCODE_6")], "Chaîne 6 demandée à la télé.")]
 for phrase, appareil, actions, reponse in cas:
     envoye.clear()
     r = jarvis_commandes.commande_instantanee([phrase])

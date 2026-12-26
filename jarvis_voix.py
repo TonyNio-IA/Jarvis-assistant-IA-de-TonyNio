@@ -51,6 +51,8 @@ try:
 except Exception:
     av = sd = None
 
+import jarvis_donnees
+
 VOIXS = {"henri": "fr-FR-HenriNeural", "denise": "fr-FR-DeniseNeural"}   # voix d'homme, voix de femme
 VITESSE_NORMALE = 12   # en pour cent : 0 = vitesse d'origine du service, 10 = un peu plus rapide
 # 2.17 (objectif 15) : Denise a son propre débit, plus posé que celui d'Henri. Seulement tant qu'AUCUNE vitesse n'est
@@ -63,8 +65,7 @@ MOTEUR = "edge"          # toujours la voix en ligne (Henri, Denise) ; la voix l
 VITESSE = f"+{VITESSE_NORMALE}%"
 FICHIER_REGLAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reglages_voix.json")   # reste sur ce PC
 try:
-    with open(FICHIER_REGLAGES, encoding="utf-8-sig") as _f:
-        _r = json.load(_f)
+    _r = jarvis_donnees.lire_json(FICHIER_REGLAGES, {})
     VOIX = VOIXS.get(_r.get("voix"), VOIX)
     # fichier d'avant la 2.17 (pas de « vitesse_choisie ») : sa vitesse compte comme enregistrée par la personne
     _vitesse_enregistree = bool(_r.get("vitesse_choisie", "vitesse" in _r))
@@ -79,9 +80,8 @@ def _enregistrer_reglages():
     """Garde la voix, la vitesse et le mode nuit pour la prochaine fois (fichier qui reste sur ce PC)."""
     try:
         nom = next(n for n, v in VOIXS.items() if v == VOIX)
-        with open(FICHIER_REGLAGES, "w", encoding="utf-8") as f:
-            json.dump({"voix": nom, "vitesse": int(VITESSE.rstrip("%")), "nuit": _nuit_forcee,
-                       "vitesse_choisie": _vitesse_enregistree}, f)
+        jarvis_donnees.ecrire_json_ou_erreur(FICHIER_REGLAGES, {
+            "voix": nom, "vitesse": int(VITESSE.rstrip("%")), "nuit": _nuit_forcee, "vitesse_choisie": _vitesse_enregistree})
     except OSError as erreur:
         print("Réglages de la voix non enregistrés :", erreur)
 
@@ -341,7 +341,12 @@ class ReferenceParole:
         return np.clip(x-gain*r[i:i+n],-32768,32767).astype(np.int16).tobytes()
 
 
-_reference = ReferenceParole()
+try:                                   # 2.23 (n° 11) : « Jarvis » mieux entendu pendant qu'il parle dans des haut-parleurs
+    import jarvis_echo
+    _reference = jarvis_echo.ameliorer(ReferenceParole)()
+except Exception as _erreur_echo:
+    print("Écho :", type(_erreur_echo).__name__)
+    _reference = ReferenceParole()
 
 def _jouer_echantillons(echantillons, freq=FREQ, interruption=None):
     """Joue le son. Si « interruption() » devient vraie, coupe et renvoie True."""
@@ -627,6 +632,15 @@ def _morceau(texte):
     numero_morceau += 1
 
 
+PAUSE_VOIX_EN_LIGNE_S = 300
+_voix_en_ligne = {"bloquee": 0.0}
+
+
+def _voix_en_ligne_en_panne():
+    """2.23 (n° 237) : Internet coupé : Jarvis ne réessaie pas la voix en ligne à chaque phrase (jusqu'à 25 s perdues)."""
+    _voix_en_ligne["bloquee"] = time.monotonic() + PAUSE_VOIX_EN_LIGNE_S
+
+
 def speak(texte, interruption=None, toujours=False):
     """Fait parler Jarvis avec la voix naturelle (ou la voix Windows en secours).
     Si « interruption » est donnée, la lecture peut être coupée : renvoie alors True.
@@ -670,6 +684,9 @@ def speak(texte, interruption=None, toujours=False):
 
     avec_voix = _morceaux_et_voix(texte)
     morceaux = [m for m, _ in avec_voix]
+    if _son_pour is _SON_POUR_ORIGINAL and time.monotonic() < _voix_en_ligne["bloquee"]:
+        voix_windows(" ".join(morceaux))
+        return False
     sons = queue.Queue()
     arret = threading.Event()
     # Jarvis 2 : le premier morceau est joué PENDANT qu'il arrive d'Internet (jarvis_voix_flux) ; les suivants sont
@@ -703,6 +720,8 @@ def speak(texte, interruption=None, toujours=False):
                     return True
             except Exception as erreur2:
                 print("Voix naturelle indisponible (", erreur2, ") : voix Windows utilisée.")
+                if not isinstance(erreur2, sd.PortAudioError):
+                    _voix_en_ligne_en_panne()
                 arret.set()
                 voix_windows(" ".join(morceaux))
                 return False
@@ -717,6 +736,7 @@ def speak(texte, interruption=None, toujours=False):
                 return False
             if isinstance(son, Exception):
                 print("Voix naturelle indisponible (", son, ") : voix Windows utilisée.")
+                _voix_en_ligne_en_panne()
                 voix_windows(" ".join(morceaux[deja_dit:]))
                 return False
             _morceau(morceaux[deja_dit] if deja_dit < len(morceaux) else "")

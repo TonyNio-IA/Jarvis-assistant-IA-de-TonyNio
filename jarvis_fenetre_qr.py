@@ -133,12 +133,12 @@ def _source(e):
 
 
 ETAPES = (
-    (_camera, "Vise le code avec l'appareil photo, puis touche le lien."),
-    (lambda e: _avertissement(e, False), "Avertissement de sécurité : touche « Paramètres avancés »."),
+    (_camera, "Vise le code avec l'appareil photo, puis touchez le lien."),
+    (lambda e: _avertissement(e, False), "Avertissement de sécurité : touchez « Paramètres avancés »."),
     (lambda e: _avertissement(e, True), "Puis « Continuer vers… (dangereux) ». C'est bien Jarvis."),
     (lambda e: _page_jarvis(e, 1), "Touche « Télécharger et installer »."),
     (_source, "Si Android le demande : « Paramètres », « Autoriser cette source », puis « Installer »."),
-    (lambda e: _page_jarvis(e, 2), "Reviens sur la page et touche « Ouvrir dans l'application »."),
+    (lambda e: _page_jarvis(e, 2), "Revenez sur la page et touchez « Ouvrir dans l'application »."),
 )
 
 
@@ -260,7 +260,7 @@ def main():
         s = max(1.15, min(1.15 * A.echelle(fen), (hauteur_ecran * 0.88 - 230) / 660, (largeur_ecran - taille - 160) / 520))
         droite = tk.Frame(corps, bg=_T()["FOND"])
         droite.pack(side="left", anchor="n", padx=(12, 0))
-        tk.Label(droite, text="Sur la tablette, touche ce qui est entouré en orange :", font=("Segoe UI", 12, "bold"),
+        tk.Label(droite, text="Sur la tablette, touchez ce qui est entouré en orange :", font=("Segoe UI", 12, "bold"),
                  bg=_T()["FOND"], fg=ORANGE, wraplength=int(3 * (146 * s + 16)), justify="left").pack(anchor="w", padx=8)
         _etapes(droite, s).pack()
     tk.Label(hote, text=f"Se ferme tout seul dans {minutes} minute{'s' if minutes > 1 else ''} (ou clique dessus).",

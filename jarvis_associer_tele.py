@@ -80,13 +80,42 @@ def _noter_associee(appareil):
         print("Réglage des télés non mis à jour :", erreur)
 
 
+def _choisir_sur_le_reseau():
+    """2.23 (n° 190) : sans Freebox, ou avec plusieurs télés : la liste de celles qui s'annoncent. (nom, ip) ou (None, None)."""
+    import jarvis_tele_reseau
+    print("Je cherche les télés Android TV et Google TV sur ton réseau (quelques secondes)...")
+    liste = jarvis_tele_reseau.chercher(forcer=True, duree=5.0)
+    if not liste:
+        return None, None
+    choix = liste[0]
+    if len(liste) > 1:
+        print("\nJ'ai trouvé plusieurs télés :")
+        for i, t in enumerate(liste, 1):
+            print(f"  {i}. {t['nom']}")
+        rep = input("Tape le numéro de la bonne télé, puis Entrée : ").strip()
+        if not rep.isdigit() or not 1 <= int(rep) <= len(liste):
+            print("Ce numéro n'est pas dans la liste.")
+            return None, None
+        choix = liste[int(rep) - 1]
+    return choix["nom"], choix["ip"]
+
+
 def main():
     appareil = sys.argv[1] if len(sys.argv) > 1 else None        # une autre télé que le Player (voir tele/teles.json)
     nom = appareil or "Freebox Player POP"
-    ip = jarvis_tele.adresse(appareil=appareil)
+    try:
+        ip = jarvis_tele._adresse_freebox(appareil=appareil)
+    except Exception:
+        ip = None
+    trouvee = None
+    if not ip and appareil:
+        ip = jarvis_tele.adresse(appareil=appareil)
+    elif not ip:
+        trouvee, ip = _choisir_sur_le_reseau()
+        nom = trouvee or "de télé Android TV ou Google TV"
     del _echecs[:]
     if not ip:
-        print(f"Je ne trouve pas {nom} sur le réseau. La télé est allumée ?")
+        print(f"Je ne trouve pas {nom} sur le réseau. La télé est allumée, et sur le même réseau que ce PC ?")
         _diagnostics(["tv_injoignable"])
     else:
         print(f"{nom} trouvé. Allume la télé, puis attends le code.")
@@ -97,6 +126,9 @@ def main():
             raise
         if ok and appareil:
             _noter_associee(appareil)
+        if ok and trouvee:
+            import jarvis_tele_reseau
+            jarvis_tele_reseau.garder(trouvee)
         if not ok:                                   # un code mal tapé puis une association réussie n'est pas un échec
             _diagnostics(_echecs)
         print("\nC'est fini, tu peux fermer cette fenêtre." if ok else "\nÇa n'a pas marché : relance ce fichier.")

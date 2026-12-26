@@ -19,31 +19,31 @@ import jarvis_coffre
 
 SERVICES = (
     ("google", "Google Agenda", "https://calendar.google.com/calendar/u/0/r/settings",
-     ("Sur un ordinateur, ouvre Google Agenda (bouton ci-dessous).",
-      "À gauche, sous « Paramètres de mes agendas », clique sur le nom de ton agenda.",
+     ("Sur un ordinateur, ouvrez Google Agenda (bouton ci-dessous).",
+      "À gauche, sous « Paramètres de mes agendas », cliquez sur le nom de votre agenda.",
       "Descends jusqu'à « Intégrer l'agenda ».",
-      "Copie l'« Adresse secrète au format iCal » (elle se termine par .ics).",
+      "Copiez l'« Adresse secrète au format iCal » (elle se termine par .ics).",
       "Colle-la ci-dessous.")),
     ("outlook", "Outlook", "https://outlook.live.com/calendar/0/options/calendar/SharedCalendars",
-     ("Ouvre Outlook sur le web (bouton ci-dessous) : Paramètres, Calendrier, Calendriers partagés.",
-      "Dans « Publier un calendrier », choisis ton calendrier et « Peut afficher tous les détails ».",
+     ("Ouvrez Outlook sur le web (bouton ci-dessous) : Paramètres, Calendrier, Calendriers partagés.",
+      "Dans « Publier un calendrier », choisissez votre calendrier et « Peut afficher tous les détails ».",
       "Clique sur « Publier ».",
-      "Copie le lien « ICS » (pas le lien « HTML »).",
+      "Copiez le lien « ICS » (pas le lien « HTML »).",
       "Colle-le ci-dessous.")),
     ("icloud", "iCloud (iPhone)", "",
-     ("Sur l'iPhone, ouvre l'app Calendrier et touche « Calendriers », en bas.",
-      "Touche le ⓘ à côté de ton agenda.",
-      "Active « Calendrier public », puis touche « Partager le lien ».",
-      "Envoie-toi ce lien (par mail par exemple) pour l'ouvrir sur ce PC.",
+     ("Sur l'iPhone, ouvrez l'app Calendrier et touchez « Calendriers », en bas.",
+      "Touchez le ⓘ à côté de votre agenda.",
+      "Activez « Calendrier public », puis touchez « Partager le lien ».",
+      "Envoyez-vous ce lien (par mail par exemple) pour l'ouvrir sur ce PC.",
       "Colle-le ci-dessous.")),
     ("autre", "Autre agenda", "",
      ("Beaucoup d'agendas donnent un lien de partage au format « ICS » ou « iCal »",
       "(Proton, Nextcloud, Zimbra, Yahoo, Doctolib, un club de sport, une école…).",
-      "Cherche « partager », « publier » ou « exporter le lien » dans ses réglages.",
+      "Cherchez « partager », « publier » ou « exporter le lien » dans ses réglages.",
       "Le lien commence par https:// ou webcal:// et se termine souvent par .ics.",
       "Colle-le ci-dessous.")),
 )
-AVERTISSEMENT = ("Ce lien est privé : toute personne qui l'a peut lire ton agenda. Jarvis le garde dans le coffre de "
+AVERTISSEMENT = ("Ce lien est privé : toute personne qui l'a peut lire votre agenda. Jarvis le garde dans le coffre de "
                  "Windows, sur ce PC seulement, et ne fait que lire l'agenda.")
 
 _COMMANDE = re.compile(
@@ -72,13 +72,13 @@ def verifier_lien(adresse, ouvrir=None):
     adresse = nettoyer(adresse)
     resultat = {"ok": False, "message": "", "adresse": adresse, "nombre": 0}
     if not adresse:
-        resultat["message"] = "Colle d'abord le lien de ton agenda dans la case."
+        resultat["message"] = "Collez d'abord le lien de votre agenda dans la case."
         return resultat
     if not re.match(r"(?:https?|webcal)://[^/\s]+\.[^/\s]+", adresse, re.I):
         resultat["message"] = "Ce n'est pas un lien : il doit commencer par https:// ou webcal://."
         return resultat
     if len(adresse) > jarvis_coffre.TAILLE_MAX:
-        resultat["message"] = "Ce lien est trop long pour être rangé. Vérifie que tu n'as collé que le lien."
+        resultat["message"] = "Ce lien est trop long pour être rangé. Vérifiez que vous n'avez collé que le lien."
         return resultat
     bas = adresse.lower()
     if "calendar.google.com" in bas and "/ical/" not in bas:
@@ -86,21 +86,21 @@ def verifier_lien(adresse, ouvrir=None):
                                "secrète au format iCal », qui se termine par .ics (étape 4).")
         return resultat
     if re.search(r"outlook\.|office365\.|office\.com", bas) and bas.split("?")[0].endswith(".html"):
-        resultat["message"] = "C'est le lien « HTML ». Prends l'autre, le lien « ICS », juste en dessous."
+        resultat["message"] = "C'est le lien « HTML ». Prenez l'autre, le lien « ICS », juste en dessous."
         return resultat
     try:
         texte = (ouvrir or _ouvrir_adresse)(re.sub(r"^webcal://", "https://", adresse, flags=re.I))
     except urllib.error.HTTPError as erreur:
         resultat["message"] = (f"Ce lien est refusé (erreur {erreur.code}). Il a peut-être été désactivé, ou il "
-                               "manque un morceau : recopie-le en entier.")
+                               "manque un morceau : recopiez-le en entier.")
         return resultat
     except (urllib.error.URLError, TimeoutError, OSError) as erreur:
-        resultat["message"] = ("Je n'arrive pas à ouvrir ce lien. Vérifie qu'Internet marche et que le lien est "
-                               "complet, puis réessaie.")
+        resultat["message"] = ("Je n'arrive pas à ouvrir ce lien. Vérifiez qu'Internet marche et que le lien est "
+                               "complet, puis réessayez.")
         print("Agenda (essai du lien) :", type(erreur).__name__)
         return resultat
     except Exception as erreur:
-        resultat["message"] = "Ce lien n'est pas lisible. Recopie-le en entier, puis réessaie."
+        resultat["message"] = "Ce lien n'est pas lisible. Recopiez-le en entier, puis réessayez."
         print("Agenda (essai du lien) :", type(erreur).__name__)
         return resultat
     if "BEGIN:VCALENDAR" not in (texte or ""):
@@ -214,8 +214,8 @@ def _fenetre_agenda(fermer_apres=None):
         prenom = ""
     r, sc = ui._fenetre("Jarvis - Relier mon agenda", 620, 640)
     ui._titre(r, "Relier mon agenda" + (f" (profil de {prenom})" if prenom else ""), accent)
-    tk.Label(r, text="Jarvis pourra te dire tes rendez-vous (« qu'est-ce que j'ai demain ? », « c'est quand le "
-                     "dentiste ? ») et te les rappeler la veille au soir. Quel agenda utilises-tu ?",
+    tk.Label(r, text="Jarvis pourra vous dire vos rendez-vous (« qu'est-ce que j'ai demain ? », « c'est quand le "
+                     "dentiste ? ») et vous les rappeler la veille au soir. Quel agenda utilisez-vous ?",
              bg=ui.FOND, fg=ui.TEXTE, font=("Segoe UI", 10), wraplength=int(570 * sc),
              justify="left").pack(anchor="w", padx=24)
     choix = tk.Frame(r, bg=ui.FOND)
@@ -250,7 +250,7 @@ def _fenetre_agenda(fermer_apres=None):
         b.pack(side="left", padx=(0, 8))
         courant["boutons"][cle] = b
 
-    tk.Label(r, text="Le lien de ton agenda :", bg=ui.FOND, fg=ui.DISCRET,
+    tk.Label(r, text="Le lien de votre agenda :", bg=ui.FOND, fg=ui.DISCRET,
              font=("Segoe UI", 10)).pack(anchor="w", padx=24, pady=(14, 2))
     ligne = tk.Frame(r, bg=ui.FOND)
     ligne.pack(fill="x", padx=24)

@@ -44,7 +44,7 @@ exemples = {"mon fils adore les dinosaures": "Famille et proches", "on a décid�
             "mon film préféré est Retour vers le futur": "Films, séries et musique", "je travaille chez Dupont": "Travail et études",
             "le concert est le 14 juin": "Voyages et sorties", "la tondeuse est chez Paul": "Jardin"}   # (catégories plus fines, 30/11)
 for phrase, attendu in exemples.items():
-    verifier(dire("retiens que " + phrase) == "C'est retenu." and m.categorie(phrase) == attendu, f"« {phrase} » -> {m.categorie(phrase)}")
+    verifier(str(dire("retiens que " + phrase)).startswith("C'est retenu") and m.categorie(phrase) == attendu, f"« {phrase} » -> {m.categorie(phrase)}")
 verifier(dire("retiens que le code du portail est 4521") == "Je l'avais déjà retenu.", "pas de doublon")
 verifier(len(m.faits()) == 9, "9 faits en mémoire")
 

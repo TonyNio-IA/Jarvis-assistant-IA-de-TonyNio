@@ -115,6 +115,8 @@ def _lire():
         source.setdefault("appris", {})
         source.setdefault("candidats", {})
     vue = _Vue(appris=source["appris"], candidats=source["candidats"])
+    if isinstance(source.get("refus"), dict) and source["refus"]:
+        vue["refus"] = source["refus"]                     # 2.23 : paires refusées par un « non »
     vue.brut, vue.ident = brut, ident
     return vue
 
@@ -130,9 +132,12 @@ def _ecrire(d):
         jarvis_donnees.ecrire_json(FICHIER, d)
         return
     if d.ident:
-        brut.setdefault("profils", {})[d.ident] = {"appris": d["appris"], "candidats": d["candidats"]}
+        source = brut.setdefault("profils", {})[d.ident] = {"appris": d["appris"], "candidats": d["candidats"]}
     else:
+        source = brut
         brut["appris"], brut["candidats"] = d["appris"], d["candidats"]
+    if d.get("refus"):
+        source["refus"] = dict(list(d["refus"].items())[-MAX_APPRIS:])
     jarvis_donnees.ecrire_json(FICHIER, brut)
 
 
@@ -203,8 +208,39 @@ def ressemble(a, b):
     return difflib.SequenceMatcher(None, " ".join(sorted(objets_a)), " ".join(sorted(objets_b))).ratio() >= 0.8
 
 
+# 2.23 (n° 287, 357) : une phrase qui ferme, arrête, supprime ou annule n'est jamais reliée à une phrase qui ne le fait pas ;
+# « trop fort » n'est jamais relié à « plus fort ». Un « non » interdit la paire pour de bon.
+_FINIR = re.compile(r"\b(?:ferm\w*|arret\w*|coup\w*|supprim\w*|effac\w*|annul\w*|enlev\w*|retir\w*|stop\w*|desactiv\w*|etein\w*|quitt\w*|vid(?:e|es|er|ez))\b")
+
+
+def _meme_sens(a, b):
+    if bool(_FINIR.search(a)) != bool(_FINIR.search(b)):
+        return False
+    return not any("trop " + x in p and re.search(r"\bplus " + x, q) for x in ("fort", "vite", "bas", "haut", "lent")
+                   for p, q in ((a, b), (b, a)))
+
+
+def _refusee(a, b):
+    return b in (_lire().get("refus") or {}).get(a, [])
+
+
+_VERBES = (("ouvre", "lance", "demarre", "affiche", "montre", "va"), ("cree", "fais", "ajoute", "nouveau", "nouvelle"), ("installe", "telecharge"), ("cherche", "trouve", "retrouve"),
+           ("lis",), ("renomme",), ("deplace",), ("mets", "met", "joue", "passe"), ("baisse", "diminue"), ("monte", "augmente"))
+
+
+def _meme_verbe(a, b):
+    """2.23 (n° 18, 73, 154) : « crée un fichier… » n'est pas « ouvre le fichier… » ; une phrase qui raconte (« mon chat s'appelle
+    Félix ») n'est pas une question."""
+    fa = {i for i, f in enumerate(_VERBES) if a.split()[0] in f} if a.split() else set()
+    fb = {i for i, f in enumerate(_VERBES) if b.split()[0] in f} if b.split() else set()
+    if fa and fb and not fa & fb and not re.search(r"\b(?:plus|moins) (?:fort|bas|haut)\b", a + " " + b):
+        return False
+    question = r"^(?:comment|ou|qui|quand|combien|quel\w*|pourquoi|est ce que|qu est ce)\b"
+    return bool(re.search(question, a)) == bool(re.search(question, b)) or bool(fa)
+
+
 def _apprenable(a, b):
-    return (a and b and a != b and _compatible(a, b) and not _RIEN.match(a) and not _RIEN.match(b) and 2 <= len(a.split()) <= 12
+    return (a and b and _meme_sens(a, b) and not _refusee(a, b) and a != b and _compatible(a, b) and not _RIEN.match(a) and not _RIEN.match(b) and 2 <= len(a.split()) <= 12
             and len(a) >= 4 and not _NEGATION.match(a))
 
 
@@ -227,7 +263,7 @@ def reecrire(textes):
 
 
 _INCOMPRIS = re.compile(r"\b(?:besoin de claude|pas compris|pas bien compris|pas entendu la fin|tu voulais dire|vous vouliez dire|"
-                        r"que veux tu que je fasse|que voulez vous que je fasse|je ne sais pas encore|je ne comprends pas)\b")
+                        r"que veux tu que je fasse|que voulez vous que je fasse|je ne sais pas encore|je ne comprends pas|je ne sais pas repondre seul|je ne vois pas de quoi)\b")
 
 
 _PROPOSITION = re.compile(r"(?:tu voulais|vous vouliez) dire\s*:?\s*[«\"]\s*(.+?)\s*[»\"]", re.I)
@@ -252,6 +288,9 @@ def refus_immediat(texte):
     return ""
 
 
+_question = {"paire": None}          # la proposition qui attend un « oui » ou un « non »
+
+
 def noter(textes, reponse, demander_confirmation=None, confirmation_en_attente=False):
     """Après chaque demande, avec la réponse de Jarvis (None : il n'a pas su, la demande part vers l'IA).
     Renvoie une phrase à ajouter à la réponse (la question « tu voulais dire… ? ») ou ''."""
@@ -261,6 +300,13 @@ def noter(textes, reponse, demander_confirmation=None, confirmation_en_attente=F
     maintenant = time.time()
     suite = ""
     profil = _profil()
+    pose, _question["paire"] = _question["paire"], None
+    if pose and pose[2] == profil and re.match(r"^(?:non|nan|surtout pas|pas du tout|mais non)\b", n):
+        with _verrou:
+            d = _lire()
+            d["candidats"].pop(pose[0], None)
+            d.setdefault("refus", {}).setdefault(pose[0], []).append(pose[1])
+            _ecrire(d)
     if _dernier.get("profil", profil) != profil:        # 2.14 : le profil a changé : rien de la phrase d'avant n'est relié à celle-ci
         _dernier.update(phrase="", echec=False, echec_local=False, local=True, quand=0.0, propose="")
     if _applique.get("profil", profil) != profil:
@@ -297,12 +343,13 @@ def noter(textes, reponse, demander_confirmation=None, confirmation_en_attente=F
             print(f"(« {a} » -> « {n} » confirmé : une fois de plus et Jarvis le comprendra seul.)")
         elif depuis_ia.actif:                            # l'IA a traduit la phrase en commande : compté, sans question
             print(f"(L'IA a traduit « {a} » en « {n} » : une fois de plus et Jarvis le comprendra seul.)")
-        elif (precedent["echec"] and (precedent.get("echec_local") or ressemble(a, n))
+        elif (precedent["echec"] and ressemble(a, n) and _meme_verbe(a, n)
               and demander_confirmation and not confirmation_en_attente):
             # une seule question, et seulement si c'est clairement une reformulation (sinon : compté en silence)
             # 2.17 : la question est posée à UNE personne ; si le profil a changé avant le « oui », rien n'est retenu
             demander_confirmation(lambda a=a, n=n, qui=profil: retenir(a, n) if _profil() == qui
                                   else "Je ne retiens rien : la question était posée à quelqu'un d'autre.")
+            _question["paire"] = (a, n, profil)
             suite = f" Au fait, quand tu dis « {a} », tu veux dire « {n} » ? Dis oui pour que je le retienne."
         _ecrire(d)
     return suite

@@ -164,12 +164,124 @@ def active():
 def _noms(titre, programme):
     morceaux = [p.strip() for p in re.split(r"\s[-–—|]\s", titre) if p.strip()]
     mots = [m for m in sans_accents(titre).split() if len(m) >= 3]
+    if str(programme or "").lower().removesuffix(".exe") in ("pythonw", "python"):
+        programme = ""                    # 2.23 : « paint » ressemblait à « pythonw » : une fenêtre de Jarvis était déplacée à la place de Paint
     return [programme, titre] + morceaux + mots
+
+
+def _derniere():
+    """La fenêtre utilisée juste avant Jarvis, seulement si c'est Jarvis qui est devant (n° 8)."""
+    devant = user32.GetForegroundWindow()
+    if not devant or _programme(devant) is not None:
+        return None
+    return next((h for h, _, _ in fenetres() if not user32.IsIconic(h)), None)
+
+
+def trouver_logiciel(nom):
+    """2.23 (n° 294, 372) : la fenêtre du LOGICIEL qui porte ce nom, jamais une page de navigateur du même nom."""
+    import jarvis_noms_logiciels as noms
+    trouvees = []
+    for h, titre, programme in fenetres():
+        if (programme or "").lower() in _NAVIGATEURS:
+            continue
+        morceaux = [p.strip() for p in re.split(r"\s[-–—|]\s", titre) if p.strip()]
+        if noms.convient(nom, programme or "") or any(noms.convient(nom, x) for x in morceaux[-1:] + ([titre] if len(titre) <= 40 else [])):
+            trouvees.append(h)
+    # 2.23 (n° 79) : « Opera GX » n'est pas « Opera » : le nom exact passe avant celui qui n'en contient qu'une partie
+    exactes = [h for h in trouvees if any(noms.cle(x) == noms.cle(nom) for x in [_programme(h) or ""] + re.split(r"\s[-–—|]\s", _texte(h)))]
+    trouvees = exactes or trouvees
+    devant = active()
+    return devant if devant in trouvees else trouvees[0] if trouvees else None
+
+
+_PROGRAMMES_WINDOWS = {"terminal": "windowsterminal", "le terminal": "windowsterminal", "terminal windows": "windowsterminal", "invite de commandes": "cmd", "powershell": "powershell",
+                       "gestionnaire des taches": "taskmgr", "calculatrice": "calculatorapp", "bloc-notes": "notepad", "bloc notes": "notepad", "paint": "mspaint"}
+
+
+def cible_du_raccourci(chemin):
+    """Le programme (sans .exe) visé par un raccourci .lnk, lu dans le fichier ; « » si ce n'est pas un programme."""
+    import os
+    import struct
+    try:
+        with open(chemin, "rb") as f:
+            d = f.read(65536)
+        if d[:4] != b"L\0\0\0":
+            return ""
+        drapeaux, i = struct.unpack_from("<I", d, 20)[0], 76
+        if drapeaux & 1:
+            i += 2 + struct.unpack_from("<H", d, i)[0]
+        if not drapeaux & 2:
+            return ""
+        debut = i + struct.unpack_from("<I", d, i + 16)[0]
+        cible = d[debut:d.index(b"\0", debut)].decode("mbcs", "replace")
+        return os.path.basename(cible)[:-4].lower() if cible.lower().endswith(".exe") else ""
+    except (OSError, ValueError, struct.error, IndexError):
+        return ""
+
+
+def programme_vise(nom):
+    """2.23 (n° 300, 320) : « Visual Studio Code » -> « code », d'après son raccourci du menu Démarrer."""
+    n = " ".join(sans_accents(str(nom).lower()).split())
+    if n in _PROGRAMMES_WINDOWS:
+        return _PROGRAMMES_WINDOWS[n]
+    try:
+        import jarvis_commandes
+        entree = jarvis_commandes._menu_demarrer().get(n)
+        return cible_du_raccourci(entree[1]) if entree and str(entree[1]).lower().endswith(".lnk") else ""
+    except Exception:
+        return ""
+
+
+_PARTAGES = {"explorer", "cmd", "powershell", "pythonw", "python", "javaw", "java", "update", "rundll32", "msedge_proxy", "chrome_proxy", "launcher"}
 
 
 def trouver(nom, seuil=SEUIL):
     """La fenêtre ouverte dont le titre ou le programme ressemble le plus à « nom », ou None."""
+    if seuil >= SEUIL_FERMER:
+        logiciel = trouver_logiciel(nom)
+        if logiciel:
+            return logiciel
+        vise = programme_vise(nom)
+        if vise and vise not in _PARTAGES:
+            trouvee = next((h for h, _, p in fenetres() if (p or "").lower().removesuffix(".exe") == vise), None)
+            if trouvee:
+                return trouvee
     return meilleur(nom, [(hwnd, _noms(titre, programme)) for hwnd, titre, programme in fenetres()], seuil)
+
+
+user32.GetAncestor.restype = ctypes.c_void_p
+user32.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+
+
+def principale(hwnd):
+    """2.23 (n° 274, 381) : la fenêtre du logiciel, pas la petite fenêtre de question qu'il a posée devant."""
+    try:
+        r = user32.GetAncestor(hwnd, 3)
+        return r if r and r != hwnd and user32.IsWindowVisible(r) and _texte(r) else hwnd
+    except Exception:
+        return hwnd
+
+
+def question_ouverte(hwnd):
+    """Le titre de la petite fenêtre du logiciel qui attend une réponse, ou "" : tant qu'elle est là, la grande est bloquée."""
+    try:
+        if not user32.IsWindow(hwnd) or user32.IsWindowEnabled(hwnd):
+            return ""
+        for h, titre, _p in fenetres():
+            if h != hwnd and principale(h) == hwnd:
+                return titre
+        return "une petite fenêtre"
+    except Exception:
+        return ""
+
+
+def taille_fixe(hwnd):
+    """Vrai si la fenêtre a une taille fixe (ni bord à tirer, ni bouton pour agrandir) : la déplacer, jamais l'étirer (n° 376)."""
+    try:
+        style = user32.GetWindowLongW(hwnd, -16)
+        return isinstance(style, int) and not style & 0x00040000 and not style & 0x00010000 and bool(style & 0x00C00000)
+    except Exception:
+        return False
 
 
 def nom_court(hwnd):
@@ -177,6 +289,13 @@ def nom_court(hwnd):
     titre = _texte(hwnd)
     morceaux = [p.strip() for p in re.split(r"\s[-–—|]\s", titre) if p.strip()]
     nom = morceaux[-1] if morceaux else titre
+    if re.fullmatch(r"(?:confirmer|confirmation|error|erreur|attention|warning|question|enregistrer|avertissement|information|login|bienvenue.*)", nom, re.I):
+        try:                                       # 2.23 (n° 83) : une petite fenêtre du logiciel : le nom du logiciel, pas « Confirmer »
+            import jarvis_web
+            programme = (_programme(hwnd) or "").lower()
+            nom = jarvis_web.nom_navigateur(programme) if programme in _NAVIGATEURS else (programme.capitalize() or nom)
+        except Exception:
+            pass
     return nom if 0 < len(nom) <= 30 else "la fenêtre"
 
 
@@ -214,7 +333,8 @@ def premier_plan(hwnd):
         user32.ShowWindow(hwnd, 9)
     if user32.GetForegroundWindow() == hwnd:      # déjà devant : rien à faire (un appui sur Alt y ouvrirait son menu)
         return
-    _touche(0x12)                                 # un appui sur Alt : Windows autorise alors le changement
+    _touche(0xE8)                                 # 2.23 : une touche sans effet : Windows autorise alors le changement (Alt ouvrait
+    #                                               le menu de la fenêtre devant, et la frappe suivante s'y perdait)
     user32.SetForegroundWindow(hwnd)
 
 
@@ -236,8 +356,31 @@ def fermer(hwnd):
     user32.PostMessageW(hwnd, 0x0010, 0, 0)       # fermeture normale : l'application peut proposer d'enregistrer
 
 
+_placement = {"note": ""}
+
+
+def _place_de(hwnd):
+    r = ctypes.wintypes.RECT()
+    return (r.left, r.top, r.right, r.bottom) if user32.GetWindowRect(hwnd, ctypes.byref(r)) else None
+
+
+def _recaler(hwnd, cote, zone, avant):
+    """2.23 (n° 239, 286, 373, 374) : une fenêtre qui refuse d'être étroite est collée au bord sans dépasser de l'écran."""
+    time.sleep(0.12)
+    place = _place_de(hwnd)
+    if not place or cote not in ("gauche", "droite"):
+        return
+    g, h, d, b = place
+    largeur, moitie = d - g, (zone.right - zone.left) * 0.6
+    if cote == "droite" and d > zone.right + 20 and largeur <= zone.right - zone.left:
+        user32.SetWindowPos(hwnd, None, zone.right - largeur, h, 0, 0, 0x0001 | 0x0004 | 0x0040)     # sans changer la taille
+    if largeur > moitie:
+        _placement["note"] = "large"
+
+
 def placer(hwnd, cote):
     """Place la fenêtre sur une moitié de l'écran : « gauche », « droite », « haut » ou « bas »."""
+    _placement["note"] = ""
     zone = ctypes.wintypes.RECT()
     user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(zone), 0)
     x, y, l, h = zone.left, zone.top, zone.right - zone.left, zone.bottom - zone.top
@@ -252,7 +395,16 @@ def placer(hwnd, cote):
     premier_plan(hwnd)
     user32.ShowWindow(hwnd, 9)
     time.sleep(0.05)
+    avant = _place_de(hwnd)
+    if avant and taille_fixe(hwnd):                      # 2.23 (n° 376) : HWiNFO, TreeSize… : déplacée, jamais étirée
+        largeur, hauteur = avant[2] - avant[0], avant[3] - avant[1]
+        x = zone.right - largeur if cote == "droite" else zone.left if cote == "gauche" else avant[0]
+        y = zone.bottom - hauteur if cote == "bas" else zone.top if cote == "haut" else avant[1]
+        user32.SetWindowPos(hwnd, None, max(zone.left, x), max(zone.top, y), 0, 0, 0x0001 | 0x0004 | 0x0040)
+        _placement["note"] = "fixe"
+        return
     user32.SetWindowPos(hwnd, None, x, y, l, h, 0x0004 | 0x0040)
+    _recaler(hwnd, cote, zone, avant)
 
 
 # ----- 1.85 : Jarvis regarde si l'action a vraiment eu lieu avant de dire « c'est fait » -----
@@ -294,6 +446,10 @@ def _controle_placement(hwnd, cote):
     if not user32.GetWindowRect(hwnd, ctypes.byref(r)):
         raise OSError("fenêtre illisible")
     largeur, hauteur = zone.right - zone.left, zone.bottom - zone.top
+    if _placement["note"] or cote in ("gauche", "droite"):         # 2.23 : collée au bon bord, même si le logiciel la garde plus large
+        colle = {"gauche": abs(r.left - zone.left), "droite": abs(r.right - zone.right), "haut": abs(r.top - zone.top), "bas": abs(r.bottom - zone.bottom)}[cote] <= 24
+        if _placement["note"]:
+            return colle
     if cote in ("gauche", "droite"):
         return (r.right - r.left) <= largeur * 0.6
     return (r.bottom - r.top) <= hauteur * 0.6
@@ -318,14 +474,20 @@ def verifier_action(action, hwnd, nom, phrase_ok, *args):
         return phrase_ok
     etat = _constate(lambda: controle(hwnd, *args))
     if etat is True:
-        if action is fermer and _fenetre_cachee(hwnd):
+        if action is fermer and _fenetre_cachee(hwnd) and not _constate(lambda: not user32.IsWindow(hwnd), 1.2) and \
+                (_programme(hwnd) or "").lower() not in ("explorer", "systemsettings", "applicationframehost"):       # 2.23 (n° 263)
             # 2.20 : Discord, Steam, Teams… cachent leur fenêtre près de l'horloge au lieu de s'arrêter : c'est dit tel quel
+            if nom == "la fenêtre":
+                nom = ""
             return f"La fenêtre de {nom or 'cette application'} est fermée. L'application reste en arrière-plan, près de l'horloge."
         return phrase_ok
     nom = nom or "la fenêtre"
     if etat is None:
         return PHRASE_NON_VERIFIE
     if action is fermer:
+        attend = question_ouverte(hwnd)                      # 2.23 (n° 381) : la vraie raison, quand Windows la donne
+        if attend and attend != "une petite fenêtre":
+            return f"Je l'ai demandé, mais {nom} attend une réponse dans sa petite fenêtre : « {attend[:60]} »."
         return f"Je l'ai demandé, mais {nom} est encore ouverte : elle te propose peut-être d'enregistrer."
     return f"Je l'ai demandé, mais {nom} n'a pas changé : ça n'a pas marché."
 
@@ -474,7 +636,7 @@ def _cible(t, seuil=SEUIL):
     fenêtre ouverte (la demande est alors laissée à Claude)."""
     nom = " ".join(re.sub(_MOTS_COMMANDE, " ", t).replace("'", " ").split()).strip(" .,!?")
     if not nom:
-        hwnd = active()
+        hwnd = active() or _derniere()
         return (hwnd, nom_court(hwnd)) if hwnd else (None, "")
     hwnd = trouver(nom, seuil)
     return (hwnd, nom_court(hwnd)) if hwnd else (None, None)
@@ -488,7 +650,7 @@ def _nom_de_page(t, hwnd):
         return None
     nom = " ".join(re.sub(_MOTS_COMMANDE, " ", t).replace("'", " ").split()).strip(" .,!?")
     nom = re.sub(r"\b(?:compl[èe]tement|totalement|enti[èe]rement|vraiment|pour de bon)\b", " ", nom).strip()
-    if not nom or any(ressemblance(nom, x) >= SEUIL for x in (programme, "chrome", "google chrome", "edge", "microsoft edge", "firefox", "mozilla firefox", "brave", "opera",
+    if not nom or any(ressemblance(nom, x) >= 0.8 for x in (programme, "chrome", "google chrome", "edge", "microsoft edge", "firefox", "mozilla firefox", "brave", "opera",
                                                               "vivaldi", "navigateur", "internet", "navigateur internet")):
         return None
     return nom
@@ -612,12 +774,30 @@ def plein_ecran_video(cle=None):
     return _basculer_plein_ecran(hwnd, "la vidéo", "la vidéo")
 
 
+def _a_jarvis(hwnd):
+    """Vrai si cette fenêtre appartient à ce Jarvis (réacteur, case écrite) : même programme en cours."""
+    try:
+        pid = ctypes.c_ulong(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return bool(hwnd) and pid.value == os.getpid()
+    except Exception:
+        return False
+
+
 def _sortir_plein_ecran():
     """« quitte le plein écran » : Échap, seulement si la fenêtre de devant est un navigateur vraiment en plein écran
     (jamais vers un jeu ou une autre application, où Échap ferait autre chose)."""
     try:
         devant = user32.GetForegroundWindow()
-        programme = next(((p or "").lower() for h, _, p in fenetres() if h == devant), "")
+        ouvertes = fenetres()
+        programme = next(((p or "").lower() for h, _, p in ouvertes if h == devant), "")
+        if programme not in _NAVIGATEURS and _a_jarvis(devant):       # 2.23 : la case écrite de Jarvis a pris la main
+            pleins = [h for h, _, p in ouvertes if (p or "").lower() in _NAVIGATEURS and _couvre_ecran(h)]
+            if len(pleins) == 1:
+                premier_plan(pleins[0])
+                if _constate(lambda: user32.GetForegroundWindow() == pleins[0]) is True:
+                    devant = pleins[0]
+                    programme = next(((p or "").lower() for h, _, p in ouvertes if h == devant), "")
         sur = bool(devant) and programme in _NAVIGATEURS and _couvre_ecran(devant)
     except Exception:
         sur = False
@@ -626,11 +806,14 @@ def _sortir_plein_ecran():
                 "Pour en sortir : touche Échap.")
     _touche(0x1B)                                      # Échap
     etat = _constate(lambda: not _couvre_ecran(devant))
+    if etat is False and user32.GetForegroundWindow() == devant:      # 2.23 (n° 90) : mis par F11, seul F11 en sort
+        _touche(0x7A)
+        etat = _constate(lambda: not _couvre_ecran(devant))
     if etat is True:
-        return "C'est fait : la vidéo n'est plus en plein écran."
+        return "C'est fait, ce n'est plus en plein écran."
     if etat is None:
         return PHRASE_NON_VERIFIE
-    return "J'ai appuyé sur Échap, mais la fenêtre est toujours en plein écran : ça n'a pas marché."
+    return "J'ai appuyé sur Échap puis sur F11, mais la fenêtre est toujours en plein écran : ça n'a pas marché."
 
 
 def _fermer_onglet_nomme(nom):
@@ -663,7 +846,20 @@ def _fermer_onglet_nomme(nom):
                                      or user32.GetForegroundWindow() != hwnd):
         return "L’onglet affiché a changé. Je n’ai rien fermé."
     _touche(0x11, 0x57)                                # Ctrl+W : l'onglet affiché, pas la fenêtre
+    if re.fullmatch(r"youtube|twitch|netflix|deezer|spotify", nom.lower()) and _reste_un_onglet(hwnd, nom):
+        import jarvis_commandes                        # 2.23 (n° 236) : la vidéo d'avant réapparaît et joue
+        jarvis_commandes.demander_confirmation(lambda: _fermer_onglet_nomme(nom))
+        return f"Je ferme l'onglet {nom}. Il reste un autre onglet {nom} derrière : je le ferme aussi ?"
     return f"Je ferme l'onglet {nom}."
+
+
+def _reste_un_onglet(hwnd, nom, attente=1.2):
+    """Vrai si, l'onglet fermé, la même fenêtre montre encore une page de ce nom."""
+    time.sleep(attente)
+    try:
+        return bool(user32.IsWindow(hwnd)) and re.search(rf"\b{re.escape(nom)}\b", _texte(hwnd), re.I) is not None
+    except Exception:
+        return False
 
 
 def commande(t):
@@ -679,8 +875,19 @@ def commande(t):
             return reponse
     # Le vrai plein écran d'une vidéo n'est pas l'agrandissement d'une fenêtre (« agrandis YouTube » reste une fenêtre)
     if re.search(r"\bplein écran\b", t):
+        try:
+            lecteur = active() or _derniere()
+            lecteur = lecteur if lecteur and (_programme(lecteur) or "").lower() in ("vlc", "mpc-hc64", "mpc-hc", "potplayermini64") else None
+        except Exception:
+            lecteur = None
         if _SORTIR_PLEIN_ECRAN.search(t):
+            if lecteur and _couvre_ecran(lecteur):           # 2.23 (n° 93) : aussi dans VLC
+                premier_plan(lecteur)
+                _touche(0x1B)
+                return "C'est fait, ce n'est plus en plein écran." if _constate(lambda: not _couvre_ecran(lecteur)) else "J'ai appuyé sur Échap, mais la vidéo est toujours en plein écran."
             return _sortir_plein_ecran()
+        if lecteur and re.search(_AGRANDIR, t) and not _VEUT_FENETRE.search(t.replace("plein écran", " ")) and not _SITE_VIDEO.search(sans_accents(t)):
+            return _basculer_plein_ecran(lecteur, "la vidéo", nom_court(lecteur))
         video = _SITE_VIDEO.search(sans_accents(t))
         if video and re.search(_AGRANDIR, t) and not _VEUT_FENETRE.search(t.replace("plein écran", " ")):
             return _plein_ecran_video(video.group(1))
@@ -746,7 +953,8 @@ def commande(t):
             cote = {"à gauche": "gauche", "à droite": "droite", "en haut": "haut", "en bas": "bas"}[
                 re.search(r"à gauche|à droite|en haut|en bas", t).group(0)]
             placer(hwnd, cote)
-            return verifier_action(placer, hwnd, nom, f"C'est fait, {nom} est {'en ' + cote if cote in ('haut', 'bas') else 'à ' + cote}.", cote)
+            suite = {"large": " Ce logiciel ne peut pas être plus étroit : il dépasse la moitié de l'écran.", "fixe": " Sa taille ne peut pas changer, je l'ai seulement déplacée."}.get(_placement["note"], "")
+            return verifier_action(placer, hwnd, nom, f"C'est fait, {nom} est {'en ' + cote if cote in ('haut', 'bas') else 'à ' + cote}.{suite}", cote)
         # « ferme » tout seul ne ferme rien : il faut dire quoi (« la fenêtre », un nom d'application)
         if action is fermer and hwnd == active() and not re.search(
                 r"\b(fenêtre|ça|ca|cela|application|appli)\b", t) and trouver_nom(t, SEUIL_FERMER) is None:
@@ -754,8 +962,24 @@ def commande(t):
         page = _nom_de_page(t, hwnd) if action is fermer and hwnd != active() or action is fermer and trouver_nom(t, SEUIL_FERMER) == hwnd else None
         if page:                       # 2.22 : jamais tout le navigateur pour une page ; au plus l'onglet affiché de ce nom
             return _fermer_onglet_nomme(page) or f"« {page} » n'est qu'une page de ton navigateur : je n'ai rien fermé."
+        grande = principale(hwnd) if action in (fermer, agrandir, reduire) else hwnd
+        if grande != hwnd:                             # 2.23 (n° 274, 381) : une petite question du logiciel était devant
+            hwnd, nom = grande, nom_court(grande)
+        attend = question_ouverte(hwnd) if action in (fermer, reduire) else ""
+        if attend:
+            return f"Une petite fenêtre de {nom} attend ta réponse" + (f" : « {attend[:60]} »" if attend != "une petite fenêtre" else "") + ". Réponds-lui d'abord, puis redemande-le-moi."
+        if action is agrandir and taille_fixe(hwnd):   # 2.23 (n° 376)
+            premier_plan(hwnd)
+            return f"{nom[:1].upper() + nom[1:]} a une taille fixe : cette fenêtre ne peut pas être agrandie."
+        dit = f"C'est fait, la fenêtre est fermée." if action is fermer and nom == "la fenêtre" else phrase.format(nom)
+        programme = _programme(hwnd) if action is fermer else ""
         action(hwnd)
-        return verifier_action(action, hwnd, nom, phrase.format(nom))
+        reponse = verifier_action(action, hwnd, nom, dit)
+        if action is fermer and reponse == dit and programme and programme.lower() not in ("explorer", "applicationframehost") and not re.search(r"\bfen[êe]tre\b", t):
+            reste = [h for h, _t, p in fenetres() if h != hwnd and (p or "").lower() == programme.lower()]      # 2.23 (n° 78)
+            if reste:
+                return dit + (f" Il en reste une autre ouverte." if len(reste) == 1 else f" Il en reste {len(reste)} autres ouvertes.")
+        return reponse
     return None
 
 

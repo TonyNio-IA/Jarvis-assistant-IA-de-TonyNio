@@ -38,6 +38,7 @@ import traceback
 import urllib.request
 
 import jarvis_config
+import jarvis_prive
 
 DEPOT = "https://script.google.com/macros/s/AKfycbw3XAghBX-SX7H1ZmP1sLRFM3jvyRkDarC8Wmy-KPx6REKbOzIZ42lkGbHQq_AFvO3X/exec"
 FICHIER = jarvis_config.chemin("rapports.json")              # réglages des rapports (reste sur ce PC)
@@ -100,14 +101,27 @@ def _numero_du_pc():
 
 def _lire():
     global _donnees
+    if _donnees is not None and _donnees.get("illisible") and not 0 <= time.time() - _donnees["illisible"] < 60:
+        _donnees = None
     if _donnees is None:
+        incertain = False
         try:
             with open(FICHIER, encoding="utf-8") as f:
                 _donnees = json.load(f)
+        except FileNotFoundError:
+            _donnees = {}                                       # première installation
         except (OSError, ValueError):
-            _donnees = {}
+            _donnees, incertain = {}, True
         if not isinstance(_donnees, dict):
-            _donnees = {}
+            _donnees, incertain = {}, True
+        if not incertain and _donnees.get("niveau") not in NIVEAUX:
+            incertain = _donnees.get("niveau") is not None or any(k in _donnees for k in ("choisi_le", "refuse_le"))     # « niveau » vide : jamais interrogé
+        if incertain:
+            # 2.23 (n° 152) : le choix de la personne est illisible : on ne le devine pas. Rien ne part (ni rapport, ni
+            # compteur), et le fichier n'est pas réécrit : un ancien refus n'est jamais remplacé. Relu une minute plus tard.
+            _donnees = {"niveau": "aucun", "compteur": False, "testeur": False, "id": _numero_du_pc() or "", "illisible": time.time()}
+            print("(Rapports : réglages illisibles, rien n'est envoyé.)")
+            return _donnees
         change = False
         numero_pc = _numero_du_pc()
         id_actuel = str(_donnees.get("id", ""))
@@ -164,6 +178,8 @@ def _lire():
 
 
 def _ecrire():
+    if _donnees.get("illisible"):                               # 2.23 (n° 152) : seul un nouveau choix de la personne remplace le fichier
+        return
     try:
         provisoire = FICHIER + ".tmp"
         with open(provisoire, "w", encoding="utf-8") as f:
@@ -197,12 +213,22 @@ def niveau():
     return valeur("niveau") or "aucun"        # 1.76 : « Complet » est effectif dès le premier lancement (plus d'attente)
 
 
+def sans_reponse():
+    """2.23 (n° 171) : vrai tant que la personne n'a pas répondu à la fenêtre d'accord d'une première installation."""
+    return bool(valeur("par_defaut")) and not valeur("choisi_le")
+
+
 def choisir_niveau(n):
     """« aucun », « technique » ou « complet », choisi par l'utilisateur (fenêtre d'accord ou réglages)."""
     if n not in NIVEAUX:
         return
     with _verrou:
         d = _lire()
+        if d.pop("illisible", None):
+            d["compteur"] = n != "aucun"
+            d.setdefault("premier_lancement", time.time())
+            for repere in ("bascule_175", "bascule_176"):
+                d[repere] = True
         d["niveau"] = n
         d["choisi_le"] = time.time()
         d["choisi_version"] = _version_jarvis()     # 2.20 : sous quelles conditions le niveau a été choisi
@@ -232,6 +258,8 @@ def choisir_niveau(n):
 def a_demander():
     """Vrai s'il faut montrer la fenêtre d'accord : jamais répondu, ou un seul rappel après un « non merci »."""
     d = _lire()
+    if d.get("illisible"):
+        return False
     defaut = d.get("complet_defaut_le")                      # 1.76 : « Complet » par défaut, fenêtre 24 h après la mise à jour
     if defaut and not ((d.get("choisi_le") or 0) > defaut):
         return time.time() - defaut > 86400
@@ -585,9 +613,9 @@ def demande(texte):
     simple = lambda x: re.sub(r"[^\w ]", "", str(x).lower()).strip()
     if re.fullmatch(r"\W*(?:jarvis\W+)?(?:stop|arr[eê]te|annule|non\W*pas ça|non\W*pas ca|non c'est pas ça|laisse tomber"
                     r"|c'est pas ça|tais[- ]toi)\W*", str(texte).lower()):
-        noter("annulation", demande=anonymiser(sans_contenu_prive(avant["texte"]), 160), apres_s=round(ecart, 1))
+        noter("annulation", demande=_dit(avant["texte"], 160), apres_s=round(ecart, 1))
     elif difflib.SequenceMatcher(None, simple(texte), simple(avant["texte"])).ratio() > 0.85:
-        noter("refaite", demande=anonymiser(sans_contenu_prive(texte), 160), apres_s=round(ecart, 1))
+        noter("refaite", demande=_dit(texte, 160), apres_s=round(ecart, 1))
 
 
 def cause_demande(texte, erreur=False, etape=""):
@@ -640,11 +668,11 @@ def reponse(texte_demande, par, duree, erreur=False, etape="", origine="pc", enf
 
 
 def incompris(texte, raison="trop court"):
-    noter("incompris", texte=anonymiser(texte, 200), raison=raison)
+    noter("incompris", texte=_dit(texte, 200), raison=raison)
 
 
 def faux_reveil(cause, entendu=""):
-    noter("faux_reveil", cause=cause, entendu=anonymiser(entendu, 80))
+    noter("faux_reveil", cause=cause, entendu=_dit(entendu, 80))
 
 
 # Mails et agenda (1.72) : leur contenu (expéditeur, texte, rendez-vous, message dicté) ne part jamais dans un rapport,
@@ -682,8 +710,19 @@ def sans_contenu_prive(demande):
     t = str(demande or "")
     m = _SUJET_PRIVE.search(t)
     if not m:
-        return REPONSE_PERSONNELLE if _PERSONNEL.search(t) else t
-    return t[:m.end()] + " [contenu non joint]"
+        return REPONSE_PERSONNELLE if _PERSONNEL.search(t) or jarvis_prive.privee(t) else t
+    return (REPONSE_PERSONNELLE if jarvis_prive.privee(t[:m.end()]) else t[:m.end()]) + " [contenu non joint]"
+
+
+def _dit(texte, longueur):
+    """2.23 (n° 215) : une phrase entendue, pour un événement du rapport : jamais celle d'un enfant, jamais une phrase privée."""
+    try:
+        import jarvis_enfant
+        if jarvis_enfant.actif():
+            return "[profil enfant : phrase non jointe]"
+    except Exception:
+        return REPONSE_PERSONNELLE
+    return anonymiser(sans_contenu_prive(texte), longueur)
 
 
 _derniere_reponse = {"t": 0.0, "duree": None}
@@ -756,7 +795,10 @@ def conversation(texte_demande, texte_reponse, par="", autre=""):
                                  for p in phrases)
     if prive:
         texte_demande, autre = sans_contenu_prive(texte_demande), sans_contenu_prive(autre)
-    personnel = not prive and bool(_PERSONNEL.search(str(texte_demande or "")) or _PERSONNEL.search(str(autre or "")))
+    personnel = not prive and bool(_PERSONNEL.search(str(texte_demande or "")) or _PERSONNEL.search(str(autre or ""))
+                                   or jarvis_prive.privee(texte_demande) or jarvis_prive.privee(autre))
+    if not prive and not personnel:
+        texte_reponse = jarvis_prive.sans_phrases(texte_reponse)
     if personnel:
         texte_demande, autre = REPONSE_PERSONNELLE, (REPONSE_PERSONNELLE if autre else autre)
     infos = {"demande": anonymiser(texte_demande, 400),
@@ -814,7 +856,7 @@ def journal_pour_rapport(n=50):
     de mails, de l'agenda ou d'un mot de passe n'est jamais jointe."""
     garder = []
     for ligne in _dernieres_lignes_log(n):
-        if (_SECRET.search(ligne) or _SUJET_PRIVE.search(ligne) or _REPONSE_PRIVEE.search(ligne)
+        if (_SECRET.search(ligne) or _SUJET_PRIVE.search(ligne) or _REPONSE_PRIVEE.search(ligne)      # (les autres phrases privées : jarvis_prive)
                 or _PERSONNEL.search(ligne)):
             garder.append("[ligne non jointe : mail, agenda ou code]")
         else:
@@ -987,7 +1029,7 @@ def _erreurs_du_journal_precedent():
         with open(jarvis_config.chemin("jarvis.log"), encoding="utf-8", errors="replace") as f:
             f.seek(0, 2)
             f.seek(max(0, f.tell() - 600_000))
-            lignes = f.read().splitlines()
+            lignes = jarvis_prive.sans_lignes_reperees(f.read()).splitlines()
     except OSError:
         return
     debuts = [i for i, l in enumerate(lignes) if "démarrage de Jarvis =====" in l]
@@ -2180,7 +2222,7 @@ def commande_nom_pc(brut):
 def envoyer_rapport(force=False):
     """Envoie le rapport technique (ou complet) s'il y a quelque chose de nouveau. Un seul envoi à la fois : un envoi
     demandé attend la fin de celui en cours (2 minutes au plus) ; l'envoi automatique, lui, passe son tour."""
-    if niveau() == "aucun" or _invite():
+    if niveau() == "aucun" or _invite() or sans_reponse():
         return False
     if not _verrou_envoi.acquire(timeout=120 if force else 0):
         return False
@@ -2318,21 +2360,29 @@ def _dernieres_lignes_log(n=80):
     """Les dernières lignes du journal de Jarvis, nettoyées (pour « Signaler un problème »)."""
     try:
         with open(jarvis_config.chemin("jarvis.log"), encoding="utf-8", errors="replace") as f:
-            f.seek(0, 2)
-            f.seek(max(0, f.tell() - 40_000))
-            lignes = f.read().splitlines()[-n:]
+            tout = f.read()
     except OSError:
         return []
+    # 2.23 (n° 221) : les lignes d'un profil enfant ou du mode invité sont repérées à l'écriture et ne partent jamais. Avant ce
+    # repère (journal d'une version plus ancienne), on ne sait pas qui parlait : seules les lignes techniques sont jointes.
+    debut = tout.find(jarvis_prive.DEBUT_223)
+    debut = len(tout) if debut < 0 else debut
+    complet = niveau() == "complet"
     garder = []
-    for l in lignes:
-        if l.startswith(("[historique-début] ", "[historique-fin] ")):
+    place = max(0, len(tout) - 40_000)
+    place = tout.rfind("\n", 0, place) + 1 if place else 0
+    for l in tout[place:].splitlines(True):
+        reperee, place = place >= debut, place + len(l)
+        l = l.rstrip("\r\n")
+        if l.lstrip(jarvis_prive.MARQUE).startswith(("[historique-début] ", "[historique-fin] ")):
             continue
-        if niveau() != "complet":
-            perso = _LIGNE_PERSONNELLE.match(l)
-            if perso:                                   # on ne garde que le début de la ligne, jamais la suite
-                l = perso.group(0).strip().rstrip(":").strip() + " : [texte non joint]"
-        garder.append(anonymiser(l, 240))
-    return garder
+        if not complet and _LIGNE_PERSONNELLE.match(l) and jarvis_prive.MARQUE not in l:
+            garder.append(_LIGNE_PERSONNELLE.match(l).group(0).strip().rstrip(":").strip() + " : [texte non joint]")
+            continue
+        l = jarvis_prive.ligne_du_journal(sans_identifiants(l), complet and reperee)
+        if l:
+            garder.append(anonymiser(l, 240))
+    return garder[-n:]
 
 
 def effacer_mes_donnees():

@@ -30,7 +30,7 @@ ATTENDU = [
     ("je suis né le 3 mars 1990", "36 ans"), ("je suis né quand", "3 mars 1990"),
     ("ollama a presque fini son installation", "Ollama"), ("as tu deep seek sur toi", "Gemini"),
     ("jarvis est-ce", "fin de ta phrase"), ("non", "D'accord"),
-    ("c'est quoi ton nom", "Jarvis"), ("t'es nul", "mon mieux"), ("tu comprends rien", "mon mieux"),
+    ("c'est quoi ton nom", "Jarvis"), ("t'es nul", "signaler un problème"), ("tu comprends rien", "mon mieux"),
     ("raconte-moi une histoire", "blague"), ("j'ai faim", "recette"), ("je suis fatigué", "pause"),
     ("il fait froid", "météo"), ("tu sers à quoi", "heure"), ("aide-moi", "heure"),
     ("comment on dit bonjour en anglais", "translate.google"), ("mets la musique plus fort", "Volume"),

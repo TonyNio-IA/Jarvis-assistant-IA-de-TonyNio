@@ -112,6 +112,12 @@ def _claude():
     proc = getattr(getattr(j, "claude", None), "proc", None)
     if proc is not None and proc.poll() is None:
         return OK, "prêt en continu"
+    try:
+        import jarvis_claude_reglages
+        if not jarvis_claude_reglages.installe():      # 2.23 (n° 77, 149) : il ne se lancera pas, il n'est pas là
+            return OK, "pas installé : ce n'est pas obligatoire, tout le reste marche sans lui"
+    except Exception as erreur:
+        print("Santé (Claude) :", type(erreur).__name__)
     return ATTENTION, "pas démarré : il se lancera à la prochaine question"
 
 
@@ -140,7 +146,7 @@ def _voix():
 
 def _disque():
     try:
-        libre = shutil.disk_usage(DOSSIER).free / 1e9
+        libre = shutil.disk_usage(DOSSIER).free / 2 ** 30
         if libre < 1:
             return ERREUR, f"plus que {libre:.1f} Go libres"
         return (ATTENTION if libre < 5 else OK), f"{libre:.0f} Go libres"

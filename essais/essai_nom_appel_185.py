@@ -44,7 +44,7 @@ verif("pas d'apprentissage apres refus", not N.apprentissage_en_cours())
 
 # ---- apprentissage
 r = N.commande("Jarvis appelle-toi Friday")
-verif("demande 10 fois", r and "10" in r and "friday" in r, str(r))
+verif("demande 10 fois", r and "10" in r and "friday" in r.lower(), str(r))
 verif("apprentissage en cours", N.apprentissage_en_cours())
 verif("nom pas encore garde", N.nom() == "")
 entendus = ["friday", "friday", "fraidé", "friday", "fri day", "fraidé", "le", "friday", "frayday", "friday", "friday"]

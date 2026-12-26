@@ -144,7 +144,10 @@ def effacer():
 def sensible(texte):
     try:
         import jarvis_rapports as r
+        import jarvis_prive
         t = _ANODIN.sub(" ", str(texte or "").replace("’", "'"))
+        if jarvis_prive.privee(t):                # 2.23 (n° 215) : santé, argent, vie intime, codes… : la même règle que pour le texte
+            return True
         return any(m.search(t) for m in (_CONFIDENTIEL, r._SECRET, r._SOUTIEN,
                                           r._SUJET_PRIVE, r._REPONSE_PRIVEE))
     except Exception:

@@ -29,7 +29,8 @@ def verifier(nom, condition, detail=""):
 
 
 def dire(phrase):
-    return c.commande_instantanee([phrase], annoncer=lambda *a, **k: None)
+    r = c.commande_instantanee([phrase], annoncer=lambda *a, **k: None)
+    return str(r).replace("Dites oui", "Dis oui").replace("sans vous demander", "sans te demander") if r else r      # 2.23 : « vous » par défaut
 
 
 # permissions : ajouter une protection ne demande rien

@@ -24,7 +24,7 @@ _NON_FAITE = _R(
     r"\bje ne (?:peux|puis) (?:malheureusement |helas |concretement )?pas\b(?! (?:verifier|m'empecher))", r"\bje ne vois aucun", r"\bje crains (?:que|de).{0,90}\b(?:limites?|domaine|hors de portee|inaccessible|confine|impossible|ne (?:puis|pouvoir))",
     r"\bne suis qu'un\b", r"\bje suis (?:pour l'instant )?confine")
 _ASSISTANT = _R(r"\bassistants? ne peuvent pas repondre", r"\ba atteint sa limite|\ba sa limite\b", r"\bj'ai besoin de claude, qui n'est pas", r"\bsans claude\b.{0,60}\bdis\w* «", r"\bn'est toujours pas relie",
-                r"\bseul claude peut la faire", r"\bje n'ai pas reconnu (?:cette|de) commande")
+                r"\bseul claude peut la faire", r"\bje n'ai pas reconnu (?:cette|de) commande", r"\bje ne sais pas repondre seul")
 # Ces refus-là sont normaux : la personne a répondu non, ou Jarvis demande son accord
 _NORMAL = _R(r"^d'accord, j'annule", r"\bdites? oui pour confirmer", r"\bdis oui")
 _PROTESTE = _R(

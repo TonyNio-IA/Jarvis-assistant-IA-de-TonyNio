@@ -28,6 +28,7 @@ import shutil
 import threading
 
 import jarvis_config
+import jarvis_donnees
 
 FICHIER = jarvis_config.chemin("memoire.json")
 NB_FAITS_MAX = 500         # au-delà, les plus anciens sont retirés (60 jusqu'à la 1.66 : on en perdait)
@@ -409,19 +410,12 @@ def _mtime(chemin):
 
 
 def _lire_json(chemin):
-    try:
-        with open(chemin, encoding="utf-8") as f:
-            lu = json.load(f)
-        return lu if isinstance(lu, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    lu = jarvis_donnees.lire_json(chemin, signaler=False)
+    return lu if isinstance(lu, dict) else {}
 
 
 def _ecrire_json(chemin, donnees):
-    provisoire = chemin + ".tmp"
-    with open(provisoire, "w", encoding="utf-8") as f:
-        json.dump(donnees, f, ensure_ascii=False, indent=1)
-    os.replace(provisoire, chemin)
+    jarvis_donnees.ecrire_json_ou_erreur(chemin, donnees)
 
 
 def _ecrire_ensemble(ecritures):
@@ -431,6 +425,7 @@ def _ecrire_ensemble(ecritures):
     prets = []
     try:
         for chemin, donnees in ecritures:
+            jarvis_donnees.proteger(chemin)      # 2.23 : jamais par-dessus une mémoire qu'on n'a pas pu lire
             provisoire = chemin + ".tmp"
             with open(provisoire, "w", encoding="utf-8") as f:
                 json.dump(donnees, f, ensure_ascii=False, indent=1)
@@ -447,8 +442,10 @@ def _ecrire_ensemble(ecritures):
             sauvegarde = None
             if os.path.exists(chemin):
                 sauvegarde = chemin + ".avant"
-                shutil.copy2(chemin, sauvegarde)
-            os.replace(provisoire, chemin)
+                with contextlib.suppress(OSError):        # 2.23 (n° 326) : une copie restée en lecture seule bloquait la mémoire
+                    os.chmod(sauvegarde, 0o600)
+                shutil.copyfile(chemin, sauvegarde)
+            jarvis_donnees._remplacer(provisoire, chemin)     # 2.23 : fichier tenu un instant : on réessaie
             faits_ok.append((chemin, sauvegarde))
             sauvegarde = None
     except Exception:
@@ -1217,7 +1214,13 @@ _TOUT_EFFACER = re.compile(
     # « ta mémoire » termine la demande (« efface toute ta mémoire », « vide ta mémoire s'il te plaît »)
     r"\b(?:efface|vide|supprime|r[ée]initialise)\b.*\b(?:toute )?ta m[ée]moire\b(?:\s+(?:s'il te pla[iî]t|stp|jarvis|"
     r"compl[eè]tement|enti[eè]rement|en entier))?\W*$|"
-    r"\boublie tout ce que (?:tu sais|je t'ai dit)\b", re.I)
+    r"\boublie tout ce que (?:tu sais|je t'ai dit)\b|"
+    r"^\W*(?:jarvis\W+)?(?:(?:tu peux|peux-tu|je veux que tu|vous pouvez) )?oublie[rsz]? tout ce que (?:vous savez|je vous ai dit|tu as (?:retenu|appris|not[ée]))\W*$|"
+    # 2.23 (n° 211) : « efface tout ce que tu sais sur moi », « supprime toutes mes données », « efface mes souvenirs »
+    r"^(?!.*\b(?:n'|ne |pas |comment|pourquoi))\W*(?:jarvis\W+)?(?:(?:tu peux|peux-tu|je veux que tu|vous pouvez) )?(?:efface|supprime|oublie)[rsz]? "
+    r"(?:tout )?ce que (?:tu sais|tu as (?:retenu|appris|not[ée])|vous savez|vous avez (?:retenu|appris)) (?:sur|de|[àa] propos de) moi\W*$|"
+    r"^\W*(?:jarvis\W+)?(?:tu peux |peux-tu )?(?:efface|supprime|vide)[rz]? (?:toute |tous |toutes )?(?:ma m[ée]moire|mes souvenirs|tes souvenirs)\W*$|"
+    r"^\W*(?:jarvis\W+)?oublie[rz]?(?:-moi| tout (?:sur|de) moi)\W*$", re.I)
 _OUBLIER = re.compile(
     r"^\W*(?:est-ce que tu peux |tu peux |peux-tu )?(?:oublie|oublier|efface|effacer|supprime|retire)\s+"
     r"(?:de ta m[ée]moire\s+)?(?:le fait que\s+|que\s+|qu'|ce que je t'ai dit (?:sur|à propos de)\s+)(.+)$", re.I | re.S)
@@ -1279,7 +1282,8 @@ _ECRITURE_RATEE = "Je n'ai pas pu l'enregistrer : le fichier de ma mémoire est 
 def _corriger_dit(ancien, nouveau):
     if ancien is False:
         return _ECRITURE_RATEE
-    return f"C'est corrigé : {nouveau} (à la place de : {ancien})."
+    import jarvis_souvenirs
+    return f"C'est corrigé : {jarvis_souvenirs.a_redire(nouveau)} (à la place de : {jarvis_souvenirs.a_redire(ancien)})."
 
 
 _SUR_MEMOIRE = re.compile(      # question qui parle clairement de la mémoire : on répond toujours
@@ -1552,6 +1556,13 @@ def commande(brut, deja_rappel=False):
     """Renvoie ("dire", texte), ("confirmer_effacement", question), ("rappel", chose à faire : 2.17) ou None si ce n'est
     pas pour la mémoire. deja_rappel : les rappels n'en ont pas voulu, la phrase est retenue comme avant."""
     texte = brut.replace("’", "'").strip()
+    # 2.23 (n° 182) : « n'oublie pas de me rappeler le rendez-vous » est un rappel à poser, pas un souvenir
+    m = re.match(r"^\W*(?:jarvis\W+)?(?:n')?oublie(?:z)? (?:surtout )?pas (?:de |d')(?:me |m')\s*(?:rappeler|pr[ée]venir|avertir|(dire) (?=de |d')|faire penser (?:à|a) )\s*", texte, re.I)
+    if m and m.end() < len(texte):
+        suite = texte[m.end():].strip()
+        if deja_rappel or _invite():
+            return None
+        return "rappel", ("de ne pas oublier " + suite) if re.match(r"(?:les?|la|mon|ma|mes|une?|au|notre|nos) |l'", suite, re.I) else suite
     if _invite():
         if _EFFACER_CONV.search(texte) or _CONVERSATION.search(texte) or _QUAND_CONVERSATION.search(texte):
             return "dire", "En mode invité, l'historique des conversations est privé."
@@ -1599,7 +1610,8 @@ def commande(brut, deja_rappel=False):
                 return "dire", ("C'est un souvenir de la famille appris par un adulte : seul un adulte peut me le faire "
                                 "oublier.")
             if retire:
-                return "dire", f"C'est oublié : {retire}."
+                import jarvis_souvenirs
+                return "dire", f"C'est oublié : {jarvis_souvenirs.a_redire(retire)}."
             if ecriture_ratee:
                 return "dire", "Je n'ai pas pu l'effacer : le fichier de ma mémoire est inaccessible sur ce PC."
             return "dire", "Je n'ai pas réussi à retrouver ce souvenir pour l'oublier."
@@ -1617,7 +1629,8 @@ def commande(brut, deja_rappel=False):
                             "oublier.")
         if retire is None and ecriture_ratee:
             return "dire", "Je n'ai pas pu l'effacer : le fichier de ma mémoire est inaccessible sur ce PC."
-        return "dire", (f"C'est oublié : {retire}." if retire else "Je n'avais rien retenu qui ressemble à ça.")
+        import jarvis_souvenirs
+        return "dire", (f"C'est oublié : {jarvis_souvenirs.a_redire(retire)}." if retire else "Je n'avais rien retenu qui ressemble à ça.")
     m = _CORRIGER_SOUVENIR.match(texte)
     if m:
         nouveau = m.group(1).strip(" .!?")
@@ -1672,9 +1685,16 @@ def commande(brut, deja_rappel=False):
             return "dire", f"Je veux bien, mais il me manque l'information. Dis par exemple : retiens que {fait.lower()}, c'est… et la suite."
         if est_a_faire(fait) and not deja_rappel:      # 2.18 : « je dois appeler Paul demain » aussi
             return "rappel", fait
-        secret = _sans_secret(fait)[1]
-        r = retenir(fait)
+        import jarvis_souvenirs
+        pour_tous = re.sub(r"^(?:pour tout le monde|pour toute la (?:famille|maison)|pour la (?:famille|maison))\s*[,:]?\s*(?:que\s+|qu')?", "", fait, flags=re.I)
+        partage, fait = pour_tous != fait, pour_tous
+        demande_secret = _sans_secret(fait)[1]
+        secret = not partage and (demande_secret or jarvis_souvenirs.garder_pour_soi(fait))
+        r = retenir(fait, prive=secret)
         suite = _avertir_contradiction(_sans_secret(fait)[0]) if r else ""
-        retenu = "C'est retenu, rien que pour toi." if secret else "C'est retenu."
+        retenu = ("C'est retenu, rien que pour toi." if demande_secret or not secret else
+                  "C'est retenu, rien que pour toi. Pour le dire à toute la maison : « retiens pour tout le monde que »…") if secret else "C'est retenu."
+        if r and not secret and not partage and not suite:
+            suite = jarvis_souvenirs.avertir_partage()
         return "dire", (retenu + suite if r else _ECRITURE_RATEE if r is None else "Je l'avais déjà retenu.")
     return None

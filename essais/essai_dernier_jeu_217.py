@@ -18,6 +18,8 @@ with patch.object(c,"_jeu_steam",return_value=jeu) as trouver, patch.object(c.os
         r=dit(phrase)
         check("sans historique "+phrase, "titre" in r and not ouvrir.called and not trouver.called)
     dit("lance Étoile 3 sur Steam")
+    check("2.23 : rien avant le oui",not ouvrir.called and c.confirmation_en_attente())
+    dit("oui")
     check("transmis",ouvrir.call_count==1 and ouvrir.call_args.args==(jeu[1],))
     ouvrir.reset_mock()
     r=dit("quel est le dernier jeu auquel j'ai joué")
@@ -33,6 +35,7 @@ with patch.object(c,"_jeu_steam",return_value=jeu) as trouver, patch.object(c.os
         trouver.return_value=jeu
     check("nouvelle session", jeu[0] not in dit("lance mon dernier jeu") and not c.confirmation_en_attente())
     dit("lance Étoile 3 sur Steam")
+    dit("oui")
     ouvrir.reset_mock()
     r=dit("lance mon dernier jeu sur Epic Games")
     check("plateforme",not ouvrir.called and not c.confirmation_en_attente() and jeu[0] not in r and "titre" in r)

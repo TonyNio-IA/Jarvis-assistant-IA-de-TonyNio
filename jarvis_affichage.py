@@ -134,6 +134,10 @@ DELAI_ENTRE_RAPPELS_RAPPORT = 600    # secondes
 DUREE_RAPPEL_RAPPORT = 6.0           # secondes d'affichage
 ENCOURAGER_RAPPORT = "Pour aider Jarvis à s'améliorer : Réglages, Rapports, niveau Complet (tes demandes sont envoyées)"
 user32 = ctypes.windll.user32
+try:                         # 2.23 : Windows ne recouvre plus jamais le réacteur d'une copie noire (« ne répond pas »)
+    user32.DisableProcessWindowsGhosting()
+except Exception:
+    pass
 user32.CreatePopupMenu.restype = ctypes.c_void_p
 user32.AppendMenuW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_wchar_p]
 user32.TrackPopupMenu.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_int,
@@ -229,7 +233,16 @@ from functools import lru_cache
 
 @lru_cache(maxsize=256)
 def _rgb(c):
-    return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
+    try:
+        if isinstance(c, str):
+            c = c.strip()
+            if re.fullmatch(r"#?[0-9A-Fa-f]{3}", c):
+                c = "#" + "".join(x * 2 for x in c.lstrip("#"))
+            c = c if c.startswith("#") else "#" + c
+            return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
+        return tuple(max(0, min(255, int(v))) for v in tuple(c)[:3]) if len(tuple(c)) >= 3 else (74, 163, 255)
+    except (TypeError, ValueError):                    # 2.23 (n° 308) : jamais de plantage pour une couleur
+        return (74, 163, 255)
 
 
 def _melange(c1, c2, t):
@@ -254,6 +267,29 @@ def _soleil(lat, lon, jour_annee, decalage_minutes):
     lever = 720 - 4 * (lon + angle) - equation + decalage_minutes
     coucher = 720 - 4 * (lon - angle) - equation + decalage_minutes
     return lever, coucher
+
+
+def _reglages_ouverts():
+    """2.23 (n° 157) : vrai si la fenêtre des réglages est ouverte (sans la charger)."""
+    module = __import__("sys").modules.get("jarvis_reglages_ui")
+    return bool(module and getattr(module, "_fenetre", {}).get("ouverte"))
+
+
+def _fermer_menu_demarrer():
+    """2.23 (n° 258) : le menu Démarrer ou la recherche de Windows ouverts gardent le clavier : Échap les ferme."""
+    try:
+        import jarvis_fenetres
+        devant = user32.GetForegroundWindow()
+        nom = ctypes.create_unicode_buffer(260)
+        user32.GetClassNameW(ctypes.c_void_p(devant), nom, 260)
+        if nom.value != "Windows.UI.Core.CoreWindow":
+            return False
+        jarvis_fenetres._touche(0x1B)
+        time.sleep(0.15)
+        return True
+    except Exception as erreur:
+        print("Menu Démarrer :", type(erreur).__name__)
+        return False
 
 
 def _presse_papiers():
@@ -716,7 +752,7 @@ class Affichage:
         self._echelle_vue = maintenant
         try:
             import jarvis_enfant
-            voulue = ECHELLE_ENFANT if jarvis_enfant.actif() else 1.0
+            voulue = ECHELLE_ENFANT if jarvis_enfant.actif() and not _reglages_ouverts() else 1.0
         except Exception:
             return self._echelle
         # jamais plus grand que l'écran
@@ -731,7 +767,9 @@ class Affichage:
             info = _INFO_ECRAN()
             info.cbSize = ctypes.sizeof(_INFO_ECRAN)
             if _ecrans.GetMonitorInfoW(_ecrans.MonitorFromWindow(self.hwnd, 2), ctypes.byref(info)):
-                m = info.rcMonitor
+                m = info.rcWork                            # 2.23 (n° 232) : sans la barre des tâches
+                if not (m.right > m.left and m.bottom > m.top):
+                    m = info.rcMonitor
                 if m.right > m.left and m.bottom > m.top:
                     return m.left, m.top, m.right, m.bottom
         except Exception as erreur:
@@ -1089,6 +1127,7 @@ class Affichage:
             self._saisie = ""
             print("(Fenêtre de discussion : clic, prête pour une demande écrite.)")
         self._saisie_touche = self._saisie_clavier = time.time()
+        _fermer_menu_demarrer()
         try:
             user32.SetForegroundWindow(self.hwnd)          # les touches du clavier arrivent ici
             # La toute première fois que la fenêtre passait au premier plan, Windows ne lui donnait pas le
@@ -1287,6 +1326,8 @@ class Affichage:
             titre = "Micro coupé"
         elif e == "erreur" and getattr(jarvis_claude, "raison_erreur", ""):
             titre = jarvis_claude.raison_erreur          # « Pas de micro » plutôt qu'« Erreur »
+        elif e in ("veille", "pause") and getattr(jarvis_claude, "occupation", ""):
+            titre = jarvis_claude.occupation             # 2.23 (n° 72) : « Installe VLC »
         elif e in ("veille", "pause") and self._sans_reseau(t):
             titre += " · sans réseau"
         self.couleur = _melange(self.couleur, cible, 1 - math.exp(-dt * 4))
@@ -1649,9 +1690,13 @@ class Affichage:
         if (getattr(self, "_micro_coupe", False) or getattr(self, "_micro_total", False)) and naissance >= 1:
             self._badge_micro(surf, teinte, blanc, cx + R * 0.62, cy + R * 0.62, max(7.0, R * 0.16))
             if getattr(self, "_micro_total", False) and not self._en_alerte:
-                self._bandeau_micro(surf, teinte, blanc, cx, cy + R * 0.50, min(surf.get_width() - 8 * self.s, R * 2.4))
+                # 2.23 (TonyNio, 23/12) : le message remonte vers le centre, le symbole du micro barré reste entièrement visible
+                self._bandeau_micro(surf, teinte, blanc, cx, cy, min(surf.get_width() - 8 * self.s, R * 2.4),
+                                    cy + R * 0.62 - max(7.0, R * 0.16) - 10 * self.s)
         if self._en_alerte and naissance >= 1 and self._k > 0.6:
-            self._bandeau_rappel(surf, teinte, blanc, cx, cy + R * 0.58, R * 1.5)
+            symbole = getattr(self, "_micro_coupe", False) or getattr(self, "_micro_total", False)
+            self._bandeau_rappel(surf, teinte, blanc, cx, cy + R * 0.58, R * 1.5,
+                                 cy + R * 0.62 - max(7.0, R * 0.16) - 10 * self.s if symbole else None)
         self._zone_compacte = None
         if self._forme > 0.5 and naissance >= 1 and self._fermeture is None:
             # le panneau et la discussion apparaissent en fondu pendant que le réacteur s'agrandit
@@ -1717,6 +1762,7 @@ class Affichage:
                     mr = menu_o["rect"]
                     zones.append((mr.left, mr.top - int(10 * self.s), mr.right, mr.bottom + int(4 * self.s)))
             self._compo.zones_lisibles = zones
+            self._compo.fonds_lisibles, self._fonds_lisibles = self.__dict__.get("_fonds_lisibles"), []
             if self._compo.afficher(self.ecran, lum, self._verre if lum is not None else None,
                                     _melange_ent((4, 8, 14), self.couleur, 0.06),
                                     verre_opaque=VERRE_HOLO if lum is not None else None, holo=effets):
@@ -1783,12 +1829,19 @@ class Affichage:
             self._textes[cle] = img
         return img
 
+    def _fond_lisible(self, rect):
+        """2.23 (n° 259) : les petits textes posés sur du verre restent lisibles devant une fenêtre claire. Seul ce qui est
+        déjà dessiné dans ce rectangle devient presque opaque : la forme (cadran rond, pastille…) ne change pas."""
+        self.__dict__.setdefault("_fonds_lisibles", []).append(
+            (int(rect[0]) - 1, int(rect[1]) - 1, int(rect[0] + rect[2]) + 2, int(rect[1] + rect[3]) + 2))
+
     def _holo_cadran(self, surf, teinte, blanc, eclat, x, y, r, progression, couleur_arc):
         """Un cadran rond en verre : disque sombre translucide et anneau fin gradué (sans anneau lumineux autour,
         retiré le 30/11/2026 : jugé moche)."""
         s = self.s
         doux = getattr(self, "_holo_doux", False)
         pygame.draw.circle(surf, teinte(0.05), (x, y), r)                     # verre sombre (translucide)
+        self._fond_lisible((x - r, y - r, 2 * r, 2 * r))
         self._cercle(surf, teinte(0.5 * eclat), (x, y), r, max(1, int(1 * s)))
         self._cercle(surf, teinte(0.22 * eclat), (x, y), r * 0.84, max(1, int(1 * s)))
         # Demi-lune biseautée.
@@ -1861,6 +1914,7 @@ class Affichage:
             fond = rect.inflate(14 * s, 6 * s)
             pygame.draw.rect(surf, teinte(0.06), fond, border_radius=int(fond.height / 2))
             pygame.draw.rect(surf, teinte(0.55 * eclat), fond, max(1, int(1 * s)), border_radius=int(fond.height / 2))
+            self._fond_lisible(fond)
             if doux:
                 pygame.draw.rect(self._lum, teinte(0.25 * eclat), fond.inflate(4 * s, 4 * s), max(2, int(3 * s)),
                                  border_radius=int(fond.height / 2 + 2 * s))
@@ -2373,11 +2427,13 @@ class Affichage:
                 val=max(0.,min(1.,self._voix if sign==1 else self._micro))
                 cl=pal[1%len(pal)]
                 pts=[(x-sign*u*s,y+v*s) for u,v in ((-13,-15),(15,-15),(23,-7),(23,19),(-13,19))]
+                pygame.draw.polygon(surf,teinte(.05),pts)                  # 2.23 (n° 259) : la plaque suit ses propres pans coupés
+                self._fond_lisible((min(p[0] for p in pts),min(p[1] for p in pts),38*s,36*s))
                 pygame.draw.aalines(surf,teinte(.68*f,cl),True,pts)
                 for j in range(5):
                     xx=x+sign*(8-j*6)*s
                     aa(surf,teinte((.32+val*.6)*f,cl),(xx,y+13*s),(xx,y+(9-j*1.6-val*4)*s))
-                texte=self._texte(self._police_hud(10*s),"MIC" if sign<0 else "VOX",teinte(.95*f,blanc))
+                texte=self._texte(self._police_hud(10*s),"MIC" if sign<0 else "VOX",_melange_ent(teinte(1.0,blanc),(255,255,255),.4))
                 surf.blit(texte,texte.get_rect(center=(x-sign*4*s,y-7*s)))
                 pygame.draw.aalines(surf,teinte(.56*f,cl),False,[(x-sign*23*s,y),(x-sign*33*s,y),
                         (x-sign*54*s,y-21*s),(x-sign*72*s,y-21*s)])
@@ -2420,10 +2476,12 @@ class Affichage:
         """Micro coupé : une petite pastille avec un micro barré, posée sur le bord du réacteur.
         Elle scintille doucement : une lueur qui va et vient autour, et la barre rouge qui s'éclaircit."""
         niveau = self._niveau_scintillement()
+        self._rond_micro = pygame.Rect(int(x - r - 2), int(y - r - 2), int(2 * r + 4), int(2 * r + 4))
         for k, force in ((3, 0.16), (2, 0.30), (1, 0.50)):      # la lueur : trois anneaux de plus en plus proches
             pygame.draw.circle(surf, teinte(force * (0.35 + 0.65 * niveau)), (int(x), int(y)),
                                int(r + 2 + k * 2.2 * self.s), max(2, int(2.2 * self.s)))
         pygame.draw.circle(surf, self.fond, (int(x), int(y)), int(r + 2))
+        self._fond_lisible((x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4))
         pygame.draw.circle(surf, teinte(0.9 + 0.1 * niveau), (int(x), int(y)), int(r), max(1, int(r / 6)))
         ep = max(1, int(r / 6))
         lc, hc = r * 0.42, r * 0.78
@@ -2439,7 +2497,7 @@ class Affichage:
     # 2.20 (TonyNio) : micro entièrement coupé : Jarvis n'entend plus rien, donc le réacteur dit lui-même comment rallumer.
     TEXTES_MICRO_COUPE = ("Clic droit sur le réacteur pour le rallumer", "Clic droit pour le rallumer", "Clic droit : rallumer")
 
-    def _bandeau_micro(self, surf, teinte, blanc, cx, cy, largeur_max):
+    def _bandeau_micro(self, surf, teinte, blanc, cx, cy, largeur_max, bas_max=None):
         """Coupure entière : une pastille fixe « Micro coupé » et, dessous, comment le rallumer (la phrase la plus longue
         qui tient dans la largeur ; sur un très petit réacteur, « Micro coupé » seul)."""
         s = self.s
@@ -2451,16 +2509,20 @@ class Affichage:
                 break
         lw = max(i.get_width() for i in lignes) + 18 * s
         lh = sum(i.get_height() for i in lignes) + 6 * s + 2 * s * (len(lignes) - 1)
+        if bas_max is not None:                              # jamais plus bas que le haut du symbole ; jamais hors de la fenêtre
+            cy = max(lh / 2 + 2 * s, min(cy, bas_max - lh / 2))
         boite = pygame.Rect(int(cx - lw / 2), int(cy - lh / 2), int(lw), int(lh))
+        self._boite_micro = boite
         rayon = int(min(lh / 2, 9 * s))
         pygame.draw.rect(surf, self.fond, boite, border_radius=rayon)
+        self._fond_lisible(boite)
         pygame.draw.rect(surf, teinte(0.85), boite, max(1, int(1.5 * s)), border_radius=rayon)
         y = boite.top + 3 * s
         for image in lignes:
             surf.blit(image, image.get_rect(midtop=(boite.centerx, int(y))))
             y += image.get_height() + 2 * s
 
-    def _bandeau_rappel(self, surf, teinte, blanc, cx, cy, largeur_max):
+    def _bandeau_rappel(self, surf, teinte, blanc, cx, cy, largeur_max, bas_max=None):
         """Pendant qu'un rappel sonne : une pastille avec son texte, posée sur le bas du réacteur."""
         texte = (getattr(self.src, "texte_actuel", "") or "").strip()
         if not texte:
@@ -2470,9 +2532,12 @@ class Affichage:
             texte = texte[:-2].rstrip() + "…" if not texte.endswith("…") else texte[:-3].rstrip() + "…"
         image = self._texte(police, texte, blanc)
         lw, lh = image.get_width() + 18 * self.s, image.get_height() + 6 * self.s
-        boite = pygame.Rect(int(cx - lw / 2), int(cy - lh / 2), int(lw), int(lh))
+        if bas_max is not None:                              # micro coupé : le rappel laisse voir le symbole
+            cy = min(cy, bas_max - lh / 2)
+        boite = self._boite_rappel = pygame.Rect(int(cx - lw / 2), int(cy - lh / 2), int(lw), int(lh))
         clignote = 0.6 + 0.4 * math.sin(time.time() * 5)
         pygame.draw.rect(surf, self.fond, boite, border_radius=int(lh / 2))
+        self._fond_lisible(boite)
         pygame.draw.rect(surf, teinte(clignote), boite, max(1, int(1.5 * self.s)), border_radius=int(lh / 2))
         surf.blit(image, image.get_rect(center=boite.center))
 
@@ -3502,6 +3567,7 @@ class Affichage:
                 __import__("jarvis_incidents").sortir(self._sortie)
             if maintenant - self._dernier_premier_plan > 1:
                 self._dernier_premier_plan = maintenant
+                user32.PostMessageW(ctypes.c_void_p(self.hwnd), 0, 0, 0)      # 2.23 : un message vide par seconde, Windows voit que la fenêtre vit
                 self._premier_plan()
             actif = (src.etat_actuel in ("ecoute", "traitement", "reponse", "erreur", "arret", "rappel")
                      or maintenant - self._alerte < DUREE_ALERTE

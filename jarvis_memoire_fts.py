@@ -217,7 +217,26 @@ def vider():
         return False
 
 
+_VIDES_SUJET = {"decide", "decides", "decidee", "decider", "avait", "avions", "dit", "dite", "parle", "parler", "rappelle", "rappeler", "choisi", "choisir", "prevu", "propos", "sujet", "deja", "conversation",
+                "discute", "vu", "fait", "chose", "truc", "derniere", "dernier", "fois", "hier", "avant"}
+
+
 def chercher_echanges(sujet, n=2):
+    """2.23 (n° 266) : un échange n'est rendu que s'il parle vraiment du sujet (tous ses mots importants, ou deux, ou le plus long)."""
+    voulus = [m for m in mots(sujet) if _simple(m) not in _VIDES_SUJET]
+    if not voulus:
+        return []
+    noms = [_simple(p) for p in re.findall(r"\b[A-ZÉÈÀ][a-zéèêàîôû]{2,}", str(sujet))]
+    gardes = []
+    for d, q, r in _chercher_echanges(" ".join(voulus), max(6, int(n) * 3)):
+        ligne = _simple(q + " " + r).split()
+        trouves = [m for m in voulus if any(x == _simple(m) or (len(m) >= 4 and x.startswith(_racine(_simple(m)))) for x in ligne)]
+        if len(trouves) == len(voulus) or len(trouves) >= 2 or max(voulus, key=len) in trouves or any(p in ligne for p in noms):
+            gardes.append((d, q, r))
+    return gardes[-int(n):]
+
+
+def _chercher_echanges(sujet, n=2):
     """Les échanges de l'archive qui parlent du sujet : [(date, demande, reponse)], du plus ancien au plus récent."""
     voulus = mots(sujet)
     if not voulus:

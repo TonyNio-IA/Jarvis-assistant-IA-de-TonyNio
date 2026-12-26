@@ -579,6 +579,9 @@ def commande_liste(t):
         print("Liste illisible :", erreur)
         return ("Je n'arrive pas à lire le fichier de ta liste, alors je n'y touche pas. "
                 "Il s'appelle liste.json, dans mon dossier.")
+    except OSError as erreur:                                         # 2.23 (n° 331)
+        print("Liste non enregistrée :", type(erreur).__name__)
+        return "Je n'ai pas pu enregistrer ta liste : le fichier est occupé. Redemande-le-moi dans un instant."
 
 
 _QUOI_ACHETER = re.compile(     # 2.17 (corpus D) : « qu'est-ce que je dois acheter ? » partait à l'IA
@@ -620,6 +623,9 @@ def _commande_liste(t):
     if not _motif_fixe(r"\bliste\b").search(t):
         return None
     t = t.replace("’", "'")
+    if _motif_fixe(r"\bliste (?:de |des |du |d')(?!(?:mes |nos |les |la )?(?:courses?|commissions|achats|t[âa]ches|choses|faire)\b)").search(t):
+        return None                                       # 2.23 (n° 296) : « c'est quoi la liste de Schindler » n'est pas la liste de courses
+    t = _motif_fixe(r"(?<=\d),(?=\d)").sub("§", t)        # 2.23 (n° 341) : « 1,5 litre de lait » est un seul article
     nom = None
     # Ajouter
     m = re.match(r"^\W*(?:jarvis\W+)?(?:ajoutes?|ajouter|ajout|rajoutes?|rajouter|mets|mettre|inscris|note)\s+(?P<quoi>.+?)\s+"
@@ -631,7 +637,7 @@ def _commande_liste(t):
                     if e.strip(" ,.")]
         if not elements:
             return None
-        elements = [_connu(e)[0] for e in elements]
+        elements = [_connu(e)[0].replace("§", ",") for e in elements]
         with _verrou_liste:
             listes = _lire_listes()
             liste = listes.setdefault(nom, [])
@@ -654,10 +660,12 @@ def _commande_liste(t):
             listes = _lire_listes()
             liste = listes.get(nom, [])
             noms = [_sans_article(e) for e in liste]
-            proche = difflib.get_close_matches(cherche, noms, n=1, cutoff=0.6)
-            if not proche:
-                return f"Je ne trouve pas {m.group('quoi')} sur ta liste de {nom}."
-            retire = liste.pop(noms.index(proche[0]))
+            import jarvis_listes                              # 2.23 (n° 297) : « les pâtes » enlève « deux paquets de pâtes »
+            vus = jarvis_listes.viser(cherche, liste)
+            proche = [] if vus else difflib.get_close_matches(cherche, noms, n=1, cutoff=0.6)
+            if not vus and not proche:
+                return f"Je ne trouve pas {m.group('quoi').replace('§', ',')} sur ta liste de {nom}."
+            retire = liste.pop(vus[0] if vus else noms.index(proche[0]))
             _ecrire_listes(listes)
         return f"J'enlève {retire} de ta liste de {nom}."
     # Vider
@@ -666,11 +674,30 @@ def _commande_liste(t):
                  r"(?:tout\s+(?:ce qu'il y a\s+)?(?:(?:de|du|sur|dans)\s+)?)?" + _NOM_LISTE + r"\W*$", t)
     if m:
         nom = _liste_visee(m)
-        with _verrou_liste:
-            listes = _lire_listes()
-            listes[nom] = []
-            _ecrire_listes(listes)
-        return f"Ta liste de {nom} est vide."
+        import jarvis_commandes
+        import jarvis_enfant
+        import jarvis_extras
+        if jarvis_enfant.actif() or jarvis_extras.invite():          # 2.23 (n° 172)
+            return "Vider la liste est réservé aux adultes de la maison. Tu peux y ajouter quelque chose."
+        contenu = list(_lire_listes().get(nom, []))
+        if not contenu:
+            return f"Ta liste de {nom} est déjà vide."
+
+        def vider(chemin=FICHIER_LISTE):
+            try:
+                with _verrou_liste:
+                    listes = _lire_listes()
+                    if chemin != FICHIER_LISTE or listes.get(nom, []) != contenu:
+                        return "La liste a changé entre-temps. Je n'ai rien effacé."
+                    listes[nom] = []
+                    _ecrire_listes(listes)
+            except (ListeIllisible, OSError):
+                return "Je n'ai pas pu vider la liste."
+            return f"Ta liste de {nom} est vide."
+        jarvis_commandes.demander_confirmation(vider)                 # 2.23 (n° 159)
+        n = len(contenu)
+        return (f"Il y a {n} article{'s' if n > 1 else ''} sur ta liste de {nom} : je {'les efface tous' if n > 1 else 'l' + chr(39) + 'efface'} ? "
+                "Dis oui pour confirmer.")
     # Lire (aussi quand « lis-moi » est mal entendu : « lit moins la liste », « Limois, la liste »)
     m = (re.search(r"\b(?:lis|lire|relis|dis-moi|donne-moi|qu'est-ce qu'il y a|qu'y a-t-il|quoi|c'est quoi|rappelle-moi)\b.*?"
                    + _NOM_LISTE, t)
@@ -821,6 +848,70 @@ _RESTAURER_ONGLET = re.compile(
     r"(?: s'il (?:te|vous) pla[iî]t)?", re.I)
 
 
+_A_DIRE = {"Copié.": "J'ai demandé de copier.", "Collé.": "J'ai demandé de coller.", "Coupé.": "J'ai demandé de couper.",
+           "Enregistré.": "J'ai demandé d'enregistrer.", "Annulé.": "J'ai demandé d'annuler.", "Onglet rouvert.": "J'ai demandé de rouvrir l'onglet."}
+_AVEC_ONGLETS = {"notepad", "explorer", "windowsterminal", "code", "notepad++"}     # d'autres programmes à onglets
+
+
+def _devant():
+    """(fenêtre, programme) de la fenêtre au premier plan ; programme None : c'est Jarvis lui-même."""
+    import jarvis_fenetres, jarvis_web
+    h = _premiere_fenetre()
+    if h and jarvis_fenetres._programme(h) is None:
+        return h, None
+    return h, (jarvis_web._programme_actif() or "").lower()
+
+
+def _derniere_fenetre():
+    """La fenêtre utilisée juste avant Jarvis : (fenêtre, programme), ou (None, "")."""
+    import jarvis_fenetres
+    return next(((h, (p or "").lower()) for h, _, p in jarvis_fenetres.fenetres() if not jarvis_fenetres.user32.IsIconic(h)), (None, ""))
+
+
+def _raccourci_sur(codes, reponse):
+    """2.23 (n° 87, 98, 160, 316) : la touche ne part que vers la bonne fenêtre, et Jarvis ne dit « fait » que s'il l'a constaté.
+    Avant, « ferme l'onglet » pouvait fermer un document, et « Onglet fermé » était dit sans rien contrôler."""
+    import jarvis_fenetres, jarvis_web
+    touche = codes[-1]
+    onglet, page = touche in (0x54, 0x57, 0x09), touche == 0x74
+    h, programme = _devant()
+    if onglet or page:
+        def convient(p):
+            return p in jarvis_web.NAVIGATEURS or (touche in (0x54, 0x09) and p in _AVEC_ONGLETS)
+        if not convient(programme):
+            autre, son = _derniere_fenetre() if programme is None else (None, "")
+            if not (autre and convient(son)) and touche != 0x57:      # un navigateur ouvert derrière : jamais pour fermer
+                autre = next((x for x, _, p in jarvis_fenetres.fenetres() if (p or "").lower() in jarvis_web.NAVIGATEURS), None)
+            elif not convient(son):
+                autre = None
+            if not autre:
+                if reponse == "Nouvel onglet.":
+                    lance = jarvis_web.lancer_navigateur()
+                    return f"Aucun navigateur n'était ouvert : j'ouvre {lance}." if lance else "Je ne trouve aucun navigateur sur ce PC."
+                return ("La fenêtre devant n'est pas un navigateur : je ne ferme pas d'onglet, pour ne rien te faire perdre." if touche == 0x57 else
+                        "Je ne vois aucun navigateur ouvert. Je n'ai rien envoyé.")
+            jarvis_fenetres.premier_plan(autre)
+            if jarvis_fenetres._constate(lambda: _premiere_fenetre() == autre) is not True:
+                return "Je n'ai pas pu mettre le navigateur devant. Je n'ai rien envoyé."
+            h = autre
+        avant = jarvis_fenetres._texte(h)
+        if touches(*codes) != 2 * len(codes):
+            return "Je n'ai pas pu envoyer la commande au navigateur."
+        if page:
+            return reponse
+        change = jarvis_fenetres._constate(lambda: not jarvis_fenetres.user32.IsWindow(h) or jarvis_fenetres._texte(h) != avant)
+        if change:
+            return reponse
+        return {"Nouvel onglet.": "J'ai demandé un nouvel onglet.", "Onglet fermé.": "J'ai demandé de fermer l'onglet, mais je n'ai vu aucun changement."}.get(
+            reponse, "Je l'ai demandé, mais je n'ai vu aucun changement : il n'y a peut-être qu'un seul onglet.")
+    if not h and "Zoom" in reponse:                   # 2.23 (n° 85) : rien d'ouvert, rien à agrandir
+        return "Je ne vois aucune fenêtre ouverte. Je n'ai rien envoyé."
+    if programme is None:
+        return "Je ne sais pas à quelle fenêtre l'envoyer. Clique dans la fenêtre voulue, puis redis-le-moi à la voix."
+    _plus_tard(*codes)
+    return _A_DIRE.get(reponse, reponse)
+
+
 def _premiere_fenetre():
     return ctypes.windll.user32.GetForegroundWindow()
 
@@ -864,8 +955,7 @@ def commande_raccourci(t):
                 "Je n'ai rien envoyé.")
     for motif, codes, reponse in _RACCOURCIS:
         if re.fullmatch(motif, phrase):
-            _plus_tard(*codes)
-            return reponse
+            return _raccourci_sur(codes, reponse)
     return None
 
 
@@ -912,6 +1002,15 @@ def commande_avance(t):
     if not secondes:
         return None
     en_arriere = m.group("sens").startswith(("recul", "revien", "reven", "retourn"))
+    try:
+        import jarvis_navigateur_voix
+        jarvis_navigateur_voix._navigateur_devant()    # 2.23 : si c'est Jarvis qui est devant, le navigateur d'avant repasse devant
+    except Exception as erreur:
+        print("Avance :", type(erreur).__name__, erreur)
+    import jarvis_musique
+    if not _motif_fixe(r"vlc|lecteur|film|netflix|prime video|disney|media player|mpv|plex").search(_fenetre_active().lower()) \
+            and jarvis_musique.lectures() == []:       # 2.23 : rien n'est lancé : ne pas dire que c'est fait
+        return "Aucune vidéo n'est lancée : je n'ai rien changé."
     if "youtube" in _fenetre_active().lower():
         # Sur YouTube, J et L reculent ou avancent de 10 secondes, les flèches de 5 secondes
         dizaines, reste = divmod(int(secondes), 10)
@@ -965,7 +1064,8 @@ _ALIAS_APPLIS = {"chrome": "chrome", "google chrome": "chrome", "google": "@navi
                  "microsoft edge": "msedge", "firefox": "firefox", "spotify": "spotify", "discord": "discord",
                  "vlc": "vlc", "teams": "ms-teams", "steam": "steam", "deezer": "deezer", "opera": "opera",
                  "brave": "brave", "netflix": "netflix", "youtube": "@navigateur", "le navigateur": "@navigateur",
-                 "navigateur": "@navigateur", "internet": "@navigateur", "jeu": "", "whatsapp": "whatsapp", "zoom": "zoom", "skype": "skype"}
+                 "navigateur": "@navigateur", "internet": "@navigateur", "cet onglet": "@navigateur", "l'onglet": "@navigateur",
+                 "onglet": "@navigateur", "l'onglet actuel": "@navigateur", "cette vidéo": "@navigateur", "cette page": "@navigateur", "jeu": "", "whatsapp": "whatsapp", "zoom": "zoom", "skype": "skype"}
 
 
 def _sessions_son():
@@ -1065,6 +1165,8 @@ def commande_volume_appli(t):
         import jarvis_web
         defaut = jarvis_web.navigateur_par_defaut()["programme"]
         cible = next((p for p in [defaut] + list(jarvis_web.NAVIGATEURS) if p in noms), defaut)
+        if _motif_fixe(r"onglet|cette (?:vidéo|page)").search(appli):
+            appli = jarvis_web.nom_navigateur(cible) + " (tous ses onglets)" if cible in noms else "le navigateur"
     if cible not in noms:
         proches = difflib.get_close_matches(cible, noms, n=1, cutoff=0.6)
         if not proches:
@@ -1110,10 +1212,24 @@ def commande_theme(t):
     if not m:
         return None
     sombre = m.group("quoi") in ("sombre", "noir", "foncé", "fonce")
-    if _motif_fixe(r"\b(désactive|desactive|enlève|enleve|retire|arrête|arrete|quitte|sors du)\b").search(t):
-        sombre = not sombre
     import winreg
+    import jarvis_nature
     cle = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+    sens = jarvis_nature.sens_mode(t)
+    if sens == "rien":
+        return "D'accord, je ne change rien."
+    if sens == "question":
+        dit = "sombre" if sombre else "clair"
+        if _motif_fixe(r"\b(?:comment|c'est quoi|qu'est|à quoi|a quoi|explique|sert)\b").search(t):
+            return f"Le mode {dit} change les couleurs de Windows et des logiciels. Pour le mettre, dis « mets le mode {dit} »."
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, cle) as k:
+                est_sombre = not winreg.QueryValueEx(k, "AppsUseLightTheme")[0]
+        except OSError:
+            est_sombre = False                               # valeur absente : Windows est en clair
+        return f"Windows est en mode {'sombre' if est_sombre else 'clair'}. Je n'ai rien changé."
+    if sens == "couper":
+        sombre = not sombre
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, cle, 0, winreg.KEY_SET_VALUE) as k:
         for nom in ("AppsUseLightTheme", "SystemUsesLightTheme"):
             winreg.SetValueEx(k, nom, 0, winreg.REG_DWORD, 0 if sombre else 1)

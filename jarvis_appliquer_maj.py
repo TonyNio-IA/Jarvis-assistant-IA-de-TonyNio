@@ -28,6 +28,7 @@ import time
 
 PRETE = "mise_a_jour_prete"          # les fichiers vérifiés de la nouvelle version, et plan.json
 SAUVEGARDE = "mise_a_jour_sauvegarde"  # les fichiers remplacés, le temps de la mise à jour
+TEMOIN = "mise_a_jour_en_cours.json"    # présent seulement pendant le remplacement des fichiers (n° 170)
 RESULTAT = "mise_a_jour_directe.json"  # ce qui s'est passé (lu par jarvis_maj au redémarrage)
 TEXTES = (".py", ".md", ".txt", ".json", ".gitignore", ".gitattributes", ".ps1", ".bat", ".cs", ".gs", ".yml",
           ".yaml", ".html", ".css", ".js")
@@ -300,9 +301,10 @@ class Application:
     def mettre_en_place(self):
         shutil.rmtree(self.sauvegarde, ignore_errors=True)
         os.makedirs(self.sauvegarde, exist_ok=True)
+        # 2.23 (n° 170) : TOUT est copié d'abord, puis le témoin est écrit, puis seulement les fichiers sont remplacés. Courant
+        # coupé au milieu : au démarrage suivant, le gardien remet l'ancienne version entière (jarvis_maj_coupee).
         for rel in self.plan["fichiers"]:
             cible = self.chemin(*rel.split("/"))
-            source = os.path.join(self.prete, "fichiers", *rel.split("/"))
             if os.path.exists(cible):
                 copie = os.path.join(self.sauvegarde, *rel.split("/"))
                 os.makedirs(os.path.dirname(copie), exist_ok=True)
@@ -310,10 +312,34 @@ class Application:
                 self.remplaces.append(rel)
             else:
                 self.nouveaux.append(rel)
+        self.temoin(True)
+        for rel in self.plan["fichiers"]:
+            cible = self.chemin(*rel.split("/"))
+            source = os.path.join(self.prete, "fichiers", *rel.split("/"))
             os.makedirs(os.path.dirname(cible), exist_ok=True)
             provisoire = cible + ".nouveau"
             shutil.copy2(source, provisoire)
             os.replace(provisoire, cible)
+
+    def temoin(self, present):
+        """« une mise à jour est en cours » : écrit d'un coup, et retiré quand une version entière est en place."""
+        fichier = self.chemin(TEMOIN)
+        if not present:
+            try:
+                os.remove(fichier)
+            except OSError:
+                pass
+            return
+        empreintes = {}
+        for rel in self.remplaces:
+            with open(os.path.join(self.sauvegarde, *rel.split("/")), "rb") as f:
+                empreintes[rel] = hashlib.sha256(f.read()).hexdigest()
+        with open(fichier + ".tmp", "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "quand": int(time.time()), "version": str(self.plan.get("version") or ""),
+                       "remplaces": empreintes, "nouveaux": self.nouveaux}, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(fichier + ".tmp", fichier)
 
     def revenir_en_arriere(self):
         """Remet chaque fichier remplacé et retire ceux qui étaient nouveaux. Renvoie le nombre de soucis."""
@@ -461,9 +487,11 @@ class Application:
             self.ecrire_resultat(False, e)
             shutil.rmtree(self.prete, ignore_errors=True)
             if not soucis:                       # tout est revenu : la copie ne sert plus (sinon on la garde)
+                self.temoin(False)
                 shutil.rmtree(self.sauvegarde, ignore_errors=True)
             self.relancer()
             return False
+        self.temoin(False)
         self.noter_version_windows()
         self.noter(f"terminée : version {self.plan.get('version')} en place, Jarvis redémarre.")
         self.ecrire_resultat(True)

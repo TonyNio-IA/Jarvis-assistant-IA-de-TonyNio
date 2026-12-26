@@ -723,14 +723,7 @@ def _lire_apparence():
 
 
 def _ecrire_apparence(d):
-    provisoire = FICHIER_APPARENCE + ".tmp"
-    try:
-        with open(provisoire, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False)
-        os.replace(provisoire, FICHIER_APPARENCE)
-        return True
-    except OSError:
-        return False
+    return jarvis_donnees.ecrire_json(FICHIER_APPARENCE, d)
 
 
 def nom_propre(nom):
@@ -856,11 +849,18 @@ def _nom_perso_dans(texte):
     return nom if nom in themes_perso() else None
 
 
+_theme_d_avant = None
+
+
 def choisir_theme(nom):
     """Prend exactement ce thème (nom donné tel quel). Renvoie le nom, ou None s'il n'existe pas."""
     nom = str(nom or "").lower()
     if not palette(nom):
         return None
+    global _theme_d_avant
+    d = _lire_apparence()
+    if d.get("couleur") and d["couleur"] != nom:
+        _theme_d_avant = d["couleur"]         # 2.23 (n° 151) : « remets la couleur d'avant »
     appliquer_couleur(nom)
     d = _lire_apparence()                     # les thèmes de la personne sont gardés : on ne change que le thème choisi
     d["couleur"] = nom

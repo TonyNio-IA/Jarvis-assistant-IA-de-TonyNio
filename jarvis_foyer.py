@@ -30,6 +30,7 @@ import threading
 import time
 
 import jarvis_config
+import jarvis_donnees
 import jarvis_profils
 
 FICHIER_CALENDRIER = jarvis_config.chemin("calendrier.json")
@@ -49,18 +50,11 @@ def _sans_accents(t):
 
 
 def _lire(fichier, defaut):
-    try:
-        with open(fichier, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return defaut
+    return jarvis_donnees.lire_json(fichier, defaut, signaler=False)
 
 
 def _ecrire(fichier, donnees):
-    provisoire = fichier + ".tmp"
-    with open(provisoire, "w", encoding="utf-8") as f:
-        json.dump(donnees, f, ensure_ascii=False, indent=1)
-    os.replace(provisoire, fichier)
+    jarvis_donnees.ecrire_json_ou_erreur(fichier, donnees)
 
 
 def _prenom(ident):
@@ -100,34 +94,13 @@ def _jour_parle(quand):
 # ---------- Calendrier familial ----------
 
 def _date_dite(t):
-    """La date dite dans la phrase -> datetime.date, ou None."""
-    aujourdhui = datetime.date.today()
-    if re.search(r"\bapr[eè]s[- ]demain\b", t):
-        return aujourdhui + datetime.timedelta(days=2)
-    if re.search(r"\bdemain\b", t):
-        return aujourdhui + datetime.timedelta(days=1)
-    if re.search(r"\baujourd'hui\b|\bce (?:matin|soir|midi)\b|\bcet apr[eè]s[- ]midi\b", t):
-        return aujourdhui
-    m = re.search(r"\b(?:le )?(\d{1,2}|premier|1er) (" + "|".join(MOIS + ["fevrier", "aout", "decembre"]) + r")\b", t)
-    if m:
-        jour = 1 if m.group(1) in ("premier", "1er") else int(m.group(1))
-        nom = _sans_accents(m.group(2))
-        mois = [_sans_accents(x) for x in MOIS].index(nom) + 1
-        for annee in (aujourdhui.year, aujourdhui.year + 1):
-            try:
-                d = datetime.date(annee, mois, jour)
-            except ValueError:
-                return None
-            if d >= aujourdhui:
-                return d
+    """La date dite dans la phrase -> datetime.date, ou None. 2.23 (n° 361) : la même lecture que les rappels (jarvis_quand) :
+    « jeudi de la semaine prochaine », « jeudi 14 », « mardi dans deux semaines »."""
+    import jarvis_quand
+    try:
+        return jarvis_quand._date(jarvis_quand.propre(t), datetime.date.today())[0]
+    except (ValueError, OverflowError):
         return None
-    m = re.search(r"\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b", t)
-    if m:
-        ecart = (JOURS.index(m.group(1)) - aujourdhui.weekday()) % 7
-        if re.search(r"\b" + m.group(1) + r" prochain\b|\bla semaine prochaine\b", t) and ecart == 0:
-            ecart = 7
-        return aujourdhui + datetime.timedelta(days=ecart)
-    return None
 
 
 _EVENEMENT = re.compile(r"^\W*(?:jarvis\W+)?(?:(?P<nom>[\w\-]+(?: [\w\-]+)?) (?:a|aura|à)|(?P<moi>j'ai|j'aurai))\s+"
@@ -136,6 +109,9 @@ _EVENEMENT = re.compile(r"^\W*(?:jarvis\W+)?(?:(?P<nom>[\w\-]+(?: [\w\-]+)?) (?:
                         r"le (?:\d|premier|1er)).*)$")
 _AJOUT_CAL = re.compile(r"^\W*(?:jarvis\W+)?(?:note|ajoute|mets|inscris)(?: dans| au| sur)? (?:le |mon |notre )?"
                         r"(?:calendrier|agenda)(?: que)? (?P<reste>.+)$")
+
+
+_FINI = threading.local()
 
 
 def _refus_invite():
@@ -166,16 +142,21 @@ def commande_ajout(t, heure_fixe):
     if not quoi or len(quoi.split()) > 8:
         return None
     quand = datetime.datetime.combine(jour, datetime.time(*heure)).timestamp()
+    if (quand < time.time() - 60 and jour == datetime.date.today()
+            and re.match(r"(?:le )?(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b(?! \d)", m.group("quand"))):
+        quand = datetime.datetime.combine(jour + datetime.timedelta(days=7), datetime.time(*heure)).timestamp()
     if quand < time.time() - 60:
         return "Ce moment est déjà passé. Redis-moi le jour."
     with _verrou:
         calendrier = _lire(FICHIER_CALENDRIER, [])
+        if any(e.get("quand") == quand and e.get("quoi") == quoi and e.get("pour") == ident for e in calendrier):
+            return "C'est déjà noté : je n'ai rien ajouté."
         calendrier.append({"quand": quand, "quoi": quoi, "pour": ident, "annonces": []})
         calendrier.sort(key=lambda e: e["quand"])
         _ecrire(FICHIER_CALENDRIER, calendrier)
     qui = "tu as" if ident == (jarvis_profils.actif() or "") else f"{_prenom(ident)} a"
     h, mn = heure
-    return f"C'est noté : {_jour_parle(quand)} à {_heure_parlee(h, mn)}, {qui} {quoi}. Je le rappellerai la veille."
+    return f"C'est noté : {_jour_parle(quand)} à {_heure_parlee(h, mn)}, {qui} {quoi}." + ("" if datetime.date.fromtimestamp(quand) <= datetime.date.today() else " Je le rappellerai la veille.")
 
 
 def _evenements(debut, fin, ident=None):
@@ -186,7 +167,7 @@ def _evenements(debut, fin, ident=None):
 
 def _phrase_evenement(e, avec_jour=True, avec_qui=True):
     t = time.localtime(e["quand"])
-    qui = (_prenom(e.get("pour")) + " a ") if avec_qui else ""
+    qui = ("tu as " if e.get("pour") == (jarvis_profils.actif() or "") else _prenom(e.get("pour")) + " a ") if avec_qui else ""
     jour = (_jour_parle(e["quand"]) + " ") if avec_jour else ""
     return f"{jour}à {_heure_parlee(t.tm_hour, t.tm_min)}, {qui}{e['quoi']}"
 
@@ -217,7 +198,7 @@ def _proposer_agenda(ident):
 def commande_consulter(t):
     t = t.replace("’", "'")
     # « c'est quoi mon prochain rendez-vous ? » (toute la demande) : le premier à venir, dans les 60 jours
-    prochain = re.search(r"^\W*(?:jarvis\W+)?(?:c'est quoi|quel est|quels sont|dis[- ]moi|donne[- ]moi)?\s*"
+    prochain = re.search(r"^\W*(?:jarvis\W+)?(?:c'est quoi|c'est quand|quand est|quel est|quels sont|dis[- ]moi|donne[- ]moi)?\s*"
                          r"(?:mon|mes|le|les|notre|nos)?\s*prochains? (?:rendez[- ]vous|rdv)\W*$", t, re.I)
     if not prochain and not re.search(r"\b(qu'est-ce qu(?:'on|e j'ai|e tu as|e nous avons)|quel est le programme|quels sont les rendez-vous|"
                      r"calendrier|agenda|on a quoi|j'ai quoi|qu'y a-t-il)\b"
@@ -235,6 +216,10 @@ def commande_consulter(t):
         debut, fin, periode = time.time(), debut_jour + 60 * 86400, "dans les deux mois qui viennent"
     elif re.search(r"\bcette semaine\b|\bla semaine\b", t):
         debut, fin, periode = time.time(), debut_jour + 7 * 86400, "cette semaine"
+    elif re.search(r"\b(?:ce|le|du) week[- ]?end\b", t):       # 2.23 : le samedi et le dimanche ; le dimanche, le reste du jour
+        samedi = aujourdhui + datetime.timedelta(days=5 - aujourdhui.weekday())
+        lundi = datetime.datetime.combine(samedi + datetime.timedelta(days=2), datetime.time()).timestamp()
+        debut, fin, periode = max(time.time(), datetime.datetime.combine(samedi, datetime.time()).timestamp()), lundi, "ce week-end"
     elif re.search(r"\bapr[eè]s[- ]demain\b", t):
         debut, fin, periode = debut_jour + 2 * 86400, debut_jour + 3 * 86400, "après-demain"
     elif re.search(r"\bdemain\b", t):
@@ -313,7 +298,10 @@ def commande_annuler(t):
             if _sans_accents(e["quoi"].lower()) not in _sans_accents(m.group("quoi").lower()) and \
                     _sans_accents(m.group("quoi").lower()) not in _sans_accents(e["quoi"].lower()):
                 continue
-            if m.group("nom") and _qui(m.group("nom")) != e.get("pour"):
+            if m.group("nom") and _qui(m.group("nom")) is None:      # 2.23 (n° 279) : le nom complet doit être dans l'agenda
+                if not re.search(r"\b" + re.escape(_sans_accents(f"{m.group('quoi')} de {m.group('nom')}".lower())) + r"\b", _sans_accents(e["quoi"].lower())):
+                    continue
+            elif m.group("nom") and _qui(m.group("nom")) != e.get("pour"):
                 continue
             if m.group("quand") and _date_dite(m.group("quand")) != datetime.date.fromtimestamp(e["quand"]):
                 continue
@@ -325,6 +313,8 @@ def commande_annuler(t):
         e = candidats[0]
         calendrier.remove(e)
         _ecrire(FICHIER_CALENDRIER, calendrier)
+    if str(e.get("quoi") or "").lower().startswith("devoir") and getattr(_FINI, "oui", False):      # 2.23 : « j'ai fini mon devoir de maths »
+        return f"Bravo ! J'enlève {e['quoi']} de ta liste."
     return f"C'est annulé : {_phrase_evenement(e)}."
 
 

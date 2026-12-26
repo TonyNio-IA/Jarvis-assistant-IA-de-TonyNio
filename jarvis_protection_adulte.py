@@ -37,7 +37,33 @@ _PREVENTION = (r"\b(?:bloque\w*|bloquer|interdi\w*|empeche\w*|filtre\w*|controle
                r"expliquer?|explique)\b")
 
 
+_DUR = re.compile(r"\b(?:porn\w*|pr0n|sexe|erotique\w*|xxx (?:gratuit|video|film)\w*|coquin\w*|hot|sexy|nue?s? (?:qui|en train))\b")
+_INNOCENT = [re.compile(x) for x in (
+    r"\bq[- ]tips?\b", r"\b(?:site|reseau|reseau social|appli|application) x\b(?= ?(?:$|[,.!?]|s'il|stp|et (?:connecte|montre|dis)))",
+    r"\bfilms? (?:triple x|x[- ]?files|x[- ]?men)\b", r"\bvideos? (?:de |sur |de la )?x ?box\b",
+    r"\b(?:taille|en|t-shirt|tee-shirt|pull|sweat|jogging|manteau|polo|chemise|short|veste) ?(?:en |taille )?x{2,4} ?l?\b", r"\bxxx ligue\b",
+    r"\b(?:sites?|videos?|photos?|images?|films?) (?:de |sur les |sur le |d'|du |avec des |avec un )?cochons?(?: d'inde)?\b(?! (?:gratuit|entre))",
+    r"\bcontenus? pour adultes? en \w+", r"\b(?:videos?|contenus?|sites?|films?|images?) pour (?:les )?adultes? (?:et|ou) (?:les )?(?:enfants?|ados?|adolescents?|petits)\b",
+    r"\b(?:videos?|contenus?|sites?|films?) pour (?:les )?adultes? (?:debutante?s?|sourde?s?|malentendants?|handicapes?|seniors?|autistes?|dyslexiques?)\b",
+    r"\bsexe (?:du|de mon|de la|d'un|de notre|des) (?:bebe|chat|chaton|chien|chiot|lapin|poussin|perruche|perroquet|hamster|tortue|canari|poisson)s?\b",
+    r"\b(?:chat|chien|rat|souris|hamster)s? nue?s?\b")]
+
+
 def refus(texte):
+    """2.23 (n° 228) : « le site X », « un pull xxl », « des vidéos de cochons d'Inde » ne sont pas refusés. Ce qui est innocent
+    est retiré, puis le refus habituel juge ce qui reste : « un film x-men porno » reste refusé."""
+    r = _refus(texte)
+    if not r:
+        return None
+    reste = _simple(texte)
+    for m in _INNOCENT:
+        reste = m.sub(" chose ", reste)
+    if "sexe" in reste or _DUR.search(reste) or _refus(reste):
+        return r
+    return None
+
+
+def _refus(texte):
     """La phrase de refus si la demande vise un contenu pornographique, sinon None."""
     s = _simple(texte)
     if not s or len(s) > 300:

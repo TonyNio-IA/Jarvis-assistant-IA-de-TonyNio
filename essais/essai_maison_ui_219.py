@@ -88,8 +88,8 @@ with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as tmp, patch.dict(s
         ordres.append((chemin,ident))
         sim[ident]="on" if chemin.endswith("turn_on") else "off"
     with patch.object(maison,"appel",side_effect=commande_fictive), patch.object(maison,"diagnostic"):
-        assert "allumage confirmé" in maison.commande("allume lampe bureau")
-        assert "extinction confirmée" in maison.commande("éteins la prise du salon")
+        assert "La lumière du bureau est allumée" in maison.commande("allume lampe bureau")
+        assert "La prise du salon est éteinte" in maison.commande("éteins la prise du salon")
         assert "pas associé" in maison.commande("allume la lampe de la cuisine")
         enfant[0]=True
         assert "adulte" in maison.commande("allume la prise du salon")

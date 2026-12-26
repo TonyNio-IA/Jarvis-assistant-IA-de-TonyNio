@@ -26,7 +26,7 @@ for dit_, attendu in BONS.items():
     r = B._site_connu(dit_)
     verifier(r and r[0] == attendu, f"« {dit_} » → {attendu}", r)
 for dit_ in ("amélie", "email", "word", "excel", "paint", "steam", "discord", "orange", "free", "cafe", "calculatrice",
-             "mon compte", "la fnac", "imports", "watsap", "spotifaille", "léa", "marie", "notepad"):
+             "mon compte", "la fnaque de Lyon", "imports", "watsap", "spotifaille", "léa", "marie", "notepad"):
     verifier(B._site_connu(dit_) is None, f"« {dit_} » : pas pris pour un site connu")
 for p, attendu in (("ouvre nette flix", "Netflix"), ("va sur dee zer", "Deezer"), ("ouvre le site insta gram", "Instagram")):
     c._attente = None

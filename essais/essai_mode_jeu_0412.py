@@ -74,8 +74,9 @@ for p in ("active le mode jeu automatique", "mode jeu automatique", "où se trou
     verifie(f"« {p} » : redirigé vers les Réglages (ouverts)", len(ouvertures) == avant + 1 and "Mode jeu automatique" in r
             and "Mon PC" in r and not M.actif() and M.AUTO is False, r[:80])
 for p in ("mets la télé en mode jeu", "active le mode jeu de la PS5", "mode jeu de Windows", "quelle heure est-il",
-          "ne mets pas le mode jeu", "le mode jeu de mon écran", ""):
+          "le mode jeu de mon écran", ""):
     verifie(f"« {p} » : pas pour le mode jeu de Jarvis", dit(p) is None and not M.actif())
+verifie("« ne mets pas le mode jeu » : rien ne change, et c'est dit (2.23)", "rien" in str(dit("ne mets pas le mode jeu")) and not M.actif(), dit("ne mets pas le mode jeu"))
 verifie("aucune phrase n'utilise d'impératif à tutoyer (« dis », « redis »)",
         not re.search(r"(?:\"|[.:!?] )(?:Dis|Redis|Fais|Va|Dites)\b", source("jarvis_mode_jeu.py").split("def commande")[1]))
 

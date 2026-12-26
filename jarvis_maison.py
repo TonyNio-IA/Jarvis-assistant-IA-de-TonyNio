@@ -48,6 +48,43 @@ def normaliser(s):
     return " ".join("".join(c for c in s if not unicodedata.combining(c)).strip(" .?!").split())
 
 
+# 2.23 (n° 136) : « lumiere salon » se dit « la lumière du salon »
+_ARTICLES = {"salon": "du salon", "sejour": "du séjour", "cuisine": "de la cuisine", "chambre": "de la chambre", "bureau": "du bureau", "salle de bain": "de la salle de bain",
+             "salle de bains": "de la salle de bains", "salle d'eau": "de la salle d'eau", "entree": "de l'entrée", "couloir": "du couloir", "terrasse": "de la terrasse", "jardin": "du jardin",
+             "balcon": "du balcon", "cave": "de la cave", "grenier": "du grenier", "buanderie": "de la buanderie", "toilettes": "des toilettes", "wc": "des WC", "escalier": "de l'escalier", "salle a manger": "de la salle à manger"}
+_OBJETS = {"lumiere": "la lumière", "ventilateur": "le ventilateur", "prise": "la prise", "tele": "la télé"}
+
+
+def nom_dit(alias):
+    """Le nom d'un appareil associé, avec son article et ses accents ; les noms choisis par la personne restent tels quels."""
+    objet, _, piece = str(alias).partition(" ")
+    if objet not in _OBJETS:
+        return str(alias)
+    if not piece:
+        return _OBJETS[objet]
+    if piece in _ARTICLES:
+        return f"{_OBJETS[objet]} {_ARTICLES[piece]}"
+    m = re.match(r"(chambre|bureau) (.+)$", piece)
+    return f"{_OBJETS[objet]} {_ARTICLES[m[1]]} {m[2]}" if m else f"{_OBJETS[objet]} « {piece} »"
+
+
+def _bien_dit(texte, appareils):
+    """La même phrase avec les noms bien dits : « La lumière du salon est allumée. »"""
+    for alias in sorted(appareils or {}, key=len, reverse=True):
+        objet = alias.split(" ")[0]
+        e = "" if objet == "ventilateur" else "e"
+        nom = nom_dit(alias)
+        for avant, apres in ((" : allumage confirmé.", f" est allumé{e}."), (" : extinction confirmée.", f" est éteint{e}.")):
+            texte = texte.replace(alias + avant, nom + apres)
+        texte = re.sub(rf"(?<![\w«]){re.escape(alias)}(?!\w)", lambda _m, n=nom: n, texte)
+    return texte[:1].upper() + texte[1:]
+
+
+_VARIANTES = ((r"^(jarvis[ ,]+)?a?l+umes?\b", r"\1allume"), (r"^(jarvis[ ,]+)?r?al+umes\b", r"\1rallume"), (r"^(jarvis[ ,]+)?(?:etteins?|etein|eteinds?)\b", r"\1eteins"))
+_dernier = {"objet": "", "piece": "", "quand": 0.0, "profil": None}
+_VERBE_LUM = r"(?:r?allume[rz]?|eteins|eteint|eteindre|eteignez|coupe[rz]?)"
+
+
 def interdit(ident, nom=""):
     """2.19 : vrai pour un appareil que Jarvis ne doit ni proposer ni piloter (identifiant et nom affiché)."""
     return bool(INTERDIT.search(normaliser(str(ident) + " " + str(nom or ""))))
@@ -634,7 +671,59 @@ def completer_piece(choix, textes):
     return None
 
 
+def _association():
+    """(profil, appareils associés) ; ({} si rien n'est associé)."""
+    try:
+        import jarvis_mails
+        profil = str(jarvis_mails.profil_actif() or "")
+        return profil, (charger(profil)["appareils"] if fichier(profil).is_file() else {})
+    except Exception:
+        return None, {}
+
+
 def commande(texte, *, signaler_absence=False, demander_piece=None, precision=None):
+    """2.23 (n° 135, 136) : deux ordres dans la phrase, « rallume-la », petites fautes, et des réponses bien dites."""
+    import time
+    k = dict(signaler_absence=signaler_absence, demander_piece=demander_piece, precision=precision)
+    s = normaliser(texte)
+    if not re.search(r"lum|etei|ettei|coupe|active|" + _TYPE, s):
+        return _commande(texte, **k)
+    profil, appareils = _association()
+    if not appareils:
+        return _commande(texte, **k)
+    for faux, vrai in _VARIANTES:
+        s = re.sub(faux, vrai, s)
+    deux = re.fullmatch(r"(.+?) (?:et|puis|et puis) (" + _VERBE_LUM + r" .+)", s)
+    if deux and re.match(r"(?:jarvis[ ,]+)?" + _VERBE_LUM + r"\b", deux[1]):
+        premier = _ORDRE.fullmatch(deux[1])
+        second = re.sub(r"\b(?:celle|celui|celles|ceux)\b", ("la " if not premier or _NOMS[premier["objet"]] != "fan" else "le ") + (premier["objet"] if premier else "lumiere"), deux[2])
+        if premier and _ORDRE.fullmatch(second):
+            un, dit = _commande(deux[1], **k), None
+            if un:
+                dit = _commande(second, **k)
+            if un and dit:
+                return _bien_dit(un, appareils) + " " + _bien_dit(dit, appareils)
+            if un:
+                return _bien_dit(un, appareils)
+    pronom = re.fullmatch(r"(?:jarvis[ ,]+)?(" + _VERBE_LUM + r")[- ](?:la|le|les)", s)
+    if pronom:
+        if _dernier["objet"] and _dernier["profil"] == profil and time.time() - _dernier["quand"] < 600:
+            s = f"{pronom[1]} la {_dernier['objet']} {_dernier['piece']}".strip()
+        else:
+            return None
+    vu = _ORDRE.fullmatch(s) or _VOLUME.fullmatch(_NIVEAU.sub("", s)) or _REGLER.fullmatch(_NIVEAU.sub("", s))
+    if vu and not vu["piece"] and _NOMS[vu["objet"]] == "media_player":      # la seule télé associée
+        seules = _pieces(appareils, "media_player")
+        if len(seules) == 1:
+            s = s.replace(vu["objet"], f"{vu['objet']} {next(iter(seules))}", 1)
+    dit = _commande(s if pronom or s != normaliser(texte) else texte, **k)
+    vu = _ORDRE.fullmatch(s) or _REGLER.fullmatch(_NIVEAU.sub("", s))
+    if dit and vu and vu["piece"]:
+        _dernier.update(objet=vu["objet"], piece=vu["piece"], quand=time.time(), profil=profil)
+    return _bien_dit(dit, appareils) if isinstance(dit, str) else dit
+
+
+def _commande(texte, *, signaler_absence=False, demander_piece=None, precision=None):
     t = _chiffres(re.sub(r"[, ]+(?:stp|svp|s'il te plait|s'il vous plait)$", "", normaliser(texte)))
     autre = _autres(t, signaler_absence)
     if autre is not _RIEN:

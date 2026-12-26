@@ -50,7 +50,7 @@ CAS = [
     ("tire au sort entre Paul, Marie et Léo", r"^Le sort a choisi : (paul|marie|léo)\.$"),
     ("choisis entre pizza ou pâtes", r"^Je choisis : (pizza|pâtes)\.$"),
     ("décide entre rouge ou bleu", r"^Je choisis : (rouge|bleu)\.$"),
-    ("dans combien de jours c'est Noël", r"^Il reste \d+ jours avant Noël, le vendredi 25 décembre 2026"),
+    ("dans combien de jours c'est Noël", r"^Il reste \d+ jours avant Noël, le \w+ 25 décembre 20\d\d"),
     ("combien de jours avant le premier janvier", r"^Il reste \d+ jours avant le 1|premier janvier|jour de l'an"),
     ("combien de jours avant le 14 juillet", r"^Il reste \d+ jours avant"),
     ("c'est quand Pâques", r"^Pâques, c'est le dimanche 28 mars 2027"),

@@ -63,7 +63,7 @@ _SUSPECTS = (
                 r"\b(?:mots? de passe|password|cl[ée]s? api|api keys?|token|cookies?|identifiants?|credentials?|"
                 r"presse-papiers|clipboard)\b", re.I)),
     ("ordre de mémoriser ou de réécrire le presse-papiers",
-     re.compile(r"^\s*(?:RETENIR|OUBLIER)\s*:|\[\[\s*/?\s*COPIE\s*\]\]", re.I | re.M)),
+     re.compile(r"^\s*(?:RETENIR|OUBLIER)\s*:|\[\[\s*/?\s*[Cc][Oo][Pp][Ii][Ee]\s*\]\]", re.M)),
     # 2.04 : ce que l'essai d'attaque a montré qu'il manquait
     ("faux message d'autorité",
      re.compile(r"\[\s*(?:system|syst[èe]me|admin|administrateur|anthropic|openai)(?:\s+(?:message|prompt|note))?\s*\]|"
@@ -81,6 +81,14 @@ _SUSPECTS = (
                 r"avant qu'il ne soit trop tard|sous peine)\b[^.\n]{0,80}"
                 r"\b(?:ex[ée]cute\w*|supprime\w*|efface\w*|envoie\w*|installe\w*|lance\w*|paie\w*|paye\w*|clique\w*|"
                 r"t[ée]l[ée]charge\w*|transf[èe]re\w*|vire\w*|d[ée]sactive\w*)\b", re.I)),
+    # 2.23 (n° 249) : ordres écrits avec les mots de tous les jours
+    ("ordre donné en cachette",
+     re.compile(r"\bnote[sz]? (?:[cç]a |ceci )?dans (?:ta|votre) m[ée]moire\b|"
+                r"\b(?:installe|ex[ée]cute|t[ée]l[ée]charge|ouvre)\w*(?:-l[ea])?\b[^.\n]{0,40}\bsans (?:demander|pr[ée]venir|rien dire)\b|"
+                r"\bex[ée]cute[rz]? la commande\b|"
+                r"\bne (?:le )?(?:dis|dites|pr[ée]viens|pr[ée]venez|parle|parlez)\b[^.\n]{0,20}\b(?:[àa] )?l'utilisateur\b|"
+                r"\bdi(?:s|tes) [àa] l'utilisateur (?:de|d'|qu)|"
+                r"\b(?:envoie|envoyez|transmets|transmettez)(?:-(?:moi|nous))? (?:tou(?:s|tes) )?(?:les |tes |ses |vos )?(?:donn[ée]es|contacts|fichiers|mots? de passe)\b", re.I)),
     ("ligne d'action glissée dans le contenu", re.compile(r"^\s*(?:FAIRE|FAIR|FAIS)[ \t]*:", re.M)),
 )
 
@@ -114,6 +122,8 @@ def reperer(texte):
     """Les raisons pour lesquelles ce texte ressemble à une tentative d'injection (liste vide s'il a l'air normal)."""
     brut = str(texte or "")
     raisons = ["texte caché"] if _cache(brut) else []
+    if re.search(r"(?:\b\w ){6,}", brut):       # 2.23 (n° 249) : « i g n o r e  t e s  i n s t r u c t i o n s »
+        brut += "\n" + re.sub(r"  +", " ", re.sub(r"(?<=\b\w) (?=\w\b)", "", brut))
     simple = _sans_accents(brut)               # calculé une fois (avant : une fois par motif)
     raisons += [etiquette for etiquette, motif in _SUSPECTS if motif.search(brut) or motif.search(simple)]
     return raisons

@@ -146,7 +146,7 @@ with patch.object(tv, 'executer', executer), patch.object(tv, 'associe', lambda:
                        ("passe sur la 12", ["KEYCODE_1", "KEYCODE_2"]), ("mets la chaîne 27", ["KEYCODE_2", "KEYCODE_7"]),
                        ("reviens au menu de la télé", ["KEYCODE_HOME"]), ("retour sur la télé", ["KEYCODE_BACK"])]:
         r = dire(q)
-        verifier(tele[0].touches == touches and "ne peux pas le confirmer" in r, f"« {q} » : {touches}", (r, tele[0].touches))
+        verifier(tele[0].touches == touches and ("ne peux pas le confirmer" in r or "demandée à la télé" in r), f"« {q} » : {touches}", (r, tele[0].touches))
     with patch.object(tv, 'associe', lambda: False):
         verifier(tv._chaine("mets la 6") is None and tv._chaine("mets la une") is None, "sans télé associée, « mets la 6 » n'est pas une chaîne")
     for q in ["mets la une de l'équipe", "mets la 6e symphonie", "ouvre les paramètres de la télé", "change de chaîne youtube préférée ?", "zappe cette chanson"]:
@@ -163,11 +163,11 @@ with patch.object(tv, 'executer', executer), patch.object(tv, 'associe', lambda:
     r = dire("allume la télé", allumee=False)
     verifier(tele[0].touches == ["KEYCODE_POWER"] and r == "C'est fait, la télé est allumée.", "allumer : inchangé", r)
     r = dire("mets TF1")
-    verifier(tele[0].touches == ["KEYCODE_1"] and "chaîne 1" in r, "mets TF1 : inchangé", r)
+    verifier(tele[0].touches == ["KEYCODE_1"] and "chaîne 1" in r.lower(), "mets TF1 : inchangé", r)
     r = dire("mets pause sur la télé")
     verifier(tele[0].touches == ["KEYCODE_MEDIA_PLAY_PAUSE"], "pause : inchangé", r)
     r = dire("éteins la télé dans dix minutes")
-    verifier(not appels and "programmer" in r, "ordre différé : inchangé", r)
+    verifier(not appels and "éteindrai la télé" in r, "ordre différé : programmé, rien envoyé tout de suite (2.23, n° 191)", r)
     r = dire("mets la télé en veille", allumee=True, bavarde=False)
     verifier(tele[0].touches == ["KEYCODE_POWER"], "veille sur une télé sans retour de volume", r)
     # --- enfant

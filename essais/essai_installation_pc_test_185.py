@@ -168,7 +168,7 @@ if os.path.isfile(os.path.join(RACINE, "installateur", "Installer-Jarvis.bat")):
     verifier("Obsidian est installé avant le lancement de Jarvis", 0 < i_obs < i_lance, (i_obs, i_lance))
     fonction = corps[corps.find("function Installer-Obsidian"):corps.find("function Claude-Connecte")]
     verifier("installation notée pour la désinstallation (ObsidianInstalle)", "Noter 'ObsidianInstalle'" in fonction)
-    verifier("le raccourci Obsidian du Bureau est retiré par l'installateur", "Remove-Item -LiteralPath $lien" in fonction)
+    verifier("le raccourci Obsidian du Bureau est retiré par l'installateur", "Remove-Item -LiteralPath $lien" in corps[corps.find("function Retirer-Raccourci-Obsidian"):corps.find("function Installer-Obsidian")] and "Retirer-Raccourci-Obsidian" in fonction)
     verifier("Jarvis sait que l'installateur l'a installé (obsidian_auto.json)", "obsidian_auto.json" in fonction and '"etat": "installe"' in fonction)
     verifier("désinstallation : la note ObsidianInstalle est lue", '("obsidian", "ObsidianInstalle")' in open(
         os.path.join(RACINE, "jarvis_desinstaller.py"), encoding="utf-8").read())

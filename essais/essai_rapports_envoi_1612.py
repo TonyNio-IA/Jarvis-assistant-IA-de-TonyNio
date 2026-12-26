@@ -21,7 +21,7 @@ import jarvis_rapports as R
 rep = tempfile.mkdtemp(prefix="essai_rapports_envoi_j_")
 R.JOURNAL = os.path.join(rep, "rapports_journal.jsonl")
 R.FICHIER = os.path.join(rep, "rapports.json")
-R.regler("niveau", "complet")
+R.choisir_niveau("complet")                     # 2.23 : rien ne part avant un choix
 R.regler("compteur", False)
 ok = total = 0
 

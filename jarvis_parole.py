@@ -42,6 +42,29 @@ _UNITES = (
     (re.compile(_NOMBRE + r"\s?kg\b"), r"\1 kilos"),
     (re.compile(_NOMBRE + r"\s?km\b"), r"\1 kilomètres"),
 )
+_UNITES_2 = tuple((re.compile(_NOMBRE + r"\s?" + u + r"(?![\w²³/])"), v) for u, v in (
+    (r"Mbit/s", "mégabits par seconde"), (r"Gbit/s", "gigabits par seconde"), (r"Mo/s", "mégaoctets par seconde"), (r"To", "téraoctets"),
+    (r"km²", "kilomètres carrés"), (r"m²", "mètres carrés"), (r"m³", "mètres cubes"), (r"cm", "centimètres"), (r"mm", "millimètres"),
+    (r"kW", "kilowatts"), (r"cl", "centilitres"), (r"ml", "millilitres"), (r"mA", "milliampères"), (r"mAh", "milliampères-heure"), (r"V", "volts"), (r"Hz", "hertz")))
+_MOIS_COURTS = (("janv", "janvier"), ("févr", "février"), ("juill", "juillet"), ("sept", "septembre"), ("oct", "octobre"), ("nov", "novembre"), ("déc", "décembre"))
+_SINGULIER = re.compile(r"(?<![\d,.])((?:0|1)(?:,\d+)?) (euro|dollar|kilo|kilomètre|degré|gigaoctet|mégaoctet|kilooctet|téraoctet|centimètre|millimètre|centilitre|millilitre|watt|kilowatt|volt|kilowattheure)s\b")
+
+
+def _signes(t):
+    """2.23 (n° 241) : le moins d'une température, un score, un petit calcul, un langage de programmation."""
+    t = re.sub(r"\bC#", "C dièse", t)
+    t = re.sub(r"(?<=\d)\s?[*×]\s?(?=\d)", " fois ", t)
+    t = re.sub(r"(?<=\d)\s?<\s?(?=\d)", " plus petit que ", t)
+    t = re.sub(r"(?<=\d)\s?>\s?(?=\d)", " plus grand que ", t)
+    t = re.sub(r"(?<=\d)\s?=\s?(?=\d)", " égale ", t)
+    t = re.sub(r"(?<![\w°])(?<!\d\s)[-−–]\s?(?=\d+(?:[.,]\d+)?\s?(?:°|degr))", "moins ", t)
+    t = re.sub(r"(?<![\d\w/-])(\d{1,3})\s[-–]\s(\d{1,3})(?![\d\w/-]|\s?[-–]|\s?(?:°|degr))", r"\1 à \2", t)
+    t = re.sub(r"\benv\.\s?(?=\d)", "environ ", t, flags=re.I)
+    for court, entier in _MOIS_COURTS:
+        t = re.sub(r"(?<=\d )" + court + r"\.", entier, t, flags=re.I)
+    return t
+
+
 _NUMERO = re.compile(r"\bn\s?°\s?(?=\d)", re.I)
 _ETC = re.compile(r"\betc\.(?=\s|$)", re.I)
 
@@ -76,8 +99,12 @@ def pour_la_voix(texte):
         t = _TEL_INTER.sub(lambda m: "plus trente-trois " + " ".join(m.groups()), t)
         t = _TEL10.sub(_tel, t)
         t = _NUMERO.sub("numéro ", t)
+        t = _signes(t)
+        for motif, mot in _UNITES_2:
+            t = motif.sub(lambda m, mot=mot: f"{m[1]} {mot}", t)
         for motif, remplacement in _UNITES:
             t = motif.sub(remplacement, t)
+        t = _SINGULIER.sub(r"\1 \2", t)
         t = _ETC.sub("et cetera.", t) if re.search(r"\betc\.\s+\S", t) else _ETC.sub("et cetera", t)
         t = re.sub(r"\s+[–—]\s+|\s*—\s*", ", ", t)           # tirets longs : une pause
         t = re.sub(r"(?<=\s)-(?=\s)", ",", t)                # tiret seul entre deux mots

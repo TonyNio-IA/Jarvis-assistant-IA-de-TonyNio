@@ -231,11 +231,15 @@ def rapport():
     if cpu_par_nom:
         nom, valeur = max(cpu_par_nom.items(), key=lambda x: x[1])
         if valeur >= 3:
-            phrases.append(f"Le programme qui sollicite le plus le processeur est {nom}, "
-                           f"avec {valeur:.0f} pour cent.")
+            if nom.lower() in ("pythonw", "python", "jarvis"):               # 2.23 (n° 270) : c'est Jarvis lui-même
+                phrases.append(f"Ce qui sollicite le plus le processeur, c'est moi, avec {valeur:.0f} pour cent.")
+            else:
+                phrases.append(f"Le programme qui sollicite le plus le processeur est {nom}, "
+                               f"avec {valeur:.0f} pour cent.")
     if ram_par_nom:
         nom, valeur = max(ram_par_nom.items(), key=lambda x: x[1])
-        phrases.append(f"Celui qui occupe le plus de mémoire est {nom}, avec {_taille_parlee(valeur)}.")
+        phrases.append(f"C'est moi qui occupe le plus de mémoire, avec {_taille_parlee(valeur)}." if nom.lower() in ("pythonw", "python", "jarvis")
+                       else f"Celui qui occupe le plus de mémoire est {nom}, avec {_taille_parlee(valeur)}.")
     try:
         libre = psutil.disk_usage("C:\\").free
         phrases.append(f"Il reste {_taille_parlee(libre)} libres sur le disque C.")

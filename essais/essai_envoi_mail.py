@@ -35,14 +35,16 @@ def confirmer(action):
 cas = [
     ("Envoie un mail à Marie pour lui dire que je serai en retard ce soir.", "marie.dupont@exemple.fr", "Je serai en retard ce soir."),
     ("écris un mail à Marie : on mange à 20 heures", "marie.dupont@exemple.fr", "On mange à 20 heures."),
-    ("envoie un mail à Léo pour lui demander s'il vient samedi", "leo.martin@exemple.fr", "Est-ce qu'il vient samedi ?"),
+    ("envoie un mail à Léo pour lui demander s'il vient samedi", "leo.martin@exemple.fr", "Est-ce que tu viens samedi ?"),
     ("envoie un mail à Marie Dupont et dis-lui que le colis est arrivé", "marie.dupont@exemple.fr", "Le colis est arrivé."),
     ("Envoie-moi un mail pour me rappeler d'appeler le garage.", "moi@exemple.fr", "Penser à appeler le garage."),
     ("envoie-moi un mail pommes me faire penser à acheter du pain", "moi@exemple.fr", "Penser à acheter du pain."),
     ("Envoie-moi un mail pour ne pas oublier de sortir les poubelles.", "moi@exemple.fr", "Penser à sortir les poubelles."),
     ("Envoie un mail à Sophie pour lui dire d'acheter du pain.", "sophie@exemple.fr", "Sophie Robert : « Pense à acheter du pain. »"),
-    ("envoie un mail à Marie pour lui demander si elle a fini", "marie.dupont@exemple.fr", "Est-ce qu'elle a fini ?"),
+    ("envoie un mail à Marie pour lui demander si elle a fini", "marie.dupont@exemple.fr", "Est-ce que tu as fini ?"),
 ]
+import jarvis_mails_suite                                    # 2.23 : le ton choisi une fois par personne (ici : « tu »)
+jarvis_mails_suite._tons = lambda: {a: "tu" for _p, a, _m in cas}
 for phrase, adresse, message in cas:
     attente.clear()
     r = m.commande_envoi(jarvis_commandes._propre(phrase), phrase, confirmer)

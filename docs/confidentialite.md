@@ -7,7 +7,7 @@ Jarvis est fait par une seule personne, sur son temps libre. Pour savoir ce qui 
 | Quoi | Quand | Votre accord |
 | --- | --- | --- |
 | Compteur anonyme | Au démarrage, puis toutes les heures | Non demandé, mais vous pouvez le couper (Réglages, rubrique « Vie privée ») |
-| Rapport technique | Toutes les heures si nécessaire, et après installation ou mise à jour | Bouton « rapport minimal » à la première installation. Modifiable dans Vie privée. |
+| Rapport technique | Toutes les heures si nécessaire, et après une mise à jour. Jamais avant votre réponse à la première installation (depuis la 2.23) | Bouton « rapport minimal » à la première installation. Modifiable dans Vie privée. |
 | Rapport complet | Toutes les heures si nécessaire | Bouton « rapport complet » à la première installation. Inclut aussi des échanges. Modifiable dans Vie privée. |
 | « Signaler un problème », « Proposer une amélioration », questionnaire | Quand vous appuyez sur « Envoyer » | Oui, c'est vous qui envoyez (depuis la 2.0, ce que vous écrivez part tel quel, sans nettoyage) |
 
@@ -48,9 +48,11 @@ Depuis la 2.20, le rapport complet (et lui seul) peut joindre un court extrait a
 ## Ce qui n'est jamais envoyé
 
 - votre voix et vos enregistrements, **sauf** les courts extraits des demandes ratées décrits ci-dessus, et seulement avec le rapport complet (avec le rapport technique ou « Rien », aucune voix n'est envoyée) ;
-- vos mots de passe, identifiants et codes ;
+- vos mots de passe, identifiants, codes et numéros (carte, compte, sécurité sociale…) ;
+- depuis la 2.23, une phrase qui parle de santé, d'argent, de votre vie intime, de vos opinions, de la justice ou de l'absence de quelqu'un à la maison : elle est remplacée par « information personnelle : contenu non joint », et aucun son n'en est gardé. Ce tri est fait par Jarvis sur votre PC : il reconnaît les tournures habituelles, il ne peut pas toutes les deviner ;
 - vos mails, votre agenda, vos contacts, vos notes, votre mémoire Jarvis ;
-- tout ce qui se passe en mode invité.
+- tout ce qui se passe en mode invité, y compris dans le journal joint à « Signaler un problème » ;
+- si vos choix deviennent illisibles sur le PC (fichier abîmé) : rien du tout, jusqu'à votre nouveau choix.
 
 Avant l'envoi, les textes sont nettoyés : les prénoms des profils et des voix apprises, la ville, le département et les villes voisines, les adresses mail, les numéros de téléphone, les codes et les chemins de dossiers sont remplacés.
 
@@ -69,7 +71,7 @@ Dans les réglages de Jarvis, rubrique **« Vie privée »** :
 - changer le niveau (rien, technique, complet) à tout moment ;
 - couper le compteur anonyme ;
 - **« Je veux tester les nouvelles versions en avance »** : vous recevez les versions d'essai avant tout le monde (votre numéro anonyme est alors marqué « testeur ») ;
-- **« Voir ce qui partirait »** : le prochain rapport s'ouvre, tel qu'il serait envoyé ;
+- **« Voir ce qui partirait »** : une petite fenêtre montre, en français simple, ce que contiendrait le prochain rapport (le fichier exact reste accessible par le lien « Fichier technique ») ;
 - **« Effacer mes données »** : tout ce qui a été envoyé depuis votre PC est supprimé sur le dépôt. Le numéro anonyme de votre PC reste le même : si vous gardez le compteur anonyme, le PC réapparaît au signal suivant ; coupez-le dans les réglages pour ne plus rien envoyer du tout.
 
 Si l'envoi échoue (pas d'Internet), Jarvis réessaie trois fois, puis abandonne ce rapport : rien ne s'accumule sur votre PC, et Jarvis n'est jamais bloqué.

@@ -78,7 +78,7 @@ def _telecharger():
     try:
         req = urllib.request.Request(adresse, headers={"User-Agent": "Jarvis"})
         with urllib.request.urlopen(req, timeout=10) as r:
-            texte = r.read(2_000_000).decode("utf-8", "replace")
+            texte = r.read(40_000_000).decode("utf-8", "replace")
         if "BEGIN:VCALENDAR" not in texte:
             raise ValueError("pas un agenda")
         with _verrou:
@@ -409,3 +409,12 @@ def surveiller(annoncer, fichier_date):
                 print("Agenda, rappel de la veille :", erreur)
             time.sleep(600)
     threading.Thread(target=boucle, daemon=True).start()
+
+
+def _brancher_regles():
+    import sys
+    import jarvis_agenda_regles
+    jarvis_agenda_regles.brancher(sys.modules[__name__])          # 2.23 (n° 229, 230)
+
+
+_brancher_regles()

@@ -117,6 +117,12 @@ def vouvoie():
     try:
         import jarvis_personnalite
         v = jarvis_personnalite.reglages().get("vous")
+        if v is None:                                         # 2.23 (n° 3, 34) : le choix du foyer, puis celui de l'installation
+            v = jarvis_personnalite.reglages("").get("vous")
+        if v is None:
+            import jarvis_accueil
+            v = jarvis_accueil._lire().get("vous")
+            v = v if isinstance(v, bool) else None
     except Exception:
         v = None
     if v is not None:
@@ -308,7 +314,7 @@ _SIMPLES = (
      ("Entendu, {titre}. Je vous préviens {x}.", "Fort bien. Je vous préviens {x}, sans faute.", "C'est noté, {titre}. Je vous préviens {x}."),
      ("C'est noté, je te préviens {x}.", "Entendu, je te préviens {x}.")),
     (re.compile(r"^J'ajoute (?P<x>[^.]{2,40}) à votre liste de courses\.$"),
-     ("Entendu, {titre}. J'ajoute {x} à votre liste de courses.", "{x} rejoint votre liste de courses, {titre}.", "Bien sûr. J'ajoute {x} à votre liste de courses."),
+     ("Entendu, {titre}. J'ajoute {x} à votre liste de courses.", "C'est noté, {titre}. Sur votre liste de courses : {x}.", "Bien sûr. J'ajoute {x} à votre liste de courses."),
      ("J'ajoute {x} à ta liste de courses.", "C'est ajouté : {x}.")),
     (re.compile(r"^Je n'ai rien trouvé(?P<x>[^.]{0,60})\.$"),
      ("Hélas, {titre}, je n'ai rien trouvé{x}.", "Je crains de n'avoir rien trouvé{x}, {titre}.", "Rien, {titre}. Je n'ai rien trouvé{x}."),

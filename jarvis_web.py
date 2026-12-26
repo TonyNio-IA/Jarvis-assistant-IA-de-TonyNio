@@ -27,7 +27,7 @@ import jarvis_ecran
 import jarvis_pratique
 
 user32 = ctypes.windll.user32
-NAVIGATEURS = ("chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "iexplore")
+NAVIGATEURS = ("chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "librewolf", "waterfox", "iexplore")      # 2.23 (n° 88)
 TEXTE_LU_MAX = 1200            # caractères lus au plus par « lis-moi cette page »
 
 
@@ -201,7 +201,9 @@ def lancer_navigateur(*arguments, programme=None):
 def ouvrir_devant(adresse):
     """Ouvre une adresse dans le navigateur, puis le met devant : sans ça, l'onglet peut s'ouvrir derrière la
     fenêtre active, et « clique sur… », « fais défiler » ou « résume cette page » viseraient la mauvaise fenêtre."""
-    os.startfile(adresse)
+    import jarvis_enfant
+    os.startfile(jarvis_enfant.porte(adresse))        # 2.23 (n° 131) : en mode enfant, jamais une recherche sans filtre
+    _surveiller_choix()   # 2.23 (n° 84)
 
     def devant():
         import jarvis_fenetres
@@ -290,6 +292,9 @@ def nom_youtube_epele(texte):
 
 
 def _ouvrir_recherche(adresse, quoi, nom):
+    propre = re.sub(r"[ ,]*(?:s['’]il (?:te|vous) pla[iî]t|\bstp\b|\bsvp\b)", "", quoi, flags=re.I)      # 2.23
+    propre = re.sub(r"^tout ce que (?:tu peux|vous pouvez|tu sais|tu arrives à) (?:me )?(?:trouver|chercher|dire) (?:sur |à propos de |de |d')(?:le |la |les |l')?", "", propre.strip(), flags=re.I).strip(" ,.")
+    quoi = propre or quoi
     if nom == "YouTube":
         quoi = nom_youtube_epele(quoi)
     try:
@@ -369,8 +374,10 @@ def commande_navigation(t):
             if cible is not None:
                 _activer(cible)
                 return "Page suivante."
-        _touche_plus_tard(jarvis_pratique.ALT, 0x27)
-        return "Page suivante."
+            _touche_plus_tard(jarvis_pratique.ALT, 0x27)
+            return "Page suivante."
+        return ("Je ne vois pas de navigateur au premier plan, je n'ai rien fait. "      # 2.23 (n° 85)
+                "Mets ta page devant, puis redis : page suivante.")
     return None
 
 
@@ -569,6 +576,85 @@ def _refus_jeu():
         return None
 
 
+def _cliquer_ou_demander(choisi, lien, dit):
+    """2.23 (n° 257, décision de Tonynio) : un lien ou une vidéo, tout de suite ; un bouton, après un « oui » ; Acheter, Payer,
+    Supprimer, Envoyer : jamais."""
+    import jarvis_boutons, jarvis_commandes
+    nom = _DUREE.sub("", choisi.nom)[:60].strip()
+    court = len(nom.split()) <= 5
+    if court and jarvis_boutons.interdit(nom):
+        return f"Je ne clique jamais sur « {nom} », même si tu me le demandes : c'est trop risqué. Fais-le toi-même."
+    if lien:
+        _activer(choisi)
+        return dit
+    devant = jarvis_pratique._premiere_fenetre()
+
+    def faire():
+        if jarvis_pratique._premiere_fenetre() != devant:
+            return "La fenêtre a changé entre-temps, je n'ai rien cliqué. Redis-moi sur quoi cliquer."
+        _activer(choisi)
+        return dit
+    jarvis_commandes.demander_confirmation(faire)
+    return f"Je clique sur « {nom} » ? Dis oui pour que je le fasse."
+
+
+_REFUSER = re.compile(r"(?:refuser (?:l['’]utilisation |tou[st]e?s? |l['’]ensemble )?(?:de |des |les |l['’]).{0,50}\b(?:cookies|traceurs|donn[ée]es)\b[^?]{0,60}|"
+                      r"reject the use of cookies[^?]{0,60}|tout refuser|refuser tout|refuser|je refuse|refuser et (?:continuer|fermer)|refuser (?:tous )?les cookies(?: optionnels| non essentiels)?|continuer sans (?:rien )?accepter|"
+                      r"(?:uniquement|seulement) les (?:cookies )?(?:n[ée]cessaires|essentiels)|(?:cookies )?(?:n[ée]cessaires|essentiels) uniquement|reject all|decline all|decline)\W*(?:→|>)?\W*", re.I)
+
+
+def refuser_cookies():
+    """2.23 (décision de TonyNio, 25/12) : jamais tout seul ; sur demande, Jarvis clique sur le bouton qui REFUSE, et sur aucun autre."""
+    import jarvis_navigateur_voix
+    if not jarvis_navigateur_voix._navigateur_devant():
+        return "Mets d'abord la page devant, dans ton navigateur, puis redemande-le-moi. Je n'ai rien cliqué."
+    try:
+        for essai in range(5):                   # 2.23 : Chrome décrit sa page petit à petit après la première lecture
+            if essai:
+                time.sleep(0.9)
+            elements = _elements_visibles()
+            choix = [e for e in elements if e.dans_page and _REFUSER.fullmatch(" ".join(str(e.nom or "").split()))]
+            if choix:
+                break
+    except Exception as erreur:
+        print("Cookies :", type(erreur).__name__, erreur)
+        return "Je n'arrive pas à lire les boutons de cette page. Je n'ai rien cliqué."
+    if not choix:
+        return "Je ne vois pas de bouton pour refuser les cookies sur cette page. Je n'ai rien cliqué."
+    _activer(choix[0])
+    nom = " ".join(choix[0].nom.split())
+    return f"J'ai cliqué sur « {nom if len(nom) <= 40 else 'Tout refuser'} »."
+
+
+def _surveiller_choix(attente=2.5):
+    """2.23 (n° 84) : plusieurs navigateurs, aucun choisi : Windows affiche « Sélectionner une application » et rien ne s'ouvre."""
+    import threading
+
+    def fil():
+        time.sleep(attente)
+        try:
+            import jarvis_commandes
+            import jarvis_fenetres
+            if any((p or "").lower().removesuffix(".exe") == "openwith" for _, _, p in jarvis_fenetres.fenetres()) and jarvis_commandes.annonceur:
+                jarvis_commandes.annonceur("Windows te demande quel navigateur utiliser : choisis-le dans la fenêtre, puis clique sur Toujours.")
+        except Exception as erreur:
+            print("Choix du navigateur :", type(erreur).__name__)
+    threading.Thread(target=fil, daemon=True, name="choix-navigateur").start()
+
+
+def _titre_devant():
+    """Le titre de la fenêtre devant (sans jamais lever d'erreur)."""
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        u.GetForegroundWindow.restype = ctypes.c_void_p
+        texte = ctypes.create_unicode_buffer(300)
+        u.GetWindowTextW(ctypes.c_void_p(u.GetForegroundWindow()), texte, 300)
+        return texte.value
+    except Exception:
+        return ""
+
+
 def commande_clic(t):
     o = _ORDINAL_SANS_CLIC.match(t.replace("’", "'").lower())
     if o and o.group("cible").split()[-2] in _ORDINAUX and navigateur_actif():
@@ -615,6 +701,8 @@ def commande_clic(t):
             if videos:                                        # YouTube : les titres finissent par la durée
                 dans_page = videos
                 long_titre = False                            # (YouTube Kids : des titres parfois très courts)
+            elif not re.search(r"youtube|dailymotion|vimeo|twitch|tiktok|netflix|arte|tf1|france ?tv|molotov|vid[ée]os?\b", _titre_devant(), re.I):
+                return "Je ne vois pas de vidéo sur cette page. Je n'ai rien cliqué."      # 2.23 (n° 364)
         elif quoi in ("résultat", "resultat", "lien", "article"):
             sites = [e for e in dans_page if e.genre == 50005 and re.search(r"https?://|www\.|›", e.nom)]
             if sites:                                         # Google, Bing... : le titre d'un résultat contient son adresse
@@ -632,10 +720,9 @@ def commande_clic(t):
         if not liste or abs(rang) > len(liste) or (rang > 0 and rang > len(liste)):
             return f"Je ne trouve pas de {quoi} numéro {abs(rang)} sur la page."
         choisi = liste[rang - 1] if rang > 0 else liste[-1]
-        _activer(choisi)
         nom = re.split(r"\s+(?:https?://|www\.)", _DUREE.sub("", choisi.nom))[0]     # sans l'adresse du site
         nom = re.sub(r"^(?:Vidéo|Video)\s+", "", nom)          # YouTube Kids : « Vidéo <titre> »
-        return f"J'ouvre « {nom[:80]} »."
+        return _cliquer_ou_demander(choisi, choisi.genre == 50005, f"J'ouvre « {nom[:80]} »." if choisi.genre == 50005 else f"Je clique sur « {nom[:60]} ».")
     cible = re.sub(r"^(?:le |la |l'|les |un |une )?(?:bouton|lien|onglet|case|menu|option|champ|icône|icone|zone)"
                    r"(?: de| du| des| d'| à| a)?\s+", "", cible)
     cible = re.sub(r"^(?:le |la |l'|les |un |une )", "", cible).strip(" «»\"'")
@@ -652,8 +739,7 @@ def commande_clic(t):
             choisi = None
     if choisi is None:
         return f"Je ne trouve pas « {cible} » sur l'écran."
-    _activer(choisi)
-    return f"Je clique sur « {_DUREE.sub('', choisi.nom)[:60]} »."
+    return _cliquer_ou_demander(choisi, choisi.genre == 50005, f"Je clique sur « {_DUREE.sub('', choisi.nom)[:60]} ».")
 
 
 # ---------- Le texte de la page ----------
@@ -672,9 +758,9 @@ def texte_de_la_page():
         if texte:
             break
     jarvis_pratique.touches(0x24)              # fin de la sélection (la page remonte au début)
-    if ancien:
-        jarvis_ecran.ecrire_presse_papiers(ancien)
-    return texte
+    jarvis_ecran.ecrire_presse_papiers(ancien or "")          # 2.23 (n° 317) : jamais le texte de la page laissé dedans
+    import jarvis_page_web
+    return jarvis_page_web.sans_cookies(texte)
 
 
 _BRUIT = re.compile(r"\d+\s*°\s*\d+\s*[′']|articles? homonymes?|\(homonymie\)|\bmodifier le code\b|modifier\s*-\s*modifier|"
@@ -711,7 +797,8 @@ PAGE_POUR_CLAUDE = re.compile(r"\b(?:résume|resume|résumer|résument|résumé|
 def commande_lire_page(t):
     if not _LIRE_PAGE.match(t.replace("’", "'")):
         return None
-    if not navigateur_actif():
+    import jarvis_navigateur_voix
+    if not navigateur_actif() and not jarvis_navigateur_voix._navigateur_devant():
         return "Mets d'abord la page à lire au premier plan, dans ton navigateur."
     texte = texte_principal(texte_de_la_page())
     if not texte:

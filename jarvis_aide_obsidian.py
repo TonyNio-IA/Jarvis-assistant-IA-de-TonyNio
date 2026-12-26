@@ -16,16 +16,16 @@ TITRE_FENETRE = "Jarvis - comment utiliser Obsidian"
 
 # (genre, texte) : "titre", "texte", "phrase" (ce qu'on dit à Jarvis), "point" (une étape, une astuce)
 CONTENU = (
-    ("titre", "Tes notes et le cerveau de Jarvis"),
-    ("texte", "Dans ton coffre Obsidian, Jarvis s'occupe de deux choses :"),
+    ("titre", "Vos notes et le cerveau de Jarvis"),
+    ("texte", "Dans votre coffre Obsidian, Jarvis s'occupe de deux choses :"),
     ("point", "La note du jour (une par jour, avec la date pour nom, par exemple « 2026-11-30 ») : ce que tu lui demandes "
               "de noter. Chaque ligne commence par l'heure."),
     ("point", "Le dossier « Mémoire de Jarvis » : son cerveau. Une note par thème (Famille et proches, Maison, Santé…), "
               "une note par personne ou chose dont il se souvient, et un journal de ce qu'il apprend chaque jour. C'est sa "
-              "vraie mémoire : ce que tu y changes, il le sait aussitôt."),
-    ("texte", "Tes autres notes t'appartiennent : Jarvis peut y chercher, mais il ne les modifie jamais."),
+              "vraie mémoire : ce que vous y changez, il le sait aussitôt."),
+    ("texte", "Vos autres notes vous appartiennent : Jarvis peut y chercher, mais il ne les modifie jamais."),
 
-    ("titre", "Ce que tu peux dire à Jarvis"),
+    ("titre", "Ce que vous pouvez dire à Jarvis"),
     ("phrase", "« Jarvis, note dans mes notes : rappeler le garage »"),
     ("phrase", "« Jarvis, cherche dans mes notes le garage »"),
     ("phrase", "« Jarvis, lis-moi ma note du jour »   ·   « Jarvis, ouvre ma note du jour »"),
@@ -34,50 +34,50 @@ CONTENU = (
     ("phrase", "« Jarvis, ouvre ta mémoire dans Obsidian »"),
 
     ("titre", "Les bases d'Obsidian"),
-    ("point", "À gauche, la liste de tes notes et dossiers : clique sur une note pour l'ouvrir."),
-    ("point", "Écris directement dans la note : Obsidian enregistre tout seul, il n'y a pas de bouton « Enregistrer »."),
+    ("point", "À gauche, la liste de vos notes et dossiers : cliquez sur une note pour l'ouvrir."),
+    ("point", "Écrivez directement dans la note : Obsidian enregistre tout seul, il n'y a pas de bouton « Enregistrer »."),
     ("point", "Une ligne qui commence par « - » est un élément de liste. Un mot entre [[ ]] est un lien vers une autre "
-              "note : clique dessus pour y aller."),
+              "note : cliquez dessus pour y aller."),
     ("point", "Ctrl+N : nouvelle note.   Ctrl+O : ouvrir une note par son nom.   Ctrl+Maj+F : chercher dans toutes les notes."),
     ("point", "Ctrl+E : passer de la lecture à l'écriture (et l'inverse)."),
 
     ("titre", "Voir le cerveau de Jarvis"),
-    ("texte", "Ouvre sa mémoire (bouton ci-dessous) : la page d'accueil liste ses thèmes, les personnes et choses qu'il "
+    ("texte", "Ouvrez sa mémoire (bouton ci-dessous) : la page d'accueil liste ses thèmes, les personnes et choses qu'il "
               "connaît, et son journal."),
-    ("point", "Vue graphique : clique sur « Ouvrir la vue graphique » dans la barre à gauche d'Obsidian. Chaque note est un "
-              "point, chaque lien un trait : tu vois toute la toile de ses souvenirs."),
-    ("point", "Son cerveau grandit tout seul : chaque nouveau souvenir s'ajoute à son thème, relie les personnes citées "
+    ("point", "Vue graphique : cliquez sur « Ouvrir la vue graphique » dans la barre à gauche d'Obsidian. Chaque note est un "
+              "point, chaque lien un trait : vous voyez toute la toile de ses souvenirs."),
+    ("point", "Son cerveau grandit tout seul : chaque nouveau souvenir s'ajoute à son thème, reliez les personnes citées "
               "(« mon fils [[Léo]] ») et s'inscrit dans le journal du jour."),
     ("point", "Note d'une personne ou d'une chose : tout ce que Jarvis sait sur elle, avec le thème de chaque souvenir."),
 
     ("titre", "Modifier la mémoire de Jarvis"),
-    ("texte", "Ouvre une note de thème dans le dossier « Mémoire de Jarvis » :"),
-    ("point", "Pour qu'il oublie quelque chose : efface la ligne."),
-    ("point", "Pour qu'il retienne quelque chose : ajoute une ligne qui commence par « - », par exemple « - le plombier "
+    ("texte", "Ouvrez une note de thème dans le dossier « Mémoire de Jarvis » :"),
+    ("point", "Pour qu'il oublie quelque chose : effacez la ligne."),
+    ("point", "Pour qu'il retienne quelque chose : ajoutez une ligne qui commence par « - », par exemple « - le plombier "
               "s'appelle Marc »."),
-    ("point", "Pour corriger : modifie la ligne. Jarvis oublie l'ancienne version et retient la nouvelle."),
-    ("point", "Les notes des personnes et choses, la page d'accueil et le journal sont tenus par Jarvis : modifie plutôt "
+    ("point", "Pour corriger : modifiez la ligne. Jarvis oublie l'ancienne version et retient la nouvelle."),
+    ("point", "Les notes des personnes et choses, la page d'accueil et le journal sont tenus par Jarvis : modifiez plutôt "
               "les notes de thème."),
-    ("texte", "Jarvis attend quelques secondes après ta dernière modification avant de la lire : prends ton temps."),
+    ("texte", "Jarvis attend quelques secondes après votre dernière modification avant de la lire : prenez votre temps."),
 
     ("titre", "Les thèmes"),
     ("texte", "Chaque note de thème est un thème. Jarvis range tout seul chaque souvenir dans le bon (une vingtaine : Moi, "
               "Santé, Famille, Animaux, Maison, Jardin, Véhicules, Argent et papiers, Courses, Voyages, Sport…)."),
-    ("point", "Changer le thème d'un souvenir : coupe la ligne (Ctrl+X) et colle-la (Ctrl+V) dans une autre note de thème."),
-    ("point", "Créer ton propre thème : crée une note dans le dossier « Mémoire de Jarvis », par exemple « Quartier », et "
-              "mets des lignes « - … » dedans."),
-    ("point", "Renommer un thème : renomme simplement la note. Les souvenirs suivent."),
+    ("point", "Changer le thème d'un souvenir : coupez la ligne (Ctrl+X) et collez-la (Ctrl+V) dans une autre note de thème."),
+    ("point", "Créer votre propre thème : créez une note dans le dossier « Mémoire de Jarvis », par exemple « Quartier », et "
+              "mettez des lignes « - … » dedans."),
+    ("point", "Renommer un thème : renommez simplement la note. Les souvenirs suivent."),
     ("point", "Thèmes créés par Jarvis : quand au moins trois souvenirs parlent de la même chose (par exemple la chorale), "
               "Jarvis crée tout seul une note « Chorale »."),
-    ("point", "« Autre » : ce qui ne rentre dans aucun thème. Tu peux le déplacer où tu veux."),
+    ("point", "« Autre » : ce qui ne rentre dans aucun thème. Vous pouvez le déplacer où vous voulez."),
 
     ("titre", "Les prudences"),
     ("point", "Si une note de thème est supprimée par erreur, ou si beaucoup de lignes disparaissent d'un coup, Jarvis "
-              "n'oublie rien : il réécrit les notes. Pour vraiment tout effacer, dis : « Jarvis, efface toute ta mémoire » "
+              "n'oublie rien : il réécrit les notes. Pour vraiment tout effacer, dites : « Jarvis, efface toute ta mémoire » "
               "(il demande confirmation)."),
     ("point", "Jarvis ne supprime jamais une note qu'il n'a pas créée. Ce qu'il retire va dans la corbeille d'Obsidian."),
     ("point", "Chaque profil de la maison a son propre dossier de mémoire. Rien n'est accessible en mode enfant ni en mode invité."),
-    ("point", "Tout reste sur ton PC, dans ton coffre : rien n'est envoyé sur Internet."),
+    ("point", "Tout reste sur votre PC, dans votre coffre : rien n'est envoyé sur Internet."),
 )
 
 
@@ -153,7 +153,7 @@ def fenetre(boucle=True):
                 return
         except Exception as erreur:
             print("Aide Obsidian :", erreur)
-        message.config(text="Tes notes ne sont pas encore reliées : Réglages > Personnes > Comptes.")
+        message.config(text="Vos notes ne sont pas encore reliées : Réglages > Personnes > Comptes.")
 
     A.boutons(barre, gauche=(bouton("Ouvrir ma mémoire", ouvrir_memoire), bouton("Ouvrir ma note du jour", ouvrir_jour)),
               droite=(bouton("Fermer", f.destroy, True),))

@@ -20,7 +20,7 @@ import unicodedata
 ACTIF = True                     # réglage « Contrôle du PC » (Réglages > Système), activé par défaut
 DELAI_CONFIRMATION_S = 60
 MAX_LUS = 12
-INTERDITS = ("supprim", "effac", "envoy", "pay", "achet", "install", "desinstall", "retir", "delete", "remove", "send",
+INTERDITS = ("supprim", "effac", "envoy", "pay", "paie", "achet", "install", "desinstall", "retir", "delete", "remove", "send",
              "buy", "purchase", "uninstall", "commander", "regler la facture")
 lecteur = None                   # essais : fonction() -> {"hwnd", "titre", "boutons": [...]}
 cliqueur = None                  # essais : fonction(hwnd, nom) -> (ok, raison)
@@ -70,8 +70,9 @@ def normaliser(t):
 
 
 def interdit(texte):
+    """2.23 : au début d'un mot (« pays », « paysage » ne sont pas « payer »)."""
     n = normaliser(texte)
-    return any(mot in n for mot in INTERDITS)
+    return any(re.search(r"\b" + re.escape(mot) + (r"(?!s\b|sag|san)" if mot == "pay" else ""), n) for mot in INTERDITS)
 
 
 def _powershell(script, env=None, delai=20):
@@ -144,6 +145,8 @@ def _fenetre_jarvis(titre):
 
 def commande(textes, enfant=False, invite=False):
     """La phrase à dire, ou None si ce n'est pas pour les boutons."""
+    if isinstance(textes, str):                    # 2.23 (n° 256, 257) : une phrase seule était lue lettre par lettre : cette
+        textes = [textes]                          # protection n'était jamais atteinte
     for brut in textes:
         if not brut:
             continue

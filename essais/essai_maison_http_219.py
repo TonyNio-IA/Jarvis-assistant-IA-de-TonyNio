@@ -100,9 +100,9 @@ try:
         refuse(lambda: a.autoriser("switch.radiateur_chambre", "Chambre"))
         a.enregistrer()
         assert JETON not in maison.fichier("adulte").read_text() and not vus      # aucun ordre pendant les réglages
-        assert "allumage confirmé" in maison.commande("allume la lumière du salon")
+        assert "La lumière du salon est allumée" in maison.commande("allume la lumière du salon")
         assert etats["light.salon"]["state"] == "on"
-        assert "extinction confirmée" in maison.commande("éteins la prise du bureau")
+        assert "La prise du bureau est éteinte" in maison.commande("éteins la prise du bureau")
         assert etats["switch.prise_bureau"]["state"] == "off"
         assert vus == [("light", "turn_on", "light.salon"), ("switch", "turn_off", "switch.prise_bureau")]
         assert "pas associé" in maison.commande("allume la lampe de la cuisine")

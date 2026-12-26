@@ -28,7 +28,12 @@ with patch.object(c, "_lire_registre", return_value={}), \
     def tester(t, lancement=False):
         ouvrir.reset_mock()
         processus.reset_mock()
+        c._attente = None
         c._commande_ouvrir(t)
+        if ouvrir.called or processus.called:                     # 2.23 (n° 385) : rien avant le « oui »
+            erreurs.append((t, "lancé sans accord"))
+        if c.confirmation_en_attente():
+            c._attente[0]()
         appels = [a.args[0] for a in ouvrir.call_args_list + processus.call_args_list]
         if appels != (["steam://rungameid/515"] if lancement else []):
             erreurs.append((t, appels))

@@ -86,15 +86,17 @@ def reglages():
 
 def _ecrire(**changements):
     with _verrou:
-        r = reglages()
-        r.update(changements)
-        for cle in [k for k, v in r.items() if v is None]:
-            del r[cle]
-        try:
-            with open(jarvis_config.chemin(FICHIER), "w", encoding="utf-8") as f:
-                json.dump(r, f, ensure_ascii=False, indent=1)
-        except OSError as e:
-            print("(Telegram : réglages non écrits :", type(e).__name__, ")")
+        # 2.23 (n° 192) : un fichier occupé un instant était lu comme « vide », puis réécrit vide : téléphone délié
+        import jarvis_donnees
+        for essai in range(4):
+            r = reglages()
+            r.update(changements)
+            for cle in [k for k, v in r.items() if v is None]:
+                del r[cle]
+            if jarvis_donnees.ecrire_json(FICHIER, r):
+                return r
+            time.sleep(0.3)
+        print("(Telegram : réglages non écrits, l'ancien fichier est gardé.)")
         return r
 
 

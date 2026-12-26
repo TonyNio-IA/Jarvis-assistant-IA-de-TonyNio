@@ -32,7 +32,7 @@ with patch.object(musique,"_lire",return_value=[dict(etat="Playing",titre="Brume
         r=dit(q)
         check((q,r),touches.call_count==1 and touches.call_args.args==(pratique.CTRL,pratique.MAJ,0x54))
     touches.reset_mock()
-    with patch.object(pratique,"_premiere_fenetre",side_effect=[11,12]):
+    with patch.object(pratique,"_premiere_fenetre",side_effect=__import__("itertools").cycle([11,12])):
         dit("rouvre l'onglet fermé")
     check("fenêtre différente",not touches.called)
     for module, champ in [(c.jarvis_enfant,"actif"),(c.jarvis_extras,"invite")]:

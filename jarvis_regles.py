@@ -219,6 +219,24 @@ _VIDES_REFUS = _MOTS_VIDES_REFUS = set("""jamais plus jamais dans sur avec pour 
 quand meme jarvis aucun aucune rien tout tous""".split())
 
 
+_MEMES = ((r"\b(?:pc|ordi|machine)\b", "ordinateur"), (r"\byou tube\b", "youtube"), (r"\bnavigateurs?\b", "navigateur"), (r"\bcourriels?\b|\be-?mails?\b", "mail"),
+          (r"\b(?:vas? sur|va voir|aller sur)\b", "ouvre"), (r"\bvid(?:e|er|es)\b", "supprime"), (r"\bvolume\b", "volume son"), (r"\ble son\b", "le volume son"))
+
+
+def _pareil(t):
+    """2.23 (n° 367) : les façons de dire la même chose, et les pluriels (« rapports » / « rapport »)."""
+    for motif, mot in _MEMES:
+        t = re.sub(motif, mot, t)
+    return re.sub(r"\b([a-z]{4,}?)s\b", r"\1", t)
+
+
+def _limite_volume(regle, demande):
+    """« ne monte jamais le son au-dessus de 50 » : vrai si la demande dépasse."""
+    r = re.search(r"\b(?:son|volume)\b.*?(?:au[- ]dessus de|plus (?:haut|fort) que|plus de|a plus de|depasser?)\D*(\d{1,3})", regle)
+    d = re.search(r"\b(?:son|volume)\b.*?(?:a|sur) (\d{1,3})\b|\b(?:a fond|au max\w*)\b", demande) if re.search(r"\b(?:son|volume)\b", demande) else None
+    return bool(r and d and int(d[1] or 100) > int(r[1]))
+
+
 def _verbes(t):
     return {nom for nom, motif in _VERBES if re.search(r"\b(?:" + motif + r")\b", t)}
 
@@ -230,6 +248,12 @@ def refus_local(t):
     s = _simple(t)
     if not s or _AJOUT.search(s) or _RETRAIT.search(s) or _LISTE.search(s):
         return None
+    vous = _vous()
+    for r in toutes():
+        if _limite_volume(_simple(r["texte"]), s):
+            noter_refus(r["texte"])
+            return f"{'Vous' if vous else 'Tu'} me l'{'avez' if vous else 'as'} interdit : « {r['texte']} »."
+    s = _pareil(s)
     verbes = _verbes(" ".join(s.split()[:3]))           # le verbe de la demande est au début
     if not verbes:
         return None
@@ -239,8 +263,9 @@ def refus_local(t):
     except Exception:
         jarvis_jeux, jeux_demande = None, set()
     for r in toutes():
-        regle = _simple(r["texte"])
-        if not (verbes & _verbes(regle)):
+        regle = _pareil(_simple(r["texte"]))
+        de_regle = _verbes(regle)
+        if not (verbes & de_regle or (verbes <= {"lance", "joue"} and de_regle & {"lance", "joue"} and jeux_demande)):
             continue
         jeux_regle = set(jarvis_jeux.jeux_nommes(regle)) if jarvis_jeux else set()
         mots = [m for m in re.findall(r"[a-z0-9]{4,}", regle) if m not in _VIDES_REFUS and not _verbes(m)]
@@ -302,7 +327,7 @@ def commande(t, demander_confirmation=None):
         return ("Oui. " + ("Dites" if vous else "Dis") + " par exemple : « ne clique jamais dans League of Legends ». "
                 "Je l'enregistre comme une règle permanente, je la relis avant chaque action, et je ne l'oublie pas, "
                 "même après un redémarrage.")
-    if _LISTE.search(s):
+    if _LISTE.search(s) and not _TOUT_RETIRER.search(s):      # « oublie toutes mes interdictions » les récitait (n° 177)
         regles = toutes()
         if not regles:
             return ("Vous" if vous else "Tu") + " ne m'" + ("avez" if vous else "as") + " donné aucune interdiction."
@@ -346,7 +371,8 @@ def commande(t, demander_confirmation=None):
             pass
         return (("Pardon. " if not nouvelle else "Pardon, je ne l'avais pas retenu. ")
                 + f"C'est une règle permanente : « {regle} ». Je la relis avant chaque action.")
-    if _AJOUT.search(s) and _AJOUT_SUJETS.search(s) and len(s.split()) >= 4:   # « ne parle plus » = « tais-toi »
+    if _AJOUT.search(s) and _AJOUT_SUJETS.search(s) and (len(s.split()) >= 4 or (len(s.split()) == 3 and re.search(
+            r"\bjamais\b|^(?:jarvis )?interdiction\b", s) and not re.search(r"\b(?:parl\w*|dis|dire)\b", s))):   # « ne parle plus » = « tais-toi »
         nouvelle = ajouter(brut)
         try:
             import jarvis_jeux

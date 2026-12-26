@@ -378,8 +378,9 @@ def _lire_fichier(chemin):
         return []
     if date != cache["date"]:
         try:
-            with open(chemin, encoding="utf-8-sig") as f:
-                donnees = json.load(f)
+            donnees = jarvis_donnees.lire_json(chemin, signaler=False)      # 2.23 (n° 168) : occupé = rien n'est écrit par-dessus
+            if donnees is None:
+                return cache["liste"]
             liste = [(_norm(x[0]), _norm(x[1])) for x in donnees
                      if isinstance(x, (list, tuple)) and len(x) >= 2 and isinstance(x[0], str) and isinstance(x[1], str)]
         except (OSError, ValueError, TypeError):

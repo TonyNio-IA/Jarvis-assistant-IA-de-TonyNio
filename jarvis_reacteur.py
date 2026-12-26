@@ -51,8 +51,13 @@ if sys.stdout is None or sys.stderr is None:
     except OSError:
         pass
     journal = open(os.path.join(DOSSIER, "jarvis.log"), "a", encoding="utf-8", buffering=1)
-    sys.stdout = sys.stderr = journal
+    import jarvis_prive                    # 2.23 (n° 221) : ce qui se dit dans un profil enfant ou en mode invité est repéré, jamais joint
+    sys.stdout = sys.stderr = jarvis_prive.JournalRepere(journal)
+    # 2.23 (n° 222) : le module de son répétait ce même avertissement des milliers de fois
+    import warnings
+    warnings.filterwarnings("ignore", message=r"COMError attempting to get property")
     print("\n=====", time.strftime("%d/%m/%Y %H:%M:%S"), "démarrage de Jarvis =====")
+    print(jarvis_prive.DEBUT_223)
     try:                                   # un vrai plantage (même dans une bibliothèque) laisse sa trace dans le journal
         import faulthandler
         faulthandler.enable(journal)
@@ -78,6 +83,12 @@ if sys.platform == "win32":
         pass
 
 sys.path.insert(0, DOSSIER)
+try:                                       # 2.23 : remettre un fichier abîmé AVANT que les modules lisent leurs réglages (n° 129)
+    import jarvis_copies
+    jarvis_copies.verifier()
+    jarvis_copies.veiller()
+except Exception as _e:
+    print("(Copies des fichiers :", type(_e).__name__, _e, ")")
 import jarvis_claude  # noqa: E402
 import jarvis_voix    # noqa: E402
 import jarvis_systeme  # noqa: E402

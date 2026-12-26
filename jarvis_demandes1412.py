@@ -189,14 +189,12 @@ _ouverture = {"service": "", "quand": 0.0}      # le service qu'on vient d'ouvri
 def lecture(s, relancer=None):
     m = _TOUCHE_LECTURE.match(s)
     if m:
-        _touche(0xB3)
-        return "J'ai appuyé sur pause." if m.group("quoi") == "pause" else "J'ai appuyé sur lecture."
+        return __import__("jarvis_musique").appuyer(_touche, m.group("quoi") == "pause")
     if re.search(r"\b(?:tele|television|tv|freebox|apple tv|ps5|playstation|au debut|a zero)\b", s):
         return None
     for motif in _ARRET:
         if motif.match(s):
-            _touche(0xB3)
-            return "J'ai appuyé sur pause."
+            return __import__("jarvis_musique").appuyer(_touche, True)
     for motif in _REPRISE:
         m = motif.match(s)
         if not m:
@@ -215,8 +213,8 @@ def lecture(s, relancer=None):
                     _ouverture.update(service=service, quand=time.time())
                     return str(ouverture).rstrip() + " " + _tv(
                         "Quand il est ouvert, dis-moi : lecture.", "Quand il est ouvert, dites-moi : lecture.")
-        _touche(0xB3)                              # la touche lecture/pause du clavier
-        return "J'ai relancé la lecture" + (f" sur {_NOMS[service]}." if service else ".")
+        dit = __import__("jarvis_musique").appuyer(_touche, False)
+        return f"J'ai relancé la lecture sur {_NOMS[service]}." if service and dit == "J'ai relancé la lecture." else dit
     return None
 
 
@@ -457,6 +455,10 @@ def adresse(brut):
         return None
     url = m.group("url").rstrip(".,;:!?)")
     if not re.match(r"https?://", url, re.I):
+        # 2.23 : « ouvre Paint.NET » ouvrait un site au lieu du logiciel
+        import jarvis_commandes
+        if url.lower() == "paint.net" or jarvis_commandes._cle_titre_jeu(url) in {jarvis_commandes._cle_titre_jeu(n) for n, _ in jarvis_commandes._menu_demarrer().values()}:
+            return None
         url = "https://" + url
     domaine = re.sub(r"^https?://(?:www\.)?", "", url, flags=re.I).split("/")[0].lower()
     try:

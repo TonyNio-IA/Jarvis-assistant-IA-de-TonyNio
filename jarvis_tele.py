@@ -26,8 +26,12 @@ _memo = {"ip": None, "quand": 0.0}
 
 # Chaînes dont le numéro est stable sur la Freebox (TNT) ; sinon, dire le numéro
 CHAINES = {"tf1": 1, "tf un": 1, "france 2": 2, "france deux": 2, "france 3": 3, "france trois": 3,
-           "canal plus": 4, "canal+": 4, "canal": 4, "france 5": 5, "france cinq": 5, "m6": 6, "m 6": 6,
+           "france 5": 5, "france cinq": 5, "m6": 6, "m 6": 6,
            "aime six": 6, "arte": 7}
+# 2.23 (n° 189) : numérotation de la TNT depuis le 6 juin 2025 (portail.free.fr) ; Canal+ est sur la 40 chez Free
+_CHAINES_2025 = {"france 4": 4, "france quatre": 4, "canal plus": 40, "canal+": 40, "canal +": 40, "canal": 40, "lcp": 8, "public sénat": 8, "la chaîne parlementaire": 8, "w9": 9, "w 9": 9, "w neuf": 9, "tmc": 10, "tfx": 11,
+                 "gulli": 12, "bfm tv": 13, "bfmtv": 13, "bfm": 13, "cnews": 14, "c news": 14, "lci": 15, "franceinfo": 16, "france info": 16, "cstar": 17, "c star": 17, "t18": 18, "t 18": 18, "novo19": 19,
+                 "novo 19": 19, "tf1 séries films": 20, "tf1 séries": 20, "l'équipe": 21, "équipe": 21, "chaîne l'équipe": 21, "6ter": 22, "six ter": 22, "rmc story": 23, "rmc découverte": 24, "rmc life": 25}
 APPLIS = {"netflix": "com.netflix.ninja", "youtube": "com.google.android.youtube.tv",
           "disney": "com.disney.disneyplus", "prime video": "com.amazon.amazonvideo.livingroom",
           "amazon prime": "com.amazon.amazonvideo.livingroom"}
@@ -101,6 +105,19 @@ def joignable(appareil=None):
 
 
 def adresse(forcer=False, appareil=None):
+    """IP de la télé : d'après la Freebox, sinon d'après ce que la télé annonce elle-même sur le réseau (2.23, n° 190)."""
+    try:
+        ip = _adresse_freebox(forcer, appareil)
+    except Exception as erreur:
+        print("Télé (Freebox) :", type(erreur).__name__)
+        ip = None
+    if ip:
+        return ip
+    import jarvis_tele_reseau
+    return jarvis_tele_reseau.adresse(appareil, forcer)
+
+
+def _adresse_freebox(forcer=False, appareil=None):
     """IP de la télé d'après la Freebox (gardée 10 minutes), ou None. Sans « appareil » : le Freebox Player POP."""
     if appareil and appareil.lower() != "player":
         ip, quand = _memos.get(appareil, (None, 0.0))
@@ -472,7 +489,7 @@ def executer(actions, tele=None):
     if not ip:
         if tele:
             return False, f"Je ne trouve pas {nom} sur le réseau. Elle est peut-être éteinte ou débranchée."
-        return False, "Je ne trouve pas le Freebox Player sur le réseau. Il est peut-être débranché."
+        return False, ("Je ne trouve pas la télé sur le réseau. Elle est peut-être éteinte, débranchée, ou sur un autre réseau que ce PC.")
     faites = {"n": 0}                          # partagé par tous les essais de cette demande
     verrou = _verrou_de(appareil)
     if not verrou.acquire(timeout=DELAI_TELE_S + 5):      # une commande précédente à cette télé n'a pas fini
@@ -573,10 +590,18 @@ def _chaine(t):
         nom = re.sub(r"\s+(?:sur|à) la (?:télé|tele|tv)$", "", nom)
         if nom in CHAINES:
             return CHAINES[nom]
+        if nom in _CHAINES_2025:                 # sans le mot « télé », seulement si une télé est associée (sinon : le site, la radio)
+            try:
+                if re.search(r"(?:la|ma) (?:télé|tele|télévision|television|tv)", t) or associe():
+                    return _CHAINES_2025[nom]
+            except Exception:
+                pass
     # « télé, France 2 », « la télé sur Arte » : le nom de la chaîne juste après « télé »
     m = re.search(r"\b(?:télé|tele|tv)\W+(?:sur\s+)?(?:la\s+|le\s+)?(.+?)\s*$", t)
     if m and m.group(1).strip() in CHAINES:
         return CHAINES[m.group(1).strip()]
+    if m and m.group(1).strip() in _CHAINES_2025:
+        return _CHAINES_2025[m.group(1).strip()]
     m = _RANG_CHAINE.match(t)                  # 2.17 : « mets la 6 », « mets la une » : seulement si une télé est associée
     if m:
         try:
@@ -692,6 +717,51 @@ def commande_associer(t, enfant=False):
     return texte
 
 
+_extinction = {"minuteur": None, "quand": 0.0}
+
+
+def _plus_tard(t, cible, enfant):
+    """« éteins la télé dans une heure », « annule l'extinction de la télé », et ce que Jarvis ne sait pas faire sur la télé."""
+    m = re.fullmatch(r"(?:éteins|eteins|coupe|arrête|arrete) (?:la |ma )(?:télé|tele|télévision|television|tv) dans (.+)|dans (.+?),? (?:éteins|eteins|coupe|arrête|arrete) (?:la |ma )(?:télé|tele|télévision|television|tv)", t)
+    if m:
+        import jarvis_quand
+        try:
+            duree = int(jarvis_quand.duree(_sans_accents(m.group(1) or m.group(2))) or 0)
+        except Exception:
+            duree = 0
+        if not 30 <= duree <= 6 * 3600:
+            return "Dis-moi dans combien de temps, six heures au plus : par exemple « éteins la télé dans une heure »."
+        if not associe():
+            return "Aucune télé n'est associée à Jarvis. Dis d'abord : associe la télé."
+        if _extinction["minuteur"]:
+            _extinction["minuteur"].cancel()
+
+        def eteindre():
+            _extinction["minuteur"] = None
+            ok, erreur = executer([("allumer", False)]) if cible is None else executer([("allumer", False)], cible)
+            print("Extinction programmée de la télé :", "faite" if ok else erreur)
+        minuteur = threading.Timer(duree, eteindre)
+        minuteur.daemon = True
+        minuteur.start()
+        _extinction.update(minuteur=minuteur, quand=time.time() + duree)
+        heure = time.localtime(time.time() + duree)
+        return f"D'accord, j'éteindrai la télé à {heure.tm_hour} heure{'s' if heure.tm_hour > 1 else ''}{' ' + str(heure.tm_min) if heure.tm_min else ''}, si le PC reste allumé. Pour changer d'avis : annule l'extinction de la télé."
+    if re.search(r"\b(?:annule|n'éteins (?:pas|plus)|laisse)\b.*\b(?:extinction de la (?:télé|tele|tv)|la (?:télé|tele|tv)(?: allumée)?)$", t):
+        if _extinction["minuteur"]:
+            _extinction["minuteur"].cancel()
+            _extinction["minuteur"] = None
+            return "D'accord, la télé ne s'éteindra pas toute seule."
+        return "Aucune extinction de la télé n'était prévue." if "extinction" in t else None
+    if re.search(r"\bsous[- ]titres?\b", t):
+        return "Je ne sais pas régler les sous-titres de la télé. Sur sa télécommande : pendant le programme, appuie sur OK ou sur la touche des options, puis « Sous-titres »."
+    if re.fullmatch(r"(?:mets|passe|affiche) (?:la |ma )?(?:console|ps5|xbox|switch|playstation|lecteur dvd|ordinateur|pc) (?:sur|à) la (?:télé|tele|tv)", t):
+        return "Sur quelle prise de la télé est-elle branchée ? Dis par exemple : mets la télé sur HDMI 1."
+    if re.fullmatch(r"(?:appuie sur |fais |touche |valide )?(?:ok|valider|entrée)?(?: (?:sur|de|avec) la (?:télé|tele|tv))", t) and re.search(r"\bok\b|valid", t):
+        ok, erreur = executer([("touche", "KEYCODE_DPAD_CENTER")]) if cible is None else executer([("touche", "KEYCODE_DPAD_CENTER")], cible)
+        return "OK envoyé à la télé." if ok else erreur
+    return None
+
+
 def commande(t, enfant=False):
     t = t.replace("’", "'").lower().strip(" .!?")
     t = re.sub(r"^\W*(?:jarvis\W+)?", "", t)
@@ -712,6 +782,9 @@ def commande(t, enfant=False):
                 + ". Je n'ai pas vérifié si elle répond en ce moment.")
     cible, t = tele_nommee(t)                            # « … sur la télé de la chambre » : quelle télé ?
     tele = bool(_TELE.search(t))
+    dit = _plus_tard(t, cible, enfant) if tele else None      # 2.23 (n° 191)
+    if dit:
+        return dit
     # 2.17 : « éteins la télé dans dix minutes » passait pour une pièce inconnue ; rien n'est programmé, on le dit
     if tele and re.search(r"\b(?:dans|d'ici) (?:\d+|une?|deux|trois|quatre|cinq|six|dix|quinze|vingt|trente|quelques|un quart d') ?"
                           r"(?:minutes?|heures?|secondes?|min|h)\b|\btout à l'heure\b|\bplus tard\b", t) \
@@ -796,7 +869,7 @@ def commande(t, enfant=False):
         n = _chaine(t)
         if n and (tele or re.search(r"\bcha[îi]ne\b", t) or re.search(r"\b(?:mets|passe|zappe)\b", t)):
             actions = [("allumer", True)] + [("touche", f"KEYCODE_{c}") for c in str(n)]
-            reponse = f"Je mets la chaîne {n}. Je l'ai lancé, mais je ne peux pas le confirmer."
+            reponse = f"Chaîne {n} demandée à la télé."
     if not actions:
         return None
     if enfant and actions[0] == ("allumer", True) and len(actions) == 1:

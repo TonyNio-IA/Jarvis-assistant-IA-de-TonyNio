@@ -22,7 +22,7 @@ import time
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, DOSSIER)
-TITRE_FENETRE = "Jarvis - une IA sur ton PC"
+TITRE_FENETRE = "Jarvis - une IA sur votre PC"
 PAGES = ("accueil", "savoir", "accord", "pc", "choix", "installer", "modele", "relier", "fin")
 NB_ETAPES = 8
 # Le tuto vidéo pas à pas de ce guide (chaîne YouTube du créateur, publié le 04/12/2026).
@@ -81,13 +81,13 @@ SERVEURS_LOCAUX = (("Ollama", "http://localhost:11434/v1"), ("LM Studio", "http:
 
 
 TEXTES = {
-    "accueil": ("Une IA sur ton PC",
-                "Une IA locale est une intelligence artificielle qui tourne directement sur ton ordinateur, au lieu de "
+    "accueil": ("Une IA sur votre PC",
+                "Une IA locale est une intelligence artificielle qui tourne directement sur votre ordinateur, au lieu de "
                 "tourner chez une entreprise sur Internet (comme Gemini chez Google ou Claude chez Anthropic).\n\n"
-                "Branchée à Jarvis, elle répond à tes questions quand Jarvis ne sait pas le faire tout seul : une "
+                "Branchée à Jarvis, elle répond à vos questions quand Jarvis ne sait pas le faire tout seul : une "
                 "recette, une explication, un petit texte à écrire.\n\n"
-                "Ce guide t'explique tout, étape par étape : ce qu'il faut savoir avant, ce que ton PC permet, quelle "
-                "IA choisir, puis l'installation et le lien avec Jarvis. Rien n'est installé tant que tu n'as pas dit oui."),
+                "Ce guide vous explique tout, étape par étape : ce qu'il faut savoir avant, ce que votre PC permet, quelle "
+                "IA choisir, puis l'installation et le lien avec Jarvis. Rien n'est installé tant que vous n'avez pas dit oui."),
     "savoir": ("Étape 1 sur 8 : ce qu'il faut savoir avant",
                "LES AVANTAGES\n"
                "• Elle marche sans Internet.\n"
@@ -107,15 +107,15 @@ TEXTES = {
                "• Les commandes habituelles de Jarvis (heure, minuteurs, musique, applications, météo…) continuent de "
                "marcher comme avant : elles ne dépendent pas d'elle.\n\n"
                "Tu peux très bien garder Gemini ou Claude en plus : Jarvis passera par eux pour ce qui demande Internet."),
-    "accord": ("Étape 2 sur 8 : ton accord",
-               "Pour installer une IA sur ton PC, Jarvis va :\n"
+    "accord": ("Étape 2 sur 8 : votre accord",
+               "Pour installer une IA sur votre PC, Jarvis va :\n"
                "• télécharger Ollama, le programme gratuit qui fait tourner l'IA, depuis son site officiel (ollama.com) ;\n"
-               "• ouvrir sa fenêtre d'installation, où tu cliqueras sur « Install » ;\n"
-               "• télécharger l'IA que tu auras choisie, puis la relier à Jarvis.\n\n"
-               "Tes questions restent sur ton PC : rien n'est envoyé à une entreprise. Tu pourras tout enlever plus tard, "
+               "• ouvrir sa fenêtre d'installation, où vous cliquerez sur « Install » ;\n"
+               "• télécharger l'IA que vous aurez choisie, puis la relier à Jarvis.\n\n"
+               "Vos questions restent sur votre PC : rien n'est envoyé à une entreprise. Vous pourrez tout enlever plus tard, "
                "comme n'importe quel programme (Paramètres de Windows > Applications > Ollama)."),
-    "pc": ("Étape 3 sur 8 : ce que ton PC permet", ""),
-    "choix": ("Étape 4 sur 8 : choisis ton IA", ""),
+    "pc": ("Étape 3 sur 8 : ce que votre PC permet", ""),
+    "choix": ("Étape 4 sur 8 : choisissez votre IA", ""),
     "installer": ("Étape 5 sur 8 : installation d'Ollama", ""),
     "modele": ("Étape 6 sur 8 : téléchargement de l'IA", ""),
     "relier": ("Étape 7 sur 8 : le lien avec Jarvis", ""),
@@ -215,12 +215,12 @@ def analyser(m=None, libre_go=None, build=None, existants=None):
 
 
 def texte_pc(a):
-    corps = "J'ai regardé ton ordinateur :\n• " + "\n• ".join(a["materiel"]) + "\n\n"
+    corps = "J'ai regardé votre ordinateur :\n• " + "\n• ".join(a["materiel"]) + "\n\n"
     if not a["possible"]:
         return corps + ("Ton PC n'est pas assez puissant pour faire tourner une IA locale :\n• " + "\n• ".join(a["raisons"])
                         + "\n\nCe n'est pas grave : Jarvis continue de marcher comme avant, avec Gemini (gratuit) ou "
                           "Claude, qui tournent sur Internet.")
-    corps += "Bonne nouvelle : ton PC peut faire tourner une IA locale."
+    corps += "Bonne nouvelle : votre PC peut faire tourner une IA locale."
     if a["place"]:
         corps += "\n\n⚠ " + " ".join(a["place"])
     if a["avertissements"]:
@@ -230,14 +230,14 @@ def texte_pc(a):
 
 def texte_proposition(p, conseil):
     if not p["assez"]:
-        etat = "Trop lourde pour ton PC."
+        etat = "Trop lourde pour votre PC."
     elif not p["place_ok"]:
         etat = f"Pas assez de place : il faut environ {p['besoin_disque']} Go libres."
     else:
-        etat = {"rapide": "Sur ton PC : réponses rapides.", "correcte": "Sur ton PC : réponses en quelques secondes.",
-                "lente": "Sur ton PC : ça marche, mais les réponses seront lentes."}[p["vitesse"]]
+        etat = {"rapide": "Sur votre PC : réponses rapides.", "correcte": "Sur votre PC : réponses en quelques secondes.",
+                "lente": "Sur votre PC : ça marche, mais les réponses seront lentes."}[p["vitesse"]]
     if p.get("deja"):
-        etat += " Déjà téléchargée sur ton PC."
+        etat += " Déjà téléchargée sur votre PC."
     return (("★ Conseillée pour ton PC. " if p["id"] == conseil else "") + etat + "\n"
             + p["qualite"] + " " + p["jarvis"] + "\n" + p["pc"]
             + f"\nTéléchargement : {p['taille']:.1f} Go.".replace(".", ",", 1))
@@ -360,8 +360,7 @@ def fenetre(boucle=True, analyse=None, demo=False):
     except Exception:
         pass
     f.title(TITRE_FENETRE)
-    larg = min(760, f.winfo_screenwidth() - 60)
-    haut = min(680, f.winfo_screenheight() - 90)
+    larg, haut = jarvis_theme_fenetre.taille(f, 760, 680, 90)
     f.geometry(f"{larg}x{haut}+{max(0, (f.winfo_screenwidth() - larg) // 2)}+{max(0, (f.winfo_screenheight() - haut) // 3)}")
     f.minsize(460, 420)
     g = Guide(analyse)
@@ -408,7 +407,7 @@ def fenetre(boucle=True, analyse=None, demo=False):
 
     def conseil_video():
         # Conseil de regarder le tuto avant de se lancer, avec le lien cliquable vers la vidéo.
-        paragraphe("CONSEILLÉ : regarde la vidéo avant de te lancer (6 min, tout y est montré pas à pas).",
+        paragraphe("CONSEILLÉ : regardez la vidéo avant de vous lancer (6 min, tout y est montré pas à pas).",
                    T["ACCENT"], True, 14)
         lien = tk.Label(corps, text="▶  " + VIDEO_TUTO, font=("Segoe UI", 11, "underline"), fg=T["ACCENT"],
                         bg=T["FOND"], activeforeground=T["SURVOL"], cursor="hand2", anchor="w", justify="left",
@@ -449,8 +448,8 @@ def fenetre(boucle=True, analyse=None, demo=False):
 
     def page_choix():
         a = g.analyse
-        paragraphe("Choisis l'IA que Jarvis utilisera. Tu peux prendre une IA déjà présente sur ton PC, une de celles que "
-                   "je te propose, ou n'importe quelle autre.", haut=4)
+        paragraphe("Choisissez l'IA que Jarvis utilisera. Vous pouvez prendre une IA déjà présente sur votre PC, une de celles que "
+                   "je vous propose, ou n'importe quelle autre.", haut=4)
         choix_var.set(g.choix or "")
         if a.get("existants"):
             paragraphe("DÉJÀ SUR TON PC", T["ACCENT"], True, 10)
@@ -471,18 +470,18 @@ def fenetre(boucle=True, analyse=None, demo=False):
                      wraplength=larg_texte() - 60).pack(fill="x", padx=30, pady=(0, 8))
         paragraphe("UNE AUTRE IA", T["ACCENT"], True, 10)
         b = boite(g.choix == "autre")
-        radio(b, "Un autre modèle d'Ollama (tu connais son nom)", "autre")
-        paragraphe("Il existe des centaines de modèles. Écris son nom exactement comme sur le site d'Ollama, par exemple "
-                   "« mistral » ou « qwen3.5:4b ». Je vérifie que ton PC peut le faire tourner pendant l'essai.",
+        radio(b, "Un autre modèle d'Ollama (vous connaissez son nom)", "autre")
+        paragraphe("Il existe des centaines de modèles. Écrivez son nom exactement comme sur le site d'Ollama, par exemple "
+                   "« mistral » ou « qwen3.5:4b ». Je vérifie que votre PC peut le faire tourner pendant l'essai.",
                    T["DISCRET"], parent=b)
         champ(b, var_autre)
         bouton(b, "Voir tous les modèles sur ollama.com",
                lambda: webbrowser.open("https://ollama.com/library")).pack(anchor="w", padx=30, pady=8)
         b = boite(g.choix == "programme")
         radio(b, "Une IA dans un autre programme (LM Studio, Jan, GPT4All…)", "programme")
-        paragraphe("Ouvre d'abord ce programme et démarre son « serveur local » (dans LM Studio : onglet Developer, "
-                   "« Start Server »), puis clique sur « Rechercher à nouveau » : je le trouve tout seul. Sinon, "
-                   "écris son adresse et le nom du modèle :", T["DISCRET"], parent=b)
+        paragraphe("Ouvrez d'abord ce programme et démarrez son « serveur local » (dans LM Studio : onglet Developer, "
+                   "« Start Server »), puis cliquez sur « Rechercher à nouveau » : je le trouve tout seul. Sinon, "
+                   "écrivez son adresse et le nom du modèle :", T["DISCRET"], parent=b)
         champ(b, var_adresse)
         champ(b, var_modele_prog)
         bouton(b, "Rechercher à nouveau", rechercher).pack(anchor="w", padx=30, pady=8)
@@ -491,7 +490,7 @@ def fenetre(boucle=True, analyse=None, demo=False):
         if etat["chercher"]:
             return
         etat["chercher"] = True
-        g.message = "Je cherche les IA déjà présentes sur ton PC…"
+        g.message = "Je cherche les IA déjà présentes sur votre PC…"
 
         def travail():
             ex = deja_sur_le_pc()
@@ -511,7 +510,7 @@ def fenetre(boucle=True, analyse=None, demo=False):
         if p in ("accueil", "savoir", "accord"):
             texte = TEXTES[p][1]
             if p == "accueil" and (L.deja_installe() or L.api_prete(0.5)):
-                texte += "\n\nOllama est déjà installé sur ton PC : le guide sautera l'installation."
+                texte += "\n\nOllama est déjà installé sur votre PC : le guide sautera l'installation."
             for bloc in texte.split("\n\n"):
                 tb = bloc.split("\n", 1)
                 if tb[0].isupper() and len(tb) == 2:
@@ -526,8 +525,8 @@ def fenetre(boucle=True, analyse=None, demo=False):
             a = g.analyse
             paragraphe(texte_pc(a), haut=4)
             if a.get("existants"):
-                paragraphe("J'ai aussi trouvé des IA déjà installées sur ton PC : " +
-                           ", ".join(e["nom"] for e in a["existants"]) + ". Tu pourras en choisir une à l'étape suivante.",
+                paragraphe("J'ai aussi trouvé des IA déjà installées sur votre PC : " +
+                           ", ".join(e["nom"] for e in a["existants"]) + ". Vous pourrez en choisir une à l'étape suivante.",
                            haut=8)
             if not a["possible"]:
                 paragraphe("Votre PC n'a pas une configuration assez puissante pour faire tourner une IA locale.",
@@ -539,14 +538,14 @@ def fenetre(boucle=True, analyse=None, demo=False):
         elif p == "fin":
             if etat["erreur"]:
                 paragraphe(g.message, "#ff6b72", True, 4)
-                paragraphe("Rien n'est cassé : Jarvis marche comme avant. Tu peux réessayer, ou choisir une autre IA "
+                paragraphe("Rien n'est cassé : Jarvis marche comme avant. Vous pouvez réessayer, ou choisir une autre IA "
                            "(une plus légère va souvent mieux sur un PC modeste).", haut=10)
             else:
                 paragraphe(g.message, haut=4)
-                paragraphe(f"Ton IA locale ({g.nom_choisi}) est reliée à Jarvis. Quand Jarvis ne sait pas répondre tout "
+                paragraphe(f"Votre IA locale ({g.nom_choisi}) est reliée à Jarvis. Quand Jarvis ne sait pas répondre tout "
                            "seul, et que Claude ou Gemini ne sont pas là (ou n'ont plus de quota), il lui pose la "
-                           "question, sur ton PC.", haut=10)
-                paragraphe("Essaie, par exemple : « Jarvis, explique-moi comment fonctionne un arc-en-ciel ».", haut=8)
+                           "question, sur votre PC.", haut=10)
+                paragraphe("Essayez, par exemple : « Jarvis, explique-moi comment fonctionne un arc-en-ciel ».", haut=8)
                 paragraphe("Rappel : sans Internet, elle ne connaît pas l'actualité, et la première réponse après un moment "
                            "sans s'en servir prend un peu plus de temps (elle se charge en mémoire).", haut=8)
                 paragraphe("Pour en changer : Réglages de Jarvis > Assistants IA > « Changer d'IA locale ». Pour l'enlever : "
@@ -697,20 +696,20 @@ def fenetre(boucle=True, analyse=None, demo=False):
                                  "La fenêtre d'installation d'Ollama s'ouvre.\n\n• Clique sur « Install ».\n• Attends la fin "
                                  "(une petite icône d'Ollama apparaît près de l'horloge).\n\nJe continue tout seul dès "
                                  "qu'Ollama est prêt : je surveille (20 minutes au plus).\n\nSi Windows demande "
-                                 "l'autorisation, réponds « Oui » : c'est le programme officiel d'Ollama.")
+                                 "l'autorisation, répondez « Oui » : c'est le programme officiel d'Ollama.")
                     subprocess.Popen([chemin])
                     if not attendre_ollama(20):
-                        raise RuntimeError("Ollama ne s'est pas lancé. Si tu as fermé sa fenêtre d'installation, clique "
+                        raise RuntimeError("Ollama ne s'est pas lancé. Si vous avez fermé sa fenêtre d'installation, cliquez "
                                            "sur « Réessayer » : je la rouvre.")
                 else:
                     dans_fenetre(montrer, "installer", "Ollama est installé mais fermé : je l'ouvre.")
                     demarrer_ollama()
                     if not attendre_ollama(2):
-                        raise RuntimeError("Ollama est installé mais ne démarre pas. Ouvre-le depuis le menu Démarrer "
-                                           "(« Ollama »), puis clique sur « Réessayer ».")
+                        raise RuntimeError("Ollama est installé mais ne démarre pas. Ouvrez-le depuis le menu Démarrer "
+                                           "(« Ollama »), puis cliquez sur « Réessayer ».")
             if programme == "Ollama" and not str(choix).startswith("existant:"):
                 debut = time.time()
-                dans_fenetre(montrer, "modele", f"Je télécharge {g.nom_choisi}. Tu peux continuer à utiliser ton PC "
+                dans_fenetre(montrer, "modele", f"Je télécharge {g.nom_choisi}. Vous pouvez continuer à utiliser votre PC "
                                                 "pendant ce temps. Si la connexion coupe, « Réessayer » reprend où j'en étais.")
                 dans_fenetre(progression, True)
 
@@ -725,8 +724,8 @@ def fenetre(boucle=True, analyse=None, demo=False):
                     L.tirer_modele(modele, p2)
                 except Exception as erreur:
                     if re.search(r"file does not exist|not found|manifest", str(erreur), re.I):
-                        raise RuntimeError(f"Le modèle « {modele} » n'existe pas sur ollama.com. Vérifie son nom "
-                                           "(« Choisir une autre IA »), ou prends une IA de la liste.")
+                        raise RuntimeError(f"Le modèle « {modele} » n'existe pas sur ollama.com. Vérifiez son nom "
+                                           "(« Choisir une autre IA »), ou prenez une IA de la liste.")
                     raise
                 dans_fenetre(progression, False)
             dans_fenetre(montrer, "relier", "Je relie l'IA à Jarvis et je lui pose une question d'essai.\n\nLa première "

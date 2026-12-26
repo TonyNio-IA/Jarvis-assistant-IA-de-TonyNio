@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.22**
+**Français : [README.md](README.md)** · **Current version: 2.23**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -56,6 +56,19 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+## New in 2.23
+
+- **Everyday language** — Jarvis understands many more ways of speaking, and you can correct yourself. (Jarvis speaks French.)
+- **More without AI** — Multiplication tables and small sums, disk space, name day, finding or creating files, finding a word in a page, Jarvis and Windows settings: these requests no longer need an AI.
+- **Emergencies** — If you mention a danger or deep distress, Jarvis immediately gives the right French number and shows it in large print. It cannot call for you.
+- **Children** — No installation in child mode, adult sites blocked, pages reserved for parents closed.
+- **Privacy** — No report is sent before you choose. You can ask Jarvis what it sends, or tell it to send nothing. A button shows what would be sent. Sentences about health, money and codes are left out.
+- **Your agreement first** — Jarvis asks before printing, installing, deleting a file or starting a Steam game. It never clicks Buy, Pay, Delete or Send for you.
+- **Memory and lists** — Jarvis finds what you told it more easily, corrects it when you ask, and really forgets it everywhere.
+- **Interrupting Jarvis** — It recognises “Jarvis” better while it is speaking through loudspeakers (tested with recorded voices).
+- **Android TV and Google TV** — Jarvis looks for compatible TVs on your network, even without a Freebox. Control was tested on Freebox Player; tell us if it works for you.
+- **Reactor and settings** — Time, weather and microphone state stay readable on a light background. Settings search gives better results first.
 
 ## New in 2.22
 

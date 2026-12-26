@@ -101,7 +101,8 @@ def _confirmer(cible):
         if (_contexte() != contexte or _fichier_en_cours() != en_cours or
                 os.path.realpath(en_cours) != cible["chemin"] or _lire(cible["chemin"]) != lu):
             return change
-        os.replace(provisoire, cible["chemin"])
+        import jarvis_donnees
+        jarvis_donnees._remplacer(provisoire, cible["chemin"])
         provisoire = None
     except OSError:
         return "Je n'ai pas pu modifier le fichier de notes. " + RIEN
@@ -152,6 +153,8 @@ def commande_supprimer(t, chemin, demander_confirmation):
         trouvees = [p for p in positions if all(m in _mots(_contenu(lignes[p])) for m in cherches)]
         if not trouvees:
             return f"Aucune note ne parle de {sujet['sujet']}. " + RIEN
+        if len(trouvees) > 1 and len({" ".join(sorted(_mots(_contenu(lignes[p])))) for p in trouvees}) == 1:
+            trouvees = trouvees[-1:]                   # 2.23 (n° 305) : la même note plusieurs fois
         if len(trouvees) > 1:
             return (f"{len(trouvees)} notes parlent de {sujet['sujet']} : je ne sais pas laquelle tu veux. "
                     "Précise son sujet avec d'autres mots. " + RIEN)

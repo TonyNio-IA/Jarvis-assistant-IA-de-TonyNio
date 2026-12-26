@@ -71,13 +71,15 @@ def _demander(ip, attente=1.5):
         if ip == "255.255.255.255":
             s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         s.sendto(b"SRCH * HTTP/1.1\ndevice-discovery-protocol-version:00030010\n", (ip, 9302))
-        donnees, _ = s.recvfrom(2048)
+        donnees, adresse = s.recvfrom(2048)
     except OSError:
         return None, {}
     finally:
         s.close()
     lignes = donnees.decode("utf-8", "replace").split("\n")
     infos = dict(l.split(":", 1) for l in lignes[1:] if ":" in l)
+    if isinstance(adresse, (tuple, list)) and adresse:
+        infos["_ip"] = adresse[0]
     code = lignes[0].split()[1] if len(lignes[0].split()) > 1 else ""
     return ("allumee" if code == "200" else "veille" if code == "620" else None), infos
 
@@ -276,6 +278,10 @@ def _commande_action(t, confirmer, enfant):
         return ("J'ouvre la fenêtre pour relier la PS5. Tu vas te connecter à ton compte PlayStation, puis taper "
                 "le code affiché par la console.")
     consoles = _consoles()
+    if not consoles:                                   # 2.23 (n° 216) : sans Freebox, on l'appelle comme pour lire son état
+        etat, infos = _demander("255.255.255.255", 2.0)
+        if etat and infos.get("_ip"):
+            consoles = [(infos.get("host-name", "PS5").strip(), infos["_ip"])]
     if not consoles:
         return "Je ne trouve aucune PS5 sur le réseau de la maison."
     choisies = _citees(t, consoles)
@@ -299,10 +305,31 @@ def _commande_action(t, confirmer, enfant):
         return "Je n'arrive pas à piloter la PS5 pour le moment."
 
 
+# 2.23 (n° 217) : une question, le son, la manette ou une heure ne sont pas « allume » ou « éteins »
+_CONSOLE = re.compile(r"\b(?:allume|rallume|d[ée]marre|r[ée]veille|[ée]teins|[ée]teindre|allumer|coupe|arr[êe]te)(?:[- ]moi)? (?:la |ma )(?:console|play)\b(?!.*\b(?:xbox|switch|wii|steam deck)\b)|"
+                      r"\b(?:mets|met|passe) (?:la |ma )(?:console|play) en (?:veille|repos)\b")
+_POURQUOI = re.compile(r"^\W*(?:jarvis\W+)?(?:pourquoi|comment|combien|c'est normal|qu'est-ce qui|quand)\b")
+_SON = re.compile(r"\b(?:son|volume|musique|muet)\b")
+_PLUS_TARD = re.compile(r"\b(?:[àa] (?:\d{1,2} ?h|\w+(?:[- ]\w+)? heures?|midi|minuit)|dans (?:\w+[- ]?){1,3}(?:secondes?|minutes?|heures?|demi-heure|quart d'heure)|ce soir|cette nuit|demain|tout [àa] l'heure|plus tard|quand)\b")
+
+
 def commande(t, confirmer=None, enfant=False):
     t = t.replace("’", "'").lower().strip(" .!?")
-    if not _PS5.search(t):
+    if not _PS5.search(t) and not _CONSOLE.search(t):
         return None
+    if _POURQUOI.match(t):
+        if re.search(r"pourquoi .*\bs'(?:allume|[ée]teint)", t):
+            return ("Je n'ai rien touché. Une PS5 qui s'allume toute seule, c'est souvent la télé qui la réveille par le câble HDMI, ou une manette. Sur la console : "
+                    "Paramètres, Système, HDMI, puis coupe « Liaison d'alimentation ».") if "allume" in t else \
+                "Je n'ai rien touché. Sur la console, regarde dans Paramètres, Système, Économie d'énergie : le délai avant le mode repos y est réglé."
+        return None
+    if _ALLUMER.search(t) or _VEILLE.search(t) or _RELIER.search(t):
+        if _SON.search(t):
+            return "Je ne sais pas régler le son de la PS5. Je peux seulement l'allumer ou la mettre en mode repos."
+        if re.search(r"\bmanettes?\b", t):
+            return "Je ne peux pas connecter la manette à ta place : avec son câble sur la console, un appui sur la touche PS suffit."
+        if _PLUS_TARD.search(t) and not re.search(r"\best-ce qu", t):
+            return "Je ne sais pas programmer la PS5 pour plus tard. Je n'ai rien changé. Je peux te le rappeler : « rappelle-moi à 21 heures d'éteindre la PS5 »."
     reponse = _commande_action(t, confirmer, enfant)
     if reponse:
         return reponse

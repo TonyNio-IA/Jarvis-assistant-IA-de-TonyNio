@@ -71,10 +71,7 @@ def _lire():
 
 
 def _ecrire(d):
-    tmp = FICHIER + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, FICHIER)
+    jarvis_donnees.ecrire_json_ou_erreur(FICHIER, d)
 
 
 def _cle_personne(profil):
@@ -138,6 +135,9 @@ _LANCER = re.compile(r"^(?:lance|lancer|active|activer|demarre|demarrer|execute|
                      r"va|vas|joue)\s+")
 _FIN = re.compile(r"^(?:(?:et )?(?:c'est|ca y est|voila)\s+)?(?:tout|fini|termine|fait|bon)$|^(?:ca suffit|c'est tout|"
                   r"j'ai (?:fini|termine)|termine|fini|valide|enregistre|garde(?: la)?|fin)$")
+# 2.23 (n° 139) : « c'est tout, merci », « non c'est bon », « stop », « rien d'autre »
+_FIN_PLUS = re.compile(r"^(?:non )?(?:c'est tout|c'est bon|c'est fini|voila|termine|fini|j'ai (?:fini|termine)|rien d'autre|ca suffit|stop|c'est parfait|pas d'autre)"
+                       r"(?: merci| jarvis| pour l'instant| pour le moment)*$")
 _ANNULE = re.compile(r"^(?:annule(?: tout)?|abandonne|laisse tomber|oublie (?:ca|tout)|non laisse tomber|je ne veux plus|"
                      r"finalement non|non annule)$")
 _DERNIERE = re.compile(r"^(?:efface|enleve|retire|supprime|annule)\s+(?:la |l')?derniere(?: etape| action)?$")
@@ -151,7 +151,7 @@ _DETAIL = re.compile(r"\b(?:que fait|ce que fait|c'est quoi|qu'est ce (?:qu'il y
                      r"detail(?:le)?|contenu de|contient)\b.*\broutine\b")
 _ENTETE_NOM = re.compile(r"^(?:(?:qui )?(?:s'appelle|appelee|nommee|intitulee|appelle|nomme)\s+|pour\s+|de\s+|du\s+|"
                          r"la\s+|le\s+|ma\s+|mon\s+|une\s+|un\s+)+")
-_SEPARATEURS = ("avec", "qui fait", "qui lance", "qui ouvre", "qui met", "contenant", "contenant les actions")
+_SEPARATEURS = ("avec", "qui fait", "contenant", "contenant les actions", "qui")     # 2.23 : « qui coupe le son », « qui ouvre la calculatrice » (le verbe est gardé)
 _ETAPES = ("puis", "ensuite", "et ensuite", "et puis", "apres ca", "apres cela", "et")
 
 
@@ -276,6 +276,8 @@ def _demarrer_creation(t, profil):
     else:
         nom_t = reste_t[:coupe]
         etapes_t, etapes_n = reste_t[coupe + ns_coupe:], reste_n[coupe + ns_coupe:]
+        if etapes_n[:1] == ["met"]:
+            etapes_t, etapes_n = ["mets"] + etapes_t[1:], ["mets"] + etapes_n[1:]
     nom = " ".join(nom_t).strip()
     _remise_a_zero()
     _etat.update({"profil": profil, "quand": time.time()})
@@ -315,6 +317,8 @@ def _ajouter_etapes(mots_t, mots_n, premier=False):
     if premier:
         return _demander_validation()
     n = len(_etat["actions"])
+    if n >= MAX_ACTIONS:
+        return _demander_validation(True)              # 2.23 (n° 264) : au maximum, on passe tout de suite à la question
     return _tv(f"Noté, {n} action{'s' if n > 1 else ''}. Et ensuite ?", f"Noté, {n} action{'s' if n > 1 else ''}. Et ensuite ?")
 
 
@@ -375,13 +379,17 @@ def _suite_creation(t, n):
             _etat["phase"] = "etapes"
             _toucher()
             return _tv("J'ai enlevé la dernière action. Et ensuite ?", "J'ai enlevé la dernière action. Et ensuite ?")
+        if _FIN_PLUS.match(n):
+            return _demander_validation()
+        if len(_etat["actions"]) >= MAX_ACTIONS or _sans_rapport(t):
+            return None                                # 2.23 (n° 264) : une autre demande reçoit sa réponse ; « oui » la garde encore
         _etat["phase"] = "etapes"                      # ni oui ni non : c'est une action de plus
         ph = "etapes"
     if ph == "etapes":
         if _ANNULE.match(n):
             _remise_a_zero()
             return "C'est annulé, je ne garde rien."
-        if _FIN.match(n):
+        if _FIN.match(n) or _FIN_PLUS.match(n) or (n in ("non", "non merci") and _etat["actions"]):
             return _demander_validation()
         if _DERNIERE.match(n):
             if _etat["actions"]:
@@ -390,9 +398,26 @@ def _suite_creation(t, n):
             return _tv("J'ai enlevé la dernière action. Et ensuite ?", "J'ai enlevé la dernière action. Et ensuite ?")
         if re.match(r"^(?:oui|non|ok|ouais|nan)$", n):
             return _tv("Dis-moi une action à ajouter, ou dis c'est tout ?", "Dites-moi une action à ajouter, ou dites c'est tout ?")
+        if _sans_rapport(t):
+            return None                                # 2.23 (n° 264) : plus de cent demandes avaient été avalées comme des actions
         mots_t, mots_n = _mots(t)
         return _ajouter_etapes(mots_t, mots_n)
     return None
+
+
+def _sans_rapport(t):
+    """Une question, ou une parole adressée à Jarvis, n'est pas une action de routine (« donne-moi la météo » en est une)."""
+    s = re.sub(r"^\W*(?:jarvis\W+)?", "", str(t or "").lower().replace("’", "'")).strip()
+    if s.endswith("?") and not re.match(r"(?:quel temps|quelle est la m[ée]t[ée]o|quelle heure)", s):
+        return True
+    return bool(re.match(r"(?:est-ce que|est-ce qu'|qui (?:est|a|es)|pourquoi|combien|comment|o[uù] (?:est|sont|se)|c'est quoi|qu'est-ce|tu (?:es|as|sais|connais|m'entends)|es-tu|as-tu|"
+                         r"bonjour|bonsoir|merci|apprends ma voix|mets-toi [àa] jour|r[ée]p[èe]te)\b", s))
+
+
+def fin_de_creation(t):
+    """Vrai si une création est en cours et que cette phrase la termine : elle passe avant les petites réponses (n° 139)."""
+    n = _n(t).strip()
+    return bool(_etat["phase"] in ("etapes", "valider") and not _a_expire() and (_FIN.match(n) or _FIN_PLUS.match(n)))
 
 
 # ---------- suppression, liste, détail ----------
@@ -532,6 +557,8 @@ def commande(t, executer=None, en_attente=None, enfant=False, invite=False):
         return None
     if _a_expire():
         _remise_a_zero()
+    if not _etat["phase"] and re.search(r"\bquand je (?:te )?dis\b.{3,60}\b(?:ca|cela|je) (?:veut|veux) dire\b", n):
+        return None                              # 2.23 : un autre mot pour la même demande (jarvis_apprentissage), pas une routine
     profil = _profil()
     # une création ou une suppression est en cours
     if _etat["phase"] and _etat["profil"] == profil:
@@ -544,7 +571,8 @@ def commande(t, executer=None, en_attente=None, enfant=False, invite=False):
             if retour:
                 return retour
     if "routine" in n or routines(profil):
-        if "routine" in n and _CREER.search(n) and not _SUPPR.search(n) and not re.search(r"\bmatin\b", n) \
+        if "routine" in n and _CREER.search(n) and not _SUPPR.search(n) \
+                and (not re.search(r"\bmatin\b", n) or re.match(r"(?:je (?:veux|voudrais) )?(?:cree|creer|fais|ajoute|prepare)(?: moi)? (?:une|la|ma) (?:nouvelle )?routine\b", n)) \
                 and not _DETAIL.search(n):
             if enfant or invite:
                 return _tv("Demande à un adulte de créer une routine.", "Demandez à un adulte de créer une routine.")
