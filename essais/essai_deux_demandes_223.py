@@ -51,7 +51,7 @@ r, a, n, l, _ = dire("rappelle-moi d'appeler paul demain à 9h et mets un révei
 r, a, n, l, _ = dire("rappelle-moi de fermer les volets et de sortir le chien à 20h"); note(n == 1, "un rappel avec « et » reste un rappel", (r, n))
 r, a, n, l, _ = dire("ajoute du pain, du lait et des œufs à la liste"); note(all(x in l for x in ("pain", "lait", "ufs")), "trois articles", (r, l))
 r, a, n, l, _ = dire("ajoute du sucre, euh non, du sel à la liste"); note("sel" in l and "sucre" not in l, "« euh non » remplace l'article", (r, l))
-r, a, n, l, _ = dire("quelle heure est-il et mets un minuteur de 3 minutes"); note(n == 1 and "heure" in r.lower(), "l'heure + minuteur", (r, n))
+r, a, n, l, _ = dire("quelle heure est-il et mets un minuteur de 3 minutes"); note(n == 1 and "il est " in r.lower(), "l'heure + minuteur", (r, n))
 r, a, n, l, _ = dire("mets un minuteur de 5 minutes et 30 secondes"); note(n == 1, "5 minutes et 30 secondes : un seul minuteur", (r, n))
 
 

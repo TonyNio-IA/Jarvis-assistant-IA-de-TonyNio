@@ -9,6 +9,7 @@ D = tempfile.mkdtemp(prefix="taches_etapes_")
 os.environ["FAUX_CLAUDE_DOSSIER"] = D
 os.environ["JARVIS_JOURNAL_ESSAI"] = os.path.join(D, "journal.jsonl")
 import jarvis_taches as tf
+import jarvis_local as _jl; _jl._claude_installe = lambda: True      # Claude simulé : sans IA branchée, la recherche approfondie est refusée (2.23)
 import jarvis_dossier_rapports as RAP
 tf.FICHIER = os.path.join(D, "taches_fond.json")
 RAP.enregistrer = lambda tache, texte: True

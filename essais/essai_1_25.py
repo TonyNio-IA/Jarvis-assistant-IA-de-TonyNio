@@ -138,6 +138,7 @@ if os.path.exists(p.FICHIER):
 
 # ----- Tâches de fond (Claude simulé : aucun quota consommé) -----
 import jarvis_taches as tf
+import jarvis_local as _jl; _jl._claude_installe = lambda: True      # Claude simulé : sans IA branchée, la recherche approfondie est refusée (2.23)
 annonces = []
 tf.configurer("claude.exe", "sonnet", "WebSearch,WebFetch", "auto", [], _RACINE,
               lambda texte, erreur: annonces.append((texte, erreur)))

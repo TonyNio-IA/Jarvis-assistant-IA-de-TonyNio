@@ -39,7 +39,7 @@ c._annuler_confirmation()
 dire("prends une dictée")
 c.tout_abandonner()
 r = dire("quelle heure est-il")
-ok("« stop » pendant une dictée : la phrase suivante est une demande", "heure" in r and "J'ai entendu" not in r, r)
+ok("« stop » pendant une dictée : la phrase suivante est une demande", "il est " in r.lower() and "J'ai entendu" not in r, r)       # « Il est midi 21 » n'a pas le mot « heure »
 fait = []
 c.demander_confirmation(lambda: fait.append(1) or "FAIT")
 c.tout_abandonner()
@@ -113,7 +113,7 @@ ok("ouvre la page wikipédia : toujours le site", "Wikipédia" in dire("ouvre la
 r = dire("apprends que quand je dis patate chaude je veux dire quelle heure est-il")
 ok("« quand je dis X je veux dire Y » : appris", "retenu" in r, r)
 r = dire("patate chaude")
-ok("et compris ensuite", "heure" in r, r)
+ok("et compris ensuite", "il est " in r.lower(), r)
 r = dire("quand je dis au travail ouvre la calculatrice")
 ok("une routine reste une routine", "outine" in r, r)
 __import__("jarvis_routines")._remise_a_zero()
@@ -136,7 +136,9 @@ with patch.object(F, "fenetres", lambda *a, **k: [(50, "Jarvis", "pythonw"), (60
 ok("quitte le plein écran, demandé par écrit", touches == [0x1B] and "C'est fait" in r, (touches, r))
 # lot 56 : pendant l'installation, « ouvre X » le dit
 import jarvis_installation as I
-with patch.dict(I.EN_COURS, {"Rufus.Rufus": "Rufus", "Notepad++.Notepad++": "Notepad++"}, clear=True):
+with patch.dict(I.EN_COURS, {"Rufus.Rufus": "Rufus", "Notepad++.Notepad++": "Notepad++"}, clear=True), \
+        patch.object(c, "_menu_demarrer", lambda *a: {"notepad": ("Notepad", r"C:\Windows\notepad.exe")}):       # un PC qui a le raccourci du Bloc-notes
+    r = dire("ouvre notepad"); ok("« ouvre notepad » ouvre toujours le Bloc-notes", "J'ouvre Notepad" in r and "installation" not in r, r)
     for t, n in (("ouvre rufus", "Rufus"), ("ouvre notepad++", "Notepad++")):
         r = dire(t)
         ok(t + " pendant son installation", n in r and "en cours d'installation" in r, r)

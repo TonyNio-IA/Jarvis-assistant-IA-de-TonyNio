@@ -6,6 +6,7 @@ import numpy as np
 RACINE = os.environ.get("JARVIS_BAC_SOURCE") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RACINE); os.chdir(RACINE); sys.stdout.reconfigure(encoding="utf-8")
 socket.socket.bind = lambda *a, **k: None; socket.socket.listen = lambda *a, **k: None
+import jarvis_rapports as _rap; _rap.FICHIER = os.path.join(tempfile.mkdtemp(), "rapports.json")      # jamais le vrai fichier des rapports (il était créé sur un PC neuf)
 import jarvis_reacteur as r, jarvis_affichage as A, jarvis_claude, pygame
 r.FICHIER_POSITION = os.path.join(tempfile.mkdtemp(), "position.txt")
 open(r.FICHIER_POSITION, "w").write("200,300,2")

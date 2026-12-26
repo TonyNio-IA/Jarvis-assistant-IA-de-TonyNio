@@ -17,6 +17,7 @@ sys.path.insert(0, RACINE)
 sys.stdout.reconfigure(encoding="utf-8")
 import jarvis_dossier_rapports as RAP
 import jarvis_taches as tf
+import jarvis_local as _jl; _jl._claude_installe = lambda: True      # Claude simulé : sans IA branchée, la recherche approfondie est refusée (2.23)
 
 rep = tempfile.mkdtemp(prefix="essai_taches_reprise_")
 tf.FICHIER = os.path.join(rep, "taches_fond.json")

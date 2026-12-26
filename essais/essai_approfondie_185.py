@@ -12,6 +12,7 @@ sys.path.insert(0, _RACINE)
 import jarvis_approfondie as A
 import jarvis_dossier_rapports as RAP
 import jarvis_taches as tf
+import jarvis_local as _jl; _jl._claude_installe = lambda: True      # Claude simulé : sans IA branchée, la recherche approfondie est refusée (2.23)
 
 bons = mauvais = 0
 

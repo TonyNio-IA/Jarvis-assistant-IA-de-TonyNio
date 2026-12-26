@@ -1955,6 +1955,15 @@ def _commande_ouvrir(t, _relance=None):
                         or difflib.SequenceMatcher(None, serre(demande), serre(voisin)).ratio() >= 0.8):
                     choix = None
         if choix:
+            try:                                             # 2.23 : le nom dit est celui d'un logiciel en train de s'installer
+                _inst = __import__("jarvis_installation")
+                if any(str(n).lower() in reste.lower() and str(n).lower() != str(choix[0]).lower() for n in _inst.EN_COURS.values()):
+                    attente = _inst.attendre(demande)
+                    if attente:
+                        return attente
+            except Exception:
+                pass
+        if choix:
             nom, chemin = choix
             if _sans_accents(str(nom).lower()) in _SANS_FENETRE_PROPRE and _programme_en_route(_sans_accents(str(nom).lower())):
                 return f"{nom} est déjà en route, près de l'horloge."

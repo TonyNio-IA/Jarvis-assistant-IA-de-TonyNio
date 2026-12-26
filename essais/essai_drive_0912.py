@@ -8,7 +8,9 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 import bac_a_sable as B
 
+import jarvis_langage
 ok = ko = 0
+jarvis_langage.existe = lambda adresse: True       # le Lecteur multimédia est là (simulé : absent de certains Windows)
 
 
 def verifier(nom, cond):
@@ -26,6 +28,10 @@ for p in ("ouvre le player de Windows.", "Ouvre le player de Windows", "ouvre le
           "lance le lecteur multimedia", "ouvre le media player"):
     r, a = dit(p)
     verifier(f"« {p} » -> le lecteur de Windows", any("mswindowsmusic:" in x for x in a))
+jarvis_langage.existe = lambda adresse: False      # sans le Lecteur multimédia : dit franchement, rien n'est lancé (2.23)
+r, a = dit("ouvre le lecteur multimédia")
+verifier("sans le Lecteur multimédia : dit, rien lancé", "n'est pas installée" in r and not any("mswindowsmusic:" in x for x in a))
+jarvis_langage.existe = lambda adresse: True
 r, a = dit("ouvre windows media player")
 verifier("« ouvre windows media player » -> l'ancien Windows Media Player", not any("mswindowsmusic:" in x for x in a)
          and "Media Player" in r)

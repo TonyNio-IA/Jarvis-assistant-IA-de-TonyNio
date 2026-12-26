@@ -30,7 +30,7 @@ def neuf():
 
 PERDU = "réponse locale fiable"
 # 1. une question de Jarvis attend un « oui », et on demande autre chose
-for t, mot in (("est-ce que mes données sont privées", "voix"), ("est-ce que tu fonctionnes sans internet", "Internet"), ("comment je te coupe", "stop"), ("quelle heure est-il", "heure")):
+for t, mot in (("est-ce que mes données sont privées", "voix"), ("est-ce que tu fonctionnes sans internet", "Internet"), ("comment je te coupe", "stop"), ("quelle heure est-il", "Il est ")):
     neuf()
     dire("combien tu coûtes")
     r = dire(t)

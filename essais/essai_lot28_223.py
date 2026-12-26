@@ -18,7 +18,7 @@ for i in range(5):
     a, b = B._tables["a"], B._tables["b"]; r = dire(str(a * b) if i != 2 else "je ne sais pas")
     v(("Bravo" in r) == (i != 2) and (("4 sur 5" in r) if i == 4 else "Combien font" in r), f"question {i + 1}", r)
 r = dire("56"); v("Bravo" not in r and "fois" not in r, "après la fin, un nombre seul n'est plus une réponse", r)
-dire("fais-moi réviser les tables"); r = dire("quelle heure est-il"); v("heure" in r and "fois" not in r, "une autre demande pendant la révision est faite", r)
+dire("fais-moi réviser les tables"); r = dire("quelle heure est-il"); v("il est " in r.lower() and "fois" not in r, "une autre demande pendant la révision est faite", r)
 r = dire("arrête"); v("On s'arrête" in r, "« arrête » : la révision s'arrête", r)
 r = forme("fais-moi réviser la table de 7"); v(r and "7 fois" in r[1], "une seule table", r); B._tables["fin"] = 0.0
 for q, dit in (("donne-moi la météo pour la semaine prochaine", ("phrase", "météo de la semaine")), ("crée un document texte appelé recette", ("phrase", "crée un fichier texte appelé recette")), ("reprends ta couleur normale", ("phrase", "remets ta couleur d'origine")),
