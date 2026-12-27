@@ -31,7 +31,7 @@ def commande(t):
         return "Pour changer ton prénom, dis-moi : appelle-moi, suivi de ton prénom. Par exemple : appelle-moi Paul."
     if _DESINSTALLER.search(t) and re.search(r"\b(?:comment|tu peux|peux-tu|je veux|j'aimerais|je voudrais|"
                                              r"o[uù]|explique)\b|^\W*(?:jarvis\W+)?d[ée]sinstall", t):
-        return ("Pour me désinstaller : ouvre mes réglages, onglet « À propos », puis le bouton « Désinstaller Jarvis ». "
+        return ("Pour me désinstaller : ouvre mes réglages, rubrique Aide, « À propos », puis le bouton « Désinstaller Jarvis ». "
                 "Je ne me désinstalle pas tout seul à la voix.")
     if re.match(r"^\W*(?:jarvis\W+)?(?:(?:comment|je veux|je voudrais|peux[- ]tu|tu peux|explique[- ]moi comment)\s+)?d[ée]sinstall(?:e|ez|er)\b", t):
         import jarvis_installation

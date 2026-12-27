@@ -219,6 +219,23 @@ def commande(t, lire_adresse=adresse_de_la_page, ouvrir=_ouvrir):
         nom = c[1]
     cle, affiche = _cle(nom)
     sites = lire()
+    if cle not in sites and m:
+        # Préserver un titre complet qui existe. Une indication d'urgence finale
+        # n'est pas le nom d'un autre site, même à la suite de « ouvre-moi ».
+        court = re.sub(r"[, ]+(?:tout de suite|maintenant|imm[ée]diatement|de suite)$", "", nom)
+        if court != nom and _nom_ok(court):
+            cle, affiche = _cle(court)
+    if cle not in sites and m and re.search(r"\b(?:le site|la page)\b", t[:m.start("nom")]):
+        # Uniquement un site explicitement demandé et appris. Ne pas deviner d'adresse.
+        import jarvis_noms_logiciels
+        variante = jarvis_noms_logiciels._VARIANTES_224.get(cle)
+        if variante in sites:
+            choix = jarvis_noms_logiciels.voisins_ambigus(
+                cle, {k: (v.get("nom") or k, k) for k, v in sites.items()}, variante)
+            if choix:
+                return "Plusieurs sites se ressemblent. Lequel faut-il ouvrir ? " + " ou ".join(n for n, _ in choix) + " ?"
+            cle = variante
+            affiche = variante
     if cle in sites:
         ouvrir(sites[cle]["adresse"])
         return _tu(f"J'ouvre {sites[cle].get('nom') or affiche}.", f"J'ouvre {sites[cle].get('nom') or affiche}.")

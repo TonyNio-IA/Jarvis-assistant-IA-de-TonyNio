@@ -292,6 +292,9 @@ def nom_youtube_epele(texte):
 
 
 def _ouvrir_recherche(adresse, quoi, nom):
+    import jarvis_panne
+    if jarvis_panne.hors_ligne():
+        return jarvis_panne.indisponible()
     propre = re.sub(r"[ ,]*(?:s['’]il (?:te|vous) pla[iî]t|\bstp\b|\bsvp\b)", "", quoi, flags=re.I)      # 2.23
     propre = re.sub(r"^tout ce que (?:tu peux|vous pouvez|tu sais|tu arrives à) (?:me )?(?:trouver|chercher|dire) (?:sur |à propos de |de |d')(?:le |la |les |l')?", "", propre.strip(), flags=re.I).strip(" ,.")
     quoi = propre or quoi

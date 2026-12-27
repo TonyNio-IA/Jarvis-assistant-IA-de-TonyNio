@@ -4,8 +4,9 @@ import os
 _RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dossier de Jarvis, d'après la place de cet essai (jamais un chemin fixe)
 import datetime, sys, time
 sys.path.insert(0, os.path.join(_RACINE, "tests")); sys.path.insert(0, _RACINE)
-import jarvis_recherche_locale as R
 import bac_a_sable as b
+import jarvis_recherche_locale as R
+assert os.path.samefile(os.path.dirname(R.__file__), b.DOSSIER)
 n = e = 0
 def ok(c, nom):
     global n, e

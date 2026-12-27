@@ -40,18 +40,26 @@ for p, mots in {"quel jour tombe Noël l'année prochaine": ("samedi 25 décembr
 import jarvis_boutons as B, jarvis_web as W, jarvis_pratique as P
 CLICS = []; B.lecteur = lambda: {"hwnd": 1, "titre": "Fausse boutique", "boutons": ["Suivant", "Acheter maintenant", "Supprimer le compte", "Payer", "Choisir un pays"]}
 B.cliqueur = lambda h, n: (CLICS.append(n) or True, "")
-note("Suivant" in dire("quels sont les boutons ?"), "quels sont les boutons", dire("quels sont les boutons ?"))
-r = dire("clique sur suivant"); note(not CLICS and "?" in r, "un bouton : demande", r); r = dire("oui", neuf=False); note(CLICS == ["Suivant"], "oui : clique", (r, CLICS))
-for p in ("clique sur acheter maintenant", "clique sur supprimer le compte", "clique sur payer"):
-    del CLICS[:]; r = dire(p); dire("oui", neuf=False); note("jamais" in r and not CLICS, p, (r, CLICS))
-note(B.interdit("Payer") and B.interdit("Paiement") and not B.interdit("Choisir un pays") and not B.interdit("Paysages"), "pays n'est pas payer")
-B.lecteur = lambda: {"hwnd": 1, "titre": "Page", "boutons": []}
-El = lambda nom, genre, y: types.SimpleNamespace(nom=nom, genre=genre, haut=y, gauche=0, dans_page=True)
-PAGE = [El("Recettes de crêpes", 50005, 100), El("Envoyer", 50000, 200), El("Accepter les cookies", 50000, 300), El("Comment envoyer un mail avec Gmail en trois minutes", 50005, 400)]
-W._elements_visibles = lambda hors_ecran=False: list(PAGE); FAITS = []; W._activer = lambda e: FAITS.append(e.nom); W.navigateur_actif = lambda: True; W._refus_jeu = lambda: None; P._premiere_fenetre = lambda: 7
-r = dire("clique sur recettes de crêpes"); note(FAITS == ["Recettes de crêpes"], "un lien : tout de suite", (r, FAITS)); del FAITS[:]
-r = dire("clique sur envoyer"); note(not FAITS and "jamais" in r, "envoyer : refusé", (r, FAITS))
-r = dire("clique sur accepter les cookies"); note(not FAITS and "oui" in r, "cookies : demande", r); dire("oui", neuf=False); note(FAITS == ["Accepter les cookies"], "cookies : après le oui", FAITS); del FAITS[:]
+# Une autre fenêtre des réglages peut être visible sur le même bureau d'essai.
+# Simuler aussi le premier plan, comme le lecteur de boutons et le navigateur.
+from unittest.mock import patch
+import jarvis_demandes223_b as choix
+with patch.object(choix, "_reglages_devant", return_value=True):
+    r = dire("clique sur acheter maintenant")
+    note("mes propres réglages" in r and not CLICS, "dans les réglages, aucun clic", r)
+with patch.object(choix, "_reglages_devant", return_value=False):
+    note("Suivant" in dire("quels sont les boutons ?"), "quels sont les boutons", dire("quels sont les boutons ?"))
+    r = dire("clique sur suivant"); note(not CLICS and "?" in r, "un bouton : demande", r); r = dire("oui", neuf=False); note(CLICS == ["Suivant"], "oui : clique", (r, CLICS))
+    for p in ("clique sur acheter maintenant", "clique sur supprimer le compte", "clique sur payer"):
+        del CLICS[:]; r = dire(p); dire("oui", neuf=False); note("jamais" in r and not CLICS, p, (r, CLICS))
+    note(B.interdit("Payer") and B.interdit("Paiement") and not B.interdit("Choisir un pays") and not B.interdit("Paysages"), "pays n'est pas payer")
+    B.lecteur = lambda: {"hwnd": 1, "titre": "Page", "boutons": []}
+    El = lambda nom, genre, y: types.SimpleNamespace(nom=nom, genre=genre, haut=y, gauche=0, dans_page=True)
+    PAGE = [El("Recettes de crêpes", 50005, 100), El("Envoyer", 50000, 200), El("Accepter les cookies", 50000, 300), El("Comment envoyer un mail avec Gmail en trois minutes", 50005, 400)]
+    W._elements_visibles = lambda hors_ecran=False: list(PAGE); FAITS = []; W._activer = lambda e: FAITS.append(e.nom); W.navigateur_actif = lambda: True; W._refus_jeu = lambda: None; P._premiere_fenetre = lambda: 7
+    r = dire("clique sur recettes de crêpes"); note(FAITS == ["Recettes de crêpes"], "un lien : tout de suite", (r, FAITS)); del FAITS[:]
+    r = dire("clique sur envoyer"); note(not FAITS and "jamais" in r, "envoyer : refusé", (r, FAITS))
+    r = dire("clique sur accepter les cookies"); note(not FAITS and "oui" in r, "cookies : demande", r); dire("oui", neuf=False); note(FAITS == ["Accepter les cookies"], "cookies : après le oui", FAITS); del FAITS[:]
 
 # 3. PS5
 import jarvis_ps5 as S

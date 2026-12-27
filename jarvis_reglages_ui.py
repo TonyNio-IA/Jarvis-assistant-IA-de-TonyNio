@@ -500,7 +500,7 @@ def sauvegarder():
             for base, _, fichiers in os.walk(racine):
                 for f in fichiers:
                     complet = os.path.join(base, f)
-                    z.write(complet, os.path.relpath(complet, jarvis_config.DOSSIER))
+                    z.write(complet, os.path.relpath(complet, os.path.dirname(racine)))
     return chemin
 
 
@@ -563,7 +563,9 @@ AIDE = [
      "Une routine part toute seule à l'heure dite (à allumer d'abord dans les Réglages)."),
     ("À découvrir", "« quels sont les boutons ? », « clique sur Suivant »",
      "Jarvis lit les boutons de la fenêtre devant toi et clique après ton « oui »."),
-    ("À découvrir", "« note dans mes notes : … »", "Dans Obsidian, si les notes sont reliées (rubrique Mémoire)."),
+    ("À découvrir", "« note dans mes notes : … »", "Dans Obsidian, si les notes sont reliées (rubrique Accueil, page Mémoire)."),
+    ("À découvrir", "Raccourcis du clavier : Ctrl + Alt + J", "Écrire à Jarvis depuis n'importe quelle fenêtre. Dans les Réglages, la "
+     "touche / va à la recherche."),
     ("À découvrir", "« change de micro », « état de la batterie », « tutoie-moi », « arrête de m'appeler Monsieur »", ""),
     ("À découvrir", "« active le mode léger », « désactive le mode léger »",
      "Le mode léger garde l'ancien réacteur et répond plus vite aux commandes simples sur les PC peu puissants."),
@@ -655,7 +657,7 @@ AIDE = [
     ("Cuisine", "« donne-moi la recette des crêpes étape par étape »", "Puis « étape suivante », « répète l'étape »."),
     ("Mémoire", "« retiens que… », « qu'est-ce que tu as retenu ? », « oublie que… »", ""),
     ("Mémoire", "« qu'est-ce que tu as retenu sur ma voiture ? », « rappelle-moi ce qu'on avait décidé pour la terrasse »",
-     "Jarvis cherche dans ce qu'il a retenu. Tout se voit et se corrige dans Réglages, rubrique Mémoire."),
+     "Jarvis cherche dans ce qu'il a retenu. Tout se voit et se corrige dans Réglages, rubrique Accueil, page Mémoire."),
     ("Modes", "« active le mode nuit »", "Réponses écrites, sans voix ni bip (les rappels sonnent)."),
     ("Modes", "« active le mode cinéma », « active le mode invité »", ""),
     ("Modes", "« mets le réacteur en bleu »", "Thèmes : Vice City, Iron Man, Océan, Forêt, Aurore, Galaxie, bleu, vert, rouge, violet, orange."),
@@ -692,7 +694,7 @@ AIDE = [
     ("Jarvis", "« ouvre les réglages »", "Cette fenêtre."),
     ("Jarvis", "« cherche les mises à jour », « mets-toi à jour », « quelle est ta version ? »", ""),
     ("Jarvis", "« redémarre-toi »", ""),
-    ("Jarvis", "Désinstaller Jarvis : onglet « À propos », bouton « Désinstaller Jarvis »",
+    ("Jarvis", "Désinstaller Jarvis : Réglages, rubrique Aide, « À propos », bouton « Désinstaller Jarvis »",
      "Retirez tout ce qui a été installé pour lui, après une dernière confirmation. Vous pouvez garder vos fichiers personnels."),
 ]
 
@@ -913,6 +915,7 @@ EXTRAS_RECHERCHE = (("Horizon ou Astra, modèle du réacteur", "Apparence"),
           ("Discord, messages du créateur, annonces, notifications", "Assistance"),
           ("Téléphone, Telegram : parler à Jarvis depuis mon téléphone, smartphone, portable, à distance", "Comptes"),
           ("Home Assistant, domotique, maison connectée, lumières, prises, appareils connectés", "Comptes"),
+          ("Télé, téléviseur : relier ma télé Samsung, LG, Android TV, Google TV, Freebox Player ou Apple TV", "Comptes"),
           ("Navigateur, Chrome, Edge, Firefox, onglets", "Comptes"),
           ("Agenda, calendrier, Google Agenda, Outlook, iCloud, rendez-vous", "Comptes"),
           ("Boîte mail, e-mail, courriel, Gmail, Outlook, messagerie", "Comptes"),
@@ -930,7 +933,86 @@ EXTRAS_RECHERCHE = (("Horizon ou Astra, modèle du réacteur", "Apparence"),
           ("Vie privée, données personnelles, RGPD, ce qui est envoyé, niveau de rapport, complet, technique, aucun", "Rapports"),
           ("Questionnaire, donner mon avis, signaler un bug, proposer une idée", "Assistance"),
           ("Langue, tutoiement, vouvoiement, caractère de Jarvis, prénom", "Profils"),
-          ("Taille de l'affichage, zoom, petit écran, position du réacteur, écran", "Apparence"))
+          ("Taille de l'affichage, zoom, petit écran, position du réacteur, écran", "Apparence"),
+          # 2.24 : « micro » mène à TOUS ses réglages, même ceux dont le nom ne contient pas le mot
+          ("Micro : tester le micro, voir son niveau", "Son"),
+          ("Micro : changer de micro dans Windows", "Son"),
+          ("Micro : sensibilité au mot de réveil « Jarvis »", "Son"),
+          ("Micro : rester à l'écoute après une réponse, sans redire « Jarvis »", "Son"),
+          ("Micro : casque ou haut-parleurs pendant une conversation", "Conversation vocale"))
+
+# 2.24 : où descend un résultat écrit à la main : texte -> (section, libellé). Sans libellé : le titre de la section.
+_A_LA_VOIX = ("", "Aussi à la voix")
+CIBLES_RECHERCHE = {
+    "Horizon ou Astra, modèle du réacteur": ("Modèle du réacteur", None),
+    "Mode léger, performances et vitesse": ("Vitesse", None),
+    "Changer de voix, Henri ou Denise": ("Voix", "Voix de Jarvis"),
+    "Ajouter un assistant": ("Autres assistants IA", None),        # cette section n'est à l'écran que pendant l'ajout
+    "Gemini, Claude et IA locale": ("Gemini : l'assistant gratuit pour commencer", None),
+    "Démarrage avec Windows : lancer Jarvis quand le PC démarre": ("Démarrage", None),
+    "Sauvegarde et restauration de mes données": ("Sauvegarde", None),
+    "Paramètres par défaut : tout remettre comme à l'installation, réinitialiser": ("Paramètres par défaut", None),
+    "Vitesse et performance de Jarvis": ("Vitesse", None),
+    "Mises à jour de Jarvis, version, nouveautés, annonce vocale, à voix haute, uniquement par écrit": ("Mises à jour", None),
+    "Désinstaller Jarvis": ("Désinstallation", None),
+    "Rapports envoyés au créateur, confidentialité, conditions d'utilisation, accord": ("Ce que j'accepte d'envoyer", None),
+    "Effacer mes données envoyées": ("Mes données", None),
+    "Mes enregistrements de voix": ("Mes données", None),
+    "Ce que Jarvis a retenu : mémoire, oublier, retenir": ("Ce que Jarvis a retenu", None),
+    "Mémoire de Jarvis dans Obsidian : cerveau, notes, vue graphique": ("", "Obsidian : le cerveau de Jarvis"),
+    "Dernières demandes": ("Dernières demandes", None),
+    "Agenda, boîte mail, navigateur : relier mes comptes": ("Agenda", None),
+    "Notes Obsidian : Jarvis écrit et cherche dans mes notes": ("Réglages d'Obsidian", "Notes Obsidian : Jarvis écrit et cherche dans mes notes"),
+    "Claude : abonnement Pro, connecter mon compte, installer Claude": ("Claude, l'assistant principal", None),
+    "Gemini : l'assistant gratuit mais limité, clé, guide pas à pas": ("Gemini : l'assistant gratuit pour commencer", None),
+    "Groq, Mistral et autres assistants IA, clé": ("Autres assistants IA", None),
+    "Thème et couleurs du réacteur, jour et nuit, mode nuit": ("Thèmes", None),
+    "Santé du PC, diagnostic, pourquoi ça rame": ("Diagnostic", None),
+    "Écrire au créateur de Jarvis, assistance, notifications, annonces": ("Écrire au créateur de Jarvis", None),
+    "Micro, volume, voix de Jarvis, vitesse de parole": ("Voix", None),
+    "Conversation vocale : parler à Jarvis comme à une personne": ("Mode conversation", None),
+    "Relier mon Discord : relier mon PC à mon compte Discord, relier mon compte, délier, code à 6 chiffres, serveur": ("", "Relier mon Discord"),
+    "Discord, messages du créateur, annonces, notifications": ("Notifications", None),
+    "Téléphone, Telegram : parler à Jarvis depuis mon téléphone, smartphone, portable, à distance": ("Téléphone (Telegram)", None),
+    "Home Assistant, domotique, maison connectée, lumières, prises, appareils connectés": ("Home Assistant", None),
+    "Télé, téléviseur : relier ma télé Samsung, LG, Android TV, Google TV, Freebox Player ou Apple TV": ("Télé", None),
+    "Navigateur, Chrome, Edge, Firefox, onglets": ("Navigateur", None),
+    "Agenda, calendrier, Google Agenda, Outlook, iCloud, rendez-vous": ("Agenda", None),
+    "Boîte mail, e-mail, courriel, Gmail, Outlook, messagerie": ("Boîte mail", None),
+    "IA locale, Ollama, IA sur mon PC, sans Internet, hors ligne": ("IA locale : une IA sur votre PC", None),
+    "ChatGPT, OpenAI, DeepSeek, clé API, ordre des assistants": ("Autres assistants IA", None),
+    "Mot d'appel : changer le nom Jarvis, mot de réveil, comment m'appeler": ("Mot d'appel", None),
+    "Couper le micro, micro coupé, rallumer le micro, écoutez": ("Micro", None),
+    "Haut-parleurs, casque, enceinte, sortie audio, choix du micro, périphérique": ("Choix des appareils", None),
+    "Bips, sons de Jarvis, bruitages": ("Bips", None),
+    "Alertes météo, vigilance, batterie, automatismes, routines": ("Alertes", None),
+    "Mode enfant, contrôle parental, profil enfant, mode invité": ("Mode enfant", None),
+    "Mode jeu, performances en jeu, mode léger, PC lent, ça rame": ("Vitesse", None),
+    "Contrôle du PC, éteindre, redémarrer, veille, confirmations": ("Contrôle du PC", None),
+    "Historique des demandes, conversations, ce que j'ai dit": ("Dernières demandes", None),
+    "Vie privée, données personnelles, RGPD, ce qui est envoyé, niveau de rapport, complet, technique, aucun": ("Ce que j'accepte d'envoyer", None),
+    "Questionnaire, donner mon avis, signaler un bug, proposer une idée": ("Écrire au créateur de Jarvis", None),
+    "Langue, tutoiement, vouvoiement, caractère de Jarvis, prénom": _A_LA_VOIX,
+    "Taille de l'affichage, zoom, petit écran, position du réacteur, écran": ("Taille et place", None),
+    "Micro : tester le micro, voir son niveau": ("Choix des appareils", "Micro"),
+    "Micro : changer de micro dans Windows": ("Micro", None),
+    "Micro : sensibilité au mot de réveil « Jarvis »": ("Écoute", "Mot de réveil « Jarvis »"),
+    "Micro : rester à l'écoute après une réponse, sans redire « Jarvis »": ("Écoute", "Enchaîner sans redire « Jarvis » pendant"),
+    "Micro : casque ou haut-parleurs pendant une conversation": ("Mode conversation", "Conversation : j'écoute avec"),
+    # les mots de débutant (jarvis_recherche_reglages._SOUCIS)
+    "Caractère et longueur des réponses": _A_LA_VOIX, "Tutoiement ou vouvoiement": _A_LA_VOIX, "Ma ville": _A_LA_VOIX,
+    "Voix : vitesse": ("Voix", "Vitesse de la voix"),
+    "Volume et haut-parleur": ("Choix des appareils", "Volume de ce haut-parleur"),
+    "Raccourcis du clavier": ("", "Raccourcis du clavier : Ctrl + Alt + J"),
+    "Démarrage avec Windows": ("Démarrage", None),
+    "Taille du réacteur": ("Taille et place", "Taille du réacteur (au prochain démarrage)"),
+    "Réacteur au premier plan": ("Taille et place", "Réacteur toujours au premier plan (sinon il reste sur le Bureau)"),
+}
+
+# 2.24 : pages qui ne s'ouvrent pas en mode enfant ou invité. La recherche ne les propose pas ; les pages gardent leur propre refus.
+PAGES_ADULTES = ("Assistants", "Comptes", "Rapports", "Système", "Historique")
+# sections montrées seulement dans la vue « Autres assistants IA »
+SECTIONS_AUTRES = ("Autres assistants", "Gratuits", "Payants (crédit ou abonnement nécessaire)", "Autre service")
 
 # la fonction du code qui dessine chaque page (pour ranger automatiquement les titres de sections)
 FONCTION_PAGE = {
@@ -940,7 +1022,12 @@ FONCTION_PAGE = {
     "bloc_retenu": "Mémoire", "page_memoire": "Mémoire", "page_accueil": "Accueil", "page_comptes": "Comptes",
     "page_a_propos": "À propos", "page_apparence": "Apparence", "page_reacteur": "Apparence", "page_alertes": "Alertes",
     "page_profils": "Profils", "page_sante": "Santé", "page_systeme": "Système", "page_aide": "Aide", "page_soutien": "Soutenir Jarvis",
+    # 2.24 : les morceaux de pages dessinés par une fonction à part
+    "carte_mode_leger": "Système", "remplir_nuit": "Apparence", "remplir_jauges": "Apparence", "remplir_taille": "Apparence",
+    "modeles_prisme": "Apparence", "formulaire_theme": "Apparence", "_option_annonces_maj": "À propos",
 }
+_DEPARTS = {"carte_mode_leger": "Vitesse", "remplir_nuit": "La nuit", "remplir_jauges": "Jauges", "remplir_taille": "Taille et place",
+            "modeles_prisme": "Modèle du réacteur", "formulaire_theme": "Thèmes", "_option_annonces_maj": "Mises à jour"}
 _sections_lues = []
 
 
@@ -985,6 +1072,73 @@ def sections_des_pages():
     return [x for x in _sections_lues if x[0]]
 
 
+_fiches_lues = {}
+
+
+def fiches_des_pages():
+    """2.24 : tous les textes des pages (jarvis_recherche_reglages.Fiche) et l'endroit de chaque réglage. Lu une seule fois."""
+    if not _fiches_lues:
+        import jarvis_recherche_reglages as jr
+        ici = os.path.dirname(os.path.abspath(__file__))
+        connus = {n: globals()[n] for n in ("SENSIBILITE_MICRO", "SENSIBILITE_REVEIL", "NUIT_AUTO", "COINS", "JAUGES_POSSIBLES")}
+        r_ui = _module("jarvis_rapports_ui")        # les conditions et le détail des rapports, montrés dans Vie privée
+        connus.update({n: getattr(r_ui, n, "") for n in ("DETAIL", "LIEN_CONDITIONS", "NOUVEAU_CONDITIONS")})
+        fiches, ou = jr.lire_pages([os.path.join(ici, n) for n in ("jarvis_reglages_pages.py", os.path.basename(__file__), "jarvis_soutien_ui.py")],
+                                   FONCTION_PAGE, {e[0] for e in REGLAGES}, connus, _DEPARTS, {"Ajouter un assistant": "Autres assistants IA"})
+        for cle, onglet, libelle, genre, _m, _a, options in REGLAGES:
+            choix_ = " ".join(str(n) for n, _v in options) if genre == "choix" else ""
+            fiches.append(jr.Fiche(libelle, onglet, ou.get(cle, ("", ""))[1], libelle, " ".join((libelle, AIDES.get(cle, ""), choix_))))
+        fiches += [jr.Fiche("Aide › " + g, "Aide", "", g, "aide commandes " + g) for g in dict.fromkeys(a[0] for a in AIDE)]
+        for texte, page_, section_, mots_ in (
+                # La même carte est accessible depuis deux rubriques. Chaque résultat
+                # doit rester accessible indépendamment des droits sur l’autre page.
+                *(("Mode léger (pour les PC peu puissants)", destination, section_legere,
+                   "mode léger pc peu puissants ancien réacteur économe holographique 3d automatique "
+                   "toujours jamais commandes simples son fenêtres musique partent tout de suite jarvis "
+                   "choisit selon puissance activé désactivé en ce moment depuis quelques secondes")
+                  for destination, section_legere in (("Système", "Vitesse"), ("Apparence", "Performances et mode léger"))),
+                ("Mes données › Sons de vos dernières demandes gardés sur ce PC", "Rapports", "Mes données", "sons enregistrements dernières demandes gardés ce pc "
+                 "anciens s'effacent choix actuel extrait"),
+                ("Voix du profil : reconnue ou pas encore apprise", "Profils", "", "voix reconnue pas encore apprise en ce moment profil principal"),
+                ("Claude : ce que Jarvis fait sans lui", "Assistants", "Claude, l'assistant principal", "claude abonnement pro ou supérieur sans lui commandes "
+                 "immédiates heure météo minuteurs applications fenêtres musique peu écrit résume page conversations préfères autre assistant")):
+            fiches.append(jr.Fiche(texte, page_, section_, texte.split(" › ")[-1], mots_))
+        try:                                        # les vérifications de la page Santé : leurs noms seulement, jamais les résultats
+            import jarvis_sante
+            fiches += [jr.Fiche("Santé › " + nom, "Santé", "Diagnostic", nom, "santé vérification " + nom) for nom, _f in jarvis_sante.VERIFICATIONS]
+        except Exception:
+            pass
+        fiches.append(jr.Fiche("Assistance › Rejoignez-moi sur Discord", "Assistance", "", "Rejoignez-moi sur Discord", "rejoignez moi sur discord"))
+        fiches.append(jr.Fiche("Taille et place › Rétablir cette section", "Apparence", "Taille et place", "Rétablir cette section", "taille place rétablir cette section"))
+        fiches.append(jr.Fiche("Taille et place › Choisir un coin de l'écran", "Apparence", "Taille et place", "choisir…", "taille place réacteur choisir un coin de l'écran " + " ".join(COINS)))
+        try:
+            import jarvis_assistants
+            for f in jarvis_assistants.FOURNISSEURS:
+                if f["id"] not in ("gemini", "ollama"):
+                    s = SECTIONS_AUTRES[{"gratuit": 1, "payant": 2}.get(f.get("groupe"), 3)]
+                    fiches.append(jr.Fiche("Autres assistants IA › " + f["nom"], "Assistants", s, f["nom"], "assistant IA " + f["nom"]))
+        except Exception as erreur:
+            print("Recherche des réglages (assistants) :", type(erreur).__name__)
+        _fiches_lues.update(fiches=fiches, ou=ou)
+    return _fiches_lues["fiches"], _fiches_lues["ou"]
+
+
+def destination(texte, page):
+    """2.24 : (section, libellé) où mène un résultat de la recherche. (None, None) : le haut de la page."""
+    if texte in CIBLES_RECHERCHE:
+        return CIBLES_RECHERCHE[texte]
+    if page == "Aide":
+        for _groupe, commande, detail in AIDE:
+            if texte == (commande + " " + detail).strip():
+                return "", commande
+    fiche = next((f for f in fiches_des_pages()[0] if f.texte == texte and f.page == page), None)
+    if fiche is not None:
+        return fiche.section, fiche.cible
+    if (texte, page) in sections_des_pages():
+        return texte, None
+    return None, None
+
+
 def _mots_recherche(texte):
     import unicodedata
     simple = "".join(c for c in unicodedata.normalize("NFD", str(texte).lower().replace("’", "'"))
@@ -1018,12 +1172,13 @@ def correspond(requete, texte):
     return True
 
 
-def chercher_reglages(requete, index):
-    """[(texte, page)] de l'index qui répondent à la requête, sans doublon, le plus proche d'abord (2.23, n° 20 et 76)."""
+def chercher_reglages(requete, index, fiches=()):
+    """[(texte, page)] de l'index qui répondent à la requête, sans doublon, le plus proche d'abord (2.23, n° 20 et 76).
+    fiches (2.24) : tous les autres textes des pages."""
     index = list(index)
     try:
         import jarvis_recherche_reglages
-        classes = jarvis_recherche_reglages.chercher(requete, index)
+        classes = jarvis_recherche_reglages.chercher(requete, index, fiches=fiches)
         if classes:
             return classes
     except Exception as erreur:
@@ -1075,6 +1230,19 @@ def _fenetre_principale(jeton=None):
             pass
         if jeton is None or _fenetre.get("jeton") is jeton:
             _fenetre["ouverte"] = False
+
+
+def _veiller_ecran(racine):
+    """2.24 : des Réglages restés sur un écran débranché, ou réduits par Windows en le retirant (-32000), reviennent sur un
+    écran branché, sans prendre le focus. Logique commune : jarvis_placement.veiller (au plus un contrôle par seconde ;
+    la poignée n'est lue qu'à ce moment). Une réduction volontaire est respectée. Rien pendant un plein écran."""
+    try:
+        import jarvis_placement
+        aff = getattr(sys.modules.get("jarvis_affichage"), "actuel", None)
+        jarvis_placement.veiller("reglages", lambda: int(racine.wm_frame(), 16),
+                                 plein_ecran=bool(getattr(aff, "_derriere", False)))
+    except Exception:
+        pass
 
 
 def _construire():
@@ -1172,7 +1340,7 @@ def _construire():
         entete.delete("fixe")
         entete.create_image(px(22), px(37), image=logo_holo(couleur), anchor="w", tags="fixe")
         rubrique = courant["nom"] or "Accueil"
-        chemin = "Réglages   ›   " + LIBELLES.get(rubrique, rubrique)
+        chemin = "   ›   ".join(["Réglages"] + ([A_PART[rubrique]] if rubrique in A_PART else []) + [LIBELLES.get(rubrique, rubrique)])
         fil = entete.create_text(px(74), px(27), text=chemin, anchor="w", fill=TEXTE, font=(HUD, 15), tags="fixe")
         if bloc_mode.winfo_x() > 1 and entete.bbox(fil)[2] + px(12) > bloc_mode.winfo_x():
             entete.itemconfigure(fil, text="Réglages")
@@ -1397,6 +1565,7 @@ def _construire():
             masque["debut"] = len(page.winfo_children())      # tout ce qui suit, jusqu'à la section suivante, est effacé
             return
         ligne_s = tk.Frame(page, bg=PANNEAU)
+        ligne_s._section = texte                  # la recherche s'en sert pour descendre à cette section
         ligne_s.pack(anchor="w", fill="x", padx=22, pady=(18, 5))
         Lb, Hb = px(8), px(8)
 
@@ -2211,6 +2380,10 @@ def _construire():
         tk.Label(page, text="À la voix : « crée un profil pour Marie », « crée un profil enfant pour Léo », « Jarvis, c'est "
                             "Marie », « apprends ma voix », « supprime le profil de Marie ».", bg=PANNEAU, fg=DISCRET,
                  font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=12)
+        # 2.24 : la recherche menait ici pour ces réglages, sans rien montrer
+        tk.Label(page, text="Aussi à la voix : le tutoiement (« tutoie-moi », « vouvoie-moi »), la longueur des réponses (« fais des "
+                            "réponses plus courtes ») et la ville de la météo (« ma ville est Toulouse »).", bg=PANNEAU, fg=DISCRET,
+                 font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=(0, 12))
         section("Mode enfant")
         for c in ("deux_voix", "francais"):
             r = next(x for x in REGLAGES if x[0] == c)
@@ -2248,7 +2421,7 @@ def _construire():
     def page_historique():
         vider()
         titre("Historique", "Vos dernières demandes et les réponses de Jarvis. Tout reste sur ce PC. "
-                            "(Ce que Jarvis a retenu est dans la catégorie « Mémoire ».)")
+                            "(Ce que Jarvis a retenu est dans Accueil, « Mémoire ».)")
         section("Dernières demandes")
         import jarvis_permissions as permissions
         session = permissions.session_historique()
@@ -2287,33 +2460,68 @@ def _construire():
         etat = tk.Label(cadre, text="", bg=PANNEAU2, fg=DISCRET, font=POLICE, wraplength=px(330), justify="left")
         etat.pack(side="left", padx=12, pady=9)
 
+        en_cours = False
+
         def lancer():
+            nonlocal en_cours
+            if en_cours:
+                return
             import jarvis_sante
             for w in zone.winfo_children():
                 w.destroy()
             etat.configure(text="Vérification en cours…")
+            # Les résultats de recherche pointent sur des lignes stables, même
+            # pendant la vérification. La fin du diagnostic ne change pas la page.
+            champs = {}
+            for nom, _ in jarvis_sante.VERIFICATIONS:
+                l = carte(zone)
+                voyant = tk.Label(l, text="●", bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 12))
+                voyant.pack(side="left", padx=(12, 4), pady=7)
+                tk.Label(l, text=nom, bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", pady=7)
+                info = tk.Label(l, text="En cours…", bg=PANNEAU2, fg=DISCRET, font=POLICE,
+                                wraplength=px(260), justify="right")
+                info.pack(side="right", padx=12, pady=7)
+                champs[nom] = voyant, info
+            en_cours = True
             resultat = {}
-            threading.Thread(target=lambda: resultat.update(liste=jarvis_sante.diagnostic()), daemon=True).start()
+
+            def collecte():
+                try:
+                    resultat["liste"] = jarvis_sante.diagnostic()
+                except Exception:
+                    resultat["liste"] = []
+
+            try:
+                threading.Thread(target=collecte, daemon=True).start()
+            except RuntimeError:
+                resultat["liste"] = []
 
             def attendre():
-                if "liste" not in resultat:
-                    racine.after(250, attendre)
-                    return
+                nonlocal en_cours
                 try:
                     if not zone.winfo_exists():
                         return
                 except tk.TclError:
                     return
-                for nom, e, detail in resultat["liste"]:
-                    l = carte(zone)
-                    tk.Label(l, text="●", bg=PANNEAU2, fg=couleurs.get(e, DISCRET), font=("Segoe UI", 12)).pack(side="left", padx=(12, 4), pady=7)
-                    tk.Label(l, text=nom, bg=PANNEAU2, fg=TEXTE, font=POLICE).pack(side="left", pady=7)
+                if "liste" not in resultat:
+                    racine.after(250, attendre)
+                    return
+                en_cours = False
+                lignes = {n: (e, detail) for n, e, detail in resultat["liste"]}
+                problemes = inconnus = 0
+                for nom, (voyant, info) in champs.items():
+                    e, detail = lignes.get(nom, ("inconnu", "Vérification indisponible"))
                     aide = jarvis_sante.conseil(nom, e)
-                    tk.Label(l, text=detail + (("\n" + aide) if aide else ""), bg=PANNEAU2, fg=DISCRET, font=POLICE,
-                             wraplength=px(260), justify="right").pack(side="right", padx=12, pady=7)
-                problemes = sum(1 for _, e, _ in resultat["liste"] if e in ("erreur", "attention"))
-                etat.configure(text="Tout fonctionne." if not problemes else
-                               f"{problemes} point{'s' if problemes > 1 else ''} à regarder.")
+                    voyant.configure(fg=couleurs.get(e, DISCRET))
+                    info.configure(text=str(detail) + (("\n" + aide) if aide else ""))
+                    problemes += e in ("erreur", "attention")
+                    inconnus += e not in ("erreur", "attention", "ok")
+                phrases = []
+                if problemes:
+                    phrases.append(f"{problemes} point{'s' if problemes > 1 else ''} à regarder.")
+                if inconnus or not champs:
+                    phrases.append("Vérification incomplète.")
+                etat.configure(text=" ".join(phrases) or "Tout fonctionne.")
             attendre()
         bouton(cadre, "Relancer le diagnostic", lancer, fort=True).pack(side="right", padx=12, pady=5)
         lancer()
@@ -2632,7 +2840,8 @@ def _construire():
         page_assistants()
 
     def page_assistants():
-        return jarvis_reglages_pages.page_assistants(_ui)   # (point 9 : page sortie)
+        jarvis_reglages_pages.page_assistants(_ui)   # (point 9 : page sortie)
+        barre_retour("Assistants")
 
     def page_assistance():
         import jarvis_annonces
@@ -2704,12 +2913,14 @@ def _construire():
                   "Apparence": page_apparence, "Alertes": page_alertes, "Système": page_systeme, "Santé": page_sante,
                   "Aide": page_aide, "Assistance": page_assistance, "À propos": page_a_propos,
                   "Soutenir Jarvis": page_soutien}
-    GROUPES = [("Accueil", ("Accueil",)), ("Assistants", ("Assistants",)), ("Mémoire", ("Mémoire",)),
-               ("Voix et son", ("Son", "Conversation vocale")), ("Apparence", ("Apparence",)),
-               ("Personnes", ("Profils", "Comptes")), ("Vie privée", ("Rapports", "Historique")),
-               ("Mon PC", ("Système", "Alertes", "Santé")), ("Aide", ("Assistance", "Aide")),
-               ("Soutenir Jarvis", ("Soutenir Jarvis",)), ("À propos", ("À propos",))]
-    CAT_DE = {sous: cat for cat, subs in GROUPES for sous in subs}
+    # 2.24 (TonyNio) : 8 rubriques. Assistants, Mémoire et Soutenir Jarvis gardent leur page à elles (A_PART), ouverte depuis leur
+    # rubrique ; tous les anciens noms ouvrent toujours le bon endroit.
+    GROUPES = [("Accueil", ("Accueil", "Assistants", "Mémoire")), ("Voix et son", ("Son", "Conversation vocale")),
+               ("Apparence", ("Apparence",)), ("Comptes et maison", ("Comptes",)), ("Personnes", ("Profils",)),
+               ("Vie privée", ("Rapports", "Historique")), ("Mon PC", ("Système", "Alertes", "Santé")),
+               ("Aide", ("Assistance", "À propos", "Aide", "Soutenir Jarvis"))]
+    A_PART = {"Assistants": "Accueil", "Mémoire": "Accueil", "Soutenir Jarvis": "Aide"}      # page à part -> rubrique du menu
+    CAT_DE = {sous: sous if sous in A_PART else cat for cat, subs in GROUPES for sous in subs}
     CAT_DE.update({"Claude": "Assistants", "Réacteur": "Apparence", "Conversation vocale bêta": "Voix et son",
                    "Obsidian": "Mémoire"})
     LIBELLES = {"Assistants": "Assistants IA"}         # le nom montré dans le menu (le nom interne ne change pas)
@@ -2719,7 +2930,11 @@ def _construire():
         # Cibles calculées après création des pages. Aucun second formulaire.
         barre = tk.Frame(page,bg=PANNEAU)
         barre.pack(fill="x",padx=18,pady=(10,2))
+        barre._acces = True                        # (la recherche ne s'arrête pas sur ces boutons)
         def sauter(sous):
+            if sous in A_PART:
+                aller(sous)
+                return
             idx = marques.get(sous,0)
             if idx: defiler_vers(idx)
             else: toile.yview_moveto(0)
@@ -2733,6 +2948,15 @@ def _construire():
             b.bind("<Return>",lambda ev,btn=b:btn.invoke())
         return barre
 
+    def barre_retour(sous):
+        """En haut d'une page à part : revenir à sa rubrique d'un clic."""
+        enfants = page.winfo_children()
+        rubrique = A_PART[sous]
+        barre = tk.Frame(page, bg=PANNEAU)
+        barre._acces = True
+        bouton(barre, "← Accueil" if rubrique == "Accueil" else "← " + rubrique, lambda: ouvrir_rubrique(rubrique)).pack(side="left", padx=4)
+        barre.pack(fill="x", padx=18, pady=(10, 0), **({"before": enfants[0]} if enfants else {}))
+
     def fabrique(subs):
         def f():
             fusion["dans"] = True
@@ -2740,17 +2964,24 @@ def _construire():
                 for i, s in enumerate(subs):
                     fin_masque()
                     fusion["saute"] = i > 0
-                    marques[s] = len(page.winfo_children())
+                    # 2.24 : la première partie commence toujours en haut (une page refaite garde encore ici ses anciens éléments)
+                    marques[s] = len(page.winfo_children()) if i else 0
                     originales[s]()
-                    if i==0 and len(subs)>1 and page.winfo_children():
+                    if s in A_PART:
+                        barre_retour(s)
+                    elif i==0 and len(subs)>1 and page.winfo_children():
                         premier = page.winfo_children()[0]
-                        barre = acces_directs(subs)
+                        barre = acces_directs(subs + tuple(a for a, r_ in A_PART.items() if r_ == CAT_DE[s]))
                         barre.pack_configure(before=premier)
             finally:
                 fusion["dans"] = fusion["saute"] = False
         return f
-    categories = {cat: fabrique(subs) for cat, subs in GROUPES if cat != "Assistants"}
-    categories["Assistants"] = ouvrir_assistants
+    categories = {cat: fabrique(tuple(s for s in subs if s not in A_PART)) for cat, subs in GROUPES}
+    categories.update({"Assistants": ouvrir_assistants, "Mémoire": fabrique(("Mémoire",)), "Soutenir Jarvis": fabrique(("Soutenir Jarvis",))})
+
+    def ouvrir_rubrique(cat):
+        """Une rubrique, depuis son début (tuiles de l'Accueil, bouton de retour)."""
+        montrer(cat, categories[cat])
 
     def _envelopper(sous):
         """Une ancienne page qui se rafraîchit elle-même refait toute sa catégorie."""
@@ -2769,8 +3000,7 @@ def _construire():
     page_a_propos = _envelopper("À propos")
     page_soutien = _envelopper("Soutenir Jarvis")
     pages = [(cat, categories[cat]) for cat, _ in GROUPES]
-    FAMILLES = {"Assistants": "L'ESSENTIEL", "Voix et son": "PERSONNALISER", "Personnes": "LE FOYER",
-                "Mon PC": "SYSTÈME ET AIDE"}
+    FAMILLES = {"Voix et son": "PERSONNALISER", "Comptes et maison": "LE FOYER", "Mon PC": "SYSTÈME ET AIDE"}
     DEBUTS_FAMILLE = tuple(FAMILLES)
     onglets = {}
 
@@ -2781,7 +3011,7 @@ def _construire():
 
     icones["Réacteur"] = ""
     icones.update({"Voix et son": icones["Son"], "Personnes": icones["Profils"], "Vie privée": icones["Historique"],
-                   "Mon PC": icones["Système"]})
+                   "Mon PC": icones["Système"], "Comptes et maison": icones["Comptes"]})
 
     icones.update({"Accueil": "\ue80f", "Mémoire": "\ue8f1"})
     courant = {"nom": None, "f": None}
@@ -2803,8 +3033,7 @@ def _construire():
         c.create_image(0, 0, anchor="nw", image=_image_aa(px(24), px(24), fond, dessin, ("claude", fond)))
 
     teintes_icones = dict(zip((nom for nom,_ in GROUPES), (
-        "#58cfff","#d797ff","#45e1ff","#43efcf","#ff8acb","#ffb456",
-        "#54efad","#7ca9ff","#58deff","#ff638d","#ad9bff")))
+        "#58cfff","#43efcf","#ff8acb","#d797ff","#ffb456","#54efad","#7ca9ff","#58deff")))
 
     def icone_prisme(n, fond):
         ton = _rgb(teintes_icones.get(n, ACCENT))
@@ -2867,15 +3096,19 @@ def _construire():
         if n == "Claude":
             dessin_claude(ic, fond)
         else:
-            if n != "Soutenir Jarvis":
-                ic._prisme = icone_prisme(n,fond)
-                ic.configure(image=ic._prisme, compound="center", width=px(26), height=px(26),
-                             fg=teintes_icones.get(n,ACCENT), bd=0, padx=0,pady=0)
+            ic._prisme = icone_prisme(n,fond)
+            ic.configure(image=ic._prisme, compound="center", width=px(26), height=px(26),
+                         fg=teintes_icones.get(n,ACCENT), bd=0, padx=0,pady=0)
 
         ligne_menu._style_prisme = cle_style
 
+    def rubrique_de(nom):
+        """La ligne du menu à éclairer : une page à part éclaire sa rubrique."""
+        return A_PART.get(nom, nom)
+
     def voir_onglet(nom):
         """Si la colonne défile, l'onglet choisi est ramené dans la partie visible."""
+        nom = rubrique_de(nom)
         try:
             vue = menu_toile.winfo_height()
             total = menu.winfo_reqheight()
@@ -2897,6 +3130,43 @@ def _construire():
     # le mode a changé depuis, ou au bout de 90 s (pour que les informations affichées restent à jour).
     pages_gardees = {}
 
+    profil_erreur = {"e": None}
+
+    def profil_montre():
+        """(mode enfant ou invité, profil en cours). Dans le doute : mode restreint."""
+        try:
+            import jarvis_enfant
+            return bool(jarvis_enfant.actif() or jarvis_extras.invite()), jarvis_profils.actif()
+        except Exception as erreur:
+            if type(erreur).__name__ != profil_erreur["e"]:           # noté une fois, pas à chaque vérification
+                profil_erreur["e"] = type(erreur).__name__
+                print("Réglages (profil) :", profil_erreur["e"])
+            return True, None
+    profil_vu = {"p": profil_montre()}
+
+    def suivre_profil():
+        """2.24 : la personne change, ou le mode enfant ou invité s'allume : les pages déjà faites sont jetées, celle à l'écran refaite."""
+        nouveau = profil_montre()
+        if nouveau == profil_vu["p"]:
+            return
+        profil_vu["p"] = nouveau
+        for n in [n for n in pages_gardees if n != courant["nom"]]:
+            try:
+                pages_gardees.pop(n)["f"].destroy()
+            except tk.TclError:
+                pass
+        if courant["nom"]:
+            montrer(courant["nom"], courant["f"])
+
+    def veiller_profil():
+        """Sa propre minuterie : l'animation ralentit sur un PC chargé, pas la fermeture d'une page réservée aux adultes."""
+        try:
+            suivre_profil()
+        except Exception as erreur:
+            print("Réglages (profil) :", type(erreur).__name__)
+        racine.after(500, veiller_profil)
+    racine.after(500, veiller_profil)
+
     def signature_pages():
         def date(ch):
             try:
@@ -2909,7 +3179,7 @@ def _construire():
             autres = (date(ja_s.FICHIER), date(jo_s.FICHIER))
         except Exception:
             autres = ()
-        return (date(FICHIER), date(jarvis_config.chemin("config.json")), theme_pose["nom"], mode_avance()) + autres
+        return (date(FICHIER), date(jarvis_config.chemin("config.json")), theme_pose["nom"], mode_avance(), profil_montre()) + autres
 
     def montrer(nom, fonction):
         nonlocal page
@@ -2917,7 +3187,8 @@ def _construire():
         courant.update(nom=nom, f=fonction)
         placer_apercu()
         for n in onglets:
-            style_ligne(n, n == nom)
+            style_ligne(n, n == rubrique_de(nom))
+        profil_vu["p"] = profil_montre()                         # la page qui se dessine est celle de cette personne
         sig = signature_pages()
         if nom != ancien and ancien not in categories and ancien in pages_gardees:
             # une page de passage (résultats de recherche) n'est jamais gardée
@@ -3053,11 +3324,93 @@ def _construire():
                 racine.update_idletasks()
             if cible is None:
                 return False
-            y = cible.winfo_rooty() - page.winfo_rooty()
-            toile.yview_moveto(min(1.0, max(0.0, (y - px(70)) / max(1, page.winfo_height()))))
+            mettre_en_vue(cible)
             clignoter(cible)
             return True
         except Exception:
+            return False
+
+    def mettre_en_vue(w):
+        y = w.winfo_rooty() - page.winfo_rooty()
+        toile.yview_moveto(min(1.0, max(0.0, (y - px(70)) / max(1, page.winfo_height()))))
+
+    def _zone(sous, section_):
+        """(titre de la section, éléments de cette section) dans la partie « sous » de la page affichée. Sans section : toute la partie."""
+        enfants = page.winfo_children()
+        debut_ = marques.get(sous, 0)
+        fin_ = min([m for s, m in marques.items() if CAT_DE.get(s) == CAT_DE.get(sous) and m > debut_], default=len(enfants))
+        enfants = [w for w in enfants[debut_:fin_] if not getattr(w, "_acces", False)]
+        if not section_:
+            return None, enfants
+        nom_de = lambda w: getattr(w, "_section", None) or getattr(w, "_groupe", None)
+        i = next((i for i, w in enumerate(enfants) if nom_de(w) == section_), None)
+        if i is None:
+            return None, []
+        j = next((j for j in range(i + 1, len(enfants)) if nom_de(enfants[j])), len(enfants))
+        return enfants[i], enfants[i + 1:j]
+
+    def _texte_montre(w):
+        return " ".join(_sans_accents(w.cget("text")).strip("✓✖⏳⏸←▾▸ \n").split())
+
+    def _element(elements, libelle):
+        """L'élément qui porte ce libellé (exact, sinon son début) : un texte, un bouton ou une case."""
+        voulu, approche = _sans_accents(libelle).strip(), None
+        for w in (x for e in elements for x in (e, *_tous_les_widgets(e))):
+            if w.winfo_class() == "Canvas":            # un bouton dessiné (page du soutien) : son texte est dans le dessin
+                lu = next((" ".join(_sans_accents(w.itemcget(i, "text")).split()) for i in w.find_all() if w.type(i) == "text"), "")
+            elif w.winfo_class() in ("Label", "Button", "Checkbutton"):
+                lu = _texte_montre(w)
+            else:
+                continue
+            if lu == voulu:
+                return w
+            if approche is None and len(voulu) >= 8 and lu.startswith(voulu):
+                approche = w
+        return approche
+
+    def reveler(sous, texte):
+        """2.24 : descend au réglage d'un résultat de recherche ; ouvre d'abord ce qui le cache (mode Essentiel, section repliée,
+        autres assistants, filtre de l'aide). Faux si sa destination n'est pas connue."""
+        section_, libelle = destination(texte, sous)
+        if section_ is None:
+            return False
+        try:
+            if section_ in AVANCEES and not mode_avance():
+                basculer_mode()
+            racine.update_idletasks()
+            tete, elements = _zone(sous, section_)
+            if tete is not None and getattr(tete, "_groupe", None) and not plies["ouverts"].get(section_):
+                plies["ouverts"][section_] = True
+                rafraichir_apparence()
+                tete, elements = _zone(sous, section_)
+            if courant["nom"] == "Assistants" and (section_ in SECTIONS_AUTRES) != bool(assistants_etat.get("vue_autres")):
+                assistants_etat.update(vue_autres=section_ in SECTIONS_AUTRES, fournisseur=None, payants_ouverts=True)
+                page_assistants()
+                racine.update_idletasks()
+                tete, elements = _zone(sous, section_)
+            w = _element(elements, libelle) if libelle else tete
+            if w is None and sous == "Aide":           # un mot resté dans la case de l'aide cachait cette commande
+                montrer(courant["nom"], courant["f"])
+                tete, elements = _zone(sous, section_)
+                w = _element(elements, libelle)
+            w = w or tete
+            if w is None:
+                return False
+            racine.update_idletasks()
+            mettre_en_vue(w)
+            clignoter(w if w.winfo_class() != "Frame" else w.winfo_children()[1])
+
+            def verifier_vue():                        # les textes longs se replient après coup : on se recale si besoin
+                try:
+                    y = w.winfo_rooty() - toile.winfo_rooty()
+                    if not 0 <= y <= toile.winfo_height() - px(20):
+                        mettre_en_vue(w)
+                except tk.TclError:
+                    pass
+            racine.after(300, verifier_vue)
+            return True
+        except Exception as erreur:
+            print("Réglages (recherche) :", type(erreur).__name__, erreur)
             return False
 
     def aller(sous, texte=None):
@@ -3067,7 +3420,7 @@ def _construire():
             return
 
         def descendre():
-            if texte and cibler(texte):
+            if texte and (reveler(sous, texte) or cibler(texte)):
                 return
             if marques.get(sous):
                 defiler_vers(marques[sous])
@@ -3082,26 +3435,48 @@ def _construire():
 
     EXTRAS = EXTRAS_RECHERCHE                 # 2.20 : la liste est au niveau du module, complétée
 
-    def index_recherche():
-        return index_des_reglages(GROUPES)        # 2.20 : pages, réglages, sections lues dans le code, mots-clés, aide
+    def resultats_recherche(requete):
+        """2.20 : pages, réglages, sections, mots-clés, aide ; 2.24 : tous les textes des pages, sauf les pages fermées à ce profil."""
+        fermees = PAGES_ADULTES if profil_montre()[0] else ()
+
+        def permis(texte, sous):
+            if sous in fermees:
+                return False
+            return not (fermees and sous == "Mémoire" and destination(texte, sous)[0] == "Réglages d'Obsidian")
+        index = [x for x in index_des_reglages(GROUPES) if permis(*x)]
+        return chercher_reglages(requete, index, [f for f in fiches_des_pages()[0] if permis(f.texte, f.page)])
 
     def page_recherche(requete):
         vider()
         titre("Recherche", "Résultats pour « " + requete + " »")
-        trouves = chercher_reglages(requete, index_recherche())   # 2.20 : pluriels et fautes de frappe tolérés
+        trouves = resultats_recherche(requete)   # 2.20 : pluriels et fautes de frappe tolérés
         if not trouves:
             tk.Label(page, text="Rien trouvé. Essaie un autre mot : micro, thème, mail, mise à jour, rapport…", bg=PANNEAU,
                      fg=DISCRET, font=POLICE, wraplength=px(520), justify="left").pack(anchor="w", padx=22, pady=10)
             return
-        for texte, sous in trouves[:30]:
-            cadre = ligne()
-            tk.Label(cadre, text=texte if len(texte) < 120 else texte[:117] + "…", bg=PANNEAU2, fg=TEXTE, font=POLICE,
-                     wraplength=px(330), justify="left", anchor="w").pack(side="left", padx=12, pady=8)
-            bouton(cadre, "Ouvrir", lambda s=sous, x=texte: aller(s, x)).pack(side="right", padx=10, pady=4)
-            tk.Label(cadre, text=CAT_DE.get(sous, sous), bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 9)).pack(side="right", padx=6)
-        if len(trouves) > 30:
-            tk.Label(page, text="… et %d autres : précisez votre recherche." % (len(trouves) - 30), bg=PANNEAU, fg=DISCRET,
-                     font=POLICE).pack(anchor="w", padx=22, pady=6)
+
+        def montrer_suite(debut_):
+            """2.24 : 30 résultats à la fois, et un bouton pour les suivants : aucun n'est perdu."""
+            for texte, sous in trouves[debut_:debut_ + 30]:
+                cadre = ligne()
+                nom_ = tk.Label(cadre, text=texte if len(texte) < 120 else texte[:117] + "…", bg=PANNEAU2, fg=TEXTE, font=POLICE,
+                                wraplength=px(330), justify="left", anchor="w")
+                nom_.pack(side="left", padx=12, pady=8)
+                nom_.bind("<Button-1>", lambda e, s=sous, x=texte: aller(s, x))
+                bouton(cadre, "Ouvrir", lambda s=sous, x=texte: aller(s, x)).pack(side="right", padx=10, pady=4)
+                rubrique = CAT_DE.get(sous, sous)
+                tk.Label(cadre, text=LIBELLES.get(rubrique, rubrique), bg=PANNEAU2, fg=DISCRET, font=("Segoe UI", 9)).pack(side="right", padx=6)
+            reste = len(trouves) - debut_ - 30
+            if reste > 0:
+                bas = tk.Frame(page, bg=PANNEAU)
+                bas.pack(fill="x", padx=18, pady=(6, 14))
+
+                def suite():
+                    bas.destroy()
+                    montrer_suite(debut_ + 30)
+                    ajuster_lignes()
+                bouton(bas, "Voir les résultats suivants (%d)" % reste, suite, fort=True).pack(side="left", padx=4)
+        montrer_suite(0)
 
     MARQUE_RECHERCHE = "Rechercher un réglage…"
     recherche_var = tk.StringVar(racine, value=MARQUE_RECHERCHE)
@@ -3155,6 +3530,7 @@ def _construire():
     champ_recherche.bind("<FocusIn>", recherche_prise)
     champ_recherche.bind("<FocusOut>", recherche_perdue)
     champ_recherche.bind("<Escape>", recherche_vidée)
+    champ_recherche.bind("<Return>", lambda e: lancer_recherche())      # 2.24 : revenir aux résultats du mot resté dans la case
 
     def acces_recherche(e):
         if e.widget.winfo_class() in ("Entry", "Text", "TEntry", "TCombobox", "Spinbox", "TSpinbox"):
@@ -3166,7 +3542,6 @@ def _construire():
 
     # petit écran : les lignes du menu sont plus basses, pour que « Mode : Essentiel / Avancé » reste visible sans défiler
     PETIT = int(racine.winfo_screenheight() * 0.82) < px(640)
-    # (2.14 : 11 rubriques avec « Soutenir Jarvis » : lignes un peu plus basses, le menu tient toujours sans défiler)
     HL = px(28) if PETIT else px(33)       # (1.84 : petit écran : lignes basses et pas de titres de familles)
     YL = HL // 2
     for nom, fonction in pages:
@@ -3180,22 +3555,7 @@ def _construire():
             ic = tk.Canvas(ligne_menu, width=px(24), height=px(24), bg=FOND, highlightthickness=0, cursor="hand2")
         else:
             ic = tk.Label(ligne_menu, text=icones.get(nom, ""), bg=FOND, fg=DISCRET, font=("Segoe MDL2 Assets", 12), width=2)
-        if nom == "Soutenir Jarvis":
-            # 2.14 (TonyNio) : sur UNE ligne, à peine plus petit s'il le faut ; un vrai cœur rouge (image transparente,
-            # posée sur la plaque de la rubrique : aucun carré de fond autour)
-            import tkinter.font as tkfont_m
-            taille_m = 11
-            while taille_m > 8 and tkfont_m.Font(family="Segoe UI", size=taille_m).measure(nom) > px(106):
-                taille_m -= 1
-            lib = tk.Label(ligne_menu, text=nom, anchor="w", bg=FOND, fg=DISCRET, font=("Segoe UI", taille_m), width=11)
-            hauteur_nom = px(24)
-            try:
-                import jarvis_soutien_ui
-                ligne_menu._coeur = jarvis_soutien_ui.image_coeur(px(17), "#ff3b5c")
-                ligne_menu.create_image(px(30), YL, image=ligne_menu._coeur, tags="coeur")
-            except Exception as erreur:
-                print("Réglages (cœur du menu) :", erreur)
-        elif len(LIBELLES.get(nom, nom)) > 14:            # un nom long passe sur deux lignes, plus petit
+        if len(LIBELLES.get(nom, nom)) > 14:            # un nom long passe sur deux lignes, plus petit
             premier, _, reste = nom.partition(" ")
             lib = tk.Label(ligne_menu, text=premier + "\n" + reste, anchor="w", justify="left", bg=FOND, fg=DISCRET,
                            font=("Segoe UI", 9), width=11)
@@ -3203,13 +3563,12 @@ def _construire():
         else:
             lib = tk.Label(ligne_menu, text=LIBELLES.get(nom, nom), anchor="w", bg=FOND, fg=DISCRET, font=("Segoe UI", 11), width=11)
             hauteur_nom = px(24)
-        if nom != "Soutenir Jarvis":                  # (son cœur est une image posée sur la rubrique)
-            ligne_menu.create_window(px(30), YL, window=ic)
+        ligne_menu.create_window(px(30), YL, window=ic)
         ligne_menu.create_window(px(52), YL, window=lib, anchor="w", width=px(108), height=min(hauteur_nom, HL - px(2)))
         for w in (ligne_menu, ic, lib):
             w.bind("<Button-1>", lambda e, n=nom, f=fonction: montrer(n, f))
-            w.bind("<Enter>", lambda e, n=nom: courant["nom"] != n and style_ligne(n, False, True))
-            w.bind("<Leave>", lambda e, n=nom: courant["nom"] != n and style_ligne(n, False, False))
+            w.bind("<Enter>", lambda e, n=nom: rubrique_de(courant["nom"]) != n and style_ligne(n, False, True))
+            w.bind("<Leave>", lambda e, n=nom: rubrique_de(courant["nom"]) != n and style_ligne(n, False, False))
         ligne_menu.pack(fill="x", pady=px(1))
         onglets[nom] = (ligne_menu, None, ic, lib)
         ligne_menu.bind("<Return>", lambda e, n=nom, f=fonction: montrer(n, f))
@@ -3375,12 +3734,12 @@ def _construire():
             return False
 
     def lueur_tick(t):
-        """Tant que Gemini n'est pas branché : la carte Gemini et l'entrée « Assistants » du menu brillent doucement."""
+        """Tant que Gemini n'est pas branché : la carte Gemini et son entrée du menu (Accueil depuis la 2.24) brillent doucement."""
         if tic["n"] % 20 == 1:
             lueur["gemini_connecte"] = None
             lueur["gemini_absent"] = gemini_absent_maintenant()
         absent = lueur["gemini_absent"]
-        entree = onglets.get("Assistants")
+        entree = onglets.get(rubrique_de("Assistants"))
         if entree is not None:
             lm = entree[0]
             # Le témoin de connexion reste distinct du contour de sélection et du focus clavier.
@@ -3503,6 +3862,13 @@ def _construire():
                 jarvis_maison_ui.ouvrir(_ui)
             except Exception as erreur:
                 print("Réglages (guide Home Assistant) :", type(erreur).__name__)
+        guide = _fenetre.pop("guide_images", None)      # 2.24 : « guide des télés », « guide de la domotique »
+        if guide:
+            try:
+                import jarvis_guide_maison
+                jarvis_guide_maison.ouvrir(_ui, *guide)
+            except Exception as erreur:
+                print("Réglages (guide en images) :", type(erreur).__name__)
         if _fenetre["devant"]:
             _fenetre["devant"] = False
             racine.deiconify()
@@ -3515,6 +3881,7 @@ def _construire():
                 except Exception as erreur:
                     _fenetre["echec"] = (time.time(), str(erreur)[:200])
                     print("Réglages (changement d'onglet) :", erreur)
+        _veiller_ecran(racine)                     # 2.24 : écran débranché (aussi réduite : contrôle au plus 1 fois/s)
         tic["n"] += 1
         if racine.state() == "iconic":
             if tic["n"] % 2 == 0:

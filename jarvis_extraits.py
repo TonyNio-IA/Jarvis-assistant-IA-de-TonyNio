@@ -1,11 +1,11 @@
-"""Audio des demandes ratées (2.20). Un court extrait (10 secondes au plus) d'une demande que Jarvis n'a pas comprise,
+"""Audio des demandes ratées (2.20). Un court extrait (10 secondes ou 20 avec le nouvel accord) d'une demande que Jarvis n'a pas comprise,
 a mal exécutée, ou qu'il a fallu répéter ou corriger, pour améliorer la compréhension de la voix.
 
 Décisions de TonyNio (22/12/2026) :
 - compris dans le rapport COMPLET, sans case à part ; rien tant que les conditions 2.20 n'ont pas été montrées ;
 - jamais pour un profil enfant ni en mode invité ; jamais micro coupé ni hors d'une demande (c'est jarvis_claude qui
   ne donne à ce module que le son d'une demande faite à Jarvis) ;
-- 10 secondes par extrait, 50 extraits par PC et par jour ;
+- 10 secondes par extrait, 20 après confirmation du rapport complet en 2.24, 50 extraits par PC et par jour ;
 - trois sortes de ratés : « incomprise », « contestee » (mal exécutée), « redite » (répétée ou corrigée) ;
 - le contexte technique (moteur, micro, bruit, durée) accompagne l'extrait.
 En plus (prudence) : une demande qui contient un sujet confidentiel (mot de passe, code, message, note, numéro…) n'est
@@ -27,7 +27,9 @@ import urllib.request
 
 ACTIF = True
 VERSION_CONDITIONS = "2.22"          # 2.22 : les phrases dites à la suite ; rien ne part avant que la nouvelle page ait été vue
-DUREE_MAX_S = 10
+VERSION_CONDITIONS_LONGUES = "2.24"
+DUREE_MAX_S = 20
+DUREE_INITIALE_S = 10
 OCTETS_MAX = DUREE_MAX_S * 16000 * 2          # 16 000 Hz, 16 bits, mono
 PAR_JOUR = 50
 GARDE_S = 48 * 3600                           # un extrait pas encore envoyé est effacé du PC après 48 heures
@@ -59,8 +61,14 @@ def dossier():
     return jarvis_config.chemin("extraits")
 
 
+def plafond_s():
+    """10 s jusqu'à la confirmation explicite, même une fois la page affichée."""
+    import jarvis_rapports as r
+    return DUREE_MAX_S if r.accord_long() else DUREE_INITIALE_S
+
+
 def _accord():
-    """(numéro du PC, génération) si un extrait peut être gardé maintenant, sinon None."""
+    """(numéro du PC, génération, plafond, dernière décision) si un extrait peut être gardé maintenant, sinon None."""
     if not ACTIF:
         return None
     import jarvis_rapports as r
@@ -73,9 +81,14 @@ def _accord():
             return None
     except Exception:
         return None                           # profil illisible : dans le doute, rien
+    if r.sans_reponse():
+        return None
+    if r.gere_audio224(r._version_en_cours()) and (
+            r.valeur("conditions_audio224") != VERSION_CONDITIONS_LONGUES or not r.valeur("choisi_le")):
+        return None
     ident = r.valeur("id")
     if isinstance(ident, str) and re.fullmatch("[0-9a-f]{16,32}", ident):
-        return ident, _generation
+        return ident, _generation, plafond_s(), r.valeur("choisi_le")
     return None
 
 
@@ -141,11 +154,26 @@ def effacer():
         return not _tous()
 
 
+# Une exception bornée à une phrase entière. Un autre mot, un chemin ou un nom libre ne sont pas neutralisés.
+_GENERIQUE = re.compile(
+    r"^\s*(?:jarvis[ ,]+)?(?:ouvre(?:-moi)?|affiche|montre(?:-moi)?|cherche|"
+    r"j'ouvre|je cherche|je n'ai pas (?:pu ouvrir|trouvé)|je ne (?:trouve|peux) pas(?: ouvrir)?|"
+    r"impossible d'ouvrir|je n'arrive pas à ouvrir)\s+(?:le|un|ce|mon|ton|votre)\s+"
+    r"(?P<genre>dossier|fichier)(?:\s+(?:musique|images|vidéos|téléchargements|documents|bureau))?"
+    r"(?:[ ,]+s'il (?:te|vous) plaît)?[.!? ]*$", re.I)
+
+
+def _mots_ordinaires(texte):
+    m = _GENERIQUE.fullmatch(texte)
+    return texte[:m.start("genre")] + " " + texte[m.end("genre"):] if m else texte
+
+
 def sensible(texte):
     try:
         import jarvis_rapports as r
         import jarvis_prive
         t = _ANODIN.sub(" ", str(texte or "").replace("’", "'"))
+        t = _mots_ordinaires(t)
         if jarvis_prive.privee(t):                # 2.23 (n° 215) : santé, argent, vie intime, codes… : la même règle que pour le texte
             return True
         return any(m.search(t) for m in (_CONFIDENTIEL, r._SECRET, r._SOUTIEN,
@@ -166,7 +194,7 @@ def debut():
 
 
 def capturer(wav_bytes):
-    """Le son de la demande en cours (WAV canonique). Coupé à 10 secondes. Renvoie True s'il est retenu pour ce tour."""
+    """Le son de la demande en cours (WAV canonique). Plafond figé au début du tour. Renvoie True s'il est retenu pour ce tour."""
     try:
         tour = getattr(_local, "tour", None)
         _local.tour = None
@@ -178,7 +206,7 @@ def capturer(wav_bytes):
         if _ENTETE.unpack_from(wav_bytes) != (b"RIFF", n + 36, b"WAVE", b"fmt ", 16, 1, 1,
                                               16000, 32000, 2, 16, b"data", n):
             return False
-        son = bytes(wav_bytes[44:44 + OCTETS_MAX])
+        son = bytes(wav_bytes[44:44 + min(OCTETS_MAX, tour[0][2] * 32000)])
         if not any(son):
             return False
         m = len(son)
@@ -255,7 +283,10 @@ def _deposer(tour, motif):
     with open(os.path.join(d, ident + ".wav"), "wb") as f:
         f.write(wav)
     with open(os.path.join(d, ident + ".json"), "w", encoding="utf-8") as f:
-        json.dump(dict(fiche, motif=motif, id=accord[0]), f, ensure_ascii=False)
+        piece = dict(fiche, motif=motif, id=accord[0])
+        if len(wav) > 44 + DUREE_INITIALE_S * 32000:
+            piece["accord_audio224"] = accord[3]   # local seulement, lié à la décision du tour
+        json.dump(piece, f, ensure_ascii=False)
     _quota_du_jour(prendre=True)
     return True
 
@@ -331,6 +362,13 @@ def suite(demande, qui=None):
             if not d or time.monotonic() - d[1] > 60 or not _meme_personne(d[5], qui):
                 return False
             import jarvis_rates
+            texte = jarvis_rates.simple(apres)
+            precedente = jarvis_rates.simple(d[3].get("reponse"))
+            if jarvis_rates._POLI.search(texte):
+                return False
+            if ((jarvis_rates._NORMAL.search(precedente) or precedente.endswith("?"))
+                    and re.fullmatch(r"(?:jarvis[, ]+)?(?:non|nan|annule|annulez|non[, ]+annule)[.! ]*", texte)):
+                return False
             motif = "contestee" if r._NON_CA.match(apres) else jarvis_rates.motif_suite(d[4], apres)
             if motif:
                 return signaler(motif)
@@ -379,7 +417,11 @@ def envoyer(apres_rapport):
             with open(os.path.join(d, ident + ".json"), encoding="utf-8") as f:
                 fiche = json.load(f)
             with open(os.path.join(d, ident + ".wav"), "rb") as f:
-                wav = f.read()
+                wav = f.read(OCTETS_MAX + 45)
+            n = len(wav) - 44
+            if (n < 3200 or n > OCTETS_MAX or n % 2 or _ENTETE.unpack_from(wav) != (
+                    b"RIFF", n + 36, b"WAVE", b"fmt ", 16, 1, 1, 16000, 32000, 2, 16, b"data", n)):
+                raise ValueError("son local abîmé")
             if (not isinstance(fiche, dict) or fiche.get("id") != accord[0] or fiche.get("extrait") != ident
                     or fiche.get("motif") not in MOTIFS or len(wav) < 44 + 3200):
                 raise ValueError("extrait local invalide")
@@ -388,6 +430,13 @@ def envoyer(apres_rapport):
                           son=base64.b64encode(wav).decode("ascii"),
                           demande=str(fiche.get("demande") or "")[:500], reponse=str(fiche.get("reponse") or "")[:800],
                           action=str(fiche.get("action") or "")[:120], contexte=_contexte_propre(fiche.get("contexte")))
+            if n > 32000 * DUREE_INITIALE_S:
+                if (accord[2] != DUREE_MAX_S or not accord[3] or fiche.get("accord_audio224") != accord[3]
+                        or not r.gere_audio224(charge["version"])):
+                    raise ValueError("accord non applicable à ce son")
+                if getattr(r._capacite_audio, "long", False) is not True:
+                    continue                       # retour à l'ancien dépôt : laisser passer les sons courts
+                charge["accord_audio224"] = True
             corps = json.dumps(charge, ensure_ascii=False).encode("utf-8")
         except Exception:
             _retirer(ident)                        # un extrait d'un autre numéro de PC, ou abîmé : jamais envoyé

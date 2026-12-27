@@ -1756,6 +1756,48 @@ def _nom_compose(nu):
     return bool(re.fullmatch(r"google (?!chrome\b)[\w-]+(?: pro)?", nu, re.I)) and not re.search(r"\b(?:stp|svp|merci|internet|web)\b", nu, re.I)
 
 
+def _ouvrir_editeur_224(reste):
+    """Le signe + fait partie du nom. Ne jamais passer par une correspondance approximative."""
+    if "notepad" not in reste.lower() and "note pad" not in reste.lower():
+        return None
+    m = re.fullmatch(r"[\s,-]*(?:moi )?(?:le |mon |l'application |le logiciel |le programme )?"
+                     r"note ?pad( *(?:\+ *\+|plus +plus))?(?:[, ]+(?:maintenant|tout de suite|s'il (?:te|vous) pla[iî]t))?[.?! ]*", reste, re.I)
+    if not m:
+        return None
+    plus = bool(m[1])
+    prog = "notepad++" if plus else "notepad"
+    beau = "Notepad++" if plus else "Notepad"
+    if plus:
+        import jarvis_installation as inst
+        if any(str(n).casefold() == "notepad++" for n in list(inst.EN_COURS.values())):
+            return inst.attendre(prog) or "Notepad++ est encore en cours d'installation."
+    options = []
+    for catalogue in (_menu_demarrer(), _store or {}):
+        for titre, chemin in catalogue.values():
+            if str(titre).casefold() == prog and str(chemin).lower().endswith((".lnk", "\\" + prog + ".exe")):
+                options.append(chemin)
+    if plus:
+        exe = jarvis_web._exe_installe(prog)
+        if exe and os.path.basename(exe).casefold() == "notepad++.exe":
+            options.append(exe)
+        for cle in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+            racine = os.environ.get(cle)
+            if racine:
+                for sous in (("Notepad++",), ("Programs", "Notepad++")):
+                    lieu = os.path.join(racine, *sous, "notepad++.exe")
+                    if os.path.isfile(lieu):
+                        options.append(lieu)
+    else:
+        options.append(os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "notepad.exe"))
+    for chemin in dict.fromkeys(options):
+        try:
+            os.startfile(chemin)
+            return f"J'ouvre {beau}."
+        except OSError:
+            continue
+    return f"Je n'arrive pas à ouvrir {beau} sur ce PC." if options else f"Je ne trouve pas {beau} sur ce PC."
+
+
 def _commande_ouvrir(t, _relance=None):
     if len(t.split()) > 40 or (len(t.split()) >= 9 and _ON_OUVRE.search(t)):      # 2.22 : « au début on ouvre YouTube, tu vas… » raconte
         return None
@@ -1784,6 +1826,10 @@ def _commande_ouvrir(t, _relance=None):
     if _motif_fixe(r"^\W*(?:jarvis\W+)?(?:comment|pourquoi|quand|où)\b").match(t[:m.start()] + (m.group(1) or "")):
         return "Pour ouvrir une application, dis par exemple : Jarvis, ouvre Chrome. Ça marche avec toutes les applications installées sur ton PC."
     reste = m.group(2)
+    if "notepad" in reste or "note pad" in reste:
+        editeur = _ouvrir_editeur_224(reste)
+        if editeur:
+            return editeur
     if re.fullmatch(r"\s*(?:juste|seulement)\s+(?:l'appli(?:cation)?|le logiciel|le programme)\s+discord\W*", reste):
         reste = " l'application discord"
     plateforme = re.fullmatch(
@@ -1864,6 +1910,10 @@ def _commande_ouvrir(t, _relance=None):
         # Le catalogue Windows est préchargé. Ne jamais bloquer la voix sur PowerShell
         # pour départager un raccourci et une application déjà connue de Windows.
         catalogue = _store or {}
+        if demande not in raccourcis and demande not in catalogue:
+            court = re.sub(r"(?: (?:tout de suite|maintenant|immediatement|de suite|svp|stp|vite))+$", "", demande)
+            if court != demande and (court in raccourcis or court in catalogue or court in jarvis_noms_logiciels._VARIANTES_224):
+                demande = court
         if demande in _SURNOMS_LOGICIELS and not (raccourcis.get(demande) or catalogue.get(demande)):
             demande = _SURNOMS_LOGICIELS[demande]
         choix = raccourcis.get(demande) or catalogue.get(demande)
@@ -1893,6 +1943,17 @@ def _commande_ouvrir(t, _relance=None):
                 elif 2 <= len(seuls) <= 5:
                     return _preciser_programme(demande, [raccourcis[x] for x in seuls])
             exact = choix is not None
+        if choix is None and demande in jarvis_noms_logiciels._VARIANTES_224:
+            cible, plus = jarvis_noms_logiciels.titre_entendu(demande, catalogue, raccourcis)
+            if plus:
+                return _preciser_programme(demande, plus)
+            if cible:
+                choix = raccourcis.get(cible) or catalogue.get(cible)
+                exact = choix is not None
+        if choix is None and len(demande) >= 5:
+            plus = jarvis_noms_logiciels.voisins_ambigus(demande, {**catalogue, **raccourcis})
+            if plus:
+                return _preciser_programme(demande, plus)
         if choix is None:
             # une application déjà ouverte par le passé, même si son nom est mal entendu
             # 2.17 (objectif 8) : seuil 0,7 (et non 0,6, celui des fenêtres) : « ouvre kalimux » ouvrait Imou (0,67)
@@ -2471,7 +2532,7 @@ _PRECHAUFFAGE_COMMANDES = (
     "jarvis_actualites", "jarvis_agenda_ui", "jarvis_alertes", "jarvis_annonces", "jarvis_appareils", "jarvis_audio_choix",
     "jarvis_boutons", "jarvis_box", "jarvis_chat", "jarvis_cle_api", "jarvis_coffre", "jarvis_complements",
     "jarvis_contexte", "jarvis_decisions", "jarvis_demandes0412", "jarvis_demandes185", "jarvis_demandes207",
-    "jarvis_demandes218", "jarvis_demandes222", "jarvis_rates", "jarvis_discord",
+    "jarvis_demandes218", "jarvis_demandes222", "jarvis_demandes224", "jarvis_rates", "jarvis_discord",
     "jarvis_departements", "jarvis_disque", "jarvis_documents", "jarvis_dossier_rapports", "jarvis_faits",
     "jarvis_guide_ia", "jarvis_ia_locale", "jarvis_imprimante3d", "jarvis_initiative", "jarvis_intentions", "jarvis_jeux",
     "jarvis_liste_dictee", "jarvis_logiciels", "jarvis_mails_ui", "jarvis_manque", "jarvis_mission", "jarvis_mode_jeu",
@@ -2686,6 +2747,9 @@ def _commande_alimentation(t):
                 r"\W*annule\s+(?:(?:le|la|les|mon|ma|mes)\s+|l['’])[^,;!?]+[.!]?", t):
             return None
         if _motif_fixe(r"\W*(non|annule|laisse|surtout pas|pas maintenant|plus tard)\b").match(t):
+            refus_ia = getattr(action, "refuser_ia", None)
+            if callable(refus_ia) and re.fullmatch(r"\W*(?:non|non merci|surtout pas)\W*", t):
+                refus_ia()
             if action == "maj":
                 return "D'accord. Quand tu voudras, dis-moi : Jarvis, mets-toi à jour."
             return "D'accord, j'annule."
@@ -3781,6 +3845,19 @@ def _vie_de_tous_les_jours(textes, annoncer):
         premiere = next((b for b in textes if b), "")
         import jarvis_demandes223
         import jarvis_reglages_voix
+        if not confirmation_en_attente() and not _dictee_en_cours():
+            import jarvis_demandes224
+            aide_locale = jarvis_demandes224.repondre(premiere, lambda: jarvis_enfant.actif() or jarvis_extras.invite(), jarvis_fenetres)
+            if aide_locale:
+                return aide_locale
+            if len(textes)==1 and type(premiere) is str and not (jarvis_enfant.actif() or jarvis_extras.invite()):
+                ouverture = jarvis_demandes224.ouverture_precisee(premiere)
+                if ouverture:
+                    return [ouverture]
+            nuance = jarvis_extras.nuance_reacteur(premiere, demander_confirmation, _profil_ctx,
+                                                   lambda: jarvis_enfant.actif() or jarvis_extras.invite())
+            if nuance:
+                return nuance
         dit_reglage = jarvis_reglages_voix.commande(premiere, jarvis_enfant.actif(), jarvis_extras.invite())
         if dit_reglage:
             return dit_reglage

@@ -11,7 +11,7 @@ souvenirs réécrits par-dessus, sans un mot. Ici, pour tous les fichiers person
 Vie privée : une seule copie par fichier, remplacée dans la minute. Ce que la personne fait effacer disparaît donc aussi de la
 copie, et un fichier supprimé pendant que Jarvis tourne fait supprimer sa copie : rien d'effacé ne revient.
 Un fichier OCCUPÉ (antivirus, sauvegarde) n'est jamais pris pour un fichier abîmé : on n'y touche pas.
-Ce module n'importe aucun autre module de Jarvis en se chargeant : le gardien l'appelle avant tout le reste.
+Ce module n'importe aucun autre module de Jarvis en se chargeant (sauf jarvis_compte, qui n'en importe aucun) : le gardien l'appelle avant tout le reste.
 """
 import json
 import os
@@ -19,7 +19,9 @@ import shutil
 import threading
 import time
 
-DOSSIER = os.path.dirname(os.path.abspath(__file__))
+import jarvis_compte
+
+DOSSIER = jarvis_compte.donnees()          # 2.24 : les données du compte Windows en cours
 NOM = "copies_fichiers"
 ETAT = "restaures.json"
 # absents au démarrage : remis seulement pour ceux-là (sans eux, Jarvis ne sait plus à qui il parle)

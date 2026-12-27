@@ -2,8 +2,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 import sys
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+# Isoler les données avant le premier import, y compris pour les contrôles de date.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bac_a_sable as bac
 import jarvis_pilotage_windows as pw
+assert Path(pw.__file__).resolve().parent == Path(bac.DOSSIER).resolve()
 
 date = datetime(2026, 12, 19, 10)
 for n, jour in enumerate(pw._JOURS):
@@ -34,9 +37,8 @@ print("OK dates, nom, explication, ambiguïté et contraintes inconnues")
 # la normalisation, avant même que commande_recents reçoive le texte.
 import contextlib
 import io
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import bac_a_sable as bac
 import jarvis_pilotage_windows as module
+assert module is pw
 
 debut = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
 initial = bac.c.jarvis_comprendre._sujet.copy()

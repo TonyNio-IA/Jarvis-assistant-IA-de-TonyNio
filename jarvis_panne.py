@@ -8,6 +8,39 @@ rien du tout) ou service en panne (Internet marche). Vérification rapide (au pl
 ouverture de connexion vers deux adresses publiques connues, refermée aussitôt.
 """
 import socket
+import sys
+import time
+
+# Les contrôles existent déjà. Ne pas ajouter de requête à chaque commande.
+_etat_reseau = None
+
+
+def signaler_connexion(reponse):
+    global _etat_reseau
+    _etat_reseau = (time.monotonic(), bool(reponse))
+    return bool(reponse)
+
+
+def hors_ligne():
+    etat = _etat_reseau
+    if etat and 0 <= time.monotonic() - etat[0] < 12:
+        return not etat[1]
+    # En cas de retour réseau, la prochaine demande reste possible sans relancer Jarvis.
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            drapeaux = ctypes.c_uint()
+            return not bool(ctypes.windll.wininet.InternetGetConnectedState(ctypes.byref(drapeaux), 0))
+        except (OSError, AttributeError):
+            pass
+    return False
+
+
+def indisponible(vous=False):
+    return ("Je n’arrive pas à joindre Internet. Les commandes locales restent disponibles. "
+            + ("Réessayez après la reconnexion." if vous else "Réessaie après la reconnexion."))
+
+
 
 _GENERIQUES = ("Je n'arrive pas à joindre Claude.", "Claude ne m'a pas répondu.", "Claude met trop de temps à répondre.",
                "Claude a rencontré un problème avec cette demande.",
@@ -20,10 +53,10 @@ def internet_ok(delai=0.7):
     for hote, port in _ESSAIS:
         try:
             with socket.create_connection((hote, port), timeout=delai):
-                return True
+                return signaler_connexion(True)
         except OSError:
             continue
-    return False
+    return signaler_connexion(False)
 
 
 def preciser(reponse, tu=True):

@@ -50,15 +50,68 @@ def noter_validations(messages):
             trouve = _VALIDEE.search(str(m.get("texte") or ""))
             if not trouve:
                 continue
+            # Le message historique ne contient que six caractères. Une
+            # collision ne doit jamais valider deux profils par erreur.
+            if sum(isinstance(x, dict) and str(x.get("ref") or "")[:6] == trouve[2] for x in liens.values()) != 1:
+                continue
             for auteur, ligne in list(liens.items()):
                 if (isinstance(ligne, dict) and ligne.get("actif") and not ligne.get("valide")
                         and str(ligne.get("ref") or "")[:6] == trouve[2]
                         and float(m.get("date") or 0) >= float(ligne.get("date") or 0) - 120):
+                    if ligne.get("attendre_retour224"):
+                        continue
                     liens[auteur] = dict(ligne, valide=True, pseudo=trouve[1].strip()[:40])
                     change = True
         if change:
             r.regler("liens219", liens)
     return change
+
+
+def noter_etats224(envoi, retours):
+    """Réconcilier la demande exacte, même après un redémarrage ou la perte du message."""
+    import jarvis_rapports as r
+    if not isinstance(envoi, dict) or envoi.get("genre") != "rapport" or envoi.get("niveau") not in ("complet", "technique"):
+        return False
+    if not isinstance(retours, list) or not retours or len(retours) > 100:
+        return False
+    annonces = envoi.get("discord219")
+    if not isinstance(annonces, list):
+        return False
+    def numero(ligne):
+        if (isinstance(ligne, dict) and isinstance(ligne.get("ref"), str)
+                and re.fullmatch("[a-f0-9]{32}", ligne["ref"]) and type(ligne.get("date")) is int and ligne["date"] > 0):
+            return ligne["ref"], ligne["date"]
+    with r._verrou:
+        pc = r.valeur("id")
+        if not pc or envoi.get("id") != pc or r.niveau() not in ("complet", "technique"):
+            return False
+        liens = dict(r.valeur("liens219") or {})
+        change = False
+        for auteur, x in liens.items():
+            n = numero(x)
+            if not n or x.get("actif") is not True:
+                continue
+            if sum(numero(y) == n for y in liens.values()) != 1:
+                continue
+            if not any(numero(y) == n and y.get("actif") is True for y in annonces):
+                continue
+            etats = [y.get("relie") for y in retours if numero(y) == n]
+            if len(etats) != 1 or type(etats[0]) is not bool:
+                continue
+            if etats[0]:
+                if x.get("valide") is True and "empreinte" not in x:
+                    continue
+                ligne = dict(x, valide=True)
+                ligne.pop("empreinte", None)
+                liens[auteur] = ligne
+            else:
+                # Ne rien conserver de l'ancienne association, même si le message
+                # de confirmation est relu lors de la prochaine synchronisation.
+                liens[auteur] = dict(ref=x["ref"], date=x["date"], actif=False)
+            change = True
+        if change:
+            r.regler("liens219", liens)
+        return change
 
 
 def etat(auteur=None):
@@ -125,6 +178,10 @@ def modifier(auteur, retrait):
         ligne = {"date": date, "ref": ancien.get("ref") or secrets.token_hex(16), "actif": not retrait}
         if retrait:
             ligne["retrait_en_attente"] = True
+        elif ancien.get("ref"):
+            # Une réassociation conserve la référence (compatibilité du retrait).
+            # Seule la date exacte du retour distingue les deux demandes proches.
+            ligne["attendre_retour224"] = True
         code = ""
         if not retrait:
             code = f"{secrets.randbelow(1000000):06d}"

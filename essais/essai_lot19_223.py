@@ -35,9 +35,13 @@ for q, a in (("Va sur YouTube et lance une vidéo de chats", "mets une vidéo de
              ("démarre ma playlist détente sur Deezer", "lance ma playlist détente sur Deezer"), ("cherche un clavier pas cher", "cherche clavier pas cher sur google"), ("comment brancher Gemini", "branche une IA gratuite"), ("ouvre comment puis-je régler le son ou changer de voix", "ouvre les réglages voix et son"),
              ("installe Telegram", "installe le logiciel Telegram Desktop"), ("tu m'entends et tu fais rien, tu me dis rien", "tu ne me réponds pas"), ("Explique-moi un trou noir en 2 phrases", "c'est quoi un trou noir")):
     x = L.repondre(q); v(x == (("phrase", a) if a else None), f"« {q} »", x)
-for q in ("donne-moi des informations sur Napoléon", "parle-moi de Paris", "désactive le Wi-Fi", "lance Spotify", "cherche un restaurant", "ferme le menu Démarrer", "pourquoi le ciel est bleu", "relie Telegram", "ouvre Steam", "comment faire une omelette", "monte le son", "What the hell", "mets the show must go on", "lance Call of Duty", "oui", "stop"):
+for q in ("donne-moi des informations sur Napoléon", "parle-moi de Paris", "désactive le Wi-Fi", "lance Spotify", "cherche un restaurant", "ferme le menu Démarrer", "pourquoi le ciel est bleu", "relie Telegram", "ouvre Steam", "comment faire une omelette", "monte le son", "mets What the hell", "mets the show must go on", "lance Call of Duty", "oui", "stop"):
     x = L.repondre(q); v(x is None, f"« {q} » : laissé", x)
 r = dire("montre-moi en image sur internet des volcans"); v("images" in r and "volcans" in r, "des images", r)
+# 2.24 : isolée, cette phrase anglaise courte appelle une précision en français.
+# Le titre dans une commande française reste disponible pour la commande musicale.
+x = L.repondre("What the hell")
+v(x == ("dire", "Je n'ai pas bien entendu. Tu peux répéter ?"), "anglais court sans commande française", x)
 r = dire("Launch the music please now"); v("bien entendu" in r, "phrase entendue en anglais : redemandée", r)
 g = SY.mesures.get("temp")
 try:

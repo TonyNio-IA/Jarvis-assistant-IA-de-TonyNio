@@ -6,7 +6,7 @@ import os, sys, tempfile
 _RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROVISOIRE = tempfile.mkdtemp(prefix="jarvis-essai-maj-antivirus-")
 os.environ["JARVIS_DONNEES_ESSAI"] = PROVISOIRE
-os.environ["TEMP"] = os.environ["TMP"] = os.path.join(PROVISOIRE, "temp")
+os.environ["TMPDIR"] = os.environ["TEMP"] = os.environ["TMP"] = os.path.join(PROVISOIRE, "temp")
 os.environ["LOCALAPPDATA"] = os.path.join(PROVISOIRE, "local")
 os.environ["USERPROFILE"] = os.environ["HOME"] = os.path.join(PROVISOIRE, "profil")   # dossier de secours n° 2 (~)
 os.makedirs(os.environ["USERPROFILE"], exist_ok=True)

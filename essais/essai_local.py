@@ -6,6 +6,15 @@ import os, re, sys, tempfile, datetime
 sys.path.insert(0, _RACINE)
 os.chdir(_RACINE)
 sys.stdout.reconfigure(encoding="utf-8")
+from types import SimpleNamespace
+from unittest.mock import Mock
+tentatives = []
+def interdire_reseau(evenement, args):
+    if evenement in ("socket.connect", "socket.getaddrinfo", "socket.sendto", "socket.gethostbyname"):
+        tentatives.append(evenement)
+        raise PermissionError("Cet essai doit rester hors ligne")
+sys.addaudithook(interdire_reseau)
+os.environ.setdefault("JARVIS_DONNEES_ESSAI", tempfile.mkdtemp())
 import jarvis_commandes as c, jarvis_pratique as p, jarvis_extras as x, jarvis_local as l
 
 tmp = tempfile.mkdtemp()
@@ -14,7 +23,36 @@ p.FICHIER_LISTE = os.path.join(tmp, "liste.json")
 if hasattr(x, "FICHIER_ANNIVERSAIRES"):
     x.FICHIER_ANNIVERSAIRES = os.path.join(tmp, "anniv.json")
 
-auj = datetime.date.today()
+# Date fixe cohérente avec Pâques, le 14 juillet et les dates calculées ci-dessous.
+class DateEssai(datetime.date):
+    @classmethod
+    def today(cls):
+        return cls(2026, 12, 27)
+
+auj = DateEssai.today()
+l.datetime = SimpleNamespace(date=DateEssai, datetime=datetime.datetime, timedelta=datetime.timedelta, timezone=datetime.timezone)
+import jarvis_personnalite as pe
+pe.vouvoiement = lambda: False
+# Seules les entrées externes sont simulées, la mise en mots et le choix de l'action restent réels.
+carte = Mock()
+carte.getsockname.return_value = ("192.0.2.1", 1)
+l.socket = SimpleNamespace(AF_INET=2, SOCK_DGRAM=2, socket=Mock(return_value=carte),
+                           create_connection=Mock(), getaddrinfo=Mock(return_value=[()]))
+c._lieu = lambda ville: ("Ville exemple", 45.0, 3.0)
+l._ville = lambda: c._lieu(None)
+jours = [(auj + datetime.timedelta(days=i)).isoformat() for i in range(7)]
+meteo = {
+    "daily": {"time": jours, "precipitation_probability_max": [65] * 7, "precipitation_sum": [2] * 7,
+              "snowfall_sum": [0] * 7, "weather_code": [61] * 7, "temperature_2m_min": [3] * 7,
+              "temperature_2m_max": [12] * 7, "wind_speed_10m_max": [20] * 7, "wind_gusts_10m_max": [30] * 7},
+    "current": {"temperature_2m": 10, "apparent_temperature": 9, "wind_speed_10m": 15, "wind_gusts_10m": 28, "weather_code": 61},
+    "hourly": {"time": [f"{d}T{h:02d}:00" for d in jours for h in range(24)],
+               "precipitation_probability": [65] * 168, "temperature_2m": [10] * 168, "weather_code": [61] * 168}}
+def previsions(adresse, *args, **kwargs):
+    if "forecast" not in adresse or "precipitation_probability_max" not in adresse:
+        raise AssertionError("Requête inattendue")
+    return meteo
+c._json = previsions
 _JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 _MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
 
@@ -141,12 +179,17 @@ print(("OK    " if r is None else "ÉCHEC ") + f"'la réponse' sans devinette ->
 erreurs += r is not None
 
 # Vouvoiement
-import jarvis_personnalite as pe
 pe.vouvoiement = lambda: True
 r = l.commande(c._propre("ça va"), "ça va")
 print(("OK    " if r and "vous" in r else "ÉCHEC ") + f"vouvoiement -> {r}")
 erreurs += not (r and "vous" in r)
-pe.vouvoiement = lambda: None
+r = l.commande("dois je prendre un parapluie", "dois-je prendre un parapluie")
+erreurs += not (r and r.startswith("Oui, prenez un parapluie."))
+pe.vouvoiement = lambda: False
+meteo["daily"]["precipitation_probability_max"][0] = 0
+r = l.commande("dois je prendre un parapluie", "dois-je prendre un parapluie")
+erreurs += not (r and r.startswith("Pas besoin de parapluie."))
+meteo["daily"]["precipitation_probability_max"][0] = 65
 
 # Sans Claude : proposition de recherche Google, après un « oui ».
 # Ici on se place dans le cas « ni Claude, ni Gemini, ni réponse trouvée sur Internet » (sur ce PC, Gemini est
@@ -188,4 +231,8 @@ l._claude_installe = lambda: True
 r = l.sans_claude(c._propre("quelle est la capitale de la France"), "quelle est la capitale de la France", demander, ouvertes.append)
 print(("OK    " if r is None else "ÉCHEC ") + f"avec Claude installé -> {r}")
 erreurs += r is not None
+if tentatives:
+    print("ÉCHEC Réseau extérieur sollicité", sorted(set(tentatives)))
+    erreurs += 1
 print(f"\n=== {erreurs} ÉCHEC(S) ===")
+sys.exit(1 if erreurs else 0)

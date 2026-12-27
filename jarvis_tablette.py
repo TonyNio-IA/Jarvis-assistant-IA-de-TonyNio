@@ -77,7 +77,7 @@ from jarvis_tablette_base import (  # noqa: F401  Jarvis 2 : outils purs sortis 
     _EXTENSIONS, _nouvelle_tache, resultat, _ident_foyer, _message_profil, _AIDE,
     _dernieres, _apres_atelier, _voix_enfant, _REPETE, _CEST, _PROFIL,
     _icone, _silence, _Serveur, _TABLETTE, _PAS_POUR_MOI, _COUPER,
-    _ACTIVER, _MONTRER, _QUESTION, _PAREFEU)
+    _ACTIVER, _MONTRER, _QUESTION, _PAREFEU, telephone_demande)
 
 FICHIER = jarvis_config.chemin("tablette.json")      # clé secrète, codes (hachés), couleurs : restent sur ce PC
 DOSSIER = jarvis_config.chemin("tablette")           # certificat fabriqué par Jarvis, historique : restent sur ce PC
@@ -96,6 +96,15 @@ _serveur = None
 _sessions_lues = None            # le fichier dont les sessions gardées ont été lues
 _applis_lues = None              # le dossier dont cette liste a été relue (elle est gardée sur ce PC)
 _reglage_fin = 0.0               # jusqu'à quand un code peut être choisi depuis la tablette
+_telephones = set()              # 2.24 : les appareils qui se sont présentés comme des téléphones (pour leur dire le bon mot)
+
+
+def _mot(tablette, texte):
+    """Les phrases écrites pour une tablette, dites à un téléphone."""
+    if tablette not in _telephones:
+        return texte
+    return (texte.replace("cette tablette", "ce téléphone").replace("ta tablette", "ton téléphone")
+            .replace("la tablette", "le téléphone"))
 
 
 # ---------- Réglages ----------
@@ -645,6 +654,21 @@ def _transcrire(audio, amorce=""):
         except TypeError:
             segments, _ = j.whisper.transcribe(audio, language="fr", beam_size=j.WHISPER_FAISCEAU)
         texte = " ".join(s.text for s in segments).strip()
+        # Seconde lecture strictement locale sur une fin de nombre incomplète.
+        # Une phrase claire, une commande et la simple écoute du nom ne sont pas retraitées.
+        if texte and len(audio) <= 16000 * 7 and re.search(r"(?:plus|moins|fois|divisé par|[+×*/÷])\s*[a-zéû]{1,3}\s*[.?!…]*$", texte, re.I):
+            import jarvis_pratique as pratique
+            debut = pratique.calcul_oral_bref(texte)
+            if debut and debut[2] is None and debut[3] and time.time() - attente < 3:
+                try:
+                    fin_calme = np.concatenate((audio, np.zeros(8000, dtype=np.float32)))
+                    segments, _ = j.whisper.transcribe(fin_calme, **dict(options, temperature=0.0, language="fr"))
+                    autre = " ".join(s.text for s in segments).strip()
+                    if pratique.complete_calcul(debut, autre):
+                        texte = autre
+                except Exception:
+                    # La question de clarification reste utilisable même si la relecture échoue.
+                    pass
     fin = time.time()
     if fin - attente > 4:                            # lent : on note pourquoi (attente du PC, ou calcul de Whisper)
         print(f"Tablette (note) : retranscription lente : {depart - attente:.1f} s d'attente (le PC retranscrivait), "
@@ -728,9 +752,9 @@ def _router(texte, profil, tablette=""):
         if trouvee:
             return f"J'ouvre {trouvee['nom']}.", {"type": "appli", "paquet": trouvee["paquet"], "nom": trouvee["nom"]}
         if m.group("appli"):
-            return f"Je ne trouve pas l'application {m.group('nom')} sur cette tablette.", None
+            return _mot(tablette, f"Je ne trouve pas l'application {m.group('nom')} sur cette tablette."), None
     elif m and m.group("appli"):
-        return "Je ne connais pas encore les applications de cette tablette. Ferme et rouvre Jarvis, puis redemande-moi.", None
+        return _mot(tablette, "Je ne connais pas encore les applications de cette tablette. Ferme et rouvre Jarvis, puis redemande-moi."), None
     # « YouTube Kids » entendu dans une phrase mal comprise (« oh, men YouTube kids ! ») : on ouvre l'application,
     # sauf si c'est une recherche (« mets des dinosaures sur YouTube Kids »)
     if (applis and len(t) <= 60 and re.search(r"\byou ?tube\W{0,3}kids?\b", t) and not _YOUTUBE.match(t)
@@ -866,7 +890,7 @@ def _minuteur(texte, tablette):
             return f"J'annule : {cible['titre']}."
         if mode == "tous" or re.search(_ANNULER, t):
             if not liste:
-                return "Aucun minuteur ne tourne sur cette tablette."
+                return _mot(tablette, "Aucun minuteur ne tourne sur cette tablette.")
             if re.search(r"\b(?:tous|toutes|les minuteurs)\b", t):
                 tous[tablette] = []
                 _ecrire_minuteurs(tous)
@@ -881,13 +905,13 @@ def _minuteur(texte, tablette):
             if not re.search(r"\b(?:combien|reste|o[uù] en|quels?)\b", t):
                 return None
             if not liste:
-                return "Aucun minuteur ne tourne sur cette tablette."
+                return _mot(tablette, "Aucun minuteur ne tourne sur cette tablette.")
             m = vise() if len(liste) > 1 and any(x.get("nom") and x["nom"] in t for x in liste) else None
             return ("Il reste : " + " ; ".join(dire(x) for x in ([m] if m else sorted(liste, key=lambda x: x["fin"]))) + ".")
         if duree > 24 * 3600:
             return None
         if len(liste) >= MINUTEURS_MAX:
-            return "Il y a déjà six minuteurs sur cette tablette. Annules-en un d'abord."
+            return _mot(tablette, "Il y a déjà six minuteurs sur cette tablette. Annules-en un d'abord.")
         nom = c._nom_minuteur(t)
         quoi = re.search(r"\b(?:minutes?|secondes?|heures?)\s+(?:de |d'|que |qu')(.+)$", t)
         if nom:
@@ -1320,6 +1344,8 @@ def _traiter(profil, texte, son, genre, muet, tablette, reconnue, debut, tache=N
             _rapport_tablette(texte, "claude", debut, profil, erreur=True)
             _garder(profil["id"], texte, "", son, genre, "voix" if son else "écrit", reconnue)
             return {"entendu": texte, "erreur": "Je n'arrive pas à réfléchir pour le moment. Réessaie un peu plus tard."}
+        import jarvis_langage
+        reponse = jarvis_langage.reponse_francaise(texte, reponse)
         if guidee:
             reponse, suite = _garder_recette(profil["id"], reponse)
         reponse = _propre(reponse) or "Je n'ai pas de réponse, tu peux me redemander ?"
@@ -1639,6 +1665,8 @@ class _Requete(http.server.BaseHTTPRequestHandler):
             return self._json(403, {"erreur": "Cette tablette n'est plus reliée à Jarvis."})
         jeton = self.headers.get("X-Jarvis-Profil") or None
         tablette = self.headers.get("X-Jarvis-Tablette", "")
+        if tablette:
+            (_telephones.add if self.headers.get("X-Jarvis-Appareil") == "telephone" else _telephones.discard)(tablette)
         try:
             if chemin == "/demande":
                 genre = self.headers.get("Content-Type", "")
@@ -1692,6 +1720,7 @@ class _Requete(http.server.BaseHTTPRequestHandler):
                         niveau = 15
                     texte = (f"Attention, la batterie est à {niveau} %. Branche vite ta tablette." if niveau <= 5
                              else "Pense à recharger ta tablette.")
+                    texte = _mot(tablette, texte)
                     resultat = {"ok": True, "reponse": texte,
                                 "voix": None if self.headers.get("X-Jarvis-Muet") == "1" else _son(texte, self._enfant(jeton))}
                 elif chemin == "/sonne":             # un minuteur de la tablette est arrivé au bout
@@ -1742,7 +1771,10 @@ def arreter():
 
 # ---------- Les demandes dites à Jarvis sur le PC ----------
 
-def _montrer_qr(adresse, minutes=10):
+RAPPEL_PC = "Garde le PC allumé et éveillé, avec Jarvis lancé : c'est lui qui répond."
+
+
+def _montrer_qr(adresse, minutes=10, appareil="tablette"):
     """Ouvre la fenêtre du QR code. L'adresse (qui contient la clé) passe par l'entrée standard : jamais dans
     la ligne de commande, jamais dans le journal."""
     try:
@@ -1753,10 +1785,18 @@ def _montrer_qr(adresse, minutes=10):
         script = os.path.join(jarvis_config.DOSSIER, "jarvis_fenetre_qr.py")
         p = subprocess.Popen([executable, script], stdin=subprocess.PIPE,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if appareil != "tablette":                   # 2.24 : le guide du téléphone, une étape à la fois
+            donnees = {"adresse": adresse, "minutes": minutes, "titre": "Jarvis sur le téléphone", "etapes": True, "appareil": appareil,
+                       "texte": "Vise ce code avec l'appareil photo du téléphone",
+                       "lignes": [RAPPEL_PC, "Le téléphone doit être sur le Wi-Fi de la maison.",
+                                  f"Pendant {minutes} minutes, les adultes peuvent choisir leur code sur le téléphone."]}
+            p.stdin.write(json.dumps(donnees).encode("utf-8"))
+            p.stdin.close()
+            return True
         p.stdin.write(json.dumps({
-            "adresse": adresse, "minutes": minutes, "titre": "Jarvis sur la tablette",
+            "adresse": adresse, "minutes": minutes, "titre": "Jarvis sur la tablette", "appareil": "tablette",
             "texte": "Vise ce code avec l'appareil photo de la tablette", "etapes": True,
-            "lignes": ["Les étapes sont dessinées à droite.",
+            "lignes": ["Les étapes sont dessinées à droite.", RAPPEL_PC,
                        "Pas une tablette Android (iPad) ? Après l'avertissement, dans le menu du navigateur : "
                        "« Ajouter à l'écran d'accueil ».",
                        "Pendant 10 minutes, les adultes peuvent choisir leur code sur la tablette."]}).encode("utf-8"))
@@ -1779,7 +1819,32 @@ def _autoriser_au_parefeu():
     threading.Thread(target=travail, daemon=True).start()
 
 
-def commande(t, enfant=False, invite=False):
+def commande_telephone(t, enfant=False, invite=False):
+    """2.24 : « connecte mon téléphone », « Jarvis sur mon téléphone », « le QR code du téléphone » : l'accès de la tablette,
+    avec le guide du téléphone. None si la phrase ne parle pas de ça."""
+    demande = telephone_demande(t)
+    if demande is None:
+        return None
+    quoi, appareil, pour = demande
+    if enfant or invite:
+        return "Seul un adulte peut régler l'accès du téléphone."
+    if quoi == "couper":
+        return ("Le téléphone et la tablette partagent le même accès. Dis « désactive la tablette » : "
+                "je le coupe sur tous les appareils.")
+    if quoi == "echec":
+        return ("Vérifie que le PC est allumé et éveillé, et que le téléphone est sur le Wi-Fi de la maison, pas sur le réseau invité ni en 4G. "
+                "Puis dis « connecte mon téléphone » et vise le nouveau QR code. Ne partage pas ce QR code.")
+    return ouvrir_telephone(appareil, pour)
+
+
+def ouvrir_telephone(appareil="telephone", pour="", enfant=False, invite=False):
+    """Affiche le QR code et le guide du téléphone. Un accès déjà ouvert n'est pas touché : les appareils reliés le restent."""
+    if actif() and not pour:
+        return commande("montre le qr code de la tablette", enfant=enfant, invite=invite, appareil=appareil)
+    return commande("active la tablette" + (f" pour {pour}" if pour else ""), enfant=enfant, invite=invite, appareil=appareil)
+
+
+def commande(t, enfant=False, invite=False, appareil="tablette"):
     """« active la tablette », « montre le QR code de la tablette », « désactive la tablette », « autorise les tablettes ».
     Renvoie la réponse à dire, ou None si la phrase ne parle pas de l'accès de la tablette."""
     global _reglage_fin
@@ -1816,8 +1881,9 @@ def commande(t, enfant=False, invite=False):
     if question and not montrer:
         return ("L'accès de la tablette est activé." if actif() and _serveur is not None
                 else "L'accès de la tablette n'est pas activé.")
+    du = "de la tablette" if appareil == "tablette" else "du téléphone"
     if enfant or invite:
-        return "Seul un adulte peut régler l'accès de la tablette."
+        return f"Seul un adulte peut régler l'accès {du}."
     donnees = _lire()
     if couper:
         donnees["actif"] = False
@@ -1850,24 +1916,28 @@ def commande(t, enfant=False, invite=False):
         print("Tablette (serveur) :", erreur)
         ouvert = False
     if not ouvert:
-        return "Je n'ai pas réussi à ouvrir l'accès de la tablette. Regarde dans mon journal ce qui bloque."
+        return f"Je n'ai pas réussi à ouvrir l'accès {du}. Regarde dans mon journal ce qui bloque."
     adresse = lien()
     if not adresse:
-        return "L'accès est prêt, mais ce PC n'est relié à aucun réseau : je ne peux pas donner d'adresse à la tablette."
+        return "L'accès est prêt, mais ce PC n'est relié à aucun réseau : je ne peux pas donner d'adresse " + (
+            "à la tablette." if appareil == "tablette" else "au téléphone.")
     _reglage_fin = time.time() + DUREE_REGLAGE      # un adulte est là : les codes peuvent être choisis sur la tablette
-    if not _montrer_qr(adresse):
-        return "L'accès de la tablette est ouvert, mais je n'arrive pas à afficher le QR code."
+    if not (_montrer_qr(adresse) if appareil == "tablette" else _montrer_qr(adresse, appareil=appareil)):
+        return f"L'accès {du} est ouvert, mais je n'arrive pas à afficher le QR code."
     pour = f" pour {donnees['prenom']}" if donnees.get("prenom") else ""
     reponse = (f"L'accès de la tablette est ouvert{pour}. Vise le QR code à l'écran avec son appareil photo, puis suis "
-               "les étapes dessinées à côté.")
+               "les étapes dessinées à côté. " + RAPPEL_PC)
+    if appareil != "tablette":
+        reponse = (f"L'accès du téléphone est ouvert{pour}. Vise le QR code à l'écran avec l'appareil photo du téléphone, puis suis "
+                   "le guide à côté, une étape à la fois. " + RAPPEL_PC)
     try:                                             # ce qui pourrait empêcher la tablette de joindre ce PC
         import jarvis_parefeu
         soucis = jarvis_parefeu.diagnostic()
         if jarvis_parefeu.parefeu_actif() and not jarvis_parefeu.regle_presente():
             _autoriser_au_parefeu()
             soucis = [s for s in soucis if "pare-feu" not in s]
-            reponse += (" Windows va aussi te demander une autorisation, pour que la tablette puisse joindre Jarvis : "
-                        "réponds Oui.")
+            reponse += (" Windows va aussi te demander une autorisation, pour que " + ("la tablette" if appareil == "tablette" else "le téléphone")
+                        + " puisse joindre Jarvis : réponds Oui.")
         for s in soucis:
             print("Tablette (diagnostic) :", s)
         if soucis:

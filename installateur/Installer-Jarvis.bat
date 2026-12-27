@@ -851,6 +851,65 @@ function Dossier-Installe {
     } catch {}
     return $null
 }
+function Installation-D-Un-Autre($dossier, $moi = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value,
+                                $enregistre = $true, $administrateur = $null, $machine = $null) {
+    # Même règle que jarvis_compte : une entrée du registre périmée ne donne pas accès aux données d'un autre compte.
+    # Le repère technique est le seul fichier lu. Un refus de lecture n'est jamais une absence.
+    if (-not $moi) { return $true }
+    try { $racine = Get-Item -LiteralPath $dossier -Force -ErrorAction Stop }
+    catch [Management.Automation.ItemNotFoundException] { return $false }
+    catch { return $true }
+    if (-not $racine.PSIsContainer -or ($racine.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $true }
+    $temoins = 'config.json','rapports.json','profils.json','memoire.json','accueil.json','preferences.json','personnalite.json','reglages_voix.json','rappels.json','notes.txt','liste.json','permissions.json','assistants.json','historique_actions.db','apparence.json','ville.txt','corrections.json','apprentissage.json','cle_api.txt','telegram.json','memoire_foyer.json','calendrier.json','jarvis.log','profils','proprietaire.json'
+    try {
+        $presents = @(Get-ChildItem -LiteralPath $dossier -Force -ErrorAction Stop | Where-Object { $_.Name -in $temoins })
+    } catch { return $true }
+    if (-not $presents.Count) { return $false }
+    if ($presents | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) { return $true }
+    $repere = $presents | Where-Object { $_.Name -eq 'proprietaire.json' }
+    if ($repere) {
+        try {
+            if ($repere.PSIsContainer -or $repere.Length -gt 4096) { return $true }
+            $note = [IO.File]::ReadAllText($repere.FullName) | ConvertFrom-Json -ErrorAction Stop
+            if ($null -eq $machine) {
+                $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine','Registry64')
+                try {
+                    $clePC = $base.OpenSubKey('SOFTWARE\Microsoft\Cryptography')
+                    try { $machine = [string]$clePC.GetValue('MachineGuid') } finally { if ($clePC) { $clePC.Dispose() } }
+                } finally { $base.Dispose() }
+            }
+            $machine = $machine.Trim().ToLowerInvariant()
+            if ($machine.Length -lt 8 -or [string]$note.compte -cnotmatch '^[0-9a-f]{32}$') { return $true }
+            $algo = [Security.Cryptography.SHA256]::Create()
+            try {
+                $numeros = foreach ($valeur in "jarvis-compteur-v1:$machine","jarvis-compte-windows-v1:$($machine):$moi") {
+                    $octets = $algo.ComputeHash([Text.Encoding]::UTF8.GetBytes($valeur))
+                    ([BitConverter]::ToString($octets) -replace '-','').ToLowerInvariant().Substring(0,32)
+                }
+            } finally { $algo.Dispose() }
+            return ($note.pc -cne $numeros[0] -or $note.compte -cne $numeros[1])
+        } catch { return $true }
+    }
+    $miens = 0
+    $autres = 0
+    foreach ($f in $presents) {
+        try {
+            $sid = (Get-Acl -LiteralPath $f.FullName -ErrorAction Stop).GetOwner([Security.Principal.SecurityIdentifier]).Value
+        } catch { return $true }
+        if (-not $sid) { return $true }
+        if ($sid -eq $moi) { $miens++ }
+        elseif ($sid -notin 'S-1-5-32-544', 'S-1-5-18') { $autres++ }
+    }
+    if ($autres) { return (-not $enregistre -or $miens -le $autres) }
+    if ($miens) { return $false }
+    if ($null -eq $administrateur) {
+        $administrateur = [Security.Principal.WindowsIdentity]::GetCurrent().Groups.Value -contains 'S-1-5-32-544'
+    }
+    return (-not ($enregistre -and $administrateur))
+}
+function Donnees-D-Un-Autre-Compte($dossier) {
+    return (Installation-D-Un-Autre $dossier -enregistre $false)
+}
 function Version-Installee($dossier) {
     try {
         $ligne = Select-String -LiteralPath (Join-Path $dossier 'jarvis_claude.py') -Pattern '^VERSION\s*=\s*"([^"]+)"' | Select-Object -First 1
@@ -858,11 +917,24 @@ function Version-Installee($dossier) {
     } catch {}
     return '?'
 }
-function Arreter-Jarvis {
+function Arreter-Jarvis($dossier) {
+    # Le chemin de cette installation, dans la session de ce compte uniquement.
     $n = 0
+    $sessionCourante = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    $moi = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $racine = [regex]::Escape([IO.Path]::GetFullPath($dossier).TrimEnd('\') + '\')
+    $cible = '(?:^|\s)"?' + $racine + 'jarvis_(?:gardien|reacteur)\.py"?(?:\s|$)'
     Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -like '*jarvis_gardien.py*' -or $_.CommandLine -like '*jarvis_reacteur.py*' } |
-        ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop; $n++ } catch {} }
+        Where-Object { $_.SessionId -eq $sessionCourante -and $_.CommandLine -match $cible } |
+        ForEach-Object {
+            try {
+                $proprietaire = Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction Stop
+                if ($proprietaire.ReturnValue -eq 0 -and $proprietaire.Sid -eq $moi) {
+                    Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop
+                    $n++
+                }
+            } catch {}
+        }
     if ($n) { Start-Sleep 2; Dire "  Jarvis était en marche : il a été arrêté." }
 }
 function Python-314 {
@@ -1743,8 +1815,17 @@ function Installer($dossierExistant) {
         $vous = Demander "Jarvis vous tutoie ou vous vouvoie ? Tapez t (tutoie) ou v (vouvoie), ou Entrée seule pour choisir plus tard" '' 'JARVIS_VOUS'
         $dossier = if ($env:JARVIS_DOSSIER) { $env:JARVIS_DOSSIER } else { 'C:\Jarvis' }
         $dossier = [IO.Path]::GetFullPath($dossier.Trim('"'))
-        if (-not $env:JARVIS_DOSSIER -and (Test-Path -LiteralPath $dossier) -and (Get-ChildItem -LiteralPath $dossier -Force | Select-Object -First 1) -and -not (Test-Path -LiteralPath (Join-Path $dossier 'jarvis_gardien.py'))) {
-            $dossier = Join-Path $env:LOCALAPPDATA 'Jarvis'        # C:\Jarvis est déjà pris par autre chose
+        $aPart = Donnees-D-Un-Autre-Compte $dossier
+        if (-not $env:JARVIS_DOSSIER -and -not $aPart) {
+            try {
+                $aPart = (Test-Path -LiteralPath $dossier -ErrorAction Stop) -and (Get-ChildItem -LiteralPath $dossier -Force -ErrorAction Stop | Select-Object -First 1) -and -not (Test-Path -LiteralPath (Join-Path $dossier 'jarvis_gardien.py') -ErrorAction Stop)
+            } catch { $aPart = $true }
+        }
+        if ($aPart) {
+            if ($env:JARVIS_DOSSIER) { Echec "Le dossier $dossier appartient à un autre compte Windows ou ne peut pas être vérifié. Choisissez un autre dossier." }
+            $dossier = Join-Path $env:LOCALAPPDATA 'Jarvis'
+            if (Donnees-D-Un-Autre-Compte $dossier) { Echec "Impossible de vérifier le propriétaire du dossier $dossier. Rien n'a été remplacé." }
+            Dire "  Le dossier habituel est déjà utilisé ou inaccessible. Votre Jarvis sera installé à part, avec ses propres réglages."
         }
         $auDemarrage = $env:JARVIS_DEMARRAGE -notin 'n','non','0'
         Dire ''
@@ -1758,7 +1839,8 @@ function Installer($dossierExistant) {
         Dire "  Sans cet abonnement, vous aurez donc accès à moins de fonctionnalités de Jarvis." 'White'
         Dire "  Vous pourrez le relier plus tard, quand vous voudrez, en relançant cet installateur."
         $avecClaude = OuiNon "Avez-vous un abonnement Claude et voulez-vous l'utiliser avec Jarvis ?" $false 'JARVIS_CLAUDE'
-        if ((Test-Path -LiteralPath $dossier) -and (Get-ChildItem -LiteralPath $dossier -Force | Select-Object -First 1) -and -not (Test-Path -LiteralPath (Join-Path $dossier 'jarvis_gardien.py'))) {
+        # « maison » et « invitations » : rangés là par Jarvis lui-même quand ce compte utilisait le programme d'un autre (2.24)
+        if ((Test-Path -LiteralPath $dossier) -and (Get-ChildItem -LiteralPath $dossier -Force | Where-Object { $_.Name -notin 'maison', 'invitations' } | Select-Object -First 1) -and -not (Test-Path -LiteralPath (Join-Path $dossier 'jarvis_gardien.py'))) {
             Echec "Le dossier $dossier existe déjà et contient autre chose. Choisissez un dossier vide ou nouveau."
         }
         $libre = (Get-PSDrive -Name ([IO.Path]::GetPathRoot($dossier).Substring(0, 1))).Free
@@ -1784,7 +1866,8 @@ function Installer($dossierExistant) {
     # étapes de la fenêtre : Python, Jarvis, (Claude), Raccourcis ; « terminée » vient après
     Fenetre-Progression $(if ($maj) { 'Mise à jour de Jarvis' } else { 'Installation de Jarvis' }) $(if ($avecClaude -and -not $maj) { 4 } else { 3 })
     $pret = Preparer-Programme $dossier          # téléchargé et vérifié AVANT d'arrêter Jarvis : un refus ne casse rien
-    Arreter-Jarvis
+    if (Installation-D-Un-Autre $dossier -enregistre $maj) { Echec "Le propriétaire de ce dossier ne peut pas être confirmé. Installation interrompue." }
+    Arreter-Jarvis $dossier
 
     # 3. Python
     Titre "Python"
@@ -1930,7 +2013,8 @@ function Desinstaller($dossier) {
     if ($complet.Length -le 3 -or $complet -eq $env:USERPROFILE.TrimEnd('\') -or -not (Test-Path -LiteralPath (Join-Path $complet 'jarvis_gardien.py'))) {
         Echec "Par sécurité, le dossier $complet n'est pas supprimé automatiquement."
     }
-    Arreter-Jarvis
+    if (Installation-D-Un-Autre $dossier) { Echec "Le propriétaire de ce dossier ne peut pas être confirmé. Désinstallation interrompue." }
+    Arreter-Jarvis $dossier
     $liens = Chemins-Raccourcis
     foreach ($lien in $liens.Bureau, $liens.Demarrage) { if (Test-Path -LiteralPath $lien) { Remove-Item -LiteralPath $lien -Force } }
     # L'installateur en cours d'utilisation, s'il est rangé dans le dossier, sera effacé après la fermeture de la fenêtre
@@ -1961,7 +2045,7 @@ function Ajouter-Claude($dossier) {
     New-Item -ItemType Directory -Path $TEMP -Force | Out-Null
     Installer-Claude
     if (Test-Path -LiteralPath $CLAUDE_EXE) {
-        Arreter-Jarvis
+        Arreter-Jarvis $dossier
         if (-not $env:JARVIS_SANS_LANCEMENT) { Start-Process -FilePath (Join-Path $dossier 'Jarvis.lnk') }
         Bon "Jarvis redémarre avec Claude."
     }
@@ -1977,6 +2061,12 @@ try {
     Write-Host "   Installateur $VERSION_INSTALLATEUR   (version alpha, en cours de développement)" -ForegroundColor Cyan
     Write-Host '  ============================================================' -ForegroundColor Cyan
     $existant = Dossier-Installe
+    if ($existant -and (Installation-D-Un-Autre $existant)) {
+        # jamais mis à jour ni désinstallé d'ici : ce serait toucher au programme et aux données d'une autre personne
+        if ($AUTO) { Echec "Ce Jarvis appartient à un autre compte Windows de ce PC ou son propriétaire est inconnu. Rien n'a été modifié." }
+        Dire "  Le Jarvis installé dans $existant appartient à un autre compte Windows ou ne peut pas être vérifié. Il restera intact." 'White'
+        $existant = $null
+    }
     if (-not $existant) { Installer $null }
     else {
         Dire ''

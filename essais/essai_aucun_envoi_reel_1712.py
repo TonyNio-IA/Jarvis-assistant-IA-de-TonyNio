@@ -9,6 +9,8 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+import shutil
 
 sys.stdout.reconfigure(encoding="utf-8")
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -106,11 +108,18 @@ try:                                   # contrôle : le blocage fonctionne vraim
 except OSError:
     rep["blocage_actif"] = True
 print("JSON:" + json.dumps(rep))
-''' % RACINE
-env = dict(os.environ, PYTHONIOENCODING="utf-8", JARVIS_JOURNAL_ESSAI=os.path.join(os.environ.get("TEMP", "."), "jarvis_aucun_envoi_reel.jsonl"))
-env.pop("JARVIS_CHAT_RELAIS", None)
-p = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                   timeout=120, env=env, creationflags=0x08000000 if os.name == "nt" else 0)
+'''
+# Un simple import peut initialiser le compte. Copier uniquement les programmes,
+# pour vérifier le journal à lui seul sans dépendre de la redirection des données.
+with tempfile.TemporaryDirectory(prefix="hors_ligne_rapport_") as copie:
+    for source in glob.glob(os.path.join(RACINE, "jarvis_*.py")):
+        shutil.copyfile(source, os.path.join(copie, os.path.basename(source)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", JARVIS_JOURNAL_ESSAI=os.path.join(copie, "journal.jsonl"))
+    env.pop("JARVIS_CHAT_RELAIS", None)
+    env.pop("JARVIS_DONNEES_ESSAI", None)
+    p = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "-"], input=code % copie, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=120, cwd=copie, env=env,
+                       creationflags=0x08000000 if os.name == "nt" else 0)
 m = re.search(r"JSON:(\{.*\})", p.stdout)
 rep = json.loads(m.group(1)) if m else {}
 verifier(bool(rep), "le produit répond avec l'environnement de la suite" + ("" if rep else f" ({p.stderr[-200:]})"))
@@ -122,3 +131,4 @@ verifier(rep.get("blocage_actif") is True, "le blocage des connexions externes e
 verifier(rep.get("externes_refusees") == [], f"aucune connexion réseau externe n'a même été tentée ({rep.get('externes_refusees')})")
 
 print("\n" + ("TOUT EST BON" if not erreurs else f"{len(erreurs)} ÉCHEC(S)"))
+sys.exit(int(bool(erreurs)))

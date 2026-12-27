@@ -72,6 +72,9 @@ for phrase, interdit in JAMAIS:
     verifier(phrase, interdit.lower() not in tout.lower(), tout[:120])
 
 print("3. Avec Claude : la conversation part toujours à Claude")
+# Les imports du processus principal peuvent écrire un repère de compte.
+_profil = tempfile.TemporaryDirectory(prefix="comprendre_224_")
+os.environ.update(JARVIS_DONNEES_ESSAI=_profil.name, JARVIS_ESSAI_DONNEES_VIERGES="1")
 import jarvis_comprendre as jc
 import jarvis_commandes as c
 jc._sans_aide = lambda: False

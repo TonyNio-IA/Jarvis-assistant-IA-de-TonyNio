@@ -249,7 +249,41 @@ def _suite_calcul(t):
     return ("(0-%r)" % abs(v) if v < 0 else "(%r)" % v) + expression[debut.end():]
 
 
+_CALCUL_ORAL_BREF = re.compile(
+    r"(?P<gauche>\d{1,3}|[a-zéû]+)\s*(?P<signe>\+|×|\*|÷|/|plus\b|moins\b|fois\b|divisé par\b)"
+    r"\s*(?P<droite>\d{1,3}|[a-zéû]*)\s*[.?!…]*$")
+
+
+def calcul_oral_bref(texte):
+    """Deux nombres simples et un opérateur uniquement. Jamais d'interprétation d'une commande."""
+    if not texte or len(texte) > 85:
+        return None
+    t = _DEBUT_CALCUL.sub("", texte.strip().lower())
+    m = _CALCUL_ORAL_BREF.fullmatch(t)
+    if not m:
+        return None
+    a, op, b = m.groups()
+    premier = int(a) if a.isdigit() else _UNITES.get(a)
+    if premier is None:
+        return None
+    signe = {"+": "plus", "×": "fois", "*": "fois", "÷": "divisé par", "/": "divisé par"}.get(op, op)
+    dernier = int(b) if b.isdigit() else _UNITES.get(b)
+    if dernier is None and (len(b) > 3 or not any(mot.startswith(b) for mot in _UNITES)):
+        return None
+    return premier, signe, dernier, b
+
+
+def complete_calcul(debut, nouvelle_lecture):
+    """Ne pas confondre « s » avec « six » ou « sept » sans nouvelle information acoustique."""
+    suite = calcul_oral_bref(nouvelle_lecture)
+    return bool(debut and debut[2] is None and debut[3] and suite and suite[:2] == debut[:2]
+                and suite[2] is not None and any(mot.startswith(debut[3]) and n == suite[2] for mot, n in _UNITES.items()))
+
+
 def commande_calcul(t):
+    fragment = calcul_oral_bref(t)
+    if fragment and fragment[2] is None:
+        return f"Quel nombre vient après « {fragment[1]} » ?"
     suite = _suite_calcul(t)
     if suite:
         try:

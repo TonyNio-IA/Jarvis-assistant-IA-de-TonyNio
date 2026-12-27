@@ -26,7 +26,7 @@ from difflib import SequenceMatcher
 import jarvis_donnees
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
-FICHIER = os.path.join(DOSSIER, "routines.json")
+FICHIER = __import__("jarvis_compte").chemin("routines.json")
 MAX_ACTIONS = 8
 MAX_ROUTINES = 20
 DELAI_DICTEE_S = 90

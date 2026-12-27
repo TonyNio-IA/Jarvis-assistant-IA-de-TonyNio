@@ -15,6 +15,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -37,6 +38,25 @@ _demande = threading.Event()
 _verrou = threading.Lock()
 _dernier_battement = 0.0
 _erreur_dite = False
+_marque_compte = None        # 2.24 : ce qui distingue les tâches de ce compte Windows
+_anciennes_vues = False
+
+
+def _marque():
+    """2.24 (PC partagé) : le Planificateur est commun à tous les comptes Windows. Huit signes du numéro du compte (à sens unique,
+    sans nom) sont ajoutés au nom de ses tâches. Vide si Windows ne donne pas de numéro : les noms d'avant."""
+    global _marque_compte
+    if _marque_compte is None:
+        try:
+            import jarvis_compte
+            _marque_compte = (jarvis_compte.numero_compte() or "")[:8]
+        except Exception:
+            _marque_compte = ""
+    return _marque_compte
+
+
+def _suffixe(ident):
+    return f"{_marque()}-{ident}" if _marque() else ident
 
 
 def empreinte(r):
@@ -64,7 +84,7 @@ def _xml(quand, ident):
   <Triggers><TimeTrigger><StartBoundary>{debut.isoformat()}</StartBoundary><EndBoundary>{fin.isoformat()}</EndBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>{escape(utilisateur)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT1H</ExecutionTimeLimit><DeleteExpiredTaskAfter>PT0S</DeleteExpiredTaskAfter><Enabled>true</Enabled></Settings>
-  <Actions Context="Author"><Exec><Command>{escape(_python())}</Command><Arguments>"{escape(os.path.abspath(__file__))}" {ident}</Arguments><WorkingDirectory>{escape(jarvis_config.DOSSIER)}</WorkingDirectory></Exec></Actions>
+  <Actions Context="Author"><Exec><Command>{escape(_python())}</Command><Arguments>"{escape(os.path.abspath(__file__))}" {_suffixe(ident)}</Arguments><WorkingDirectory>{escape(jarvis_config.DOSSIER)}</WorkingDirectory></Exec></Actions>
 </Task>"""
 
 
@@ -75,7 +95,7 @@ def creer(r):
     try:
         with open(fichier, "w", encoding="utf-16") as f:
             f.write(_xml(r["quand"], ident))
-        resultat = _schtasks("/Create", "/TN", PREFIXE + ident, "/XML", fichier, "/F")
+        resultat = _schtasks("/Create", "/TN", PREFIXE + _suffixe(ident), "/XML", fichier, "/F")
         if resultat.returncode != 0:
             raise OSError((resultat.stderr or resultat.stdout).decode("cp850", "replace").strip()[:200])
         return True
@@ -87,11 +107,61 @@ def creer(r):
 
 
 def supprimer(ident):
-    return _schtasks("/Delete", "/TN", PREFIXE + ident, "/F").returncode == 0
+    return _schtasks("/Delete", "/TN", PREFIXE + _suffixe(ident), "/F").returncode == 0
 
 
 def existantes():
-    """Les numéros des tâches « Rappel » de Jarvis déjà dans le Planificateur."""
+    """Les numéros des tâches « Rappel » de CE compte déjà dans le Planificateur (jamais celles d'un autre compte)."""
+    debut = _suffixe("")
+    return {n[len(debut):] for n in _noms() if n.startswith(debut) and re.fullmatch("[0-9a-f]{12}", n[len(debut):])}
+
+
+def _ancienne_a_moi(nom):
+    """Le texte et l'heure peuvent coïncider chez deux comptes. Vérifier la tâche elle-même."""
+    try:
+        import xml.etree.ElementTree as ET
+        import jarvis_compte
+        sid = jarvis_compte.sid_courant()
+        if not sid or not re.fullmatch(r"S-1-(?:\d+-)+\d+", sid):
+            return False
+        resultat = _schtasks("/Query", "/TN", PREFIXE + nom, "/XML")
+        if resultat.returncode or not 0 < len(resultat.stdout) <= 131072:
+            return False
+        brut = resultat.stdout
+        if brut.startswith((b"\xff\xfe", b"\xfe\xff")):
+            texte = brut.decode("utf-16")
+        else:
+            texte = brut.decode("utf-8-sig")
+        if "<!DOCTYPE" in texte:
+            return False
+        racine = ET.fromstring(texte.strip())
+        principaux = racine.findall("./{*}Principals/{*}Principal")
+        actions = racine.findall("./{*}Actions/*")
+        if len(principaux) != 1 or len(actions) != 1 or actions[0].tag.split("}")[-1] != "Exec":
+            return False
+        personnes = principaux[0].findall("{*}UserId")
+        if len(personnes) != 1 or personnes[0].text != sid:
+            return False
+        commande = actions[0].findtext("{*}Arguments", "")
+        return commande == f'"{os.path.abspath(__file__)}" {nom}'
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError, ET.ParseError):
+        return False
+
+
+def _retirer_anciennes(voulus):
+    """Une fois par démarrage : les tâches au nom d'avant la 2.24 ne sont retirées que si leur rappel est à ce compte et a déjà sa
+    nouvelle tâche. Les autres (peut-être à un autre compte) sont laissées : Windows les efface après leur date."""
+    global _anciennes_vues
+    if _anciennes_vues or not _marque():
+        return
+    for nom in _noms() & set(voulus):
+        if _ancienne_a_moi(nom):
+            _schtasks("/Delete", "/TN", PREFIXE + nom, "/F")
+    _anciennes_vues = True
+
+
+def _noms():
+    """La fin du nom de toutes les tâches « Rappel » de Jarvis que Windows montre à ce compte."""
     sortie = _schtasks("/Query", "/FO", "CSV", "/NH", delai=60).stdout.decode("cp850", "replace")
     trouvees = set()
     for ligne in sortie.splitlines():
@@ -116,6 +186,8 @@ def synchroniser(rappels=None):
             for ident in deja - set(voulus):
                 supprimer(ident)
             crees = sum(1 for ident, r in voulus.items() if ident not in deja and creer(r))
+            if crees + len(deja & set(voulus)) == len(voulus):
+                _retirer_anciennes(voulus)
             if crees or deja - set(voulus):
                 print(f"(Rappels confiés à Windows : {len(voulus)} en place.)")
             return len(voulus)
@@ -206,6 +278,9 @@ def texte_du_rappel(r):
 def secours(ident, attente=40, attente_jarvis=90, afficher=None):
     """Lancé par Windows à l'heure du rappel. Si Jarvis s'en est occupé, rien. Sinon : la fenêtre du rappel.
     Renvoie le texte affiché, ou None."""
+    if "-" in str(ident) and (not _marque() or not str(ident).startswith(_marque()+"-") or str(ident).count("-") != 1):
+        return None
+    ident = str(ident).rsplit("-", 1)[-1]                      # (« compte-numéro », ou le numéro seul d'une tâche d'avant)
     debut = time.time()
     limite = debut + attente
     r = None

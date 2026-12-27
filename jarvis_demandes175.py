@@ -109,11 +109,11 @@ def secrets(s):
 
 _QR = re.compile(r"\b(?:qr|q r|cu r|cuir|keur|kir|ki ar|qu'erre) ?(?:code|codes|cod)\b|\bcuir code\b|\bqr\b")
 _INSTALL = re.compile(r"\b(?:installe|installer|telecharge|telecharger|mets|met|metre|ai)\b.{0,25}\b(?:sur|dans)\b.{0,15}"
-                      r"\b(?:telephone|portable|mobile|tablette|android|smartphone)\b"
+                      r"\b(?:telephone|portable|mobile|tablette|android|smartphone|iphone)\b"
                       r"|\b(?:play store|google play|playstore)\b"
-                      r"|\b(?:ou|comment) (?:je )?(?:te )?(?:telecharge|telecharger|installe|installer)\b.{0,30}\b(?:android|telephone|portable|tablette)\b"
+                      r"|\b(?:ou|comment) (?:je )?(?:te )?(?:telecharge|telecharger|installe|installer)\b.{0,30}\b(?:android|telephone|portable|tablette|iphone)\b"
                       r"|\b(?:appli|application) (?:jarvis|mobile|android)\b"
-                      r"|\bjarvis (?:sur|pour) (?:android|telephone|mon telephone|mon portable|tablette)\b")
+                      r"|\bjarvis (?:sur|pour) (?:android|telephone|mon telephone|mon portable|tablette|iphone|mon iphone)\b")
 _QUESTION_INSTALL = re.compile(r"\b(?:comment|ou|est[- ]ce que|tu es|es[- ]tu|existe|disponible)\b")
 
 
@@ -128,7 +128,7 @@ def _qr_installation(demande):
     return bool(re.fullmatch(
         r"(?:que tu m'as (?:donne|montre|affiche|envoye) )?"
         r"pour (?:pouvoir )?(?:(?:t'|te )(?:installer|mettre|avoir)|(?:installer|mettre|avoir) jarvis) "
-        r"sur (?:un |une |mon |ma |le |la )?(?:telephone|smartphone|tablette|portable|mobile|android)"
+        r"sur (?:un |une |mon |ma |le |la )?(?:telephone|smartphone|tablette|portable|mobile|android|iphone)"
         r"(?: portable)?(?: android)?(?: s'il te plait)?", suite))
 
 
@@ -142,16 +142,20 @@ def android(s):
         demande = " ".join(demande.replace("-", " ").split())
         installation = _qr_installation(demande)
         if installation and not re.search(r"\b(?:donne|redonne|montre|remontre|affiche|donner|montrer|afficher)\b", demande.split(" qr ")[0]):
-            return "Pour obtenir le QR code de Jarvis sur mobile, il suffit de demander « montre le QR code de la tablette »."
+            return "Pour obtenir le QR code de Jarvis sur mobile, il suffit de demander « montre le QR code du téléphone »."
         if not installation and not re.fullmatch(
                 r"(?:(?:peux tu|tu peux|pourrais tu) )?(?:redonne|remontre|affiche|donne|montre|refais|reaffiche|"
                 r"redonner|remontrer|afficher|donner|montrer|refaire|reafficher|ou est|ou sont)"
                 r"(?: moi)?(?: le| ce| un| ton| les)? qr"
-                r"(?: (?:de |pour |a |sur )?(?:(?:la|ma|mon|le) )?(?:tablette|telephone|smartphone|android|jarvis))?"
+                r"(?: (?:de |du |pour |a |sur )?(?:(?:la|ma|mon|le) )?(?:tablette|telephone|smartphone|portable|android|iphone|jarvis))?"
                 r"(?: s'il te plait| s'il vous plait)?", demande):
             return None
         try:
             import jarvis_tablette, jarvis_enfant, jarvis_extras
+            from jarvis_tablette_base import appareil_cite
+            appareil = appareil_cite(demande)
+            if appareil != "tablette":               # 2.24 : le guide du téléphone
+                return jarvis_tablette.ouvrir_telephone(appareil, enfant=jarvis_enfant.actif(), invite=jarvis_extras.invite())
             return jarvis_tablette.commande("montre le qr code de la tablette",
                                             enfant=jarvis_enfant.actif(), invite=jarvis_extras.invite())
         except Exception as erreur:
@@ -159,10 +163,10 @@ def android(s):
             return "Je ne peux pas vérifier l'accès à la tablette."
     if _INSTALL.search(s) and (_QUESTION_INSTALL.search(s) or re.search(r"\b(?:appli|application|jarvis (?:sur|pour))\b", s)):
         return _tv("Sur un téléphone ou une tablette, Jarvis n'est pas dans le Play Store : on l'ouvre dans le navigateur, "
-                   "depuis ton PC. Dis-moi « active la tablette » : j'affiche un QR code, tu le vises avec l'appareil photo "
+                   "depuis ton PC. Dis-moi « connecte mon téléphone », ou « active la tablette » : j'affiche un QR code, tu le vises avec l'appareil photo "
                    "du téléphone, et tu peux ajouter Jarvis à l'écran d'accueil.",
                    "Sur un téléphone ou une tablette, Jarvis n'est pas dans le Play Store : on l'ouvre dans le navigateur, "
-                   "depuis votre PC. Dites-moi « active la tablette » : j'affiche un QR code, vous le visez avec l'appareil "
+                   "depuis votre PC. Dites-moi « connecte mon téléphone », ou « active la tablette » : j'affiche un QR code, vous le visez avec l'appareil "
                    "photo du téléphone, et vous pouvez ajouter Jarvis à l'écran d'accueil.")
     return None
 
@@ -181,7 +185,7 @@ _URL_MAIL = {"gmail": "https://mail.google.com/", "outlook": "https://outlook.li
 
 def _fichier_mail():
     import os
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "messagerie_choisie.txt")
+    return __import__("jarvis_compte").chemin("messagerie_choisie.txt")
 
 
 def messagerie(s):
@@ -297,13 +301,13 @@ def nouveautes(s):
         liste = ""
     if liste:
         return _tv(f"Je suis en version {version}. Les nouveautés : {liste}. Tout le détail est dans mes réglages, "
-                   "page « À propos ».",
+                   "rubrique Aide, « À propos ».",
                    f"Je suis en version {version}. Les nouveautés : {liste}. Tout le détail est dans mes réglages, "
-                   "page « À propos ».")
+                   "rubrique Aide, « À propos ».")
     return _tv(f"Je suis en version {version}. Le détail de chaque version est sur la page des publications de Jarvis ; "
-               "je peux aussi ouvrir mes réglages, où il y a la page « À propos » avec le lien.",
+               "je peux aussi ouvrir mes réglages, rubrique Aide, où il y a la page « À propos » avec le lien.",
                f"Je suis en version {version}. Le détail de chaque version est sur la page des publications de Jarvis ; "
-               "je peux aussi ouvrir mes réglages, où il y a la page « À propos » avec le lien.")
+               "je peux aussi ouvrir mes réglages, rubrique Aide, où il y a la page « À propos » avec le lien.")
 
 
 # ---------- Windows à jour ? ----------
@@ -920,7 +924,7 @@ _REDIRE_TOUT = re.compile(r"\b(?:redis|repete)[- ]moi (?:tout|les explications|p
 
 def silence_claude(s):
     import os
-    flag = os.path.join(os.path.dirname(os.path.abspath(__file__)), "silence_claude.flag")
+    flag = __import__("jarvis_compte").chemin("silence_claude.flag")
     if _NE_PLUS_DIRE.search(s) and len(s) < 80:
         try:
             open(flag, "w").write("1")

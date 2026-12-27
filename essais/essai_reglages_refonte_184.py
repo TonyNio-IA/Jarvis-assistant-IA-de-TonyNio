@@ -58,7 +58,7 @@ for _ in range(900):
     time.sleep(0.1)
 r = res.get("racine")
 fait = threading.Event()
-CATEGORIES = ["Accueil", "Assistants IA", "Mémoire", "Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "Soutenir Jarvis", "À propos"]
+CATEGORIES = ["Accueil", "Voix et son", "Apparence", "Comptes et maison", "Personnes", "Vie privée", "Mon PC", "Aide"]
 NON_CLIQUES = ("Ouvrir sa mémoire", "Me guider", "Connecter Gemini", "Comment ça marche", "Changer", "Installer", "Relier",
                "Essayer", "Sauvegarder", "Restaurer", "Par défaut", "Remettre", "Supprimer", "Effacer", "Désinstaller",
                "Envoyer", "Vérifier", "Tester", "Retenir", "Oublier", "J'ai déjà", "Ajouter", "Actualiser", "Ouvrir le",
@@ -122,7 +122,7 @@ def essai():
         r.update()
         noms = [str(w.cget("text")).replace("\n", " ") for w in tous() if isinstance(w, tkinter.Label)
                 and isinstance(w.master, tkinter.Canvas) and str(w.master.cget("takefocus")) == "1" and int(w.cget("width")) == 11]
-        verifier("11 catégories dans l'ordre (2.14 : Soutenir Jarvis)", noms == CATEGORIES, noms)
+        verifier("8 catégories dans l'ordre (2.24)", noms == CATEGORIES, noms)
         verifier("on arrive sur l'Accueil", a_texte("Bonjour"))
         verifier("plus aucun « bêta » dans le menu", not any("bêta" in t.lower() for t in textes()))
         # chaque catégorie : s'ouvre sans erreur ; tout ce qui montre une main réagit au clic
@@ -159,7 +159,7 @@ def essai():
                     pass
         verifier("toutes les sections repliables s'ouvrent et se ferment sans erreur", not ERREURS, ERREURS[:1])
         # Accueil : les tuiles et les deux boutons mènent à la bonne page
-        for cat in ("Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "À propos"):
+        for cat in ("Voix et son", "Apparence", "Comptes et maison", "Personnes", "Vie privée", "Mon PC", "Aide"):
             cliquer(entree_menu("Accueil"))
             for _ in range(10):                   # la page gardée revient en vue : on lui laisse le temps de s'afficher
                 r.update()
@@ -185,7 +185,7 @@ def essai():
                 verifier(f"Accueil : « {bouton_txt} » ouvre {cat}", a_texte(titre_attendu))
         # Accueil sans Gemini : la carte des assistants brille, le bouton « Connecter Gemini » ouvre le guide
         ja.sauver({"consentement": False, "comptes": []})
-        cliquer(entree_menu("Mémoire"))
+        cliquer(entree_menu("Personnes"))
         cliquer(entree_menu("Accueil"))
         b = next((w for w in tous() if isinstance(w, tkinter.Label) and str(w.cget("text")) == "Connecter Gemini"), None)
         verifier("sans Gemini : bouton « Connecter Gemini » sur l'Accueil", b is not None)

@@ -63,11 +63,13 @@ function doPost(e) {
     try { d = JSON.parse(brut); } catch (ignore) { return reponse({ok:false,raison:'json'}); }
     if (!d || typeof d !== 'object' || Array.isArray(d)) return reponse({ok:false,raison:'json'});
     if (d.genre === 'audio220') {
-      if (taille > 450000 || (/[^\x00-\x7f]/.test(brut) && Utilities.newBlob(brut).getBytes().length > 450000)) return reponse({ok:false,raison:'trop gros'});
+      // Un ancien émetteur conserve ses plafonds, même si sa version est récente.
+      var plafondSon = longAudio224(d) ? 900000 : 450000;
+      if (taille > plafondSon || (/[^\x00-\x7f]/.test(brut) && Utilities.newBlob(brut).getBytes().length > plafondSon)) return reponse({ok:false,raison:'trop gros'});
       try { return reponse(recevoirAudio220(d)); }
       catch (ignore) { return reponse({ok:false,raison:'indisponible'}); }
     }
-    if (Object.prototype.hasOwnProperty.call(d,'son') || Object.prototype.hasOwnProperty.call(d,'accord_audio'))
+    if (Object.prototype.hasOwnProperty.call(d,'son') || Object.prototype.hasOwnProperty.call(d,'accord_audio') || Object.prototype.hasOwnProperty.call(d,'accord_audio224'))
       return reponse({ok:false,raison:'genre'});
     if (taille > TAILLE_MAX && !(d && d.genre === 'rapport' && d.niveau === 'complet'))
       return reponse({ok: false, raison: 'trop gros'});
@@ -105,10 +107,16 @@ function doPost(e) {
     } finally {
       verrou.releaseLock();
     }
-    signal(id, d);
+    var suivi224 = signal(id, d);
     var rep = estDoublon ? {ok: true, doublon: true} : {ok: true};
+    if (suivi224 && suivi224.liaisons224) rep.liaisons224 = suivi224.liaisons224;
     if (d.genre === 'rapport' && d.niveau === 'complet' && idAudio220(d.id) && versionAudio220(d.version)) {
-      try { if (dossierAudio220(true)) rep.audio220_disponible = true; } catch (ignore) {}
+      try {
+        if (dossierAudio220(true)) {
+          rep.audio220_disponible = true;
+          if (comparerVersions(d.version,'2.24') >= 0) rep.audio224_max_s = 20;
+        }
+      } catch (ignore) {}
     }
     return reponse(rep);
   } catch (err) {
@@ -374,6 +382,7 @@ function chatAdmin(d) {
   if (genre === 'admin_messages') return adminMessages();          // outil du créateur v4 : idées et problèmes
   if (genre === 'admin_fait') return adminFait(String(d.fichier || ''), String(d.version || '').slice(0, 20));
   if (id.length < 16) return {ok: false, raison: 'id'};
+  if (genre === 'admin_liaison224') return retour224(id,d);
   if (genre === 'admin_conversation') {
     chatRegler(id, 4, new Date());
     var accuses = chatConv(id);                                        // 05/12/2026 : distribué / lu
@@ -431,7 +440,8 @@ function chatListe(tous) {
       pc[String(r[0])] = {signal: r[2] instanceof Date ? r[2].getTime() : 0, version: lireVersion(r[3]), nom: String(r[6] || ''),
                           premier: r[1] instanceof Date ? r[1].getTime() : 0, windows: String(r[4] || ''), niveau: String(r[5] || ''),
                           materiel: String(r[8] || ''), micro: String(r[9] || ''),
-                          ecoute: String(r[10] || '') === '[object Object]' ? '' : String(r[10] || '')};
+                          ecoute: String(r[10] || '') === '[object Object]' ? '' : String(r[10] || ''),
+                          id_pc: numero224(r[11]), id_compte: numero224(r[12])};
     });
   } catch (e) {}
   var messagesParPc = {};
@@ -443,7 +453,7 @@ function chatListe(tous) {
             dernier: c.dernier ? {date: c.dernier.date, sens: c.dernier.sens, texte: c.dernier.texte.slice(0, 200)} : null,
             signal: p.signal || 0, version: p.version || c.version_message || '', nom: p.nom || '',
             premier: p.premier || 0, windows: p.windows || '', niveau: p.niveau || '', materiel: p.materiel || '', micro: p.micro || '',
-            ecoute: p.ecoute || ''};
+            ecoute: p.ecoute || '', id_pc: p.id_pc || id, id_compte: p.id_compte || ''};
   });
   if (tous) {   // option « tous les PC » : aussi ceux du tableau qui n'ont jamais écrit (sans créer de conversation)
     Object.keys(pc).forEach(function (id) {
@@ -452,7 +462,7 @@ function chatListe(tous) {
       liste.push({pc: id, numero: court(id), etat: '', bloque: false, messages: 0, non_lus: 0, dernier: null,
                   signal: p.signal || 0, version: p.version || '', nom: p.nom || '',
                   premier: p.premier || 0, windows: p.windows || '', niveau: p.niveau || '', materiel: p.materiel || '', micro: p.micro || '',
-                  ecoute: p.ecoute || ''});
+                  ecoute: p.ecoute || '', id_pc: p.id_pc || id, id_compte: p.id_compte || ''});
     });
   }
   return {ok: true, conversations: liste, maintenant: Date.now()};
@@ -523,10 +533,54 @@ function tableauCherche() {
     b.getRange('A1:A5').setValues([['Installations (PC différents)'], ['Actifs dans la dernière heure'],
       ["Actifs aujourd'hui"], ['Actifs ces 30 derniers jours'], ['Mis à jour']]);
     // v21 : colonnes entières (une ligne insérée en haut ne décale plus les plages : le 1er PC était oublié)
-    b.getRange('B1:B5').setFormulas([['=COUNTA(PC!A:A)-1'], ['=SUMPRODUCT(ISNUMBER(PC!C:C)*(PC!C:C>NOW()-1/24))'],
+    b.getRange('B1:B5').setFormulas([['=COUNTA(UNIQUE(FILTER(IF(PC!L2:L<>"";PC!L2:L;PC!A2:A);PC!A2:A<>"")))'], ['=SUMPRODUCT(ISNUMBER(PC!C:C)*(PC!C:C>NOW()-1/24))'],
       ['=SUMPRODUCT(ISNUMBER(PC!C:C)*(PC!C:C>=TODAY()))'], ['=SUMPRODUCT(ISNUMBER(PC!C:C)*(PC!C:C>NOW()-30))'], ['=NOW()']]);
   }
   return ss;
+}
+
+/** Un numéro anonyme complet (32 caractères), ou rien : jamais un nom ni un texte libre. */
+function numero224(v) { v = String(v || ''); return /^[a-f0-9]{32}$/.test(v) ? v : ''; }
+
+// Retour technique au seul profil ayant fait la demande. La ligne PC porte
+// uniquement la référence et la date déjà connues, avec l'état confirmé.
+function concordance224(f) {
+  return f && typeof f.ref === 'string' && /^[a-f0-9]{32}$/.test(f.ref) &&
+      typeof f.date === 'number' && Number.isSafeInteger(f.date) && f.date > 0;
+}
+function etats224(f, l) {
+  var contenu = String(f.getRange(l,14).getValue() || '');
+  if (!contenu) return [];
+  var liste = JSON.parse(contenu);
+  if (!Array.isArray(liste) || liste.length>100 || !liste.every(function (s) {
+    return concordance224(s) && typeof s.relie === 'boolean';
+  })) throw new Error('suivi invalide');
+  return liste;
+}
+function retour224(id,d) {
+  if (d.pc !== id || !numero224(id) || !concordance224(d) || typeof d.relie !== 'boolean') return {ok:false,raison:'format'};
+  var verrou=LockService.getScriptLock();
+  verrou.waitLock(20000);
+  try {
+    var f=tableau().getSheetByName('PC');
+    var l=chatLigneConv(f,id);
+    if (l<2 || String(f.getRange(l,1).getValue())!==id) return {ok:false,raison:'absent'};
+    var titre='Liaisons Discord (suivi 2.24)';
+    if (f.getRange(1,14).getValue() && f.getRange(1,14).getValue()!==titre) return {ok:false,raison:'colonne'};
+    var avant=etats224(f,l);
+    var apres=[];
+    for (var i=0;i<avant.length;i++) {
+      var x=avant[i];
+      if (x.ref !== d.ref) apres.push(x);
+      else if (x.date>d.date || (x.date===d.date && !x.relie && d.relie)) return {ok:false,raison:'ancien'};
+    }
+    if (apres.length>=100) return {ok:false,raison:'limite'};
+    apres.push({ref:d.ref,date:d.date,relie:d.relie});
+    f.getRange(1,14).setValue(titre);
+    f.getRange(l,14).setValue(JSON.stringify(apres));
+    SpreadsheetApp.flush();
+    return {ok:true,ref:d.ref,date:d.date,relie:d.relie};
+  } finally { verrou.releaseLock(); }
 }
 
 function signal(id, d) {
@@ -596,11 +650,29 @@ function signal(id, d) {
       if (f.getRange(1, 11).getValue() === '') f.getRange(1, 11).setValue('Écoute (compteur anonyme)');
       f.getRange(ligne, 11).setValue(String(d.ecoute).replace(/[\r\n\t]/g, ' ').slice(0, 60));
     }
+    // 2.24 (PC partagé) : colonnes L et M, le numéro du PC et celui du compte. Une version plus ancienne n'envoie rien : rien n'est écrit.
+    var idPc = numero224(d.id_pc), idCompte = numero224(d.id_compte);
+    if (idPc && idCompte) {
+      if (f.getRange(1, 12).getValue() === '') f.getRange(1, 12, 1, 2).setValues([['Numéro du PC', 'Numéro du compte']]);
+      f.getRange(ligne, 12, 1, 2).setNumberFormat('@').setValues([[idPc, idCompte]]);
+    }
+    if (d.genre === 'rapport' && d.id === id && (d.niveau === 'complet' || d.niveau === 'technique') &&
+        Array.isArray(d.discord219) && d.discord219.length && d.discord219.length <= 100) {
+      try {
+        var retours=etats224(f,ligne).filter(function(s) {
+          return d.discord219.some(function(x) {
+            return concordance224(x) && x.actif===true && s.ref===x.ref && s.date===x.date;
+          });
+        }).map(function(s) {return {ref:s.ref,date:s.date,relie:s.relie};});
+      } catch (ignore) {}  // Une colonne illisible n'empêche ni le rapport ni le signal.
+    }
   } finally {
     verrou.releaseLock();
   }
   // 1.82 : le créateur a écrit à ce PC (même s'il n'a jamais écrit) : le PC va lire sa conversation
-  return {ok: true, chat: !!PropertiesService.getScriptProperties().getProperty('chatpour_' + id)};
+  var statut={ok: true, chat: !!PropertiesService.getScriptProperties().getProperty('chatpour_' + id)};
+  if (retours && retours.length) statut.liaisons224=retours;
+  return statut;
 }
 
 function effacer(id, idExact) {
@@ -946,12 +1018,20 @@ function dossierAudio220(envoi) {
   return dossier;
 }
 
-function wavAudio220(son) {
-  if (typeof son !== 'string' || son.length < 64 || son.length > 426728 ||
+// Le plafond est négocié sur la réponse au rapport. Seul un envoi qui
+// atteste le nouveau choix et vient de la 2.24 ou plus peut le dépasser.
+function longAudio224(d) {
+  return d.accord_audio224 === true && d.accord_audio === true &&
+    versionAudio220(d.version) && comparerVersions(d.version,'2.24') >= 0;
+}
+
+function wavAudio220(son, secondes) {
+  var maxi = (secondes === 20 ? 640044 : 320044);
+  if (typeof son !== 'string' || son.length < 64 || son.length > 4*Math.ceil(maxi/3) ||
       son.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(son)) return null;
   var b;
   try { b = Utilities.base64Decode(son); } catch (ignore) { return null; }
-  if (b.length < 46 || b.length > 320044 || b.length % 2 || Utilities.base64Encode(b) !== son) return null;
+  if (b.length < 46 || b.length > maxi || b.length % 2 || Utilities.base64Encode(b) !== son) return null;
   function u16(i) { return (b[i]&255) + (b[i+1]&255)*256; }
   function u32(i) { return u16(i) + u16(i+2)*65536; }
   function tag(i) { return String.fromCharCode(b[i],b[i+1],b[i+2],b[i+3]); }
@@ -988,7 +1068,7 @@ function lireDescription220(f) {
   return {texte:texte, correction:d.correction};
 }
 
-var CHAMPS_AUDIO220 = 'id,name,parents,ownedByMe,mimeType,appProperties,trashed,shared,createdTime';
+var CHAMPS_AUDIO220 = 'id,name,parents,ownedByMe,mimeType,appProperties,trashed,shared,createdTime,size';
 function marqueAudio220(f, dossier) {
   var p=f.appProperties;
   return f.id && !f.trashed && f.ownedByMe === true && f.parents && f.parents.length === 1 &&
@@ -1011,7 +1091,7 @@ function inventaireAudio220(dossier, textes) {
       var m=AUDIO220_NOM.exec(f.name), date=Date.parse(f.createdTime);
       if (!m || !isFinite(date)) throw new Error('Métadonnées audio invalides');
       liste.push({id:f.id, nom:f.name, pc:m[1], extrait:m[2], motif:m[3], version:m[4],
-                  date:date, valide:f.appProperties.valide==='1', description:f.description, partage:f.shared});
+                  date:date, taille:Number(f.size), valide:f.appProperties.valide==='1', description:f.description, partage:f.shared});
     });
     options.pageToken=lot.nextPageToken;
     if (pages[options.pageToken]) throw new Error('Pagination interrompue');
@@ -1030,10 +1110,38 @@ function cibleAudio220(dossier, x) {
 
 function sonAudio220(x) {
   var f=DriveApp.getFileById(x.id);
-  if (f.getSize()>320044) throw new Error('Audio trop grand');
+  if (f.getSize()>640044) throw new Error('Audio trop grand');
   var son=Utilities.base64Encode(f.getBlob().getBytes());
-  if (!wavAudio220(son)) throw new Error('Audio illisible');
+  if (!wavAudio220(son,20)) throw new Error('Audio illisible');
   return son;
+}
+
+// Seul le plafond est partagé. Un compte garde ses propres extraits, ses accords
+// et son effacement. Aucun renseignement supplémentaire ne figure dans les sons.
+function quotaMachine224(id, liste, seuil) {
+  var cle = PropertiesService.getScriptProperties().getProperty('ID_TABLEAU');
+  if (!cle) return false; // Ancien dépôt sans tableau de correspondance.
+  var feuille = SpreadsheetApp.openById(cle).getSheetByName('PC');
+  if (!feuille) throw new Error('Tableau des comptes inaccessible');
+  var n = feuille.getLastRow()-1;
+  if (n < 1 || feuille.getLastColumn() < 13) return false;
+  var ids = feuille.getRange(2,1,n,1).getValues();
+  var paires = feuille.getRange(2,12,n,2).getValues();
+  var machines = Object.create(null);
+  if (ids.length!==n || paires.length!==n) throw new Error('Liste des comptes incomplète');
+  for (var i=0; i<n; i++) {
+    var envoi=numero224(ids[i][0]), machine=numero224(paires[i][0]), compte=numero224(paires[i][1]);
+    if (machine && compte && (envoi===compte || envoi===machine)) {
+      if (machines[envoi] && machines[envoi]!==machine) throw new Error('Correspondance ambiguë');
+      machines[envoi]=machine;
+    }
+  }
+  var cible=machines[id] || id, total=0;
+  for (var j=0; j<liste.length; j++) {
+    var x=liste[j];
+    if (x.date>seuil && (machines[x.pc] || x.pc)===cible && ++total>=50) return true;
+  }
+  return false;
 }
 
 function recevoirAudio220(d) {
@@ -1042,14 +1150,17 @@ function recevoirAudio220(d) {
   if (!versionAudio220(d.version)) return {ok:false,raison:'version'};
   if (typeof d.extrait !== 'string' || !/^[a-f0-9]{32}$/.test(d.extrait)) return {ok:false,raison:'extrait'};
   if (['incomprise','contestee','redite'].indexOf(d.motif)<0) return {ok:false,raison:'motif'};
-  if (Object.keys(d).length !== 11 || Object.keys(d).sort().join(',') !==
-      'accord_audio,action,contexte,demande,extrait,genre,id,motif,reponse,son,version')
+  var long = longAudio224(d);
+  if (!long && Object.prototype.hasOwnProperty.call(d,'accord_audio224')) return {ok:false,raison:'accord'};
+  var cles = (long ? 'accord_audio,accord_audio224,' : 'accord_audio,') +
+             'action,contexte,demande,extrait,genre,id,motif,reponse,son,version';
+  if (Object.keys(d).length !== (long ? 12 : 11) || Object.keys(d).sort().join(',') !== cles)
     return {ok:false,raison:'champs'};
   if (PropertiesService.getScriptProperties().getProperty('AUDIO220_ACTIF') !== '1')
     return {ok:false,raison:'indisponible'};
   var texte=descriptionAudio220(d);
   if (!texte) return {ok:false,raison:'texte'};
-  var b = wavAudio220(d.son);
+  var b = wavAudio220(d.son,long ? 20 : 10);
   if (!b) return {ok:false,raison:'wav'};
   var verrou = LockService.getScriptLock();
   if (!verrou.tryLock(5000)) return {ok:false,raison:'occupe'};
@@ -1073,7 +1184,9 @@ function recevoirAudio220(d) {
         return {ok:false,raison:'conflit'};
       return {ok:true,extrait:d.extrait,doublon:true};
     }
-    if (inventaire.total>=5000 || jour>=2000 || pc>=50) return {ok:false,raison:'quota'};
+    // Une lecture des seuls numéros est utile à partir de 50 sons sur 24 h, tous PC confondus.
+    if (inventaire.total>=5000 || jour>=2000 || pc>=50 ||
+        (jour>=50 && quotaMachine224(d.id,inventaire.liste,seuil))) return {ok:false,raison:'quota'};
     texte.correction='';
     var description=JSON.stringify(texte);
     var cree=Drive.Files.create({name:nom,mimeType:'audio/wav',parents:[dossier.getId()],
@@ -1107,8 +1220,12 @@ function listeAudio220(dossier,d) {
   lignes.sort(function(a,b) { return b.date-a.date || (a.extrait<b.extrait?-1:a.extrait>b.extrait?1:0); });
   var extraits=lignes.slice(0,200).map(function(x) {
     var contenu=lireDescription220(x), t=contenu.texte;
-    return {extrait:x.extrait,pc:x.pc,motif:x.motif,version:x.version,date:x.date,valide:x.valide,
+    var fiche = {extrait:x.extrait,pc:x.pc,motif:x.motif,version:x.version,date:x.date,valide:x.valide,
       demande:t.demande,reponse:t.reponse,action:t.action,contexte:t.contexte,correction:contenu.correction};
+    // Durée du fichier et durée de la demande sont distinctes. Pas de lecture du son ici.
+    if (d.durees === true && x.taille>=46 && x.taille<=640044 && x.taille%2===0)
+      fiche.duree_son=(x.taille-44)/32000;
+    return fiche;
   });
   return {ok:true,pcs:Object.keys(pcs).sort().map(function(k){return pcs[k];}),extraits:extraits,
           suite:lignes.length>200 ? lignes[199].date+':'+lignes[199].extrait : ''};

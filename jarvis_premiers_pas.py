@@ -16,7 +16,7 @@ import time
 
 import jarvis_accueil
 
-REPERE_GEMINI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "guide_gemini.flag")   # posé par l'installateur
+REPERE_GEMINI = __import__("jarvis_compte").chemin("guide_gemini.flag")   # posé par l'installateur
 
 ESSAIS = (("« Jarvis, quelle heure est-il ? »", "La réponse est immédiate."),
           ("« Jarvis, quel temps fait-il ? »", "Dis d'abord « ma ville est Lyon » (la tienne) pour la météo d'ici."),
@@ -30,7 +30,7 @@ AVEC_CLAUDE = ("Claude est relié : tu peux aussi poser n'importe quelle questio
                "un texte.")
 SANS_CLAUDE = ("Sans Claude, Jarvis fait les commandes immédiates (heure, météo, minuteurs, applications, fenêtres, "
                "musique, mails…). Avec Claude (il faut un abonnement Claude Pro), il répond aussi à n'importe quelle "
-               "question, résume une page ou écrit un texte. Pour l'ajouter plus tard : ouvre mes Réglages, onglet « Assistants », "
+               "question, résume une page ou écrit un texte. Pour l'ajouter plus tard : ouvre mes Réglages, page « Assistants IA » de l'Accueil, "
                "et clique sur « Installer Claude », puis sur « Connecter mon compte ». Tu peux aussi brancher un autre assistant "
 "(Gemini, Groq, Mistral…) dans le même onglet. Pour une IA gratuite, dis « branche une IA gratuite », et je te guide pas à pas.")
 

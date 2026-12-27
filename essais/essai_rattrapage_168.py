@@ -18,7 +18,7 @@ def verifier(bon, quoi):
     print("OK " if bon else "NON", quoi)
 
 
-LIMITE = "Claude est encore à sa limite. Dis « branche Gemini » pour continuer avec une IA gratuite."   # (1.74 : nouveau message court)
+LIMITE = "Claude est encore à sa limite. Les commandes locales restent disponibles."   # (1.74 : nouveau message court)
 envoyees = []
 
 

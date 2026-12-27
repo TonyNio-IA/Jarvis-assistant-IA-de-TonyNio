@@ -992,6 +992,9 @@ def _surveiller_profil(ui, nom):
         try:
             if not temoin.winfo_exists():
                 return
+            if temoin.master is not ui.page:           # 2.24 : une autre page est à l'écran, elle ne doit pas être remplacée
+                temoin.after(1500, tour)
+                return
             import jarvis_enfant
             if jarvis_enfant.actif() or ui.jarvis_extras.invite():
                 reserve_aux_adultes(ui, nom)
@@ -1015,8 +1018,20 @@ def page_rapports(ui):
     cadre = ui.ligne()
     noms = list(jarvis_rapports.NIVEAUX.values())
     cles = list(jarvis_rapports.NIVEAUX)
+    def encore_adulte():
+        try:
+            import jarvis_enfant
+            return not jarvis_enfant.actif() and not ui.jarvis_extras.invite()
+        except Exception:
+            return False
+
+    def niveau_choisi(n):
+        if encore_adulte() and n in noms:
+            jarvis_rapports.choisir_niveau(cles[noms.index(n)])
+        page_rapports(ui)
+
     ui.choix(cadre, jarvis_rapports.NIVEAUX[jarvis_rapports.niveau()], noms,
-          lambda n: jarvis_rapports.choisir_niveau(cles[noms.index(n)])).pack(side="right", padx=12, pady=4)
+             niveau_choisi).pack(side="right", padx=12, pady=4)
     R._texte_souple(ui.tk.Label(cadre, text="Rapport toutes les heures, s'il y a du nouveau (technique : seulement la phrase et la "
                                        "réponse des demandes confiées à une IA ou en erreur ; complet : toutes les conversations)",
                            wraplength=ui.px(330), justify="left", anchor="w", bg=R.PANNEAU2, fg=R.TEXTE, font=R.POLICE))
@@ -1028,6 +1043,21 @@ def page_rapports(ui):
     ui.tk.Label(ui.page, text=jarvis_rapports_ui.NOUVEAU_CONDITIONS, bg=R.PANNEAU, fg=R.TEXTE, font=R.POLICE,
                 wraplength=ui.px(520), justify="left").pack(anchor="w", padx=22, pady=(0, 6))
     jarvis_rapports_ui.noter_conditions_vues()
+    if jarvis_rapports.niveau() == "complet" and jarvis_rapports.gere_audio224(jarvis_rapports._version_en_cours()):
+        long = jarvis_rapports.accord_long()
+        decision = (jarvis_rapports.valeur("id"), jarvis_rapports.valeur("choisi_le"))
+
+        def modifier_duree():
+            if (jarvis_rapports.niveau() != "complet" or jarvis_rapports.accord_long() != long
+                    or decision != (jarvis_rapports.valeur("id"), jarvis_rapports.valeur("choisi_le"))
+                    or not encore_adulte()):
+                page_rapports(ui)
+                return
+            jarvis_rapports.choisir_niveau("complet", accord_audio224=not long)
+            page_rapports(ui)
+
+        ui.bouton(ui.page, "Revenir à 10 secondes" if long else "Confirmer le rapport complet avec des extraits de 20 s",
+                  modifier_duree).pack(anchor="w", padx=22, pady=(0, 6))
     cadre = ui.ligne()
     ui.interrupteur(cadre, jarvis_rapports.valeur("compteur", True),
                  lambda v: jarvis_rapports.regler("compteur", bool(v))).pack(side="right", padx=12)
@@ -1102,7 +1132,7 @@ def page_rapports(ui):
         texte_sons.set(f"Jarvis garde sur ce PC le son de vos dernières demandes ({n} en ce moment), avec ce qu'il "
                        "a compris. Ces enregistrements ne sont pas envoyés, et les plus anciens s'effacent tout seuls. "
                        + ("Avec le rapport « Complet », que vous avez choisi, un court extrait d'une demande ratée "
-                          "(10 secondes au plus) peut partir à part." if jarvis_rapports.niveau() == "complet" else
+                          f"({20 if jarvis_rapports.accord_long() else 10} secondes au plus) peut partir à part." if jarvis_rapports.niveau() == "complet" else
                           "Avec votre choix actuel, aucun son de votre voix ne part."))
 
     def effacer_sons():
@@ -1289,11 +1319,11 @@ def page_accueil(ui):
         grille.columnconfigure(col_, weight=1, uniform="tuiles")
     RESUMES = (("Voix et son", "La voix de Jarvis, le micro, le mot d'appel, les bips, la conversation vocale."),
                ("Apparence", "Le thème du réacteur, ses couleurs, sa taille, le mode nuit, l'ancien ou le nouveau réacteur."),
-               ("Personnes", "Les profils de la famille, le mode enfant, l'agenda et les mails."),
+               ("Comptes et maison", "L'agenda, les mails, Telegram sur le téléphone, Home Assistant."),
+               ("Personnes", "Les profils de la famille et le mode enfant."),
                ("Vie privée", "L'historique des demandes, les rapports envoyés au créateur."),
                ("Mon PC", "Le démarrage, les alertes et automatismes, la vitesse (Mode léger), la sauvegarde, la santé du PC."),
-               ("Aide", "Écrire au créateur, toutes les commandes vocales."),
-               ("À propos", "La version, les mises à jour, la désinstallation."))
+               ("Aide", "Écrire au créateur, les commandes vocales, la version, les mises à jour, soutenir Jarvis."))
     for i_, (cat_, resume) in enumerate(RESUMES):
         tuile = ui.tk.Frame(grille, bg=R.PANNEAU2, highlightthickness=1, highlightbackground=R._hex(R._melange(R._rgb(R.BORD), R._rgb(ui.accent["c"]), 0.25)),
                          cursor="hand2")
@@ -1311,7 +1341,7 @@ def page_accueil(ui):
         res_t.pack(fill="x", padx=12, pady=(3, 11))
         res_t.bind("<Configure>", lambda e, l_=res_t: R._plier(l_, max(ui.px(80), e.width - 4)), add="+")
         for w_ in (tuile, haut_t, ic_t, nom_t, fl_t, res_t):
-            w_.bind("<Button-1>", lambda e, c_=cat_: ui.aller(c_))
+            w_.bind("<Button-1>", lambda e, c_=cat_: ui.ouvrir_rubrique(c_))
             w_.bind("<Enter>", lambda e, tu_=tuile, f_=fl_t: (tu_.configure(highlightbackground=ui.accent["c"]), f_.configure(fg=ui.accent["c"])))
             w_.bind("<Leave>", lambda e, tu_=tuile, f_=fl_t: (tu_.configure(highlightbackground=R._hex(R._melange(R._rgb(R.BORD), R._rgb(ui.accent["c"]), 0.25))),
                                                               f_.configure(fg=R.DISCRET)))
@@ -1406,6 +1436,11 @@ def page_comptes(ui):
         jarvis_maison_ui.ouvrir(ui)
     carte("Appareils de la maison", "Associe les appareils autorisés pour ce profil. Les appareils Tuya doivent "
           "déjà apparaître dans Home Assistant.", "Configurer", maison, False)
+    carte("Guide de la maison connectée", "Chaque étape en images, avant de relier Home Assistant.", "Me guider pas à pas",
+          lambda: __import__("jarvis_guide_maison").ouvrir(ui, "maison"), False)
+    ui.section("Télé")
+    carte("Relier ma télé", "Samsung, LG, Android TV, Google TV, Freebox Player ou Apple TV : le guide en images, selon la marque.",
+          "Me guider pas à pas", lambda: __import__("jarvis_guide_maison").ouvrir(ui, "tele"), False)
     ui.section("Navigateur")
     try:
         import jarvis_web

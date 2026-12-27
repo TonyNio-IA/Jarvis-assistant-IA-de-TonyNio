@@ -171,8 +171,12 @@ def ce_qui_part():
     if n == "technique":
         return ("Un rapport technique : les erreurs, les temps de réponse, le type de PC, et seulement la phrase et la réponse des demandes confiées à une IA "
                 "ou qui ont fini en erreur. Aucune voix ne part." + fin)
-    return _tv("Un rapport complet : tes demandes et mes réponses, nettoyées, et parfois un extrait audio de dix secondes au plus d'une demande ratée. Les codes, l'argent et la santé sont écartés.",
-               "Un rapport complet : vos demandes et mes réponses, nettoyées, et parfois un extrait audio de dix secondes au plus d'une demande ratée. Les codes, l'argent et la santé sont écartés.") + fin
+    import jarvis_extraits
+    if not jarvis_extraits.actif():
+        return "Un rapport complet avec les demandes et les réponses nettoyées. Aucun extrait vocal ne part actuellement." + fin
+    duree = "vingt" if r.accord_long() else "dix"
+    return _tv(f"Un rapport complet : tes demandes et mes réponses, nettoyées, et parfois un extrait audio de {duree} secondes au plus d'une demande ratée. Les codes, l'argent et la santé sont écartés.",
+               f"Un rapport complet : vos demandes et mes réponses, nettoyées, et parfois un extrait audio de {duree} secondes au plus d'une demande ratée. Les codes, l'argent et la santé sont écartés.") + fin
 
 
 def genre(phrase):
@@ -254,7 +258,7 @@ def resume(rapport, nombre):
             k = len(jarvis_extraits._fichiers())
         except Exception:
             k = 0
-        parties.append(("Votre voix", [f"{k} court{'s' if k > 1 else ''} extrait{'s' if k > 1 else ''} de demandes ratées (10 secondes au plus)." if k else "Aucun extrait."]))
+        parties.append(("Votre voix", [f"{k} court{'s' if k > 1 else ''} extrait{'s' if k > 1 else ''} de demandes ratées ({jarvis_extraits.plafond_s()} secondes au plus)." if k else "Aucun extrait."]))
     else:
         parties.append(("Votre voix", ["Rien : le rapport technique ne contient jamais de son."]))
     k = len(rap.get("erreurs") or [])

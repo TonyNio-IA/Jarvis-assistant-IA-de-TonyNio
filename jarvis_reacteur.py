@@ -37,10 +37,11 @@ except Exception:
     pass
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
+import jarvis_compte                       # 2.24 : à quel compte Windows sont les données (journal compris)
 
 # Lancé sans console (pythonw, au démarrage de Windows) : messages dans un journal
 if sys.stdout is None or sys.stderr is None:
-    _chemin = os.path.join(DOSSIER, "jarvis.log")
+    _chemin = jarvis_compte.chemin("jarvis.log")
     try:                                   # le journal ne grossit pas indéfiniment
         if os.path.getsize(_chemin) > 1_000_000:
             with open(_chemin, "rb") as f:
@@ -50,7 +51,7 @@ if sys.stdout is None or sys.stderr is None:
                 f.write(_fin[_fin.find(b"\n") + 1:])
     except OSError:
         pass
-    journal = open(os.path.join(DOSSIER, "jarvis.log"), "a", encoding="utf-8", buffering=1)
+    journal = open(jarvis_compte.chemin("jarvis.log"), "a", encoding="utf-8", buffering=1)
     import jarvis_prive                    # 2.23 (n° 221) : ce qui se dit dans un profil enfant ou en mode invité est repéré, jamais joint
     sys.stdout = sys.stderr = jarvis_prive.JournalRepere(journal)
     # 2.23 (n° 222) : le module de son répétait ce même avertissement des milliers de fois
@@ -65,10 +66,7 @@ if sys.stdout is None or sys.stderr is None:
         pass
 
 # Un seul Jarvis à la fois : si un autre tourne déjà, on s'arrête
-_verrou = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-try:
-    _verrou.bind(("127.0.0.1", 47821))
-except OSError:
+if not jarvis_compte.verrou(47821, "reacteur"):      # 2.24 : le Jarvis d'un autre compte Windows ne compte pas
     print("Jarvis est déjà lancé.")
     sys.exit(0)
 
@@ -105,7 +103,7 @@ NB_FILAMENTS = 9        # nombre de filaments qui forment l'anneau
 NB_FILAMENTS_INT = 4    # filaments plus fins à l'intérieur
 NB_FILAMENTS_BORD = 3   # filaments fins qui forment le bord extérieur
 NB_POUSSIERE = 40       # particules lumineuses à l'intérieur de l'anneau
-FICHIER_POSITION = os.path.join(DOSSIER, "position.txt")   # emplacement choisi à la souris
+FICHIER_POSITION = __import__("jarvis_compte").chemin("position.txt")   # emplacement choisi à la souris
 AFFICHER_SYSTEME = True # processeur, mémoire et réseau sous le réacteur
 IMAGES_ACTIF = 30       # images par seconde quand Jarvis écoute, réfléchit ou répond (60 jusqu'à la 2.21 : 60 à 90 % d'un coeur)
 IMAGES_MAIN = 60        # 2.22 : seulement pendant qu'on déplace le réacteur ou que son menu est ouvert (ils suivent la souris)
@@ -181,7 +179,7 @@ def battre():
     if not os.environ.get("JARVIS_GARDIEN"):     # lancé sans gardien (essais) : personne ne regarde
         return
     try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "battement.txt"), "w") as f:
+        with open(__import__("jarvis_compte").chemin("battement.txt"), "w") as f:
             f.write(str(int(maintenant)))
     except OSError:
         pass

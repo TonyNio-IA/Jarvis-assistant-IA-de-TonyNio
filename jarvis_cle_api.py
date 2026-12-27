@@ -30,7 +30,20 @@ import time
 import unicodedata
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
-FICHIER = os.path.join(DOSSIER, "cle_api.txt")
+
+
+def _fichier_du_compte():
+    """2.24 : cle_api.txt du compte Windows en cours. Chargé par son chemin complet : cette page tourne aussi avec « python -I »."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("jarvis_compte", os.path.join(DOSSIER, "jarvis_compte.py"))
+    module = sys.modules.get("jarvis_compte")
+    if module is None:
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    return module.chemin("cle_api.txt")
+
+
+FICHIER = _fichier_du_compte()
 CLAUDE_EXE = os.path.expanduser(r"~\.local\bin\claude.exe")
 ADRESSE_CONSOLE = "https://platform.claude.com/settings/keys"      # page officielle des clés (documentation Anthropic)
 _SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)

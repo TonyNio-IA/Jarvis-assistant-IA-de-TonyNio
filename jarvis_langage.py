@@ -57,14 +57,69 @@ def fete(s, jour=None):
 COULEURS = {"jaune": "orange", "rose": "violet", "blanc": "graphite", "blanche": "graphite", "noir": "graphite", "noire": "graphite", "gris": "graphite", "grise": "graphite", "marron": "orange", "turquoise": "océan", "dore": "orange", "cyan": "bleu"}
 _PATTES = {"araignee": "huit", "scorpion": "huit", "fourmi": "six", "abeille": "six", "mouche": "six", "insecte": "six", "papillon": "six", "coccinelle": "six", "crabe": "dix, en comptant les pinces", "chat": "quatre", "chien": "quatre", "poule": "deux", "oiseau": "deux"}
 
-ANGLAIS = set("the of to and is are you my your please play open music what how turn off it that this for with go now can do yes no new game".split())
-FRANCAIS = set("le la les un une des de du et est tu mon ma mes ton ta tes je il elle ne pas que qui quoi ouvre lance mets met ferme musique dans sur en au aux ce cette pour avec plait joue cherche".split())
+# Même critère pour la réécoute et la demande de précision. Un titre, une marque
+# ou un mot anglais isolé ne suffisent pas à identifier la langue d'une demande.
+_INDICES_FORTS = set("the of to and is are you my your please play open music what how turn off it that this for with go now can do yes no new game".split())
+_MOTS_FRANCAIS = set("le la les un une des de du et est tu mon ma mes ton ta tes je il elle ne pas que qui quoi ouvre lance mets met ferme musique dans sur en au aux ce cette pour avec plait joue cherche".split())
+ANGLAIS = _INDICES_FORTS | set(("where who when why which could would should was will have did don't doesn't i i'm i’m i’ve we we're they he she them him her me "
+               "work working come good morning right left today there here let take help thank thanks much very again about hear everything "
+               "hey hello sorry want need sure find time listening know voice talking better going say close start stop tell down up on wait "
+               "ready anything another song mean really got all like welcome understand alright happening fine sounds see please").split())
+FRANCAIS = _MOTS_FRANCAIS | set(("traduis traduire traduction lis lire ecoute écoute éteins eteins baisse monte "
+                "affiche montre recherche trouve démarre demarre raconte comment dis dit dire répète repete anglais français francais langue "
+                "peux pourrais fais fait bonjour salut quand quel quelle moi nous vous merci veux entends comprends ma réacteur réglages").split())
+
+
+_MOTS_LANGUE = re.compile(r"(?<!\w)[a-zà-ÿ]+(?:'[a-z]+)?(?!\w)")
+
+
+def _fragment_incompris(s):
+    """Dernier recours local de 2.23. Un indice répété suffit pour faire préciser
+    un fragment sans réponse. Il ne suffit pas pour bloquer une réponse ou relancer le micro."""
+    mots = _MOTS_LANGUE.findall(s)
+    return (len(mots) >= 4 and not _MOTS_FRANCAIS.intersection(mots)
+            and sum(m in _INDICES_FORTS for m in mots) >= 2
+            and not _LANGUE_VOULUE.search(s))
 
 
 def en_anglais(s):
-    """Une phrase française entendue en anglais (« Launch the music please ») : on fait répéter (n° 386)."""
-    w = re.findall(r"[a-z']+", s)
-    return len(w) >= 4 and sum(x in ANGLAIS for x in w) >= 2 and not any(x in FRANCAIS for x in w)
+    """Indice prudent, utilisé pour demander une précision et non pour déclencher une action."""
+    # « i5, 8 Go » est une configuration matérielle. Un chiffre ne sépare pas deux mots.
+    w = _MOTS_LANGUE.findall(str(s or "").lower().replace("’", "'"))
+    if w and w[0] == "jarvis":
+        w = w[1:]
+    if len(w) < 2 or FRANCAIS.intersection(w):
+        return False
+    indices = ANGLAIS.intersection(w)
+    if len(indices) < 2:
+        return False
+    if len(w) >= 4:
+        return True
+    # « Game of Thrones », « The Last of Us », « Open Office » peuvent être des titres.
+    return bool(indices.intersection(("where", "what", "why", "how", "who", "there", "here", "this", "you", "they", "i", "i'm",
+                                      "we", "it", "can", "please", "did", "do", "hello", "good", "thank", "help", "my", "your",
+                                      "want", "need", "me", "right", "is", "are", "was", "would", "could", "know", "hear", "tell"))
+                or w[0] in ("open", "play", "turn", "close", "start", "find") and w[1] in ("the", "it", "my", "your", "off", "on", "music"))
+
+
+_REPONSE_ANGLAISE = "J’ai reçu une réponse en anglais. Je n’ai pas de réponse fiable en français pour le moment."
+_LANGUE_VOULUE = re.compile(r"\b(?:tradui\w*|traduction|anglais\w*|english|prononc\w*|[ée]pelle\w*|r[ée]p[èe]te\w*|cite|lis|recopie|code source|mot pour mot)\b", re.I)
+
+
+def reponse_francaise(demande, reponse):
+    """Pas de nouvelle requête ni de traduction inventée. Préserve traductions, noms, contenus cités et code."""
+    if not isinstance(reponse, str) or not reponse or _LANGUE_VOULUE.search(str(demande or "")):
+        return reponse
+    debut = reponse.strip()[:360]
+    if debut.startswith(('"', "«", "‘", "“", "'", "http", "$", ">", "    ", chr(96))) or re.search(r"https?://|\w+\\\w+", debut):
+        return reponse
+    phrases = re.split(r"(?<=[.!?])\s+", debut, maxsplit=2)
+    premiere = phrases[0] if len(phrases[0].split()) >= 3 else " ".join(phrases[:2])
+    if en_anglais(premiere):
+        mots = re.findall(r"[a-z]+(?:'[a-z]+)?", premiere.lower().replace("’", "'"))
+        if len(ANGLAIS.intersection(mots)) >= 3 or (len(mots) <= 3 and mots[0] in ("i", "i'm", "you", "are", "hello", "thank", "what")):
+            return _REPONSE_ANGLAISE
+    return reponse
 
 
 def existe(protocole):
@@ -258,6 +313,8 @@ def repondre(texte, avant="", invite=False, enfant=False):
     for motif, dit in _DIRE:
         if motif.fullmatch(s):
             return ("dire", dit)
-    if en_anglais(s):
+    if s == "thank you":
+        return None                                   # remerciement déjà traité en français par les acquittements
+    if en_anglais(s) or _fragment_incompris(s):
         return ("dire", "Je n'ai pas bien entendu. Tu peux répéter ?")
     return None

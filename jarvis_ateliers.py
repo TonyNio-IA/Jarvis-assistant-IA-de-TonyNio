@@ -28,7 +28,7 @@ try:
     import jarvis_config as _config
     FICHIER_EN_COURS = _config.chemin("ateliers_en_cours.json")
 except Exception:
-    FICHIER_EN_COURS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ateliers_en_cours.json")
+    FICHIER_EN_COURS = __import__("jarvis_compte").chemin("ateliers_en_cours.json")
 
 
 def _charger():

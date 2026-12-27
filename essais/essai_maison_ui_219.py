@@ -54,8 +54,18 @@ def lire(cfg,chemin):
 url="https://maison.invalid:8123"
 with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as tmp, patch.dict(sys.modules,faux), \
      patch.dict(os.environ,LOCALAPPDATA=tmp), patch("socket.socket.connect",interdit), \
+     patch.object(maison, "os", SimpleNamespace(**vars(os))), \
      patch.object(maison,"appel",side_effect=lire) as appel:
-    # Le contrôle d'isolement normal reste actif. Aucun fichier du PC n'est accessible.
+    # La protection doit interdire l'association en mode essai, avant toute requête.
+    os.environ["JARVIS_DONNEES_ESSAI"] = tmp
+    refuse(module.Association, PermissionError)
+    assert not appel.called and not maison.fichier("adulte").exists()
+    # Reproduire ensuite le mode normal uniquement dans ce contexte restauré
+    # à la sortie du bloc. Tous les accès réseau sont interdits, l'appel est fictif.
+    assert maison.fichier("adulte").resolve().is_relative_to(Path(tmp).resolve())
+    # La fenêtre importe le thème et le compte. Eux gardent le dossier provisoire.
+    maison.os.environ = {k:v for k,v in os.environ.items() if k != "JARVIS_DONNEES_ESSAI"}
+    assert module.os.environ["JARVIS_DONNEES_ESSAI"] == tmp and maison.os.environ["LOCALAPPDATA"] == tmp
     enfant[0]=True
     refuse(module.Association,PermissionError)
     enfant[0]=False

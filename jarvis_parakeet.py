@@ -366,6 +366,8 @@ def bloc_rapport():
             bloc["en_cours_s"] = round(time.monotonic() - etat["repere"], 1)
     if etat.get("duree_chargement") is not None:
         bloc["chargement_s"] = etat["duree_chargement"]
+    if type(etat.get("ecoute_prete_s")) is float:
+        bloc["ecoute_prete_s"] = etat["ecoute_prete_s"]
     if str(etat.get("message") or "").startswith("indisponible"):
         bloc["erreur_chargement"] = re.sub(r"[A-Za-z]:\\[^\s'\"]*", "[dossier]", str(etat["message"]))[:160]
     return bloc
@@ -461,7 +463,9 @@ def charger():
         _mettre_en_service(m)
         etat["duree_chargement"] = round(repere - debut, 1)
         etat["message"] = "prêt"
-        print(f"Reconnaissance précise (Parakeet) prête en {repere - debut:.0f} s ({FILS} fils).")
+        recu = etapes.get("telechargement")        # 2.24 (B12) : le premier démarrage ne se compare pas aux suivants
+        print(f"Reconnaissance précise (Parakeet) prête en {repere - debut:.0f} s ({FILS} fils)."
+              + (f" Dont {recu:.0f} s de téléchargement, la première fois seulement." if recu else ""))
         _noter_suivi(pret_le=time.time(), raison="")
         if etat["a_remplacer"]:
             threading.Thread(target=remplacer, daemon=True, name="parakeet-remplacer").start()
@@ -587,15 +591,28 @@ def _pareil(a, b):
     return difflib.SequenceMatcher(a=n(a), b=n(b), autojunk=False).ratio()
 
 
+# Uniquement des ouvertures sans paramètre, reconnues en toutes lettres. Ce raccourci
+# porte sur la transcription : toutes les restrictions de commande restent en aval.
+_OUVERTURE_SIMPLE = re.compile(
+    r"^(?:ouvre|lance|affiche|d[ée]marre) (?:chrome|firefox|edge|spotify|youtube|netflix|steam|roblox|discord|"
+    r"deezer|brave|outlook|word|excel|powerpoint|calculatrice|notepad|paramètres|réglages)[.!?]*$", re.I)
+_SALUTATION_SIMPLE = re.compile(r"^(?:(?:bonjour|bonsoir|salut|merci|coucou)[, ]+jarvis|jarvis[, ]+(?:bonjour|bonsoir|salut|merci|coucou))[.!?]*$", re.I)
+
+
 def douteux(texte, vosk=None):
     """Vrai si la retranscription de Parakeet mérite une deuxième écoute par Whisper.
-    vosk : ce qu'a entendu la première écoute ; si elle a entendu la même chose, deux mots suffisent
-    (« Appelle-moi chef. », « Ferme Chrome. »)."""
+    Le paramètre vosk reste accepté pour la compatibilité. Son accord seul n'autorise pas une commande."""
     t = (texte or "").strip()
     if not re.search(r"\w", t):
         return True
-    if _ANGLAIS.search(t) and not _FRANCAIS.search(t):
-        return True
+    if _OUVERTURE_SIMPLE.fullmatch(t) or _SALUTATION_SIMPLE.fullmatch(t):
+        return False
+    if not _FRANCAIS.search(t):
+        import jarvis_langage
+        if jarvis_langage.en_anglais(t):
+            return True
+        if _ANGLAIS.search(t) and not jarvis_langage.FRANCAIS.intersection(re.findall(r"[a-zà-ÿ]+", t.lower())):
+            return True
     mots = re.findall(r"[\w'-]+", t)
     # Pas de raccourci avec Vosk : mesuré sur les 489 enregistrements, quand les deux se trompent ils se trompent
     # souvent pareil (« Brunch Gemini », « Charlie », « Ferme crawl ») ; Whisper, qui connaît le vocabulaire, corrige.

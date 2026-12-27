@@ -28,7 +28,7 @@ SIMULATION = re.compile(
 
 def journal(texte):
     try:
-        with open(os.environ.get("JARVIS_GARDE_JOURNAL") or os.path.join(DOSSIER, "garde_jeux.log"), "a", encoding="utf-8") as f:
+        with open(os.environ.get("JARVIS_GARDE_JOURNAL") or __import__("jarvis_compte").chemin("garde_jeux.log"), "a", encoding="utf-8") as f:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + texte + "\n")
     except Exception:
         pass

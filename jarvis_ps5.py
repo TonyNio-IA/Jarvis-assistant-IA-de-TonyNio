@@ -33,6 +33,7 @@ _derniere_ip = {}               # nom -> dernière adresse connue (une console e
 
 
 def _sans_accents(t):
+    t = t.lower()
     for a, b in (("àâä", "a"), ("éèêë", "e"), ("îï", "i"), ("ôö", "o"), ("ùûü", "u"), ("ç", "c")):
         for lettre in a:
             t = t.replace(lettre, b)
@@ -77,7 +78,7 @@ def _demander(ip, attente=1.5):
     finally:
         s.close()
     lignes = donnees.decode("utf-8", "replace").split("\n")
-    infos = dict(l.split(":", 1) for l in lignes[1:] if ":" in l)
+    infos = {k.strip().lower(): v.strip() for k, v in (l.split(":", 1) for l in lignes[1:] if ":" in l)}
     if isinstance(adresse, (tuple, list)) and adresse:
         infos["_ip"] = adresse[0]
     code = lignes[0].split()[1] if len(lignes[0].split()) > 1 else ""
@@ -94,14 +95,16 @@ def _nom_dit(nom):
     return ("d'" if _sans_accents(reste[0]) in "aeiouyh" else "de ") + reste
 
 
-def _phrase(nom, etat, infos, seule):
+def _phrase(nom, etat, infos, seule, application=False):
     qui = "La PS5" + ("" if seule or not _nom_dit(nom) else " " + _nom_dit(nom))
     if etat == "allumee":
         jeu = (infos.get("running-app-name") or "").strip()
+        if application and not jeu:
+            return f"{qui} est allumée, mais elle ne précise pas quelle application est ouverte."
         return f"{qui} est allumée" + (f", sur {jeu}." if jeu else ".")
     if etat == "veille":
         return f"{qui} est en veille."
-    return f"{qui} est éteinte."
+    return f"{qui} ne répond pas. Je ne peux pas vérifier son état."
 
 
 def etats():
@@ -201,7 +204,7 @@ def allumer(nom, ip, seule=True):
     qui = "La PS5" + ("" if seule or not _nom_dit(nom) else " " + _nom_dit(nom))
     ip = ip or _derniere_ip.get(nom)
     if not ip:
-        return f"{qui} est éteinte ou introuvable : je ne peux la rallumer que si elle est en mode repos."
+        return f"{qui} est introuvable. Je ne peux pas vérifier si elle est en mode repos."
     console, utilisateur, p = _appareil(ip)
     if console.is_on:
         return f"{qui} est déjà allumée."
@@ -224,6 +227,8 @@ def mettre_en_veille(nom, ip, seule=True):
     import asyncio
     qui = "La PS5" + ("" if seule or not _nom_dit(nom) else " " + _nom_dit(nom))
     console, utilisateur, p = _appareil(ip)
+    if not console.status:
+        return f"{qui} ne répond pas. Je ne peux pas vérifier son état."
     if not console.is_on:
         return f"{qui} n'est pas allumée."
     if not utilisateur:
@@ -238,7 +243,7 @@ def mettre_en_veille(nom, ip, seule=True):
     try:
         ok = asyncio.run(faire())
     except Exception as erreur:
-        print("PS5 (veille) :", type(erreur).__name__, erreur)
+        print("PS5 (veille) :", type(erreur).__name__)
         ok = False
     for _ in range(8):                                 # le module dit parfois « raté » alors que la console s'endort bien
         if ok:
@@ -285,23 +290,25 @@ def _commande_action(t, confirmer, enfant):
     if not consoles:
         return "Je ne trouve aucune PS5 sur le réseau de la maison."
     choisies = _citees(t, consoles)
-    if not choisies and len(consoles) > 1:
+    if len(choisies) != 1 and len(consoles) > 1:
         noms = " ou ".join("celle " + _nom_dit(c[0]) for c in consoles if _nom_dit(c[0]))
-        return f"Laquelle : {noms} ? Redis-moi la demande avec son nom."
+        if not noms:
+            return "Plusieurs PS5 sont présentes. Laquelle veux-tu utiliser ?"
+        return f"Laquelle veux-tu utiliser, {noms} ?"
     nom, ip = (choisies or consoles)[0]
     seule = len(consoles) == 1
     try:
         if allume:
             return allumer(nom, ip, seule)
         if not ip:
-            return "La PS5" + ("" if seule else " " + _nom_dit(nom)) + " n'est pas allumée."
+            return "La PS5" + ("" if seule else " " + _nom_dit(nom)) + " ne répond pas. Je ne peux pas vérifier son état."
         if confirmer is None:
             return mettre_en_veille(nom, ip, seule)
         confirmer(lambda: mettre_en_veille(nom, ip, seule))
         qui = "la PS5" + ("" if seule else " " + _nom_dit(nom))
         return f"Tu veux que je mette {qui} en veille ? Si quelqu'un joue, sa partie s'arrête. Dis oui pour confirmer."
     except Exception as erreur:
-        print("PS5 :", type(erreur).__name__, erreur)
+        print("PS5 :", type(erreur).__name__)
         return "Je n'arrive pas à piloter la PS5 pour le moment."
 
 
@@ -334,21 +341,19 @@ def commande(t, confirmer=None, enfant=False):
     if reponse:
         return reponse
     acces = re.search(r"\b(?:as[- ]tu|tu as|avez[- ]vous|vous avez) acc[eè]s (?:[àa] |au )(?:la |ma |ta )?(?:ps ?5|playstation ?5)\b", t)
-    if not _QUESTION.search(t) and not acces:
+    application = bool(re.search(r"\b(?:quel(?:le)? (?:jeu|appli(?:cation)?)|[àa] quoi (?:on |tu |il |elle )?joue|qui joue|on joue)\b", t))
+    if not _QUESTION.search(t) and not acces and not application:
         return None
     if _ORDRE.search(t) and not re.search(r"\best-ce qu", t):
         return None                                    # « lance un jeu sur la PS5 » : Jarvis ne sait pas le faire
     try:
         liste = etats()
     except Exception as erreur:
-        print("PS5 :", type(erreur).__name__, erreur)
+        print("PS5 :", type(erreur).__name__)
         return "Je n'arrive pas à interroger la PS5 pour le moment."
     if not liste:
         return "Je ne trouve aucune PS5 sur le réseau de la maison. Elle est peut-être éteinte."
-    simple = _sans_accents(t)
-    dits = re.findall(r"[a-z0-9]+", simple)
-    citees = [c for c in liste if any(len(m) >= 3 and _sans_accents(m) in dits
-                                      for m in re.sub(r"^d(?:e |')", "", _nom_dit(c[0])).split())]
+    citees = _citees(t, liste)
     if citees:
         liste = citees
-    return " ".join(_phrase(nom, etat, infos, len(liste) == 1 and not citees) for nom, etat, infos in liste)
+    return " ".join(_phrase(nom, etat, infos, len(liste) == 1 and not citees, application) for nom, etat, infos in liste)

@@ -72,8 +72,8 @@ TEXTES = {
             "  • ou envoie un vocal : je l'écoute sur ce PC et je t'écris ce que j'ai compris.\n\n"
             "Avant de faire quoi que ce soit, je te demande toujours de confirmer (bouton ✅ Confirmer ou « oui » écrit). "
             "Je te réponds par écrit, et je ne parle pas à la maison pendant ce temps.\n\n"
-            "Ce PC doit rester allumé avec Jarvis lancé. Pour tout arrêter : Réglages, rubrique Personnes, page "
-            "Comptes, carte Telegram (ou dis « Jarvis, déconnecte Telegram »)."),
+            "Ce PC doit rester allumé avec Jarvis lancé. Pour tout arrêter : Réglages, rubrique Comptes et "
+            "maison, carte Telegram (ou dis « Jarvis, déconnecte Telegram »)."),
     "deja": ("Telegram est déjà relié",
              "Jarvis répond déjà à votre compte Telegram{robot}.\n\n"
              "Vous pouvez le laisser comme ça, le déconnecter (la clé est retirée du coffre de Windows), ou relier un "

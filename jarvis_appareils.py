@@ -78,6 +78,10 @@ def commande(t, teles_seulement=False):
         return None
     for motif, cle, nom in (TELES if teles_seulement else TELES + AUTRES):
         if motif.search(t):
+            if cle in ("tele_samsung", "tele_lg"):
+                dit = _tele_de_marque(cle, nom)
+                if dit:
+                    return dit
             _noter(cle)
             return f"Je ne sais pas encore piloter {nom}." + _suite_rapport()
     if not teles_seulement:
@@ -87,6 +91,24 @@ def commande(t, teles_seulement=False):
         except Exception:
             return None
     return None
+
+
+def _tele_de_marque(cle, nom):
+    """2.24 : une télé Samsung ou LG passe par Home Assistant. None pour un enfant ou un invité (phrase d'avant)."""
+    try:
+        import jarvis_enfant
+        import jarvis_extras
+        import jarvis_maison_tele
+        if jarvis_enfant.actif() or jarvis_extras.invite():
+            return None
+        if jarvis_maison_tele.marque_associee(cle.partition("_")[2]):
+            return ("Je ne sais pas faire cela sur cette télé. Je sais l'allumer, l'éteindre, régler et couper le son, changer de source ou de chaîne "
+                    "et mettre en pause, si Home Assistant le propose. Je n'ai rien changé.")
+        _noter(cle)
+        return (f"Je ne pilote pas {nom} directement, mais Home Assistant peut faire le lien. Je n'ai rien changé. "
+                "Pour voir comment, la commande est « guide des télés ».")
+    except Exception:
+        return None
 
 
 def _suite_rapport():

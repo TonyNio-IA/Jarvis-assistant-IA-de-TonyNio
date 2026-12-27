@@ -1,6 +1,6 @@
 # Jarvis, assistant IA de TonyNio
 
-**English: [README.en.md](README.en.md)** · **Version actuelle : 2.23** · [Guide pratique](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/wiki) · [Discord de Jarvis](https://discord.gg/7y6fTYR5VP)
+**English: [README.en.md](README.en.md)** · **Version actuelle : 2.24** · [Guide pratique](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/wiki) · [Discord de Jarvis](https://discord.gg/7y6fTYR5VP)
 
 **Pour installer Jarvis** $\color{limegreen}{\textsf{\textbf{(méthode recommandée)}}}$ : ouvre le Terminal (touche Windows + X, puis **Terminal**), colle cette ligne, puis appuie sur Entrée. La fenêtre d'installation s'ouvre ; rien n'est installé avant ton accord dans la fenêtre. Vérifications à faire avant de coller, explications et autre méthode (fichier .exe) : voir [Installation](#installation).
 
@@ -54,6 +54,19 @@ Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « 
 - **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
 - **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
 - **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+
+**Rapports et voix à partir de la 2.24** — Pour les demandes ratées, la limite du rapport complet reste de 10 secondes. Elle passe à 20 secondes uniquement si vous confirmez cette durée. Vous pouvez revenir à 10 secondes dans les réglages des rapports. Aucune voix n’est envoyée avec « Technique » ou « Rien ».
+
+## Nouveau en 2.24
+
+- **Jarvis sur iPhone et Android** — Dis « Connecte mon téléphone » sur le PC et suis le guide à l’écran. Sur iPhone, ouvre la page dans Safari et ajoute-la à l’écran d’accueil. Sur Android, le guide accompagne aussi les utilisateurs de tablettes. Le PC doit rester allumé avec Jarvis lancé, sur le même réseau local que le téléphone. Le QR code seul ne donne pas accès à Jarvis en 4G ou en 5G.
+- **Recherche dans tous les réglages** — Tape « micro » ou « agenda » pour afficher les réglages correspondants. Tu peux ouvrir directement le bon réglage et parcourir les résultats au-delà des trente premiers.
+- **Commandes vocales plus précises** — Jarvis distingue mieux l’ouverture d’un site de sa mémorisation. « Arrête-toi » interrompt l’échange, « mets-toi en veille » réduit le réacteur et « éteins-toi » ferme Jarvis. Tu peux toujours couper le micro séparément.
+- **Fenêtres et écrans** — Demande l’écran de gauche, de droite, vertical ou un écran numéroté. Si plusieurs écrans correspondent, Jarvis peut demander une précision.
+- **Assistants et connexion** — Les commandes locales restent disponibles sans Internet. Jarvis tient compte des assistants déjà reliés et limite les rappels de configuration.
+- **Maison connectée** — Avec Home Assistant, interroge les capteurs disponibles pour connaître l’humidité, le niveau de batterie, la présence ou l’ouverture d’une porte ou d’une fenêtre. Ces consultations ne commandent ni serrure, ni alarme, ni portail.
+- **Comptes Windows séparés** — Sur un PC partagé, chaque compte dispose de ses propres réglages et de sa propre mémoire. L’installateur vérifie le propriétaire du dossier avant de le modifier.
+- **Enregistrements des demandes ratées** — Seul le rapport complet peut inclure ces extraits. La limite reste de dix secondes tant que tu n’as pas accepté de passer à vingt secondes. Tu peux revenir à dix secondes dans les réglages. Les exclusions de confidentialité restent actives.
 
 ## Nouveau en 2.23
 
@@ -1278,6 +1291,7 @@ Une idée, un bug, une commande qui manque ? Ouvre une demande dans l'onglet **I
 
 | Version | Contenu |
 |---|---|
+| 2.24 | Jarvis sur iPhone et Android en Wi-Fi, recherche dans tous les réglages, commandes vocales et comptes Windows séparés. |
 | 2.23 | Grosse mise à jour de corrections : Jarvis comprend mieux le langage de tous les jours, fait plus de choses sans IA et protège mieux les enfants et votre vie privée |
 | 2.22 | Jarvis demande moins de processeur et de mémoire pour vous comprendre, et ses téléchargements ont une copie de secours |
 | 2.21 | Écoute réparée sur les PC où Jarvis comprenait moins bien, avec récupération automatique du bon fichier |

@@ -217,7 +217,8 @@ def controle_internet():
     if etat["dernier"] is not None and ts - etat["dernier"] > 4 * INTERVALLE_INTERNET:
         etat["echecs"], etat["depuis"] = 0, None                  # le PC dormait : un trou dans les contrôles n'est pas une panne
     etat["dernier"] = ts
-    if _internet_joignable():
+    import jarvis_panne
+    if jarvis_panne.signaler_connexion(_internet_joignable()):
         revenu = etat["depuis"] is not None and etat["echecs"] >= SEUIL_ECHECS
         dite = etat["dite"]
         etat["echecs"], etat["depuis"], etat["dite"] = 0, None, False

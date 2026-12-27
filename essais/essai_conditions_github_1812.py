@@ -31,11 +31,12 @@ else:
             git("init", "-q", cwd=src)
             git("-c", "core.autocrlf=false", "add", "-A", cwd=src)
             git("-c", "core.autocrlf=false", "commit", "-q", "-m", "fictif", cwd=src)
-            r = git("clone", "-q", "-c", "core.autocrlf=true", src, clone)
+            r = git("-c", "core.autocrlf=true", "clone", "-q", "-c", "core.autocrlf=true", src, clone)
+            verif("le clone Windows est bien lisible", r.returncode == 0)
             lu = open(os.path.join(clone, "fixtures", "manifeste.json"), "rb").read() if r.returncode == 0 else b""
             if os.name == "nt":                 # la conversion n'existe que sous Windows (comme l'executeur de GitHub)
                 if doit_changer:
-                    verif("sans la regle -text : Windows convertit les fins de ligne (le piege existe bien)", lu != SIGNE)
+                    verif("sans la regle -text : Windows convertit les fins de ligne (le piege existe bien)", lu == SIGNE.replace(b"\n", b"\r\n"))
                 else:
                     verif("avec la regle -text : octets identiques apres clonage autocrlf=true", lu == SIGNE)
             else:

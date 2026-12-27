@@ -454,7 +454,7 @@ def _ouvrir_guide():
         jarvis_guide_obsidian.ouvrir()
     except Exception as erreur:
         print("Guide Obsidian :", erreur)
-        return "Je n'ai pas pu ouvrir le guide. Tu le trouves dans mes Réglages, rubrique Personnes, Comptes."
+        return "Je n'ai pas pu ouvrir le guide. Tu le trouves dans mes Réglages, rubrique Accueil, page Mémoire."
     return ("J'ouvre le guide : on relie tes notes à Jarvis en quatre étapes, avec ou sans Obsidian, et je t'explique "
             "tout au fur et à mesure.")
 
@@ -465,7 +465,7 @@ def _obsidian_demande(ou):
 
 def _pas_active():
     return ("Les notes Obsidian ne sont pas activées. Dis : active les notes Obsidian, et je te guide pas à pas. "
-            "Tu les trouves aussi dans mes Réglages, rubrique Personnes, Comptes.")
+            "Tu les trouves aussi dans mes Réglages, rubrique Accueil, page Mémoire.")
 
 
 def _coffre_ou_message():
@@ -474,7 +474,7 @@ def _coffre_ou_message():
         return None, _pas_active()
     if not os.path.isdir(r["dossier"]):
         return None, (f"Je ne trouve plus le dossier de tes notes ({r['dossier']}). Il est peut-être sur un disque "
-                      "débranché. Tu peux le choisir à nouveau dans mes Réglages, rubrique Personnes, Comptes.")
+                      "débranché. Tu peux le choisir à nouveau dans mes Réglages, rubrique Accueil, page Mémoire.")
     return r["dossier"], None
 
 

@@ -62,6 +62,8 @@ _VIDES = {"le", "la", "les", "un", "une", "des", "du", "de", "d", "l", "et", "ou
 def normaliser(t):
     t = unicodedata.normalize("NFD", str(t or "").lower().replace("’", "'"))
     t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    # Ne pas confondre deux logiciels quand on enlève la ponctuation.
+    t = re.sub(r"\bnote ?pad\s*\+\s*\+", "notepad plus plus ", t)
     t = re.sub(r"[^a-z0-9' ]+", " ", t)
     t = re.sub(r"^(?:jarvis |s'il te plait |stp |euh |bon |alors |dis )+", "", " ".join(t.split()))
     return re.sub(r" (?:s'il te plait|stp|jarvis|merci)$", "", t).strip()
@@ -175,8 +177,22 @@ _OBJETS_PRECIS = (
 _QUANTITES = re.compile(r"\b(?:\d+|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|vingt|trente|quarante|cinquante|soixante|cent)\b")
 
 
+_GESTION_SITE = re.compile(
+    r"\b(?:retiens?|retenir|enregistr\w*|memoris\w*|garde|note|sauvegarde|ajout\w*|oubli\w*|supprim\w*|effac\w*|retire|enleve)"
+    r"(?: bien)? (?:ce |cette |le |la |l')?(?:site|page|adresse|lien)\b|"
+    r"\b(?:ce site|cette page|cette adresse)(?: ouverte?)? (?:c'est|est)\b")
+_EDITEUR = re.compile(r"\bnote ?pad( plus plus)?\b")
+
+
 def _compatible(a, b):
     """Les précisions contradictoires invalident aussi une association déjà enregistrée."""
+    # Une association explicite dans le carnet de sites reste une opération ponctuelle.
+    # Vérifier aussi les anciennes paires à la lecture sans effacer le carnet de l'utilisateur.
+    if _GESTION_SITE.search(a) or _GESTION_SITE.search(b):
+        return False
+    x, y = _EDITEUR.search(a), _EDITEUR.search(b)
+    if x and y and bool(x[1]) != bool(y[1]):
+        return False
     if not _envoi_compatible(a, b) or _OUI.match(a) or _OUI.match(b):
         return False
     gauche, droite = set(a.split()), set(b.split())

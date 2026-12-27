@@ -250,7 +250,7 @@ def conseil(nom, etat):
 
 
 def diagnostic():
-    """[(nom, état, détail)] ; les vérifications tournent en parallèle (5 s au plus)."""
+    """[(nom, état, détail)] ; les vérifications tournent en parallèle, avec un délai commun de 6 s."""
     resultats = {}
 
     def lancer(nom, fonction):
@@ -261,23 +261,29 @@ def diagnostic():
     fils = [threading.Thread(target=lancer, args=v, daemon=True) for v in VERIFICATIONS]
     for f in fils:
         f.start()
+    limite = time.monotonic() + 6
     for f in fils:
-        f.join(timeout=6)
+        f.join(timeout=max(0.0, limite - time.monotonic()))
     return [(nom, *resultats.get(nom, (INCONNU, "trop long"))) for nom, _ in VERIFICATIONS]
 
 
 def resume(liste=None):
     """La phrase que Jarvis dit après un diagnostic."""
-    liste = liste or diagnostic()
+    liste = diagnostic() if liste is None else list(liste)
+    if not liste:
+        return "Je n’ai pas pu vérifier le fonctionnement de Jarvis."
     erreurs = [f"{n} : {d}" for n, e, d in liste if e == ERREUR]
     attentions = [f"{n} : {d}" for n, e, d in liste if e == ATTENTION]
-    if not erreurs and not attentions:
-        return "Tout va bien : micro, son, reconnaissance, Claude et connexion fonctionnent."
+    inconnus = [n for n, e, d in liste if e not in (OK, ERREUR, ATTENTION)]
+    if not erreurs and not attentions and not inconnus:
+        return "Tout va bien pour les points vérifiés."
     morceaux = []
     if erreurs:
         morceaux.append("Problème. " + ". ".join(erreurs))
     if attentions:
         morceaux.append("À surveiller. " + ". ".join(attentions))
+    if inconnus:
+        morceaux.append("Je n’ai pas pu vérifier " + ", ".join(inconnus))
     texte = ". ".join(morceaux) + ". Le détail est dans l'onglet Santé des réglages."
     conseils = [f"{n} : {conseil(n, e)}" for n, e, d in liste if e == ERREUR and conseil(n, e)]
     if not conseils:

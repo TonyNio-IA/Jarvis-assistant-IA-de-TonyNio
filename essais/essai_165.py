@@ -132,6 +132,34 @@ for brut, attendu in (("qui est Victor Hugo", "Victor Hugo"), ("c'est quoi un tr
                       ("c'est quoi la météo aujourd'hui", None), ("qui est là", None), ("c'est quoi ton nom", None),
                       ("qu'est-ce qu'il y a", None), ("c'est quoi de neuf", None)):
     verifier(f"Wikipédia, sujet de « {brut} »", w.sujet(brut) == attendu, w.sujet(brut))
+# Les mêmes questions passent par le client et le décodeur réels. Seul le transport
+# est remplacé par des réponses déterministes. Essai manuel en ligne sur demande expresse.
+import urllib.request, urllib.parse
+from unittest.mock import patch
+direct = "--avec-services-reels" in sys.argv
+articles = {
+    "Victor Hugo": "Victor Hugo est un écrivain français du dix-neuvième siècle.",
+    "Photosynthèse": "La photosynthèse utilise la lumière comme source d'énergie.",
+    "Napoléon Bonaparte": "Napoléon Bonaparte est devenu empereur des Français en 1804.",
+    "Trou noir": "Un trou noir est un objet dont la gravité empêche la lumière de s'échapper.",
+}
+consultes = set()
+def reponse_locale(req, timeout):
+    url = req.full_url
+    assert url.startswith(w.ADRESSE+"?") and timeout>0 and req.get_header("User-agent")
+    params = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    assert params["format"] == ["json"] and params["action"] == ["query"]
+    pages = {}
+    if "titles" in params:
+        assert "extracts" in params["prop"][0] and params["explaintext"] == ["1"]
+        for titre in params["titles"][0].split("|"):
+            if titre in articles:
+                pages[str(len(pages)+1)] = {"title":titre,"extract":articles[titre]}
+                consultes.add(titre)
+    return io.BytesIO(json.dumps({"query":{"pages":pages}}).encode())
+if not direct:
+    transport = patch.object(urllib.request,"urlopen",side_effect=reponse_locale)
+    transport.start()
 dites = []
 w.patienter = dites.append
 for question, mot in (("qui est Victor Hugo", "écrivain"), ("c'est quoi la photosynthèse", "lumi"), ("qui était Napoléon Bonaparte", "empereur"),
@@ -141,12 +169,38 @@ for question, mot in (("qui est Victor Hugo", "écrivain"), ("c'est quoi la phot
     print("      ->", (rep or "")[:200])
 verifier("Wikipédia : un sujet inventé ne donne rien", w.repondre("qui est Zorglubtrifouillis Bérangerprout") is None)
 
+if not direct:
+    verifier("articles effectivement consultés avec le bon titre", consultes==set(articles), consultes)
+    transport.stop()
+
 # ---------- 5. Rappels confiés à Windows (dans un dossier temporaire, tâche d'essai retirée à la fin) ----------
 import jarvis_rappels_windows as rw
 dossier = tempfile.mkdtemp(prefix="jarvis-essai-rappels-")
 rw.FICHIER_RAPPELS = os.path.join(dossier, "rappels.json")
 rw.FICHIER_VIE = os.path.join(dossier, "vie.txt")
 rw.PREFIXE = "\\Jarvis\\Essai-Rappel-"
+if not direct:
+    import xml.etree.ElementTree as ET
+    taches_essai = {}
+    def simuler_planificateur(*args, delai=30):
+        retour = b""
+        if args[0] == "/Query":
+            assert args == ("/Query", "/FO", "CSV", "/NH")
+            retour = ("\r\n".join('"'+n+'","En attente"' for n in list(taches_essai)+["Autre tâche"])).encode("cp850")
+        else:
+            assert args[1]=="/TN" and args[2].startswith(rw.PREFIXE) and args[-1]=="/F"
+            if args[0]=="/Create":
+                assert args[3]=="/XML"
+                xml = ET.parse(args[4])
+                assert xml.findtext(".//{*}Command")==rw._python()
+                assert xml.findtext(".//{*}Arguments").endswith(" "+args[2][len(rw.PREFIXE):])
+                assert xml.findtext(".//{*}StartBoundary") and xml.findtext(".//{*}EndBoundary")
+                taches_essai[args[2]]=xml
+            else:
+                assert args[0]=="/Delete" and args[2] in taches_essai
+                del taches_essai[args[2]]
+        return types.SimpleNamespace(returncode=0,stdout=retour,stderr=b"")
+    rw._schtasks=simuler_planificateur
 rappel = {"quand": time.time() + 3 * 3600, "message": "Rappel : essai automatique", "debut": time.time()}
 with open(rw.FICHIER_RAPPELS, "w", encoding="utf-8") as f:
     json.dump([rappel, {"quand": time.time() + 60, "message": "trop proche"}], f)
@@ -192,3 +246,4 @@ echecs = [n for n, ok in resultats if not ok]
 print(f"\n{len(resultats) - len(echecs)} / {len(resultats)} essais réussis.")
 for n in echecs:
     print("  ÉCHEC :", n)
+sys.exit(1 if echecs else 0)

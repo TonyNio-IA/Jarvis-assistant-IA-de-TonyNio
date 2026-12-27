@@ -104,7 +104,16 @@ with patch.object(h, 'appel', appel), patch.object(h, 'charger', lambda p: cfg),
     verifier('pas pu confirmer' in h.commande("baisse la lumière du salon") and not actions, "variation, appareil muet : aucun ordre")
     for q in ["baisse un peu le son", "monte un peu le volume", "baisse la télé du salon", "baisse un peu la télé du salon", "baisse le ventilateur du bureau"]:
         remise()
-        verifier(h.commande(q) is None and not actions and not lectures, f"« {q} » : pas une lumière, laissé aux autres modules")
+        # Le module sait désormais régler le son des télés associées. Vérifier
+        # aussi l'ancien parcours dans une maison sans télé associée.
+        if "télé" in q:
+            r = h.commande(q)
+            verifier(not actions and lectures == ["states/media_player.tv"] and "éteinte" in str(r)
+                     and "rien changé" in r, f"« {q} » : seule la télé est consultée, rien ne s'allume", (r, lectures, actions))
+            remise()
+        sans_tele = {k: v for k, v in cfg["appareils"].items() if v != "media_player.tv"}
+        with patch.dict(cfg, {"appareils": sans_tele} if "télé" in q else {}):
+            verifier(h.commande(q) is None and not actions and not lectures, f"« {q} » : pas une lumière, laissé aux autres modules")
     # --- niveau dit en toutes lettres
     for q, pct in [("mets la lumière du salon à cinquante pour cent", 50), ("mets la lumière du salon à quatre-vingts pour cent", 80),
                    ("allume la lampe du salon à vingt et un pour cent", 21), ("mets la lumière du salon à soixante-quinze pour cent", 75),

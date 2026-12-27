@@ -213,6 +213,17 @@ def _nombres(version):
     return tuple(int(n) for n in re.findall(r"\d+", version or ""))
 
 
+PHRASE_AUTRE_COMPTE = ("Mes mises à jour se font depuis le compte Windows qui m'a installé sur ce PC. Je n'ai rien changé : "
+                       "tes réglages et ta mémoire ne bougent pas.")
+
+
+def programme_d_un_autre_compte():
+    """2.24 (PC partagé) : ce compte utilise les programmes d'un autre. Il ne les remplace pas : ce serait changer le Jarvis de
+    l'autre personne, peut-être pendant qu'il tourne dans sa session."""
+    import jarvis_compte
+    return bool(jarvis_compte.dossier_a_part())
+
+
 def verifier():
     """Interroge GitHub. Renvoie (version, titre) si une version plus récente est publiée, sinon None."""
     global disponible, forcee
@@ -226,6 +237,8 @@ def verifier():
         publiees.sort(key=lambda v: _nombres(str(v.get("tag_name", ""))), reverse=True)
         derniere = publiees[0] if publiees else {}
     if derniere.get("draft") or (derniere.get("prerelease") and not testeur):
+        with _verrou:
+            disponible, forcee = None, False
         return None
     global _installateur, _etiquette, _manifeste_url, _signature_url
     _etiquette = str(derniere.get("tag_name") or "") or None
@@ -240,10 +253,11 @@ def verifier():
     _empreintes = lire_empreintes(str(derniere.get("body") or ""))
     with _verrou:
         if (_nombres(version) > _nombres(version_actuelle()) and _nombres(version) != _nombres(version_refusee())
-                and _nombres(version) != _nombres(signature_refusee())):
+                and _nombres(version) != _nombres(signature_refusee()) and _reprise_coupee(version)):
             titre = str(derniere.get("name") or "").split(":", 1)[-1].strip()
             disponible = (version, titre)
-            forcee = (MARQUE_FORCEE in str(derniere.get("body") or "") or _forcee_entre(version_actuelle(), version)
+            forcee = not programme_d_un_autre_compte() and (
+                      MARQUE_FORCEE in str(derniere.get("body") or "") or _forcee_entre(version_actuelle(), version)
                       or bool(testeur and derniere.get("prerelease")))   # 1.75 : un testeur volontaire reçoit la pré-version d'office, sans rien demander
         else:
             disponible = None
@@ -496,7 +510,7 @@ def regler_annonces_ecrites(actif):
 def a_annoncer():
     """Vrai une seule fois par démarrage, quand une nouvelle version attend d'être annoncée."""
     global _annoncee
-    if disponible and not forcee and not _annoncee:
+    if disponible and not forcee and not _annoncee and not programme_d_un_autre_compte():
         _annoncee = True
         return True
     return False
@@ -712,7 +726,7 @@ def texte_aide_blocage(genre="installation", cause="", diag=None):
             "certificat payant que Windows et les antivirus connaissent. Ne désactive pas ton antivirus, et ne colle "
             "jamais dans le Terminal une commande reçue par message, par mail ou trouvée sur un autre site : la ligne "
             "officielle ne contient qu'une adresse, qui commence par https://github.com/" + DEPOT + "/ .\n\n"
-            "Si rien ne marche, signale-le : dans les réglages de Jarvis, onglet Rapports, « Signaler un problème ».\n")
+            "Si rien ne marche, signale-le : dans les réglages de Jarvis, rubrique Aide, « Signaler un problème ».\n")
 
 
 def _lire_echecs():
@@ -1021,6 +1035,24 @@ def a_copier(relatif):
             or relatif in ("requirements.txt", "requirements-ps5.txt", "config.exemple.json", ".gitignore"))
 
 
+def _reprise_coupee(cible, reserver=False):
+    """Le gardien restaure le code. Seule une offre encore présente et signée a droit à une reprise."""
+    import jarvis_maj_coupee as reprise
+    dossier = os.path.dirname(RESULTAT_DIRECTE)
+    etat = reprise.etat_reprise(dossier, cible)
+    if not etat:
+        return True
+    if etat != "attente":
+        return False
+    if not reserver:
+        return True
+    if not disponible or _nombres(cible) != _nombres(disponible[0]):
+        return False
+    if _nombres(cible) in (_nombres(version_refusee()), _nombres(signature_refusee())):
+        return False
+    return reprise.reserver_reprise(dossier, cible)
+
+
 def directe_ratee(cible):
     """Vrai si la mise à jour directe vers cette version a déjà échoué ici (l'installateur prend alors le relais)."""
     try:
@@ -1161,7 +1193,9 @@ def _installateur_tourne():
     """2.02 : un Installer-Jarvis*.exe est-il en train de tourner ? (alors son fichier est verrouillé, c'est normal)"""
     try:
         sortie = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Installer-Jarvis*", "/FO", "CSV", "/NH"], capture_output=True,
-                                text=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+                                text=True, encoding="oem" if os.name == "nt" else "utf-8", errors="replace", timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+        if sortie.returncode:
+            return True  # état inconnu, ne jamais doubler une installation
         return "installer-jarvis" in (sortie.stdout or "").lower()
     except Exception:
         return True            # on ne sait pas : on garde le comportement prudent d'avant (rien n'est relancé)
@@ -1194,6 +1228,9 @@ def installer():
     """Télécharge l'installateur de la dernière version et le lance en mode « mise à jour », sans question.
     Renvoie la phrase à dire."""
     global _annoncee, lancee, _telechargement_rate, _installation_lancee_le
+    if programme_d_un_autre_compte():              # avant tout téléchargement, fichier ou état changé
+        _noter("Mise à jour : programmes d'un autre compte Windows, rien n'est lancé.")
+        return PHRASE_AUTRE_COMPTE
     # 2.0 : l'installateur d'une première demande tourne encore (« mets-toi à jour » redit, ou mise à jour forcée) :
     # rien n'est retéléchargé ni relancé, sinon le fichier est verrouillé (« Permission denied »)
     if _installation_lancee_le and time.time() - _installation_lancee_le < NOUVEL_ESSAI_INSTALLATION:
@@ -1216,6 +1253,10 @@ def installer():
         _noter(f"Mise à jour : manifeste signé vérifié (clé {_m.get('_cle')}, {len(_m.get('code') or {})} fichiers).")
     except Exception as erreur:
         return _refuser_signature(cible, erreur)
+    if not _reprise_coupee(_m.get("version") or cible, reserver=True):
+        lancee = False
+        _noter("Mise à jour : reprise automatique refusée ou déjà effectuée, version actuelle conservée.")
+        return "Je garde la version actuelle. La mise à jour interrompue ne sera pas relancée automatiquement."
     # 07/12/2026 : d'abord sans installateur, quand la nouvelle version le permet (aucun .exe à bloquer)
     if directe_possible(_m, cible):
         try:
@@ -1540,6 +1581,7 @@ def nouveautes_de(version, notes=None, maximum=3):
 # Une phrase à dire une seule fois quand on passe à cette version (ou au-delà, depuis une version plus ancienne).
 # Elle remplace la liste automatique des nouveautés. Choisie par TonyNio pour la 1.72 (le tchat avec le créateur).
 PHRASES_DE_VERSION = {
+    "2.24": "Tu peux maintenant me retrouver sur ton iPhone ou ton téléphone Android, sur le même Wi-Fi que ton PC. Pour commencer, dis-moi “Connecte mon téléphone”. J’ai aussi réorganisé mes réglages pour que tu trouves plus facilement ce que tu cherches. Pour découvrir le reste, demande-moi “Quoi de neuf ?”",
     "2.23": "C’est une grosse mise à jour de corrections. Je comprends mieux ta façon de parler, je fais plus de choses sans intelligence artificielle, et je protège mieux les enfants et ta vie privée. Tes réglages et tes souvenirs sont gardés. Pour le reste, demande-moi : quoi de neuf ?",
     "2.22": "Je suis plus économe : te comprendre me demande moins de processeur et moins de mémoire, sans attendre plus longtemps. Et si un fichier dont j’ai besoin disparaît d’Internet, j’ai maintenant une copie de secours.",
     "2.21": "J’ai réparé mon écoute : sur certains PC, je comprenais moins bien depuis quelques jours. Si le tien est concerné, je récupère seul le bon fichier, environ 640 mégaoctets, et tu peux continuer à me parler pendant ce temps.",
@@ -1639,6 +1681,8 @@ def phrase_de_version(depuis, actuelle):
     version = max(franchies, key=_nombres)
     if version in ("2.02", "2.06", "2.07", "2.08") and "2.0" in franchies:
         version = "2.0"               # qui arrive d'avant Jarvis 2 entend d'abord la grande nouvelle (Jarvis 2)
+    if version == "2.24":
+        return "Vous pouvez maintenant me retrouver sur votre iPhone ou votre téléphone Android, sur le même Wi-Fi que votre PC. Pour commencer, dites-moi “Connecte mon téléphone”. J’ai aussi réorganisé mes réglages pour que vous trouviez plus facilement ce que vous cherchez. Pour découvrir le reste, demandez-moi “Quoi de neuf ?”" if _vous() else PHRASES_DE_VERSION[version]
     if version == "2.23":
         return "C’est une grosse mise à jour de corrections. Je comprends mieux votre façon de parler, je fais plus de choses sans intelligence artificielle, et je protège mieux les enfants et votre vie privée. Vos réglages et vos souvenirs sont gardés. Pour le reste, demandez-moi : quoi de neuf ?" if _vous() else PHRASES_DE_VERSION[version]
     if version == "2.22":
@@ -1940,13 +1984,15 @@ def commande(t, demander_confirmation):
             return "Je n'arrive pas à joindre GitHub pour le moment. Réessaie plus tard."
         if not trouve:
             return f"Je suis à jour : version {version_actuelle()}."
+        if programme_d_un_autre_compte():
+            return f"La version {trouve[0]} est disponible. " + PHRASE_AUTRE_COMPTE
         global _annoncee
         _annoncee = True
         demander_confirmation("maj")
         return annonce()
     if _VERSION.search(t) and not re.search(r"\b(windows|python|chrome|navigateur|pc|ordinateur)\b", t):
         reponse = f"Je suis Jarvis, version {version_actuelle()}."
-        if disponible:
+        if disponible and not programme_d_un_autre_compte():
             reponse += f" La version {disponible[0]} est disponible : dis « mets-toi à jour » pour l'installer."
         return reponse
     return None

@@ -197,3 +197,8 @@ mise_a_jour_en_cours.json
 *.verrou
 mails_ton.json
 reseau.json
+
+# Données propres à chaque utilisateur et reprise après interruption
+compte.json
+proprietaire.json
+mise_a_jour_reprise.json

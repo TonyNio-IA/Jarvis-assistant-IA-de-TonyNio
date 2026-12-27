@@ -380,15 +380,22 @@ def resumer(nom, vous=False):
 
 def repondre(brut, demander_confirmation, ouvrir, vous=False):
     """Appelée seulement quand Claude n'est pas utilisable. Texte à dire, ou None si la phrase n'est pas concernée."""
+    import jarvis_panne
     if google_nu(brut):
+        if jarvis_panne.hors_ligne():
+            return jarvis_panne.indisponible(vous)
         ouvrir("https://www.google.com/")
         return "J'ouvre Google."
     jeu = demande(brut)
     if not jeu:
         return None
+    if jarvis_panne.hors_ligne():
+        return jarvis_panne.indisponible(vous)
     texte, adresse = resumer(jeu, vous)
 
     def lancer():
+        if jarvis_panne.hors_ligne():
+            return jarvis_panne.indisponible(vous)
         ouvrir(adresse)
         return "J'ouvre la page."
 

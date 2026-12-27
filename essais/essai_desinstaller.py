@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Désinstallation : essai complet sur un FAUX dossier de Jarvis, de faux raccourcis et une clé de registre d'essai.
+"""Désinstallation : essai complet sur un FAUX dossier de Jarvis, de faux raccourcis et un registre simulé dans un dossier.
 Le vrai Jarvis (C:\\Jarvis, ses raccourcis, sa clé de registre, Python, Claude) n'est jamais touché : aucun composant
 n'est désinstallé pendant l'essai, et les garde-fous sont vérifiés (dossier qui n'est pas un Jarvis, fichier sans nom Jarvis)."""
 import os
@@ -45,11 +45,27 @@ precieux = os.path.join(base, "important.txt")
 ecrire(trace)
 ecrire(precieux)
 CLE = r"Software\Jarvis-TonyNio-essai"
-with winreg.CreateKey(winreg.HKEY_CURRENT_USER, CLE) as k:
-    winreg.SetValueEx(k, "Dossier", 0, winreg.REG_SZ, faux)
-
+# Le lecteur HKCU du seul processus enfant est remplacé par un dossier isolé.
+# Aucun accès en écriture au registre, même si la désinstallation échoue.
+faux_registre = os.path.join(base, "registre")
+cle_test = os.path.join(faux_registre, CLE)
+ecrire(os.path.join(cle_test, "Dossier"), faux)
+os.environ["JARVIS_RUCHE_FICTIVE"] = faux_registre
+# Les opérations du désinstalleur et la sélection de la clé restent celles du produit.
+prelude = r"""
+$racineEssai = [IO.Path]::GetFullPath($env:JARVIS_RUCHE_FICTIVE)
+if (-not (Test-Path -LiteralPath $racineEssai -PathType Container)) { throw "Simulation absente" }
+Remove-PSDrive HKCU -Force -ErrorAction Stop
+New-PSDrive -Name HKCU -PSProvider FileSystem -Root $racineEssai -ErrorAction Stop | Out-Null
+if ((Get-PSDrive HKCU).Provider.Name -ne 'FileSystem' -or (Get-PSDrive HKCU).Root -ne $racineEssai) { throw "Simulation indisponible" }
+function Stop-Process { throw "Aucun processus ne doit être arrêté pendant cet essai" }
+"""
+assert d.SCRIPT.startswith("param([string]$Plan)")
+d.SCRIPT = d.SCRIPT.replace("param([string]$Plan)", "param([string]$Plan)\n"+prelude, 1)
 
 def cle_existe(nom):
+    if nom == CLE:
+        return os.path.isfile(os.path.join(cle_test, "Dossier"))
     try:
         winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, nom))
         return True

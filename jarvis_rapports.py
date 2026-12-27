@@ -37,6 +37,7 @@ import time
 import traceback
 import urllib.request
 
+import jarvis_compte
 import jarvis_config
 import jarvis_prive
 
@@ -99,6 +100,11 @@ def _numero_du_pc():
     return hashlib.sha256((SEL_NUMERO + ":" + guid).encode("utf-8")).hexdigest()[:32]
 
 
+def _numero_envoi():
+    """2.24 : le numéro des envois. Le compte Windows d'origine garde celui du PC ; un autre compte a le sien (jarvis_compte)."""
+    return jarvis_compte.identifiant() if jarvis_compte.dossier_a_part() else _numero_du_pc()
+
+
 def _lire():
     global _donnees
     if _donnees is not None and _donnees.get("illisible") and not 0 <= time.time() - _donnees["illisible"] < 60:
@@ -119,11 +125,11 @@ def _lire():
         if incertain:
             # 2.23 (n° 152) : le choix de la personne est illisible : on ne le devine pas. Rien ne part (ni rapport, ni
             # compteur), et le fichier n'est pas réécrit : un ancien refus n'est jamais remplacé. Relu une minute plus tard.
-            _donnees = {"niveau": "aucun", "compteur": False, "testeur": False, "id": _numero_du_pc() or "", "illisible": time.time()}
+            _donnees = {"niveau": "aucun", "compteur": False, "testeur": False, "id": _numero_envoi() or "", "illisible": time.time()}
             print("(Rapports : réglages illisibles, rien n'est envoyé.)")
             return _donnees
         change = False
-        numero_pc = _numero_du_pc()
+        numero_pc = _numero_envoi()
         id_actuel = str(_donnees.get("id", ""))
         if numero_pc and id_actuel != numero_pc:             # numéro lié au PC : le même après une réinstallation
             if re.fullmatch(r"[0-9a-f]{32}", id_actuel):
@@ -218,7 +224,26 @@ def sans_reponse():
     return bool(valeur("par_defaut")) and not valeur("choisi_le")
 
 
-def choisir_niveau(n):
+def gere_audio224(version):
+    """Le texte et le choix 20 secondes sont réservés aux clients qui les connaissent."""
+    v = str(version or "")
+    return bool(re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}", v)
+                and tuple(map(int, v.split(".")[:2])) >= (2, 24))
+
+
+def accord_long():
+    """Un choix explicite sur ce PC. Ni l'affichage, ni un ancien choix ne l'activent."""
+    with _verrou:
+        a = valeur("accord_audio224")
+        return (isinstance(a, dict) and a.get("version") == "2.24"
+                and bool(a.get("pc")) and a["pc"] == valeur("id")
+                and type(a.get("date")) in (float, int) and 0 < a["date"] < 10**12
+                and a["date"] == valeur("choisi_le")
+                and niveau() == "complet" and valeur("conditions_audio224") == "2.24"
+                and gere_audio224(valeur("choisi_version")) and gere_audio224(_version_en_cours()))
+
+
+def choisir_niveau(n, *, accord_audio224=False):
     """« aucun », « technique » ou « complet », choisi par l'utilisateur (fenêtre d'accord ou réglages)."""
     if n not in NIVEAUX:
         return
@@ -232,6 +257,14 @@ def choisir_niveau(n):
         d["niveau"] = n
         d["choisi_le"] = time.time()
         d["choisi_version"] = _version_jarvis()     # 2.20 : sous quelles conditions le niveau a été choisi
+        # Seuls les contrôles qui expliquent les 20 s peuvent recueillir le nouveau choix.
+        # Un autre niveau ou un choix d'une ancienne interface annule cet accord.
+        d.pop("accord_audio224", None)
+        if (n == "complet" and accord_audio224 is True and d.get("id")
+                and gere_audio224(d["choisi_version"]) and gere_audio224(_version_en_cours())):
+            d["conditions_vues"] = "2.22"          # règles de base, y compris les suites
+            d["conditions_audio224"] = "2.24"
+            d["accord_audio224"] = {"pc": d["id"], "date": d["choisi_le"], "version": "2.24"}
         d.pop("par_defaut", None)
         d["bascule_165"] = True             # un choix fait par l'utilisateur n'est jamais rebasculé
         if n in ("technique", "complet"):
@@ -319,17 +352,26 @@ def questionnaire_a_proposer():
 
 def _noms_a_cacher():
     noms = set()
+    # Même sans dossier vocal (profil créé au clavier), les identifiants
+    # de tous les profils et leurs prénoms doivent rester confidentiels.
     try:
         noms.add(jarvis_config.PRENOM)
-        import jarvis_profils
-        noms.update(jarvis_profils._noms())
     except Exception:
         pass
     try:
         import jarvis_profils
-        for dossier in os.listdir(jarvis_profils.DOSSIER):     # identifiants des voix apprises
+        noms.add(jarvis_profils.PRINCIPAL.get("prenom"))
+        for ident, profil in jarvis_profils._lire().items():
+            if isinstance(ident, str) and ident != "_principal":
+                noms.add(ident.strip("_"))
+            if isinstance(profil, dict) and isinstance(profil.get("prenom"), str):
+                noms.add(profil["prenom"])
+    except Exception:
+        pass
+    try:
+        import jarvis_profils
+        for dossier in os.listdir(jarvis_profils.DOSSIER):
             noms.add(dossier.strip("_"))
-        noms.update(jarvis_profils._lire().keys())
     except Exception:
         pass
     noms.discard("principal")
@@ -338,7 +380,7 @@ def _noms_a_cacher():
         noms.add(os.environ.get("COMPUTERNAME", ""))        # « Ce PC s'appelle ... » ne doit pas partir dans un rapport
     except Exception:
         pass
-    return sorted((n for n in noms if n and len(n) >= 2), key=len, reverse=True)
+    return sorted((n for n in noms if isinstance(n, str) and len(n) >= 2), key=len, reverse=True)
 
 
 def _lieux_a_cacher():
@@ -1551,7 +1593,8 @@ SEUIL_SON_ECOUTE = 0.02             # niveau à partir duquel il y a vraiment du
 INTERVALLE_ECOUTE = 3600            # les compteurs rejoignent le journal toutes les heures
 RAPPORT_ECOUTE_APRES = 24 * 3600    # rien d'autre à signaler : un bilan d'écoute par jour au plus
 _CLES_ECOUTE = ("ecoute_s", "coupe_s", "son_s", "phrase", "jarvis", "presque_jarvis", "sans_micro",
-                "int_blocs", "int_sautes", "int_silences", "int_ms", "int_coupees")   # 1.76 : écoute pendant que Jarvis parle
+                "int_blocs", "int_sautes", "int_silences", "int_ms", "int_coupees",   # 1.76 : écoute pendant que Jarvis parle
+                "voix_nb", "voix_ms", "voix_prete_ms", "exec_nb", "exec_ms")          # 2.24 (B12) : première voix, actions de l'IA
 _ecoute = {"niveau_max": 0.0, "depuis": time.time()}
 # Compteurs de la session en cours (jamais remis à zéro par l'envoi horaire) : ils servent seulement à prévenir
 # la personne sur son propre PC, une fois, que son micro ou son « Jarvis » pose problème. Rien n'est envoyé.
@@ -1624,6 +1667,18 @@ def _bilan_interruption(c):
                              "coupures": int(c["int_coupees"])}}
 
 
+def _bilan_delais(c):
+    """2.24 (B12) : moyennes, en millisecondes : le premier son après la fin de l'écoute, et après la réponse prête ;
+    puis les actions demandées par l'IA. Que des nombres."""
+    bilan = {}
+    if c["voix_nb"]:
+        bilan["premiere_voix"] = {"reponses": int(c["voix_nb"]), "moyenne_ms": round(c["voix_ms"] / c["voix_nb"]),
+                                  "apres_reponse_ms": round(c["voix_prete_ms"] / c["voix_nb"])}
+    if c["exec_nb"]:
+        bilan["execution_ia"] = {"actions": int(c["exec_nb"]), "moyenne_ms": round(c["exec_ms"] / c["exec_nb"])}
+    return bilan
+
+
 def _bilan_ecoute(evenements):
     """Le bloc « ecoute » du rapport : les compteurs additionnés, et un verdict lisible d'un coup d'œil."""
     if not evenements:
@@ -1660,7 +1715,8 @@ def _bilan_ecoute(evenements):
             "ecoute_h": round(c["ecoute_s"] / 3600, 2), "micro_coupe_h": round(c["coupe_s"] / 3600, 2),
             "avec_son_min": round(c["son_s"] / 60, 1), "niveau_max": round(niveau_max, 4),
             "phrases_entendues": int(c["phrase"]), "jarvis_detecte": int(c["jarvis"]),
-            "jarvis_presque": int(c["presque_jarvis"]), "sans_micro": int(c["sans_micro"]), **_bilan_interruption(c)}
+            "jarvis_presque": int(c["presque_jarvis"]), "sans_micro": int(c["sans_micro"]), **_bilan_interruption(c),
+            **_bilan_delais(c)}
 
 
 # ---------- Construction et envoi ----------
@@ -1807,7 +1863,8 @@ _BUDGET_RAPPORT = 1984 * 1024
 _BUDGET_ANCIEN = 380 * 1024
 
 
-_ETAPES = ("avant", "commandes", "agenda", "notes", "compte", "claude", "rattrapage", "assistants", "wikipedia", "transcription")
+_ETAPES = ("avant", "commandes", "agenda", "notes", "compte", "claude", "rattrapage", "assistants", "wikipedia", "transcription",
+           "ecoute", "fin_phrase", "reprise", "veille")           # 2.24 (B12)
 _SONDES = ("cpu_jarvis_pct", "cpu_pc_pct", "ram_pc_pct", "gpu_pct", "gpu_c", "capteur_max_c", "cpu_jarvis_s", "ram_jarvis_mio",
            "fils", "avant_cpu_pct", "avant_ram_pct", "avant_age_s", "age_affichage_s", "attente_s", "blocs_perdus")
 _CODES = {
@@ -2002,7 +2059,7 @@ def construire_rapport():
     lents = sorted(reponses, key=lambda e: -e.get("duree_s", 0))[:10]
     groupes_erreurs = _grouper_erreurs(par_genre["erreur"])
     rapport = {
-        "genre": "rapport", "id": valeur("id"), "niveau": niveau(), "testeur": valeur("testeur"),
+        "genre": "rapport", "id": valeur("id"), **jarvis_compte.pour_envoi(), "niveau": niveau(), "testeur": valeur("testeur"),
         "version": _version_jarvis(), "windows": _windows(),
         "periode": {"debut": min((e["t"] for e in ev), default=None), "fin": max((e["t"] for e in ev), default=None)},
         "materiel": _materiel(), "reglages": _reglages(), "appareils": _appareils(), "micro": _micro(),
@@ -2130,7 +2187,14 @@ def _envoyer(donnees):
                 reponse_ = json.loads(r.read().decode("utf-8", "replace") or "{}")
             if reponse_.get("ok"):
                 if donnees.get("genre") == "rapport" and niveau() == "complet":
-                    _capacite_audio.ok = reponse_.get("audio220_disponible") is True
+                    _capacite_audio.ok = donnees.get("niveau") == "complet" and reponse_.get("audio220_disponible") is True
+                    _capacite_audio.long = _capacite_audio.ok and reponse_.get("audio224_max_s") == 20
+                if reponse_.get("liaisons224") and donnees.get("genre") == "rapport":
+                    try:
+                        import jarvis_liaison
+                        jarvis_liaison.noter_etats224(donnees, reponse_["liaisons224"])
+                    except Exception as erreur:
+                        print("(Suivi de liaison :", type(erreur).__name__, ")")
                 if reponse_.get("chat"):           # 1.82 : le créateur a écrit à ce PC (même sans message de sa part)
                     try:
                         import jarvis_chat
@@ -2161,7 +2225,7 @@ def _envoyer(donnees):
 def _signal():
     if not valeur("compteur", True) or _invite():
         return False
-    signal = {"genre": "signal", "id": valeur("id"), "version": _version_jarvis(), "windows": _windows(),
+    signal = {"genre": "signal", "id": valeur("id"), **jarvis_compte.pour_envoi(), "version": _version_jarvis(), "windows": _windows(),
               "niveau": niveau() + (" + testeur" if valeur("testeur") else "")}
     signal["plantages"] = _plantages[0]       # 1.76 : un nombre, aucun texte d'erreur
     signal["micro_detecte"] = _micro_detecte()  # 1.76 : oui ou non, jamais le nom du micro
@@ -2254,6 +2318,7 @@ def _envoyer_rapport(force):
     if seulement_ecoute and not force and not attente and not audio and time.time() - valeur("dernier_rapport_envoye", 0) < RAPPORT_ECOUTE_APRES:
         return False                                    # rien d'autre que l'écoute : un bilan par jour suffit
     _capacite_audio.ok = False
+    _capacite_audio.long = False
     ok = _envoyer(rapport)
     try:                                            # 2.20 : ménage des extraits trop vieux, même si rien ne part
         if os.path.isdir(__import__("jarvis_config").chemin("extraits")):
@@ -2332,7 +2397,7 @@ def _retirer_envoyes(octets):
 def envoyer_message(genre, texte, joindre_journal=False):
     """« probleme » (Signaler un problème), « idee » (Proposer une amélioration) ou « questionnaire ».
     Envoyé seulement quand l'utilisateur appuie sur Envoyer ; renvoie True si c'est parti."""
-    d = {"genre": genre, "id": valeur("id"), "version": _version_jarvis(), "windows": _windows(),
+    d = {"genre": genre, "id": valeur("id"), **jarvis_compte.pour_envoi(), "version": _version_jarvis(), "windows": _windows(),
          "niveau": niveau()}
     if isinstance(texte, dict):
         if genre == "questionnaire":      # 01/12/2026 (TonyNio) : le questionnaire n'est PAS filtre, la personne ecrit elle-meme ses reponses
@@ -2395,7 +2460,7 @@ def effacer_mes_donnees():
     ok = _envoyer({"genre": "effacer", "id": valeur("id")})
     _vider_journal()
     if ok:
-        regler("id", _numero_du_pc() or secrets.token_hex(16))
+        regler("id", _numero_envoi() or secrets.token_hex(16))
     return ok
 
 

@@ -43,7 +43,7 @@ if ("--sans-fenetre" in sys.argv and not os.environ.get("JARVIS_SUR_BUREAU_CACHE
     sys.stdout.flush()
     sys.exit(_code)
 # beaucoup d'essais attendent (Chrome, réseau, fenêtres) plus qu'ils ne calculent : un essai par fil de calcul, 8 au plus
-EN_MEME_TEMPS = 1 if "--un-par-un" in sys.argv else max(2, min(8, (os.cpu_count() or 4)))
+EN_MEME_TEMPS = 1 if "--un-par-un" in sys.argv else max(1, min(6, (os.cpu_count() or 4)))
 PRUDENT = "--prudent" in sys.argv
 MODIF = "--modif" in sys.argv            # 04/12/2026 : niveau rapide, après chaque modification (voir plus bas)
 RAPIDE = "--rapide" in sys.argv          # 01/12/2026 : ne relance que les essais dont le code (ou celui de Jarvis qu'ils utilisent) a changé
@@ -151,13 +151,17 @@ os.environ.setdefault("ESSAI_PILOTAGE_SANS_MESURES", "1")
 
 
 def _avancer_motappel():
-    """23/12/2026 : la précision du mot « Jarvis » (notes calculées en temps processeur, sans rapport avec la charge) est calculée
-    pendant que les autres essais tournent ; la vitesse reste mesurée seule, à la fin. Refaite à chaque suite, jamais reprise."""
+    """Calculer les notes puis mesurer la vitesse à part. Refaire les deux à chaque suite.
+    L'ouvrier de préparation et ses enfants héritent d'un profil provisoire dès leur premier import."""
     essai = next((os.path.join(d, "essai_motappel_rapide.py") for d in (ICI, ESSAIS) if os.path.exists(os.path.join(d, "essai_motappel_rapide.py"))), None)
     if not essai:
         return None
-    os.environ["JARVIS_MOTAPPEL_NOTES"] = os.path.join(tempfile.mkdtemp(prefix="jarvis-motappel-"), "notes.json")
-    return subprocess.Popen([PYTHON, essai, "--notes"], cwd=ICI, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08004000)
+    espace = tempfile.mkdtemp(prefix="motappel-", dir=DOSSIER_DONNEES)
+    os.environ["JARVIS_MOTAPPEL_NOTES"] = os.path.join(espace, "notes.json")
+    env = dict(os.environ, JARVIS_DONNEES_ESSAI=espace, JARVIS_ESSAI_DONNEES_VIERGES="1",
+               JARVIS_JOURNAL_ESSAI=os.path.join(espace, "rapports_journal.jsonl"))
+    return subprocess.Popen([PYTHON, essai, "--notes"], cwd=ICI, env=env, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, creationflags=0x08004000)
 
 
 _sources_lourdes = set()
@@ -185,6 +189,10 @@ try:
 except Exception:
     DONNEES = set()
 DOSSIER_DONNEES = tempfile.mkdtemp(prefix="jarvis-essais-donnees-")
+# Une série peut créer son dossier seulement après les imports. Dès le premier import
+# jarvis_compte est susceptible d'initialiser le propriétaire du dossier de programmes.
+# Les séries lancées sans leur propre copie reçoivent donc un espace vierge dès le départ.
+_donnees_directes = set()
 COPIE = ("essai_maj_bloquee.py", "essai_maj_forcee.py", "essai_maj_testeurs.py", "essai_maj_manquees.py",
          "essai_maj_bouton.py", "essai_bilan_maj.py",                       # lancés dans une copie provisoire
          # 02/12/2026 : dossier provisoire, mais écrivaient quand même la vraie mémoire / initiative (vu par la garde)
@@ -205,7 +213,13 @@ try:      # anciens essais (non isolés) qui réussissent dans le bac à sable :
 except Exception:
     ANCIENS = set()
 # 1.85 : essais sans dossier provisoire mais qui ne touchent à aucun fichier (tout est remplacé par des faux)
-SANS_FICHIER = {"essai_bandeau_rappels_217.py", "essai_boutons_185.py", "essai_commandes_verif_185.py", "essai_fenetres_verif_185.py",
+# 2.24 : appels et presse-papiers simulés. Les autres anciens essais passent par le bac.
+# Ces contrôles lisent le code et sollicitent des objets fictifs en mémoire.
+SANS_FICHIER = {"essai_delais_b12_224.py", "essai_micro_b15_224.py", "essai_reacteur_invisible_224.py",
+                "essai_appareils_reels_simules_224.py", "essai_fin_calcul_oral_224.py",
+                "essai_langue_orale_224.py", "essai_reconnexion_mobile_224.py", "essai_retour_ecran_224.py",
+                "essai_depot.py", "essai_verifier_release.py", "essai_guide_ia_178.py", "essai_fenetre_cle_177.py",
+                "essai_tablette_110.py", "essai_bandeau_rappels_217.py", "essai_boutons_185.py", "essai_commandes_verif_185.py", "essai_fenetres_verif_185.py",
                 "essai_recherche_web_185.py", "essai_aiguilleur.py", "essai_parole_174.py",
                 "essai_preparer_readme_createur_222.py", "essai_images_tenables_222.py",   # 2.22 : lisent seulement le code
                 "essai_voix_flux_arret_1612.py",        # 16/12/2026 : faux service de voix, aucun fichier
@@ -351,6 +365,15 @@ def _recu_avant_coupure(erreur):
     return "\n".join(flux)
 
 
+def _espace_essai(nom):
+    if nom in DONNEES:
+        return {"JARVIS_DONNEES_ESSAI": tempfile.mkdtemp(prefix="d-", dir=DOSSIER_DONNEES)}
+    if nom in _donnees_directes:
+        return {"JARVIS_DONNEES_ESSAI": tempfile.mkdtemp(prefix="i-", dir=DOSSIER_DONNEES),
+                "JARVIS_ESSAI_DONNEES_VIERGES": "1"}
+    return {}
+
+
 def _lancer(commande, delai=420):
     # Un dossier temporaire par lancement isole aussi les habitudes, même lors des relances.
     JOURNAL_ESSAI = os.path.join(tempfile.mkdtemp(prefix="jarvis-essais-"), "rapports_journal.jsonl")
@@ -364,8 +387,7 @@ def _lancer(commande, delai=420):
                                 else dict(os.environ, PYTHONIOENCODING="utf-8", JARVIS_JOURNAL_ESSAI=JOURNAL_ESSAI,
                                           JARVIS_STYLE_ESSAI="naturel",       # les anciens essais testent l'ancien ton
                                           JARVIS_TCHAT_ADRESSE=os.path.join(DOSSIER_ADRESSES, os.path.basename(commande[-1]) + ".txt"),
-                                          **({"JARVIS_DONNEES_ESSAI": tempfile.mkdtemp(prefix="d-", dir=DOSSIER_DONNEES)}
-                                             if os.path.basename(commande[-1]) in DONNEES else {}))))
+                                          **_espace_essai(os.path.basename(commande[-1])))))
         sortie, code = (p.stdout + "\n" + p.stderr), p.returncode
     except subprocess.TimeoutExpired as erreur:
         sortie, code, coupe = _recu_avant_coupure(erreur), "délai dépassé", True
@@ -470,6 +492,94 @@ def coherence(resultats):
                       else f"{len(problemes)} problème(s) : essais différents, vides ou jamais lancés")}
 
 
+def _compiler_224(f, dossier_provisoire, reutiliser=True):
+    """Compile chaque source à chaque passage. Seul l'import suivant peut gagner du temps."""
+    # Un cache contrôlé par le contenu, et non par l'heure de modification,
+    # permet à chaque interpréteur de relire le programme déjà compilé.
+    # Pas de copie du résultat d'un essai, ni d'import dans le processus parent.
+    import importlib.util
+    import os
+    import py_compile
+    import sys
+    mode = py_compile.PycInvalidationMode.CHECKED_HASH
+    sortie = importlib.util.cache_from_source(f)
+    cache = os.path.dirname(sortie)
+    if (reutiliser and not sys.pycache_prefix
+            and os.path.normcase(os.path.realpath(cache)) == os.path.normcase(os.path.abspath(cache))
+            and not os.path.islink(sortie)):
+        try:
+            return py_compile.compile(f, cfile=sortie, doraise=True, invalidation_mode=mode)
+        except OSError:
+            # Cache bloqué ou installation en lecture seule. La compilation reste obligatoire.
+            pass
+    return py_compile.compile(f, cfile=os.path.join(dossier_provisoire, os.path.basename(sortie)),
+                              doraise=True, invalidation_mode=mode)
+
+
+def _inventaire(resultats):
+    un_par_un, ensemble = [], []
+    fichiers = sorted(glob.glob(os.path.join(ICI, "essai_*.py")))
+    deja = {os.path.basename(f) for f in fichiers}
+    # du dossier « essais » : seulement ceux qui n'existent pas déjà dans tests (les autres en sont d'anciennes copies)
+    fichiers += [f for f in sorted(glob.glob(os.path.join(ESSAIS, "essai_*.py"))) if os.path.basename(f) not in deja]
+    for f in fichiers:
+        nom = os.path.basename(f)
+        if nom in JAMAIS:
+            resultats.append({"nom": nom, "sorte": "pas lancé", "bon": None, "bilan": JAMAIS[nom], "echecs": [], "s": 0})
+            continue
+        source = open(f, encoding="utf-8", errors="ignore").read()
+        if LOURD.search(source):
+            _sources_lourdes.add(nom)
+        for ressource, motif in RESSOURCES.items():
+            if motif.search(source):
+                _ressource_de[nom] = ressource
+        # 15/12/2026 : où qu'il soit rangé (tests ou essais), un ancien essai garde sa façon d'être lancé
+        if nom in ANCIENS and not ISOLE.search(source) and nom not in COPIE:
+            un_par_un.append((nom, [PYTHON, os.path.join(ICI, "lancer_dans_bac.py"), nom], "ancien, dans le bac à sable"))
+        elif nom in COPIE:
+            un_par_un.append((nom, [PYTHON, os.path.join(ICI, "lancer_isole.py"), nom], "copie provisoire"))
+        elif ISOLE.search(source) or nom in SANS_FICHIER:
+            # Appeler le bac en sous-processus n'isole pas les imports du parent.
+            if not re.search(r"(?m)^[ \t]*(?:from|import)[ \t]+bac_a_sable\b", source):
+                _donnees_directes.add(nom)
+            ensemble.append((nom, [PYTHON, f], "isolé"))
+        elif nom in DONNEES:
+            ensemble.append((nom, [PYTHON, f], "données provisoires"))
+        else:
+            resultats.append({"nom": nom, "sorte": "pas lancé", "bon": None, "bilan": "pas isolé (ancien essai)", "echecs": [], "s": 0})
+    return un_par_un, ensemble
+
+
+def verifier_inventaire():
+    """Contrôle le vrai plan d'exécution sans lancer les essais ou changer la preuve."""
+    for nom in AIDES:
+        chemin = os.path.join(ICI, nom)
+        with open(chemin, "rb") as fichier:
+            contenu = fichier.read()
+        if nom.endswith(".json"):
+            liste = json.loads(contenu.decode("utf-8-sig"))
+            if not isinstance(liste, dict) or (nom != "jamais_lances.json" and not isinstance(liste.get("bons"), list)):
+                raise ValueError("Liste invalide : " + nom)
+        else:
+            compile(contenu, chemin, "exec")
+    resultats = []
+    un_par_un, ensemble = _inventaire(resultats)
+    controle = coherence(resultats)
+    if not controle["bon"]:
+        raise ValueError(controle["bilan"] + "\n" + "\n".join(controle["echecs"]))
+    fichiers = {}
+    for dossier in (ESSAIS, ICI):
+        for chemin in glob.glob(os.path.join(dossier, "essai_*.py")):
+            fichiers[os.path.basename(chemin)] = chemin
+    noms = [item[0] for item in un_par_un + ensemble] + [r["nom"] for r in resultats]
+    if not fichiers or len(noms) != len(fichiers) or set(noms) != set(fichiers):
+        raise ValueError("Inventaire vide, incomplet ou doublon")
+    for chemin in fichiers.values():
+        with open(chemin, "rb") as fichier:
+            compile(fichier.read(), chemin, "exec")
+    print(f"Inventaire valide : {len(fichiers)} séries, {len(un_par_un) + len(ensemble)} automatiques et {len(resultats)} manuelles.")
+
+
 def tout():
     resultats = []
     verrou = threading.Lock()
@@ -496,49 +606,30 @@ def tout():
     mauvais = []
     for f in sorted(glob.glob(os.path.join(RACINE, "jarvis_*.py"))):
         try:
-            py_compile.compile(f, doraise=True, cfile=os.devnull if os.name != "nt" else os.path.join(os.environ["TEMP"], "essai.pyc"))
+            _compiler_224(f, DOSSIER_DONNEES, not sys.dont_write_bytecode or "--compilation-verifiee" in sys.argv)
         except py_compile.PyCompileError as erreur:
             mauvais.append(os.path.basename(f) + " : " + str(erreur)[:120])
     nb = len(glob.glob(os.path.join(RACINE, "jarvis_*.py")))
     noter("compilation", {"bon": not mauvais, "code": 0, "bilan": f"{nb - len(mauvais)} / {nb} programmes se compilent",
                           "echecs": mauvais[:6], "s": 0}, "contrôle")
     # 2. essais : ceux qui partagent un dossier (bac à sable, copie provisoire) un par un ; les isolés à plusieurs
-    un_par_un, ensemble = [], []
-    fichiers = sorted(glob.glob(os.path.join(ICI, "essai_*.py")))
-    deja = {os.path.basename(f) for f in fichiers}
-    # du dossier « essais » : seulement ceux qui n'existent pas déjà dans tests (les autres en sont d'anciennes copies)
-    fichiers += [f for f in sorted(glob.glob(os.path.join(ESSAIS, "essai_*.py"))) if os.path.basename(f) not in deja]
-    for f in fichiers:
-        nom = os.path.basename(f)
-        if nom in JAMAIS:
-            resultats.append({"nom": nom, "sorte": "pas lancé", "bon": None, "bilan": JAMAIS[nom], "echecs": [], "s": 0})
-            continue
-        source = open(f, encoding="utf-8", errors="ignore").read()
-        if LOURD.search(source):
-            _sources_lourdes.add(nom)
-        for ressource, motif in RESSOURCES.items():
-            if motif.search(source):
-                _ressource_de[nom] = ressource
-        # 15/12/2026 : où qu'il soit rangé (tests ou essais), un ancien essai garde sa façon d'être lancé
-        if nom in ANCIENS and not ISOLE.search(source) and nom not in COPIE:
-            un_par_un.append((nom, [PYTHON, os.path.join(ICI, "lancer_dans_bac.py"), nom], "ancien, dans le bac à sable"))
-        elif nom in COPIE:
-            un_par_un.append((nom, [PYTHON, os.path.join(ICI, "lancer_isole.py"), nom], "copie provisoire"))
-        elif ISOLE.search(source) or nom in SANS_FICHIER:
-            ensemble.append((nom, [PYTHON, f], "isolé"))
-        elif nom in DONNEES:
-            ensemble.append((nom, [PYTHON, f], "données provisoires"))
-        else:
-            resultats.append({"nom": nom, "sorte": "pas lancé", "bon": None, "bilan": "pas isolé (ancien essai)", "echecs": [], "s": 0})
+    un_par_un, ensemble = _inventaire(resultats)
     noter("cohérence des essais", coherence(resultats), "contrôle")
 
     # durées du passage précédent : les plus longs d'abord (un essai inconnu, peut-être nouveau, part tôt lui aussi)
     try:
-        durees = {r["nom"]: r.get("s", 0) for r in json.load(open(os.path.join(ICI, "tous_les_essais.json"), encoding="utf-8"))}
-    except Exception:
-        durees = {}
+        with open(os.path.join(ICI, "tous_les_essais.json"), encoding="utf-8") as flux:
+            anciens = json.load(flux)
+        durees = {r["nom"]: max(0, float(r.get("s", 0))) for r in anciens}
+        instables_avant = {r["nom"] for r in anciens if r.get("premier_essai") or r.get("bon") is False}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        durees, instables_avant = {}, set()
+    SEULS.update(t[0] for t in ensemble + un_par_un if _taille_224(t[0], durees, instables_avant) == "seul")
     if not PRUDENT:
         ensemble, un_par_un = ensemble + un_par_un, []
+    else:
+        ensemble += [t for t in un_par_un if t[0] in SEULS]
+        un_par_un = [t for t in un_par_un if t[0] not in SEULS]
     ensemble.sort(key=lambda t: -durees.get(t[0], 60))
     un_par_un.sort(key=lambda t: -durees.get(t[0], 60))
 
@@ -596,9 +687,9 @@ def tout():
             noter(nom, lancer(commande), sorte)
 
     _nouveau = EN_MEME_TEMPS > 1 and not un_par_un and "--ancien-ordonnancement" not in sys.argv
-    _notes = _avancer_motappel() if any(t[0] == "essai_motappel_rapide.py" for t in ensemble) else None
+    _notes = None  # Les notes du mot d’appel ne doivent pas concurrencer les autres travaux.
     if _nouveau:
-        _ordonnancer(ensemble, noter)
+        _ordonnancer(ensemble, noter, durees)
     places_legeres = max(1, EN_MEME_TEMPS - (min(LOURDS_EN_MEME_TEMPS, max(1, EN_MEME_TEMPS - 2)) if EN_MEME_TEMPS > 1 else 0))
     with concurrent.futures.ThreadPoolExecutor(max_workers=places_legeres) as pool:
         seul = pool.submit(file_un_par_un)            # (--prudent) une place sert aux anciens essais, un à la fois
@@ -615,11 +706,16 @@ def tout():
     #    trop courts (fenêtres, sons). Raté aussi seul = vrai raté ; réussi seul = noté comme tel, rien n'est caché.
     #    01/12/2026 (soir) : deux relances à la fois (jamais deux essais à fenêtres ensemble : la charge reste faible), et
     #    un échec CONNU n'est plus relancé (il rate pareil seul : 1 à 2 minutes perdues à chaque fois).
+    if any(t[0] == "essai_motappel_rapide.py" for t in ensemble):
+        progression(phase="préparation des mesures du mot d’appel")
+        _notes = _avancer_motappel()
     if _notes is not None:
         try:
             _notes.wait(timeout=600)
         except subprocess.TimeoutExpired:              # l'essai recalculera tout lui-même
             _notes.kill()
+            _notes.wait(timeout=15)
+    progression(phase="essais seuls et mesures de temps")
     for nom, commande, sorte in [t for t in ensemble if t[0] in SEULS]:
         r_seul = lancer(commande)
         if r_seul.get("bon") is False:      # 04/12/2026 : la machine finit parfois les essais précédents : un second essai, au calme
@@ -677,43 +773,57 @@ def tout():
     return resultats
 
 
-def _ordonnancer(taches, noter):
-    """18/12/2026 (mission 3) : UNE seule file pour tous les essais lances ensemble, les plus longs d'abord, au plus
-    EN_MEME_TEMPS a la fois dont au plus LOURDS_EN_MEME_TEMPS essais a fenetres/navigateur. Avant : 5 places pour les legers
-    et 3 pour les lourds ; les lourds finissaient apres ~7 min et leurs 3 places restaient vides ~7 min (mesure du 18/12 :
-    5 essais en moyenne sur 8 possibles). Aucun essai n'est retire ni change : seule la repartition des places change."""
-    places_lourdes = min(LOURDS_EN_MEME_TEMPS, max(1, EN_MEME_TEMPS - 2))
-    file = [t for t in taches if t[0] not in SEULS]
-    cond = threading.Condition()
-    etat = {"n": 0, "l": 0}
+def _places_224(mesure, maximum):
+    """Nombre de travaux légers admissibles. Le régulateur par lancement garde le dernier mot."""
+    if mesure is None:
+        return min(maximum, 4)
+    cpu, ram = mesure
+    cible = 1 if cpu >= 90 or ram < 1500 else 3 if cpu >= 80 or ram < 2400 else 4 if cpu >= 70 or ram < 3500 else 6
+    return min(maximum, cible)
 
+
+def _taille_224(nom, durees, instables):
+    # Tous les essais qui exigent un bureau libre ou une mesure restent seuls.
+    if nom in SEULS or nom in instables or durees.get(nom, 0) >= 120 or nom in {"essai_tchat_web_questionnaires_180.py", "essai_tchat_web_gemini_180.py"}:
+        return "seul"
+    if nom in _sources_lourdes or durees.get(nom, 0) >= 30:
+        return "moyen"
+    return "leger"
+
+
+def _ordonnancer(taches, noter, durees=None):
+    """Les tâches les plus longues partent d'abord. Le contingent s'adapte à la charge sans interrompre les essais."""
+    file = [t for t in taches if t[0] not in SEULS]
+    actifs = {}
     def travail(t):
         nom, commande, sorte = t
-        try:
-            noter(nom, lancer(commande), sorte)
-        finally:
-            with cond:
-                etat["n"] -= 1
-                if nom in _sources_lourdes:
-                    etat["l"] -= 1
-                cond.notify_all()
-    futurs = []
+        noter(nom, lancer(commande), sorte)
     with concurrent.futures.ThreadPoolExecutor(max_workers=EN_MEME_TEMPS) as pool:
-        with cond:
+        while file or actifs:
             while file:
-                choix = None
-                if etat["n"] < EN_MEME_TEMPS:
-                    choix = next((t for t in file if t[0] not in _sources_lourdes or etat["l"] < places_lourdes), None)
+                lire_charge = getattr(REGULATEUR, "charge", None)
+                mesure = lire_charge() if lire_charge else None
+                places = _places_224(mesure, EN_MEME_TEMPS)
+                if len(actifs) >= places:
+                    break
+                fenetres = sum(n in _sources_lourdes for n in actifs.values())
+                moyens = sum(_taille_224(n, durees or {}, ()) == "moyen" for n in actifs.values())
+                # Un essai moyen restreint le groupe entier. Ne pas empiler trois navigateurs.
+                if moyens and len(actifs) >= min(places, 4 if places > 4 else 3):
+                    break
+                choix = next((t for t in file if
+                              (fenetres < 2 or t[0] not in _sources_lourdes)
+                              and (len(actifs) < (4 if places > 4 else 3)
+                                   or _taille_224(t[0], durees or {}, ()) == "leger")), None)
                 if choix is None:
-                    cond.wait()
-                    continue
+                    break
                 file.remove(choix)
-                etat["n"] += 1
-                if choix[0] in _sources_lourdes:
-                    etat["l"] += 1
-                futurs.append(pool.submit(travail, choix))
-        for f in futurs:
-            f.result()
+                actifs[pool.submit(travail, choix)] = choix[0]
+            if actifs:
+                termines, _ = concurrent.futures.wait(actifs, timeout=1.0, return_when=concurrent.futures.FIRST_COMPLETED)
+                for futur in termines:
+                    actifs.pop(futur)
+                    futur.result()
 
 
 def _premier(r):
@@ -995,13 +1105,23 @@ def fenetre(resultats):
 
 
 if __name__ == "__main__":
+    if "--verifier-inventaire" in sys.argv:
+        try:
+            verifier_inventaire()
+        finally:
+            shutil.rmtree(DOSSIER_DONNEES)
+            shutil.rmtree(DOSSIER_ADRESSES)
+        sys.exit(0)
     if "--montrer" in sys.argv:                    # rouvre la fenêtre sur les derniers résultats, sans rien relancer
         fenetre(json.load(open(os.path.join(ICI, "tous_les_essais.json"), encoding="utf-8")))
         sys.exit(0)
     _debut = time.time()
     prendre_verrou()                               # 16/12/2026 : jamais deux passages en même temps
     _ANCIEN_PASSAGE = ancienne_progression() if REPRENDRE else None
-    progression(etat="en_cours", pid=os.getpid(), debut=_debut, debut_texte=time.strftime("%d/%m/%Y %H:%M:%S"),
+    # La cible explicite permet à l'Observatoire de garder chaque suite avec la bonne version.
+    with open(os.path.join(RACINE, "jarvis_claude.py"), encoding="utf-8-sig") as source_jarvis:
+        _cible = re.search(r'(?m)^VERSION\s*=\s*"([\d.]+)"', source_jarvis.read())
+    progression(etat="en_cours", version_cible=_cible[1] if _cible else "", pid=os.getpid(), debut=_debut, debut_texte=time.strftime("%d/%m/%Y %H:%M:%S"),
                 phase="préparation", total=0, faits=0, ok=0, non=0, en_cours={}, resultats={},
                 options=[a for a in sys.argv[1:] if a.startswith("--")], en_meme_temps=EN_MEME_TEMPS,
                 empreinte_code=empreinte_code(RACINE), code_sortie=None)
@@ -1018,7 +1138,7 @@ if __name__ == "__main__":
                 controle_prive.update(bon=False, code=1, echecs=[controle_prive["bilan"]])
             res.append(controle_prive)
         texte, mauvais, connus = resume(res)
-        _duree = f"Durée totale : {(time.time() - _debut) / 60:.1f} min ({EN_MEME_TEMPS} essais à la fois)."
+        _duree = f"Durée totale : {(time.time() - _debut) / 60:.1f} min (jusqu’à {EN_MEME_TEMPS} essais à la fois)."
         print("\n" + compte_rendu(res, texte, mauvais) + "\n" + _duree)
         ecrire_resultat(res, texte + "\n" + _duree + "\n", mauvais, _EMP_DEBUT, _EMP_ESSAIS)
         _code_sortie = 1 if mauvais else 0

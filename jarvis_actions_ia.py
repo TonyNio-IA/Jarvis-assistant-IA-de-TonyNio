@@ -39,7 +39,7 @@ FAITS_JARVIS = (
     "les recherches, et sans Internet pour les commandes du PC ; tu es l'IA reliée dans ses réglages (Gemini, Claude ou "
     "une autre), pas un modèle d'Anthropic quand tu es Gemini ; il pilote les télés associées, la Freebox, l'Apple TV et "
     "la PS5 ; il a une voix d'homme et une voix de femme (« prends une voix de femme ») ; il vide la corbeille après un "
-    "oui ; on le désinstalle par ses réglages, onglet « À propos », bouton « Désinstaller Jarvis » (jamais en supprimant "
+    "oui ; on le désinstalle par ses réglages, rubrique Aide, « À propos », bouton « Désinstaller Jarvis » (jamais en supprimant "
     "le dossier) ; une clé API se règle en disant « configure ma clé API » (jamais dans un fichier) ; sa mise à jour : "
     "« quoi de neuf » pour les nouveautés, « mets-toi à jour » pour la lancer. "
     "Jarvis ne peut pas téléphoner : il ne peut appeler ni les secours ni personne. Ne dis jamais que les secours sont "
@@ -339,6 +339,12 @@ def executer(reponse, executer_commande, bloque=False, confirmer=None, lecture_e
         print("Secours :", type(erreur).__name__, erreur)
     if not commandes:
         return texte, ""
+    if not bloque:
+        import jarvis_demandes224
+        for commande in commandes:
+            manque = jarvis_demandes224.cible_incomplete(commande)
+            if manque:
+                return "", manque
     classees = [(c,) + classer(c) for c in commandes]
     # 15/12/2026 (Drive, PC dcb4e4) : l'IA lançait les actualités après « tu koi ici » : seulement si on les a demandées
     if demande and not re.search(r"\b(?:infos?|informations?|actu\w*|nouvelles|news|journal|titres|quoi de neuf|"
@@ -401,7 +407,13 @@ def executer(reponse, executer_commande, bloque=False, confirmer=None, lecture_e
         a_faire = [c for c, _n, _s in groupe]
         sortes = [s for _c, _n, s in groupe]
 
+        # L'accord vaut pour ces commandes et ce profil, une seule fois.
+        import jarvis_commandes
+        profil = jarvis_commandes._profil_ctx()
+        utilise = threading.Lock()
         def action():
+            if not utilise.acquire(blocking=False) or profil != jarvis_commandes._profil_ctx():
+                return REFUS_SANS_ACCORD
             if _risque():              # un contenu extérieur est arrivé entre la question et le « oui »
                 for sorte in sortes:
                     _signaler("action bloquée après un contenu extérieur", sorte)
@@ -409,6 +421,8 @@ def executer(reponse, executer_commande, bloque=False, confirmer=None, lecture_e
             return " ".join(_lancer(c, executer_commande, apprendre=False) for c in a_faire)
 
         confirmer(action)
+        # Écarter toute affirmation de réussite avant la réponse de l'utilisateur.
+        texte = ""
         for sorte in sortes:
             _signaler("accord demandé avant une action de l'IA", sorte)
         import jarvis_personnalite

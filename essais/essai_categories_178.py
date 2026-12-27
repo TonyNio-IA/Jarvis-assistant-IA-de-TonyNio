@@ -45,7 +45,7 @@ for _ in range(900):
     time.sleep(0.1)
 r = res.get("racine")
 fait = threading.Event()
-CATEGORIES = ["Accueil", "Assistants IA", "Mémoire", "Voix et son", "Apparence", "Personnes", "Vie privée", "Mon PC", "Aide", "Soutenir Jarvis", "À propos"]
+CATEGORIES = ["Accueil", "Voix et son", "Apparence", "Comptes et maison", "Personnes", "Vie privée", "Mon PC", "Aide"]
 
 
 def tous():
@@ -100,7 +100,7 @@ def essai():
     try:
         r.update()
         noms = [str(w.cget("text")).replace("\n", " ") for w in menu_labels()]
-        verifier("le menu a exactement les 11 catégories (2.14 : Soutenir Jarvis), dans l'ordre", noms == CATEGORIES, noms)
+        verifier("le menu a exactement les 8 catégories (2.24), dans l'ordre", noms == CATEGORIES, noms)
         # ancien nom « Rapports » : on arrive sur Vie privée, avec Historique ET Rapports
         verifier("ancien nom « Rapports » : la page Historique est là (même catégorie)", a_texte("Historique"))
         verifier("ancien nom « Rapports » : la page Rapports est là", a_texte("Rapports"))
@@ -127,7 +127,8 @@ def essai():
         verifier("Vie privée : « Dernières demandes » visible", any(t.strip().upper() == "DERNIÈRES DEMANDES" for t in textes()))
         cliquer(etiquette("Mode : Avancé"))
         verifier("Essentiel : « Dernières demandes » reste visible (1.84)", any(t.strip().upper() == "DERNIÈRES DEMANDES" for t in textes()))
-        cliquer(etiquette("Mémoire"))
+        cliquer(etiquette("Accueil"))
+        cliquer(etiquette("Ouvrir Mémoire"))
         verifier("Mémoire : « Ce que Jarvis a retenu »", any("CE QUE JARVIS A RETENU" in t.upper() for t in textes()))
         verifier("Mémoire : la carte Obsidian", a_texte("Obsidian : le cerveau de Jarvis"))
         cliquer(etiquette("Accueil"))
@@ -158,12 +159,20 @@ def essai():
         verifier("Mon PC : alertes et automatismes (1.85)", a_texte("Alertes et automatismes"))
         cliquer(etiquette("Aide"))
         verifier("Aide : Assistance puis les commandes", a_texte("Assistance") and a_texte("Aide"))
+        verifier("Aide : la version et les mises à jour (2.24)", a_texte("À propos") and any(t.strip().upper() == "MISES À JOUR" for t in textes()))
         cliquer(etiquette("Personnes"))
-        verifier("Personnes : Profils puis Comptes", a_texte("Profils") and a_texte("Comptes"))
-        cliquer(etiquette("Assistants IA"))
+        verifier("Personnes : Profils", a_texte("Profils") and any(t.strip().upper() == "MODE ENFANT" for t in textes()))
+        cliquer(etiquette("Comptes\net maison") or etiquette("Comptes et\nmaison"))
+        verifier("Comptes et maison : Comptes", a_texte("Comptes"))
+        cliquer(etiquette("Accueil"))
+        cliquer(etiquette("Ouvrir Assistants IA"))
         verifier("Assistants : toujours la carte Gemini", a_texte("Gemini (Google)"))
-        cliquer(etiquette("À propos"))
-        verifier("À propos : la page s'ouvre", a_texte("À propos"))
+        cliquer(etiquette("Aide"))
+        next(w for w in tous() if isinstance(w, tkinter.Button) and str(w.cget("text")) == "Soutenir Jarvis").invoke()
+        attendre(lambda: a_texte("← Aide"))
+        verifier("Aide : « Soutenir Jarvis » ouvre sa page", any(str(w.cget("text")) == "← Aide" and w.winfo_ismapped() for w in tous() if isinstance(w, tkinter.Label)))
+        cliquer(etiquette("← Aide"))
+        verifier("« ← Aide » revient à l'Aide", a_texte("Assistance"))
     except Exception:
         res["erreur"] = traceback.format_exc()
     finally:

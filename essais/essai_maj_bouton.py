@@ -16,7 +16,7 @@ def espion(*a, **k):
     racine.geometry("+10+10")
     def etape1():
         for w in list(tous(racine)):
-            if isinstance(w, tk.Label) and w.cget("text").strip() == "À propos":
+            if isinstance(w, tk.Label) and w.cget("text").strip() == "Aide":
                 w.event_generate("<Button-1>")
                 break
         racine.after(800, etape2)

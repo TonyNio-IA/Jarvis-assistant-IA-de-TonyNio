@@ -21,6 +21,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputType;
 import android.util.Base64;
@@ -86,6 +87,18 @@ public class MainActivity extends Activity {
     private static final Pattern EMPREINTE = Pattern.compile("[0-9a-fA-F]{64}");
     private static final Pattern LIEN = Pattern.compile("https://([0-9A-Za-z.\\-]{1,80}(?::\\d{1,5})?)/?#cle=([\\w\\-]{16,128})");
     private static final int ESSAI_TOUTES_LES = 8000, ATTENTE_MAX = 12000;
+    // 2.24 : une tentative silencieuse ne remplace jamais un chargement encore en route (son « fin de page » périmé
+    // cachait l'écran d'explication : écran noir). Un chargement bloqué est arrêté au bout d'ESSAI_BLOQUE, et le suivant
+    // part un peu après, quand les rappels de l'ancien sont passés. La page n'est montrée que si c'est bien celle de Jarvis.
+    private static final int ESSAI_BLOQUE = 15000, ESSAI_EN_ROUTE = 3000, REPRISE_APRES_ARRET = 400;
+    private static final String EN_COURS = "Nouvelle tentative en cours…", REESSAIE = "Je réessaie tout seul.";
+    // Vrai seulement dans la page de Jarvis (le rond et la bulle), jamais dans une page d'erreur de la WebView
+    private static final String PAGE_PRETE = "(function(){return document.getElementById('rond')&&document.getElementById('bulle')?1:0;})()";
+    private int essai;                       // numéro du dernier chargement lancé : un rappel arrivé pour un autre est ignoré
+    private long essaiDepuis;                // début du chargement en route (0 : aucun)
+    private boolean arrete;                  // ce chargement a été arrêté par l'application : son erreur n'est pas une panne
+    private String causeConnue;              // la raison trouvée par chercherCause, gardée d'une tentative à l'autre
+    private String etatEssai = REESSAIE;     // la ligne d'état sous l'explication (tentative en cours, ou prochaine)
 
     private SharedPreferences reglages;
     private WebView vue;
@@ -131,8 +144,32 @@ public class MainActivity extends Activity {
     private final Runnable nouvelEssai = new Runnable() {
         @Override
         public void run() {
-            if (horsLigne && visible && relie()) {
+            if (horsLigne && visible && relie() && essaiDepuis == 0) {   // un chargement en route répondra lui-même
                 charger(false);
+            }
+        }
+    };
+
+    /** Un chargement qui n'aboutit pas : il est arrêté, l'explication et ses boutons restent, la tentative suivante est prévue. */
+    private final Runnable essaiBloque = new Runnable() {
+        @Override
+        public void run() {
+            if (essaiDepuis == 0) {
+                return;
+            }
+            arreterChargement();
+            if (relie() && !surEcranRelier() && ecran.getVisibility() == View.VISIBLE) {
+                ecranHorsLigne();
+            }
+        }
+    };
+
+    /** Après un arrêt demandé (nouveau lien, Annuler) : le chargement repart quand les rappels de l'ancien sont passés. */
+    private final Runnable apresArret = new Runnable() {
+        @Override
+        public void run() {
+            if (relie() && essaiDepuis == 0 && !surEcranRelier()) {
+                lancer();
             }
         }
     };
@@ -178,8 +215,7 @@ public class MainActivity extends Activity {
         vue.onResume();
         reglerEcoute();
         if (horsLigne) {
-            mains.removeCallbacks(nouvelEssai);
-            mains.postDelayed(nouvelEssai, 500);
+            planifier(500);                               // retour dans l'application : on réessaie aussitôt
         }
     }
 
@@ -260,14 +296,122 @@ public class MainActivity extends Activity {
 
     private void charger(boolean annoncer) {
         mains.removeCallbacks(nouvelEssai);
+        mains.removeCallbacks(apresArret);
         mauvaisPc = false;
         if (annoncer) {
             horsLigne = false;
             montrer("Jarvis", "Connexion à Jarvis…", null, null, null, null, false);
             mains.removeCallbacks(tropLong);
             mains.postDelayed(tropLong, ATTENTE_MAX);
+        } else if (horsLigne) {
+            majEtat(EN_COURS);                            // l'explication et ses boutons restent affichés
         }
+        if (essaiDepuis != 0) {                           // un chargement est encore en route
+            if (!annoncer) {
+                return;                                   // tentative silencieuse : celui en route compte, il répondra
+            }
+            arreterChargement();                          // demande explicite (nouveau lien, Annuler) : on repart proprement
+            mains.postDelayed(apresArret, REPRISE_APRES_ARRET);
+            return;
+        }
+        lancer();
+    }
+
+    /** Le seul endroit où la page est chargée : un chargement à la fois, numéroté, surveillé. */
+    private void lancer() {
+        essai++;
+        essaiDepuis = SystemClock.uptimeMillis();
+        arrete = false;
+        mains.removeCallbacks(essaiBloque);
+        mains.postDelayed(essaiBloque, ESSAI_BLOQUE);
         vue.loadUrl("https://" + hote() + "/#cle=" + reglages.getString("cle", ""));
+    }
+
+    private void arreterChargement() {
+        essaiDepuis = 0;
+        arrete = true;
+        mains.removeCallbacks(essaiBloque);
+        try {
+            vue.stopLoading();
+        } catch (Exception ignore) {
+        }
+    }
+
+    /** Une seule tentative prévue à la fois. */
+    private void planifier(long delai) {
+        mains.removeCallbacks(nouvelEssai);
+        mains.postDelayed(nouvelEssai, delai);
+    }
+
+    /** Bouton « Réessayer » de l'explication : tout de suite, sans cacher l'explication ni lancer deux chargements. */
+    private void reessayer() {
+        if (!relie()) {
+            ecranRelier("");
+            return;
+        }
+        if (!horsLigne || mauvaisPc) {
+            charger(true);
+            return;
+        }
+        majEtat(EN_COURS);
+        if (essaiDepuis != 0) {
+            if (SystemClock.uptimeMillis() - essaiDepuis > ESSAI_EN_ROUTE) {   // bloqué sur l'ancien réseau : on repart
+                arreterChargement();
+                planifier(REPRISE_APRES_ARRET);
+            }
+            return;                                       // tout récent : c'est déjà la tentative immédiate
+        }
+        mains.removeCallbacks(nouvelEssai);
+        charger(false);
+    }
+
+    private boolean surEcranRelier() {
+        return ecran.getVisibility() == View.VISIBLE && champ.getVisibility() == View.VISIBLE;
+    }
+
+    private String texteHorsLigne() {
+        return (causeConnue != null ? causeConnue
+                : "Vérifie que l'ordinateur est allumé, que Jarvis tourne, et que la tablette est sur le Wi-Fi de la maison "
+                        + "(ou reliée par le VPN).") + "\n\n" + etatEssai;
+    }
+
+    /** La ligne d'état de l'explication, sans toucher au titre ni aux boutons. */
+    private void majEtat(String etat) {
+        etatEssai = etat;
+        if (horsLigne && !mauvaisPc && ecran.getVisibility() == View.VISIBLE && TITRE_HORS_LIGNE.contentEquals(titre.getText())) {
+            message.setText(texteHorsLigne());
+        }
+    }
+
+    /** La page de Jarvis est là (vérifié dans la page elle-même) : l'écran de l'application s'efface. */
+    private void pageChargee() {
+        horsLigne = false;
+        essaiDepuis = 0;
+        arrete = false;
+        causeConnue = null;
+        etatEssai = REESSAIE;
+        mains.removeCallbacks(nouvelEssai);
+        mains.removeCallbacks(tropLong);
+        mains.removeCallbacks(essaiBloque);
+        mains.removeCallbacks(apresArret);
+        if (surEcranRelier()) {
+            return;                                       // on est en train de relier la tablette : on n'y touche pas
+        }
+        ecran.setVisibility(View.GONE);
+    }
+
+    /** Une erreur du cadre principal : l'explication, sauf si l'application a elle-même arrêté ce chargement. */
+    private void erreurPage() {
+        enErreur = true;
+        if (arrete) {
+            return;
+        }
+        essaiDepuis = 0;
+        mains.removeCallbacks(essaiBloque);
+        if (surEcranRelier()) {
+            return;                                       // l'écran « relier » reste : on ne le remplace pas
+        }
+        ecranHorsLigne();
     }
 
     // ---------- Écrans de l'application (quand la page de Jarvis n'est pas là) ----------
@@ -371,6 +515,7 @@ public class MainActivity extends Activity {
     private void ecranRelier(String remarque) {
         horsLigne = false;
         mains.removeCallbacks(nouvelEssai);
+        mains.removeCallbacks(apresArret);
         montrer("Relier cette tablette à Jarvis",
                 (remarque.isEmpty() ? "" : remarque + "\n\n")
                         + "1. Sur l'ordinateur, dis « Jarvis, montre le QR code de la tablette ».\n\n"
@@ -400,10 +545,9 @@ public class MainActivity extends Activity {
                     "Réessayer", () -> charger(true), "Relier de nouveau", () -> ecranRelier(""), false);
             return;
         }
-        montrer(TITRE_HORS_LIGNE,
-                "Vérifie que l'ordinateur est allumé, que Jarvis tourne, et que la tablette est sur le Wi-Fi de la maison "
-                        + "(ou reliée par le VPN).\n\nJe réessaie tout seul.",
-                "Réessayer", () -> charger(true), "Relier de nouveau", () -> ecranRelier(""), false);
+        etatEssai = essaiDepuis != 0 ? EN_COURS : REESSAIE;
+        montrer(TITRE_HORS_LIGNE, texteHorsLigne(),
+                "Réessayer", this::reessayer, "Relier de nouveau", () -> ecranRelier(""), false);
         chercherCause();
         mains.removeCallbacks(nouvelEssai);
         if (visible) {
@@ -435,7 +579,8 @@ public class MainActivity extends Activity {
                 mains.post(() -> {
                     if (horsLigne && !mauvaisPc && ecran.getVisibility() == View.VISIBLE
                             && TITRE_HORS_LIGNE.contentEquals(titre.getText())) {
-                        message.setText(texte + "\n\nJe réessaie tout seul.");
+                        causeConnue = texte;              // gardée : la tentative suivante ne la remplace pas par le message général
+                        message.setText(texteHorsLigne());
                     }
                 });
             }
@@ -576,20 +721,38 @@ public class MainActivity extends Activity {
         }
 
         @Override
-        public void onPageFinished(WebView v, String adresse) {
-            if (!enErreur && adresse != null && adresse.startsWith("https://")) {
-                horsLigne = false;
-                mains.removeCallbacks(nouvelEssai);
-                mains.removeCallbacks(tropLong);
-                ecran.setVisibility(View.GONE);
+        public void onPageFinished(final WebView v, String adresse) {
+            if (adresse == null || !adresse.startsWith("https://")) {
+                return;
             }
+            // « Fin de page » arrive aussi pour une page d'erreur ou un chargement abandonné : on regarde dans la page
+            // elle-même si c'est celle de Jarvis, servie par le PC relié, avant d'effacer l'explication.
+            final int numero = essai;
+            v.evaluateJavascript(PAGE_PRETE, resultat -> {
+                if (numero != essai || !"1".equals(resultat)) {
+                    return;                                   // périmé, ou pas la page de Jarvis : l'explication reste
+                }
+                String ici = v.getUrl();
+                if (ici == null || !hote().equals(Uri.parse(ici).getAuthority())) {
+                    return;
+                }
+                pageChargee();
+            });
         }
 
         @Override
         public void onReceivedError(WebView v, WebResourceRequest demande, WebResourceError erreur) {
             if (demande.isForMainFrame()) {
-                enErreur = true;
-                ecranHorsLigne();
+                erreurPage();
+            }
+        }
+
+        /** Android d'avant 6.0 : l'ancien rappel d'erreur (à partir de 6.0, seul celui du dessus est appelé). */
+        @SuppressWarnings("deprecation")
+        @Override
+        public void onReceivedError(WebView v, int code, String description, String adresse) {
+            if (Build.VERSION.SDK_INT < 23) {
+                erreurPage();
             }
         }
 
@@ -612,8 +775,7 @@ public class MainActivity extends Activity {
                 mauvaisPc = true;
             }
             suite.cancel();
-            enErreur = true;
-            mains.post(MainActivity.this::ecranHorsLigne);
+            mains.post(MainActivity.this::erreurPage);
         }
 
         @Override

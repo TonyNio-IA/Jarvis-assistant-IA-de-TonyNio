@@ -567,15 +567,18 @@ def _sites_trouves(noms=("www.google.com", "www.wikipedia.org"), attente=2.5):
 
 
 def _internet():
+    import jarvis_panne
     for hote, port in (("1.1.1.1", 443), ("8.8.8.8", 53), ("9.9.9.9", 443)):
         try:
             socket.create_connection((hote, port), timeout=3).close()
+            jarvis_panne.signaler_connexion(True)
             if not _sites_trouves():
                 return ("Ton PC est bien relié au réseau, mais il n'arrive pas à trouver les sites : c'est souvent une panne de la box "
                         "ou de l'opérateur. Éteins la box une minute, puis rallume-la.")
             return "Oui, tu es bien connecté à Internet."
         except OSError:
             continue
+    jarvis_panne.signaler_connexion(False)
     return "Non, je n'arrive pas à joindre Internet. Vérifie ta box ou ton câble."
 
 
@@ -723,7 +726,7 @@ def _systeme(s):
             or _motif_fixe(r"\b(?:uptime|duree d'allumage)\b").search(s):
         return _allume()
     if _motif_fixe(r"\b(?:batterie|autonomie)\b").search(s) and _motif_fixe(r"\b(?:niveau|combien|reste|quel(?:le)?|charge|pourcentage|etat|est[- ]elle|%)\b").search(s) \
-            and not _motif_fixe(r"\b(?:telephone|tablette|manette|casque|souris|clavier|telecommande|montre)\b").search(s):
+            and not _motif_fixe(r"\b(?:telephone|tablette|manette|casque|souris|clavier|telecommande|montre|capteurs?|detecteurs?|sondes?)\b").search(s):
         return _batterie()
     if _motif_fixe(r"\badresse ip\b|\bmon ip\b|\bip locale\b").search(s) and not _motif_fixe(r"\b(?:publique|externe|internet|exterieure)\b").search(s):
         return _adresse_ip()
@@ -1338,9 +1341,14 @@ def proposer_google_apres_ia(demande, reponse, demander_confirmation, ouvrir):
     question = re.sub(r"^\W*jarvis\W+", "", str(demande), flags=re.I).strip(" ?!.,;:«»\"")
     if len(question) < 3:
         return reponse
+    import jarvis_panne
+    if jarvis_panne.hors_ligne():
+        return jarvis_panne.indisponible(_vous())
     adresse = "https://www.google.com/search?q=" + urllib.parse.quote_plus(question)
 
     def lancer():
+        if jarvis_panne.hors_ligne():
+            return jarvis_panne.indisponible(_vous())
         ouvrir(adresse)
         return "Je lance la recherche."
     lancer.recherche_google = True        # 2.04 : « recherche Google », « cherche-la » valent un oui (jarvis_commandes)
@@ -1352,6 +1360,15 @@ def proposer_google_apres_ia(demande, reponse, demander_confirmation, ouvrir):
 
 _RIEN_A_ANNULER = re.compile(r"^(?:non[ ,]*|ah non[ ,]*|euh[ ,]*)?(?:annule(?:[- ]moi)?(?: ca| cela| tout| tout ca| cette demande| la demande| ma demande)?|"
                              r"finalement non|non finalement|non rien|rien finalement)$")
+
+
+def _question_web_224(s):
+    mots = s.split()
+    if len(mots) < 3 or len(mots) > 25 or not _QUESTION.match(s):
+        return False
+    if _motif_fixe(r"(?:qu'est[- ]ce qu'il y a|qu'est[- ]ce que (?:c'est|tu dis|tu fais|ca)|comment (?:ca va|vas[- ]tu)|c'est quoi ca|quoi de neuf)").fullmatch(s):
+        return False
+    return True
 
 
 def sans_claude(t, brut, demander_confirmation, ouvrir):
@@ -1395,6 +1412,14 @@ def sans_claude(t, brut, demander_confirmation, ouvrir):
             return jarvis_souvenirs.pas_retenu(brut)
     except Exception as erreur:
         print("Souvenirs :", type(erreur).__name__, erreur)
+    import jarvis_panne
+    if jarvis_panne.hors_ligne():
+        # Ne pas détourner une demande qui ne relève pas de la recherche.
+        import jarvis_notes_maj
+        s = _phrase(t)
+        if jarvis_notes_maj.google_nu(brut) or jarvis_notes_maj.demande(brut) or _question_web_224(s):
+            return jarvis_panne.indisponible(_vous())
+        return None
     try:                                    # « résumé de la dernière mise à jour du jeu X », « fais une recherche google »
         import jarvis_notes_maj
         reponse = jarvis_notes_maj.repondre(brut, demander_confirmation, ouvrir, _vous())
@@ -1417,10 +1442,7 @@ def sans_claude(t, brut, demander_confirmation, ouvrir):
     except Exception as erreur:
         print("Wikipédia :", type(erreur).__name__, erreur)
     s = _phrase(t)
-    mots = s.split()
-    if len(mots) < 3 or len(mots) > 25 or not _QUESTION.match(s):
-        return None
-    if _motif_fixe(r"(?:qu'est[- ]ce qu'il y a|qu'est[- ]ce que (?:c'est|tu dis|tu fais|ca)|comment (?:ca va|vas[- ]tu)|c'est quoi ca|quoi de neuf)").fullmatch(s):
+    if not _question_web_224(s):
         return None
     if _ACTU.search(s):
         adresse, quoi = "https://news.google.com/?hl=fr&gl=FR&ceid=FR:fr", "les actualités"
@@ -1440,6 +1462,8 @@ def sans_claude(t, brut, demander_confirmation, ouvrir):
         return "Je lance la recherche sur Google."
 
     def lancer():
+        if jarvis_panne.hors_ligne():
+            return jarvis_panne.indisponible(_vous())
         ouvrir(adresse)
         return "Je lance la recherche." if quoi == "cette question" else "J'ouvre les actualités."
 

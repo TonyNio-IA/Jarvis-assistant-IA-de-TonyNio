@@ -5,11 +5,18 @@ _RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # le dos
 import datetime, os, re, sys, tempfile
 sys.path.insert(0, _RACINE)
 os.chdir(_RACINE)
-import jarvis_infos as _ji, shutil as _sh   # jamais le vrai infos.json (son cache est réécrit quand il est périmé)
+import jarvis_infos as _ji   # jamais le vrai infos.json (son cache est réécrit quand il est périmé)
 _copie = os.path.join(tempfile.mkdtemp(), "infos.json")
-if os.path.exists(_ji.FICHIER):
-    _sh.copy(_ji.FICHIER, _copie)
 _ji.FICHIER = _copie
+if "--avec-services-reels" not in sys.argv:
+    _ji._departement = lambda: "31"
+    def vacances_fictives(url):
+        assert url.startswith(_ji.URL_VACANCES)
+        jour = datetime.date.today()
+        return {"results":[{"description":"Vacances d'hiver","population":"Élèves",
+                           "start_date":(jour+datetime.timedelta(days=6)).isoformat(),
+                           "end_date":(jour+datetime.timedelta(days=22)).isoformat()}]}
+    _ji._json = vacances_fictives
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
@@ -57,3 +64,5 @@ ok = a.commande("c'est quand le match de foot ?") is None
 erreurs += 0 if ok else 1
 print(("OK   " if ok else "ÉCHEC ") + "« c'est quand le match » : absent de l'agenda, laissé à Claude")
 print(f"erreurs : {erreurs}")
+if erreurs:
+    raise SystemExit(1)

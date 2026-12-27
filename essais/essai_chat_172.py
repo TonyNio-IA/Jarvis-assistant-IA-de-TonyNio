@@ -3,7 +3,8 @@
 avec un faux numéro de PC. Rien ne part sur Internet. À lancer avec : python tests\\lancer_isole.py essai_chat_172.py"""
 import json, os, sys, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-RELAIS = "http://127.0.0.1:8766/"
+# Le banc privé fournit des ports locaux jetables. Aucun hôte n'est configurable.
+RELAIS = "http://127.0.0.1:%d/" % int(globals().get("PORT_SIMULE", 8766))
 os.environ["JARVIS_CHAT_RELAIS"] = RELAIS
 import jarvis_chat, jarvis_annonces, jarvis_commandes, jarvis_enfant
 
@@ -39,7 +40,8 @@ def ecoute(rep):
 def admin(**d):
     d["cle"] = CLE
     req = urllib.request.Request(RELAIS, data=json.dumps(d).encode(), headers={"Content-Type": "application/json"})
-    return json.loads(urllib.request.urlopen(req, timeout=10).read())
+    with __import__("jarvis_rapports").ouvrir_relais(req, timeout=10) as r:
+        return json.loads(r.read())
 
 
 v("le créateur s'enregistre", admin(genre="admin_init").get("ok"))
@@ -73,7 +75,7 @@ jarvis_chat.marquer_lu()
 v("lue", jarvis_chat.non_lus() == 0)
 
 # sans Internet : le message attend puis part tout seul
-os.environ["JARVIS_CHAT_RELAIS"] = "http://127.0.0.1:1/"
+os.environ["JARVIS_CHAT_RELAIS"] = "http://127.0.0.1:%d/" % int(globals().get("PORT_FERME", 1))
 r, _ = jarvis_chat.envoyer("Message écrit sans Internet.")
 v("sans Internet : mis en attente", r == "attente", r)
 v("affiché « pas encore parti »", jarvis_chat.messages()[-1].get("attente") is True)

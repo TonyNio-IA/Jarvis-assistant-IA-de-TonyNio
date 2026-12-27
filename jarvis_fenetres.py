@@ -516,7 +516,7 @@ def ecrans():
     return liste
 
 
-def vers_autre_ecran(hwnd, sens="autre"):
+def vers_autre_ecran(hwnd, sens="autre", *, cible=None):
     """Envoie la fenêtre sur un autre écran, à la même place relative et à la même taille (agrandie, elle reste agrandie).
     sens : « autre » (l'écran suivant, en boucle), « droite » ou « gauche ». Renvoie « ok », « un_seul » ou « deja »."""
     zones = ecrans()
@@ -526,7 +526,13 @@ def vers_autre_ecran(hwnd, sens="autre"):
     user32.MonitorFromWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
     courant = user32.MonitorFromWindow(hwnd, 2)          # l'écran le plus proche, même si la fenêtre est à cheval
     i = next((k for k, z in enumerate(zones) if z[4] == courant), 0)
-    if sens == "droite":
+    if cible is not None:
+        j = next((k for k, z in enumerate(zones) if z[4] == cible), None)
+        if j is None or courant != zones[i][4]:
+            return "absent"
+        if j == i:
+            return "deja"
+    elif sens == "droite":
         j = i + 1
     elif sens == "gauche":
         j = i - 1
@@ -547,11 +553,11 @@ def vers_autre_ecran(hwnd, sens="autre"):
     hauteur = max(150, min(hn, round((r.bottom - r.top) * hn / max(ha, 1))))
     x = n[0] + min(max(0, round((r.left - a[0]) * ln / max(la, 1))), ln - largeur)
     y = n[1] + min(max(0, round((r.top - a[1]) * hn / max(ha, 1))), hn - hauteur)
-    user32.SetWindowPos(hwnd, None, x, y, largeur, hauteur, 0x0004 | 0x0040)
+    fait = user32.SetWindowPos(hwnd, None, x, y, largeur, hauteur, 0x0004 | 0x0040)
     if maximisee:
         time.sleep(0.05)
         user32.ShowWindow(hwnd, 3)
-    return "ok"
+    return "echec" if fait == 0 else "ok"
 
 
 def afficher_bureau():

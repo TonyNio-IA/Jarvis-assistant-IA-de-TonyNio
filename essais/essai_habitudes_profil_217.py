@@ -44,9 +44,22 @@ def moteur(q):
     return str(r[1]), list(r[2])
 
 
-if os.path.exists(I._chemin()):
-    os.remove(I._chemin())
-verifier("profil-fictif" in I._chemin() or "Temp" in I._chemin() or "tmp" in I._chemin().lower(), "le fichier des habitudes est celui de l'essai", I._chemin())
+# Comparer au vrai dossier de cette séance, y compris si le chemin temporaire
+# est personnalisé. Refuser toute suppression avant cette vérification.
+import tempfile
+racine = os.path.realpath(tempfile.gettempdir())
+journal = os.environ.get("JARVIS_JOURNAL_ESSAI")
+dossier = os.path.realpath(os.path.dirname(journal) if journal else b.DOSSIER)
+chemin = os.path.realpath(I._chemin())
+attendu = os.path.join(dossier, "initiative.json")
+dans_essai = (chemin == attendu and os.path.commonpath((dossier, racine)) == racine
+              and dossier != racine and os.path.basename(dossier).startswith(
+                 "jarvis-essais-" if journal else "jarvis-bac-a-sable-"))
+verifier(dans_essai, "le fichier des habitudes est celui de l'essai", chemin)
+if not dans_essai:
+    raise SystemExit(1)
+if os.path.exists(chemin):
+    os.remove(chemin)
 
 # 1. Rien de noté : c'est dit
 HORLOGE[0] = a(0, 8)

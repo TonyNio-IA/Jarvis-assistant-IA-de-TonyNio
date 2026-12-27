@@ -359,19 +359,38 @@ _J_AI_GEMINI = re.compile(r"^\W*(?:jarvis\W+)?(?:mais |moi |bah |ben |si |oui )*
                           r"(?:google )?(?:gemini|[zjg]h?[ei]m+[ie]n[iy]e?)(?: moi| aussi| deja| pourtant| google)*\W*$")
 
 
+def _etat_224(generique=False):
+    """Lire le compte local sans l'interroger ni jamais prononcer son identifiant."""
+    try:
+        import jarvis_assistants as a
+        d = a.charger()
+        comptes = [c for c in d.get("comptes", []) if generique or c.get("fournisseur") == "gemini"]
+        if not comptes:
+            return ""
+        prets = a._utilisables(d)
+        if any(c in prets for c in comptes):
+            return "Oui, un assistant est déjà connecté." if generique else "Oui, Gemini est déjà connecté."
+        sujet = "Un assistant est enregistré" if generique else "Gemini est enregistré"
+        actifs = [c for c in comptes if c.get("actif", True)]
+        if not actifs:
+            raison = "désactivé"
+        elif not d.get("consentement") and not any(a.sur_ce_pc(c) for c in actifs):
+            raison = "en attente d'accord"
+        elif all(c.get("pause_jusqua", 0) > __import__("time").time() for c in actifs):
+            raison = "en pause"
+        else:
+            raison = "à vérifier"
+        return f"{sujet}, mais {raison}. Le détail se trouve dans Réglages, Assistants."
+    except Exception:
+        return "Je n'arrive pas à vérifier les assistants. Les réglages restent accessibles."
+
+
 def commande(t):
     s = _norm(t).replace("'", " ").replace("’", " ").replace("-", " ")
     j_ai = bool(_J_AI_GEMINI.search(s))
-    if not (j_ai or (_OBJET.search(s) and _VERBE.search(s)) or _BRANCHER_GRATUIT.search(s)) or _AUTRES.search(s):
+    deja = re.fullmatch(r"\W*(?:jarvis[ ,]+)?(?:je viens de (?:te |vous )?|je (?:t |vous )?ai (?:deja )?)(?:connecter?|brancher?|relier?|configurer?)(?: (?:a |avec )?(?:google )?gemini)?\W*", s)
+    if not (deja or j_ai or (_OBJET.search(s) and _VERBE.search(s)) or _BRANCHER_GRATUIT.search(s)) or _AUTRES.search(s):
         return None
-    if j_ai and _gemini_branche():
-        try:
-            import jarvis_personnalite
-            vous = bool(jarvis_personnalite.vouvoiement())
-        except Exception:
-            vous = False
-        return ("Oui, Gemini est déjà connecté. Vous pouvez me poser votre question." if vous
-                else "Oui, Gemini est déjà connecté. Tu peux me poser ta question.")
     if re.search(r"\b(?:sur (?:mon|ton|le|cet) (?:pc|ordinateur)|en local|locale?|hors ligne|ollama)\b", s):
         return None                                   # l'IA qui tourne sur le PC : c'est jarvis_ia_locale
     if re.search(r"\b(?:retir\w*|supprim\w*|enlev\w*|desactiv\w*|arret\w*|deconnect\w*)\b", s):
@@ -382,16 +401,22 @@ def commande(t):
         if jarvis_enfant.actif() or jarvis_extras.invite():
             return "Brancher une IA, c'est pour les adultes de la maison : demande à un parent."
     except Exception:
-        pass
-    if _QUESTION_ETAT.search(s):                      # « est-ce que Gemini est connecté ? » : une question, pas un ordre
+        return "Je n'arrive pas à vérifier le profil. Le guide reste fermé."
+    explicite = re.search(r"\b(?:un autre|une autre|nouvelle cle|autre compte|reconfigurer|recommenc\w*|refaire le guide)\b", s)
+    generique = not re.search(r"\b(?:[zjg]h?[ei]m+[ie]n[iy]e?|google|ai studio)\b",s)
+    if not explicite:
+        etat = _etat_224(generique)
+        if etat:
+            return etat
+        if deja:
+            return ("Pas encore de compte visible dans Réglages, Assistants. "
+                    "La connexion a-t-elle été terminée sur ce PC ?")
+    if _QUESTION_ETAT.search(s):
         try:
             import jarvis_personnalite
             vous = bool(jarvis_personnalite.vouvoiement())
         except Exception:
             vous = False
-        if _gemini_branche():
-            return ("Oui, Gemini est connecté. Vous pouvez me poser votre question." if vous
-                    else "Oui, Gemini est connecté. Tu peux me poser ta question.")
         return ("Pas encore. Il suffit de dire : branche Gemini, et je vous guide pas à pas." if vous
                 else "Pas encore. Dis : branche Gemini, et je te guide pas à pas.")
     pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")

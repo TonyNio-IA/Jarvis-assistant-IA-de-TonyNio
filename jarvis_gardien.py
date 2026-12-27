@@ -26,7 +26,71 @@ import threading
 import time
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
-JOURNAL = os.path.join(DOSSIER, "jarvis.log")
+try:
+    import jarvis_compte                 # 2.24 : le journal et les états de la personne suivent son compte Windows
+except Exception:                        # (abîmé : le gardien marche quand même ; Jarvis, lui, ne démarrera pas sans ce module)
+    jarvis_compte = None
+
+
+def _du_compte(*morceaux):
+    try:
+        if jarvis_compte:
+            return jarvis_compte.chemin(*morceaux, base=DOSSIER)
+    except Exception:
+        # 2.24 : jarvis_compte n'a pas pu décider (dossier du compte impossible à préparer...). Ce qui est à la personne
+        # ne retombe JAMAIS à côté des programmes (ce serait le dossier d'un autre compte) : son propre espace Windows.
+        try:
+            if morceaux and not jarvis_compte.commun(morceaux[0]):
+                return os.path.join(jarvis_compte._dossier_du_compte(), *morceaux)
+        except Exception:
+            pass
+    return os.path.join(DOSSIER, *morceaux)
+
+
+def programme_d_un_autre_compte():
+    """2.24 (PC partagé) : ce compte se sert des programmes installés par un autre compte Windows (jarvis_compte lui a
+    donné un dossier à part). Il les utilise tels quels, en lecture : ni mise à jour, ni réparation, ni nettoyage, ni
+    retour en arrière ici (même règle que jarvis_maj.programme_d_un_autre_compte). Dans le doute (jarvis_compte n'a pas
+    pu décider) : oui. Sans jarvis_compte (abîmé) : comportement d'avant la 2.24."""
+    if not jarvis_compte:
+        return False
+    try:
+        if DOSSIER != jarvis_compte.PROGRAMME:
+            return False                                       # dossier remplacé (essais) : comme jarvis_compte.chemin, rien à part
+        return bool(jarvis_compte.dossier_a_part())
+    except Exception:
+        return True
+
+
+def _dans_le_programme(chemin_):
+    """Ce chemin est-il dans le dossier des programmes (ou ce dossier lui-même) ? Dans le doute : oui."""
+    try:
+        racine = os.path.normcase(os.path.realpath(DOSSIER))
+        return os.path.commonpath([racine, os.path.normcase(os.path.realpath(chemin_))]) == racine
+    except ValueError:
+        return False                                           # autre disque : forcément hors du dossier des programmes
+    except Exception:
+        return True
+
+
+def ecriture_permise(chemin_):
+    """Le gardien peut-il créer, changer ou effacer ce chemin ? Toujours pour le compte qui a installé ; pour un autre
+    compte, seulement hors du dossier des programmes (son journal, ses états à lui)."""
+    return not (programme_d_un_autre_compte() and _dans_le_programme(chemin_))
+
+
+_lecture_seule_notee = set()
+
+
+def _noter_lecture_seule(quoi):
+    """Une seule ligne par sujet et par démarrage : ce que ce compte ne fait pas sur les programmes d'un autre."""
+    if quoi not in _lecture_seule_notee:
+        _lecture_seule_notee.add(quoi)
+        noter(f"programmes installés par un autre compte Windows : {quoi} laissé au compte qui a installé Jarvis "
+              "(rien n'est changé ni effacé dans son dossier).")
+
+
+JOURNAL = _du_compte("jarvis.log")
 CODE_REDEMARRER = 3          # Jarvis demande lui-même à être relancé
 CODE_ARRET_EXTERIEUR = 0x40010004   # arrêté de l'extérieur (Gestionnaire des tâches, autre programme) : pas un plantage
 
@@ -170,6 +234,8 @@ def _modules_requis(fichier):
 
 def remettre_modules(python, fichier, delai=900):
     """Remet les modules notés dans `fichier` qui ont changé depuis. Renvoie (réussi, explication)."""
+    if programme_d_un_autre_compte():                      # 2.24 : python-env est celui du compte qui a installé
+        return False, "programmes d'un autre compte Windows : modules non changés"
     try:
         with open(fichier, encoding="utf-8") as f:
             brut = f.read()
@@ -231,7 +297,7 @@ def noter(message):
 
 
 def chemin(*morceaux):
-    return os.path.join(DOSSIER, *morceaux)
+    return _du_compte(*morceaux)
 
 
 def version_installee(dossier=None):
@@ -303,6 +369,8 @@ def _lire_json(nom):
 
 
 def _ecrire_json(nom, contenu):
+    if not ecriture_permise(chemin(nom)):
+        return False                                           # 2.24 : programmes d'un autre compte
     try:
         with open(chemin(nom), "w", encoding="utf-8") as f:
             json.dump(contenu, f, ensure_ascii=False)
@@ -312,6 +380,8 @@ def _ecrire_json(nom, contenu):
 
 
 def _supprimer(nom):
+    if not ecriture_permise(chemin(nom)):
+        return False                                           # 2.24 : programmes d'un autre compte
     try:
         os.remove(chemin(nom))
         return True
@@ -443,6 +513,8 @@ def mise_a_jour_en_attente():
 def preparer_recuperation():
     """Au démarrage du gardien : si une mise à jour vient d'avoir lieu et qu'aucune copie ne peut servir au retour,
     noter de quelle version on vient. Ne fait jamais d'Internet ici, et ne plante jamais le gardien."""
+    if programme_d_un_autre_compte():
+        return                                                 # 2.24 : le suivi des versions est celui du compte qui a installé
     try:
         nouvelle = version_installee()
         if not nouvelle:
@@ -490,6 +562,9 @@ def valider_version():
     disparaître a VRAIMENT disparu (17/12/2026 : avant, le journal annonçait l'effacement même quand il avait échoué, et
     le gardien réessayait toutes les 5 secondes)."""
     global _effacement_tente_le, _effacement_signale
+    if programme_d_un_autre_compte():                      # 2.24 : la copie d'un autre compte n'est jamais effacée ici
+        _noter_lecture_seule("l'effacement de la copie de la version d'avant")
+        return False
     if any(os.path.exists(chemin(n)) for n in (RETOUR_EN_COURS, RETOUR_SAUV, RETOUR_ANCIEN, RETOUR_NOUVEAU)):
         return False                                       # les copies servent peut-être encore à réparer un retour
     dossiers = [chemin(n) for n in (PRECEDENT, RECUPEREE) if os.path.isdir(chemin(n))]
@@ -536,6 +611,8 @@ def _essai_autorise():
 def lancer_recuperation():
     """Au premier arrêt rapide d'une mise à jour sans copie utilisable : refait la copie en arrière-plan (le téléchargement
     ne retarde jamais la relance de Jarvis)."""
+    if programme_d_un_autre_compte():
+        return                                                 # 2.24 : rien n'est téléchargé dans le dossier d'un autre compte
     marqueur = recuperation_en_attente()
     fil = _recup.get("fil")
     if not marqueur or not version_installee() or copie_utilisable() or (fil is not None and fil.is_alive()):
@@ -589,6 +666,8 @@ _retour_signale = {"ok": False}
 
 
 def _nettoyer_retour():
+    if programme_d_un_autre_compte():
+        return                                                 # 2.24 : jamais de nettoyage dans le dossier d'un autre compte
     shutil.rmtree(chemin(RETOUR_ANCIEN), ignore_errors=True)
     shutil.rmtree(chemin(RETOUR_NOUVEAU), ignore_errors=True)
     for nom in (RETOUR_SAUV, RETOUR_SAUV + ".tmp", RETOUR_EN_COURS + ".tmp"):
@@ -614,6 +693,8 @@ def _sha_ou_none(fichier):
 def _ecrire_json_atomique(nom, contenu):
     """Écrit à côté puis remplace d'un seul geste : jamais de fichier à moitié écrit."""
     provisoire = chemin(nom) + ".tmp"
+    if not ecriture_permise(provisoire):
+        return False                                           # 2.24 : programmes d'un autre compte
     try:
         with open(provisoire, "w", encoding="utf-8") as f:
             json.dump(contenu, f, ensure_ascii=False)
@@ -749,6 +830,8 @@ def _etat_retour(marque):
 def _poser(source, nom):
     """Copie source -> chemin(nom) en deux temps (copie à côté, puis remplacement d'un seul geste)."""
     provisoire = chemin(nom) + ".retour"
+    if not ecriture_permise(provisoire):
+        raise PermissionError(f"{nom} : programmes d'un autre compte Windows, non remplacés")
     shutil.copy2(source, provisoire)
     try:
         os.replace(provisoire, chemin(nom))
@@ -762,7 +845,9 @@ def _poser(source, nom):
 
 def _annuler(marque):
     """Remet les fichiers dans l'état d'AVANT le retour (empreintes vérifiées). True si c'est fait."""
-    ancien_dossier, ancien = chemin(RETOUR_ANCIEN), marque.get("ancien") or {}
+    if programme_d_un_autre_compte():
+        return False                                           # 2.24 : programmes d'un autre compte, jamais touchés
+    ancien_dossier, ancien =chemin(RETOUR_ANCIEN), marque.get("ancien") or {}
     for nom in marque.get("remplaces", []):
         if _sha_ou_none(chemin(nom)) == ancien.get(nom):
             continue
@@ -795,7 +880,7 @@ def _annuler(marque):
 def _completer(marque):
     """Achève le retour (l'autre sens) quand la remise à l'état d'avant est impossible. True si tout est posé."""
     cible = marque.get("cible") or {}
-    if not cible:
+    if not cible or programme_d_un_autre_compte():        # 2.24 : programmes d'un autre compte, jamais touchés
         return False
     for nom, empreinte in cible.items():
         if _sha_ou_none(chemin(nom)) == empreinte:
@@ -814,7 +899,9 @@ def _completer(marque):
 
 
 def annuler_retour(marque=None):
-    marque = marque or _lire_json(RETOUR_EN_COURS)
+    if programme_d_un_autre_compte():
+        return False                                           # 2.24 : rien n'est remis ni effacé chez un autre compte
+    marque =marque or _lire_json(RETOUR_EN_COURS)
     if not marque:
         return True
     ok = _annuler(marque)
@@ -825,7 +912,9 @@ def annuler_retour(marque=None):
 
 def _finaliser_retour(marque):
     """Ce qui suit un retour réussi (reprenable : le marqueur n'est effacé qu'à la fin)."""
-    source = chemin(marque.get("source") or PRECEDENT)
+    if programme_d_un_autre_compte():
+        return                                                 # 2.24 : ni modules, ni copies, ni marqueurs d'un autre compte
+    source =chemin(marque.get("source") or PRECEDENT)
     _supprimer("mise_a_jour.json")                         # le bilan « la mise à jour n'a pas abouti » serait en trop
     if os.path.isfile(os.path.join(source, MODULES_AVANT)):       # 15/12/2026 : les modules Python d'avant aussi
         ok, detail = remettre_modules(chemin("python-env", "Scripts", "python.exe"), os.path.join(source, MODULES_AVANT))
@@ -836,12 +925,57 @@ def _finaliser_retour(marque):
     _nettoyer_retour()
 
 
+def retour_coherent_en_lecture():
+    """2.24, programmes d'un autre compte Windows : le même diagnostic que reparer_retour, en LECTURE SEULE (rien n'est
+    posé, remis, effacé ni réécrit). True si les programmes peuvent servir tels quels : aucun retour à moitié fait, ou un
+    marqueur que le compte qui a installé ignorerait lui aussi. False tant qu'un mélange de versions est possible ou
+    qu'un élément est inaccessible : Jarvis n'est pas lancé, c'est au compte qui a installé de remettre en ordre."""
+    _retour_signale["raison"] = ""
+    attente = " Ce compte n'y touche pas : le compte Windows qui a installé Jarvis le remettra en ordre."
+    statut, marque = _lire_marqueur()
+    if statut == "absent":
+        return True
+    if statut == "illisible":
+        _retour_signale["raison"] = "Le marqueur d'un retour à la version d'avant est inaccessible." + attente
+        return False
+    if statut == "abime":
+        marque = _marque_reconstruite()                    # (lecture seule : listes et empreintes)
+        if marque == INACCESSIBLE:
+            _retour_signale["raison"] = "Le marqueur d'un retour est abîmé et une copie est inaccessible." + attente
+            return False
+        if marque is None:
+            return True                                    # le compte qui a installé l'ignorerait aussi
+    try:
+        installee = version_sure()
+    except OSError as erreur:
+        _retour_signale["raison"] = f"jarvis_claude.py est inaccessible ({type(erreur).__name__})." + attente
+        return False
+    if (installee and not marque.get("reconstruite")
+            and _nombres(installee) not in (_nombres(marque.get("refusee")), _nombres(marque.get("revenue")))):
+        return True                                        # marqueur d'un vieux retour : la version a changé depuis
+    ancien_connu = marque.get("ancien") or {}
+    for nom, empreinte in (marque.get("cible") or {}).items():
+        actuel = _sha_ou_none(chemin(nom))
+        if actuel == INACCESSIBLE:
+            _retour_signale["raison"] = f"{nom} est inaccessible." + attente
+            return False
+        if actuel is not None and actuel not in (empreinte, ancien_connu.get(nom)):
+            return True                                    # changé depuis (mise à jour ultérieure) : marqueur périmé
+    if _etat_retour(marque) in ("complet", "initial"):
+        return True                                        # une seule version en place : rien de mélangé
+    _retour_signale["raison"] = "Un retour à la version d'avant est à moitié fait dans les programmes." + attente
+    return False
+
+
 def reparer_retour():
     """Remet de l'ordre après un retour interrompu (plantage, coupure, erreur). Renvoie True quand plus rien n'est à
     moitié fait (tout est posé, ou tout est remis comme avant), False si c'est impossible pour l'instant.
     17/12/2026 : un marqueur ou un fichier INACCESSIBLE (verrouillé, illisible) n'est jamais pris pour une absence : on
     n'efface rien, on ne décide rien, et Jarvis n'est pas lancé tant que ce n'est pas éclairci. Un marqueur abîmé est
-    refait à partir des copies conservées."""
+    refait à partir des copies conservées.
+    2.24 : pour les programmes d'un autre compte Windows, seulement le diagnostic, en lecture (retour_coherent_en_lecture)."""
+    if programme_d_un_autre_compte():
+        return retour_coherent_en_lecture()
     _retour_signale["raison"] = ""
     statut, marque = _lire_marqueur()
     if statut == "illisible" and _retour_signale.get("traite"):
@@ -932,7 +1066,9 @@ def _remplacer_fichiers(source, fichiers, nouvelle, ancienne):
     côté, l'état d'avant est mis de côté, puis chaque fichier est remplacé ; la moindre erreur remet tout comme avant.
     jarvis_gardien.py est remplacé EN DERNIER : jusqu'au bout, le gardien du disque est celui qui sait réparer ; une
     fois remplacé, tous les autres fichiers le sont déjà. Renvoie True si tout est posé et vérifié."""
-    nouveau, ancien_dossier = chemin(RETOUR_NOUVEAU), chemin(RETOUR_ANCIEN)
+    if programme_d_un_autre_compte():
+        return False                                           # 2.24 : programmes d'un autre compte, jamais remplacés
+    nouveau, ancien_dossier =chemin(RETOUR_NOUVEAU), chemin(RETOUR_ANCIEN)
     _nettoyer_retour()
     ordre = [n for n in fichiers if n != "jarvis_gardien.py"] + [n for n in fichiers if n == "jarvis_gardien.py"]
     existants = [n for n in ordre if os.path.isfile(chemin(n))]
@@ -1000,6 +1136,9 @@ def revenir_en_arriere():
     """Remet les programmes de la version d'avant. Renvoie (version qui ne démarrait pas, version remise), ou None
     si ce n'est pas possible (pas de copie, copie non intègre, d'une autre mise à jour ou de la même version, ou
     erreur pendant le remplacement : dans ce cas rien n'a changé, ou la remise en état est reprise au démarrage)."""
+    if programme_d_un_autre_compte():
+        _noter_lecture_seule("le retour à la version d'avant")
+        return None
     try:
         lisible = version_sure()
     except OSError as erreur:
@@ -1178,8 +1317,8 @@ def apres_arret(code, duree, arrets_rapides):
             return 0               # ce n'est pas la nouvelle version qui est en cause : pas de retour en arrière
     else:
         _plantages_memoire = 0
-    if duree >= ARRET_RAPIDE:
-        return 0
+    if duree >= ARRET_RAPIDE or programme_d_un_autre_compte():
+        return 0                                           # 2.24 : un autre compte ne décide jamais d'un retour en arrière
     if exterieur or not mise_a_jour_en_attente():
         return arrets_rapides
     arrets_rapides += 1                                    # juste après une mise à jour : elle ne démarre pas ?
@@ -1199,25 +1338,58 @@ def apres_arret(code, duree, arrets_rapides):
     return 0
 
 
+def _reparer_maj_coupee(verrou):
+    """Le compte qui a installé : mise à jour coupée (2.23, n° 170), exactement comme avant. True : le gardien s'arrête."""
+    try:                                                   # 2.23 (n° 170) : mise à jour coupée par une panne de courant
+        import jarvis_maj_coupee
+        suite = jarvis_maj_coupee.reparer(DOSSIER, noter)
+        if suite in ("en cours", "impossible"):
+            return True                                    # la mise à jour travaille encore : c'est elle qui relancera Jarvis
+        if suite == "remis":                               # ce gardien-ci peut être le nouveau : on repart avec l'ancien, entier
+            verrou.close()
+            subprocess.Popen([sys.executable, chemin("jarvis_gardien.py")], cwd=DOSSIER)
+            return True
+    except Exception as erreur:
+        noter(f"mise à jour coupée : {type(erreur).__name__}")
+        if os.path.exists(chemin("mise_a_jour_en_cours.json")):
+            return True
+    return False
+
+
+def demarrage_sans_toucher():
+    """2.24 : un autre compte Windows démarre sur des programmes déjà là (souvent en lecture seule pour lui). Rien n'est
+    réparé ni écrit dans leur dossier : jarvis_maj_coupee.reparer y travaillerait, et un échec d'écriture empêchait Jarvis
+    de démarrer. Seule vérification, en lecture : une mise à jour en cours ou coupée chez le compte qui a installé
+    (programmes peut-être à moitié remplacés) -> Jarvis n'est pas lancé, rien n'est changé. True : on peut lancer."""
+    en_cours = chemin("mise_a_jour_en_cours.json")
+    try:
+        present = jarvis_compte.existe(en_cours)
+    except Exception:
+        present = True                                     # dans le doute, jamais deux versions mélangées
+    if present:
+        noter("une mise à jour des programmes est en cours ou a été coupée chez le compte Windows qui a installé Jarvis : "
+              "Jarvis n'est pas lancé pour ce compte tant qu'elle n'est pas terminée (rien n'a été changé ni effacé).")
+        return False
+    noter("programmes installés par un autre compte Windows : utilisés tels quels, en lecture ; "
+          "les données de ce compte sont dans son propre dossier.")
+    return True
+
+
 def main():
     verrou = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         verrou.bind(("127.0.0.1", PORT_GARDIEN))   # un seul gardien à la fois
     except OSError:
-        return
+        verrou.close()
+        if not (jarvis_compte and jarvis_compte.verrou(PORT_GARDIEN, "gardien")):     # 2.24 : un seul par compte Windows
+            return
     environnement = dict(os.environ, JARVIS_GARDIEN="1")
     relances, blocages, arrets_rapides = [], [], 0
-    try:                                                   # 2.23 (n° 170) : mise à jour coupée par une panne de courant
-        import jarvis_maj_coupee
-        suite = jarvis_maj_coupee.reparer(DOSSIER, noter)
-        if suite == "en cours":
-            return                                         # la mise à jour travaille encore : c'est elle qui relancera Jarvis
-        if suite == "remis":                               # ce gardien-ci peut être le nouveau : on repart avec l'ancien, entier
-            verrou.close()
-            subprocess.Popen([sys.executable, chemin("jarvis_gardien.py")], cwd=DOSSIER)
+    if programme_d_un_autre_compte():                      # 2.24 : programmes d'un autre compte, utilisés tels quels
+        if not demarrage_sans_toucher():
             return
-    except Exception as erreur:
-        noter(f"mise à jour coupée : {type(erreur).__name__}")
+    elif _reparer_maj_coupee(verrou):
+        return
     terminer_retour_interrompu()
     preparer_recuperation()
     while True:

@@ -330,6 +330,48 @@ def configurer_maison(s, ouvrir=None):
                "la connexion, puis choisissez vos appareils. Ensuite, tout se pilote à la voix.")
 
 
+_GUIDE_IMAGES = re.compile(
+    r"(?:(?:ouvre|montre|affiche|lance)(?:[- ]moi)? )?(?:le |un )?guide (?:en images )?(?:de |du |des |de la |de l'|pour |pour la |pour les |pour ma )"
+    r"(?P<quoi>(?:ma |mes |une )?(?:teles?|televisions?|tv|televiseurs?)(?: (?P<m1>samsung|lg))?|domotique|maison connectee|home ?assistant)"
+    r"|comment (?:je peux |je |on peut |peut-on |faire pour )?(?:relier|associer|connecter|associe|relie|connecte) (?:la |ma |une )"
+    r"(?:tele|television|tv|televiseur)(?: (?P<m2>samsung|lg))?(?: (?:a|avec) jarvis)?"
+    r"|(?:associe|relie|ajoute|connecte)(?:r|z)? (?:la |ma |une )(?:(?:tele|television|tv|televiseur) (?P<m3>samsung|lg)|(?P<m4>samsung|lg) tv)(?: (?:a|avec) jarvis)?")
+
+
+def guide_images(s, ouvrir=None):
+    """2.24 : « guide des télés », « comment relier ma télé Samsung », « guide de la domotique » : le guide en images, étape par étape."""
+    import jarvis_maison
+    m = _GUIDE_IMAGES.fullmatch(re.sub(r"^(?:dis[ ,]+)?jarvis[ ,]+|[ ,]+(?:stp|svp|s'il te plait|s'il vous plait)$", "", jarvis_maison.normaliser(s)))
+    if not m:
+        return None
+    try:
+        import jarvis_enfant
+        import jarvis_extras
+        if jarvis_enfant.actif() or jarvis_extras.invite():
+            return "Relier les appareils de la maison, c'est pour les adultes de la maison : demande à un parent."
+    except Exception:
+        return None
+    maison = bool(m["quoi"]) and not re.search(r"tele|tv", m["quoi"])
+    choix = ("maison", None) if maison else ("tele", m["m1"] or m["m2"] or m["m3"] or m["m4"])
+    if ouvrir is None:
+        def ouvrir(choix):
+            import sys
+            import jarvis_demandes
+            if not jarvis_demandes._ouvrir_reglages("Comptes"):
+                return False
+            fenetre = getattr(sys.modules.get("jarvis_reglages_ui"), "_fenetre", None)
+            if not isinstance(fenetre, dict):
+                return False
+            fenetre["guide_images"] = choix
+            return True
+    if not ouvrir(choix):
+        return None
+    if maison:
+        return "J'ouvre le guide de la maison connectée, en images."
+    return "J'ouvre le guide des télés, en images." if choix[1] else _tv("J'ouvre le guide des télés, en images. Choisis d'abord ta marque.",
+                                                                         "J'ouvre le guide des télés, en images. Choisissez d'abord votre marque.")
+
+
 def home_assistant(s):
     if not _HOME_ASSISTANT.search(s):
         return None
@@ -500,7 +542,7 @@ def nom_en_plusieurs(s):
                "« Jarvis » marchera toujours.")
 
 
-_ORDRE = (secours, discord, configurer_maison, home_assistant, plein_ecran, retiens_un_mot, nom_en_plusieurs)
+_ORDRE = (secours, discord, guide_images, configurer_maison, home_assistant, plein_ecran, retiens_un_mot, nom_en_plusieurs)
 
 
 def commande(t, relancer=None, brut=None):

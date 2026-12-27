@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """Essai 2.20 : la recherche des réglages (la loupe) trouve TOUS les réglages. Demande de TonyNio (22/12/2026) :
 « Discord » ne ramenait rien ; un réglage ajouté plus tard ne doit plus pouvoir être oublié.
-Aucune fenêtre, aucun fichier : on lit le code des pages et on interroge l'index."""
-import ast, os, re, sys
+Aucune fenêtre. Les imports utilisent uniquement un dossier de données provisoire."""
+import ast, os, re, sys, tempfile
+_dossier_recherche = tempfile.TemporaryDirectory(prefix="recherche_reglages_220_")
+os.environ.update(JARVIS_DONNEES_ESSAI=_dossier_recherche.name, JARVIS_ESSAI_DONNEES_VIERGES="1")
 sys.stdout.reconfigure(encoding="utf-8")
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RACINE)

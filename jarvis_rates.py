@@ -90,6 +90,8 @@ def _contresens(d, r, module):
 def motif(demande, reponse, module=""):
     """« incomprise », « contestee » (mal ou pas exécutée) ou "" : ce que la réponse dit à elle seule."""
     dem, rep = simple(demande), simple(reponse)
+    if _PLAINTE.search(dem) and not _POLI.search(dem):
+        return "contestee"
     if _NON_COMPRISE.search(rep):
         return "incomprise"
     return "contestee" if _contresens(dem, rep, module) or _NON_FAITE.search(rep) or _ASSISTANT.search(rep) else ""

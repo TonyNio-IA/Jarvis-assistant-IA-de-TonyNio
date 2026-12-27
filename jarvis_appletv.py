@@ -117,12 +117,104 @@ async def _connexion(ip):
     return atv
 
 
+class VolumeIncomplet(Exception):
+    """2.24 : une partie seulement des crans est partie ou confirmée. Le message est la phrase à dire."""
+
+
+def _definitive(erreur):
+    return any(m in type(erreur).__name__ for m in ("Auth", "Pairing", "NotSupported"))
+
+
+def _pas_parti(erreur, atv):
+    """Vrai seulement si le cran n'est sûrement pas parti : la liaison était déjà fermée avant l'envoi. Une coupure PENDANT
+    l'envoi est signalée par pyatv et vide _lien : la touche a pu être enfoncée, le résultat est donc inconnu."""
+    noms = {type(erreur).__name__, type(erreur.__cause__).__name__}
+    return "BlockedStateError" in noms or "InvalidStateError" in noms and _lien["atv"] is atv
+
+
+_volume = {"tentes": 0}                              # crans tentés par la commande en cours (une seule à la fois)
+
+
+def _niveau_lisible(atv):
+    """Le succès de la touche seule ne prouve pas une variation du son (TV, ampli ou HDMI)."""
+    try:
+        fonctions = getattr(atv, "features", None)
+        if fonctions is not None:
+            from pyatv.const import FeatureName, FeatureState
+            if fonctions.get_feature(FeatureName.Volume).state != FeatureState.Available:
+                return None
+        valeur = atv.audio.volume
+        if type(valeur) in (float, int) and 0 <= valeur <= 100:
+            return valeur
+    except Exception:
+        # Certaines configurations autorisent uniquement les touches relatives.
+        pass
+    return None
+
+
+async def _crans(ip, geste, voulus):
+    """2.24 : les crans de volume, comptés un par un. Échec certain avant l'envoi : le cran est repris, après une reconnexion au
+    plus. Résultat inconnu (accusé perdu, coupure pendant l'envoi) : le cran compte comme envoyé, il n'est JAMAIS renvoyé, et
+    la réponse le dit."""
+    envoyes = confirmes = muets = 0                  # muets : crans de suite partis sans que le nouveau volume soit annoncé
+    reprise, erreur = False, None
+    fin = time.monotonic() + DELAI_APPLETV_S - 7     # s'arrêter et le dire, plutôt qu'être coupé par le délai général
+    while envoyes < voulus and (not envoyes or time.monotonic() < fin):
+        gardee = not envoyes and _lien["atv"] is not None and _lien["ip"] == ip
+        atv = None
+        try:
+            atv = await _connexion(ip)
+            avant = _niveau_lisible(atv)
+            _volume["tentes"] += 1
+            await getattr(atv.audio, geste)()
+            envoyes, muets = envoyes + 1, 0
+            apres = _niveau_lisible(atv)
+            if avant is not None and apres is not None and (apres > avant if geste == "volume_up" else apres < avant):
+                confirmes += 1
+            continue
+        except Exception as e:
+            erreur = e
+        if _definitive(erreur):
+            raise erreur
+        if atv is not None and _pas_parti(erreur, atv):
+            _volume["tentes"] -= 1
+        elif atv is not None:
+            envoyes += 1
+            if isinstance(erreur, TimeoutError):     # volume déjà au bout, télé qui ne l'annonce pas, ou liaison morte
+                muets += 1
+                if muets > 1:
+                    break
+                if not gardee:
+                    continue
+        _oublier_connexion()
+        if reprise:
+            break
+        reprise = True
+    if not envoyes:
+        raise erreur                                 # échec certain : aucun cran n'est parti
+    s, doutes = "s" if envoyes > 1 else "", envoyes - confirmes
+    if envoyes < voulus:
+        raise VolumeIncomplet(f"J'ai envoyé {envoyes} cran{s} de volume sur {voulus}, puis l'Apple TV n'a plus répondu à temps. "
+                              + (f"Le résultat n'est pas confirmé pour {doutes} d'entre eux. " if confirmes and doutes else
+                                 "" if confirmes else "Le changement n'est pas confirmé. ") + "Je n'ai pas envoyé le reste.")
+    if not confirmes:
+        raise VolumeIncomplet(f"J'ai envoyé {envoyes} cran{s} de volume, mais l'Apple TV n'a pas confirmé le changement. "
+                              + ("Je ne les ai pas renvoyés." if s else "Je ne l'ai pas renvoyé."))
+    if doutes:
+        raise VolumeIncomplet(("Je monte le son" if geste == "volume_up" else "Je baisse le son")
+                              + (f", mais un cran sur {voulus} n'est pas confirmé. Je ne l'ai pas renvoyé." if doutes == 1 else
+                                 f", mais {doutes} crans sur {voulus} ne sont pas confirmés. Je ne les ai pas renvoyés."))
+    return True
+
+
 async def _agir_avec_reprise(ip, action, valeur=None):
     """Avec la connexion gardée ; si elle était tombée sans qu'on le sache, on se reconnecte une fois."""
+    if action in ("plus", "moins"):                  # le seul ordre qui s'additionne : jamais rejoué en entier
+        return await _crans(ip, "volume_up" if action == "plus" else "volume_down", valeur or 2)
     try:
         return await _agir(await _connexion(ip), action, valeur)
     except Exception as erreur:
-        if any(m in type(erreur).__name__ for m in ("Auth", "Pairing", "NotSupported")):
+        if _definitive(erreur):
             raise
         _oublier_connexion()
         return await _agir(await _connexion(ip), action, valeur)
@@ -152,12 +244,6 @@ async def _agir(atv, action, valeur=None):
             await atv.remote_control.pause()
         elif action == "lecture":
             await atv.remote_control.play()
-        elif action == "plus":
-            for _ in range(valeur or 2):
-                await atv.audio.volume_up()
-        elif action == "moins":
-            for _ in range(valeur or 2):
-                await atv.audio.volume_down()
         elif action == "menu":
             await atv.remote_control.home()
         elif action == "quoi":
@@ -208,23 +294,29 @@ def executer(action, valeur=None):
     if not _verrou_commande.acquire(timeout=30):
         return False, "L'Apple TV est encore occupée par la commande précédente. Redemande-moi dans un instant."
     futur = None
+    _volume["tentes"] = 0
     try:
         futur = asyncio.run_coroutine_threadsafe(_agir_avec_reprise(ip, action, valeur), _boucle_fond())
         return True, futur.result(timeout=DELAI_APPLETV_S)
+    except VolumeIncomplet as bilan:
+        return False, str(bilan)
     except Exception as erreur:
+        inconnu = futur is not None and not futur.done() and _volume["tentes"] > 0
         if futur is not None and not futur.done():
             futur.cancel()
             try:
                 concurrent.futures.wait([futur], timeout=3)
             except Exception:
                 pass
-        print("Apple TV :", type(erreur).__name__, erreur)
+        print("Apple TV :", type(erreur).__name__)
         _memo.update(ip=None, quand=0.0)
         _boucle_fond().call_soon_threadsafe(_oublier_connexion)     # fermée dans son propre fil
         if "Auth" in type(erreur).__name__ or "Pairing" in type(erreur).__name__:
             return False, "L'Apple TV ne reconnaît plus Jarvis. Dis-moi : associe l'Apple TV, pour recommencer."
         if "NotSupported" in type(erreur).__name__:
             return False, "L'Apple TV ne permet pas de faire ça à distance."
+        if inconnu:
+            return False, "L'Apple TV n'a pas répondu à temps. Je ne sais pas si le son a changé, et je n'ai rien renvoyé."
         return False, "L'Apple TV ne répond pas."
     finally:
         _verrou_commande.release()

@@ -251,7 +251,8 @@ const = types.ModuleType("pyatv.const"); const.Protocol = types.SimpleNamespace(
 sys.modules["pyatv"], sys.modules["pyatv.const"] = pyatv, const
 import jarvis_appletv, jarvis_associer_appletv as P
 ranges, traces = [], []
-P.ranger = lambda *a: ranges.append(a)                 # jamais le vrai coffre de Windows
+P.ranger = lambda *a: ranges.append(a) or True         # jamais le vrai coffre de Windows
+P.lire = lambda cible: next((secret for nom, _, secret in ranges if cible == nom), "")
 P._journal = lambda texte: traces.append(texte)        # jamais le vrai jarvis.log
 P.asyncio = faux_asyncio
 def apple(ip="10.0.0.9", **s):
@@ -266,6 +267,13 @@ verifier(apple(suite=["erreur", "erreur", "erreur"]) == [AE], "erreurs de l'Appl
 verifier(apple(suite=["refus", "erreur", "refus"]) == [AC, AE], "échecs mêlés : les deux codes", codes())
 verifier(apple(suite=["refus", "bon"]) == [] and len(ranges) == 1, "un code mal tapé puis l'association réussie : aucun diagnostic", f"{codes()} {ranges}")
 verifier(not any("1234" in str(n) or "secrete" in str(n) or "10.0.0" in str(n) for n in notes), "ni code, ni clé, ni adresse dans un diagnostic")
+
+verifier(not any("1234" in t or "secrete" in t or "10.0.0" in t for t in traces), "journal local sans code, sans clé ni adresse")
+P.ranger = lambda *a: False
+verifier(apple(suite=["bon"]) == [AE] and not ranges, "Windows refuse la sauvegarde, aucune réussite annoncée")
+P.ranger = lambda *a: ranges.append(a) or True
+P.lire = lambda cible: ""
+verifier(apple(suite=["bon"]) == [AE] and len(ranges) == 1, "liaison illisible après écriture, sans nouvel essai du code")
 
 # ------------------------------------------------------------------ 5. outil autonome : accord transmis, préférences
 absent = os.path.join(tempfile.mkdtemp(prefix="essai_diag_"), "rapports.json")

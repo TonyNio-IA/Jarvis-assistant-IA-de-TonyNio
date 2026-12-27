@@ -15,7 +15,15 @@ def agenda(): return [e["quoi"] for e in FO._lire(FO.FICHIER_CALENDRIER, [])]
 vj = "vendredi" if datetime.date.today().weekday() != 4 else "jeudi"
 r = dire(f"Léo a piscine {vj} à 14h"); v(any("piscine" in x and "léo" in x.lower() for x in agenda()), "« Léo a piscine vendredi à 14h » sans profil Léo", (r, agenda()))
 r = dire("Marie a dentiste le 12 janvier à 15h"); v(any("dentiste" in x for x in agenda()), "« Marie a dentiste le 12 janvier à 15h »", r)
-r = dire("ajoute un devoir de maths pour lundi"); v("devoir de maths" in agenda() and "lundi" in r, "« ajoute un devoir de maths pour lundi »", (r, agenda()))
+r = dire("ajoute un devoir de maths pour lundi")
+devoirs = [e for e in FO._lire(FO.FICHIER_CALENDRIER, []) if e["quoi"] == "devoir de maths"]
+maintenant = datetime.datetime.now()
+lundi = datetime.datetime.combine(maintenant.date()+datetime.timedelta(days=(-maintenant.weekday())%7), datetime.time(8,0))
+if lundi < maintenant - datetime.timedelta(seconds=60):
+    lundi += datetime.timedelta(days=7)
+jour = {0:"aujourd'hui", 1:"demain"}.get((lundi.date()-maintenant.date()).days, "lundi")
+v(len(devoirs) == 1 and datetime.datetime.fromtimestamp(devoirs[0]["quand"]) == lundi and jour in r,
+  "« ajoute un devoir de maths pour lundi » : bonne date, bonne heure et formulation relative", (r, agenda()))
 r = dire("quels sont les devoirs"); v("maths" in r and "1 devoir" in r, "« quels sont les devoirs »", r)
 r = dire("les devoirs de maths sont faits"); v("devoir de maths" not in agenda(), "devoir fait : retiré", (r, agenda()))
 r = dire("annule la piscine de Zoé"); v(any("piscine" in x for x in agenda()), "« annule la piscine de Zoé » : celle de Léo reste", r)

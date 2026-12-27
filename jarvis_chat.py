@@ -20,6 +20,7 @@ import threading
 import time
 import urllib.request
 
+import jarvis_compte
 import jarvis_config
 
 FICHIER = jarvis_config.chemin("chat_assistance.json")
@@ -188,7 +189,7 @@ def envoyer(texte):
         return "refuse", texte
     _etat["dernier_envoi"] = time.time()
     try:
-        r = _poster({"genre": "chat_envoyer", "id": ident, "texte": texte, "version": _version()})
+        r = _poster({"genre": "chat_envoyer", "id": ident, **jarvis_compte.pour_envoi(), "texte": texte, "version": _version()})
     except Exception as erreur:
         print("(Tchat : pas envoyé maintenant,", type(erreur).__name__, "- il repartira tout seul.)")
         with _verrou:
@@ -216,7 +217,7 @@ def _renvoyer_en_attente(ident):
     with _verrou:
         attente = list(_lire_fichier()["en_attente"])
     for m in attente:
-        r = _poster({"genre": "chat_envoyer", "id": ident, "texte": m["texte"], "version": _version()})
+        r = _poster({"genre": "chat_envoyer", "id": ident, **jarvis_compte.pour_envoi(), "texte": m["texte"], "version": _version()})
         with _verrou:
             d = _lire_fichier()
             d["en_attente"] = [x for x in d["en_attente"] if not (x["date"] == m["date"] and x["texte"] == m["texte"])]

@@ -148,7 +148,7 @@ def _video_devant():
 
 _PAGES_REGLAGES = {"accueil": "Accueil", "assistants": "Assistants", "assistants ia": "Assistants", "assistant ia": "Assistants", "memoire": "Mémoire", "voix et son": "Son", "voix": "Son", "son": "Son", "son et voix": "Son",
                    "conversation": "Conversation vocale", "conversation vocale": "Conversation vocale", "apparence": "Apparence", "reacteur": "Apparence", "personnes": "Profils", "profils": "Profils", "vie privee": "Rapports",
-                   "rapports": "Rapports", "historique": "Historique", "comptes": "Comptes", "mon pc": "Système", "systeme": "Système", "alertes": "Alertes", "alertes et automatismes": "Alertes", "sante": "Santé", "assistance": "Assistance",
+                   "rapports": "Rapports", "historique": "Historique", "comptes": "Comptes", "comptes et maison": "Comptes", "mon pc": "Système", "systeme": "Système", "alertes": "Alertes", "alertes et automatismes": "Alertes", "sante": "Santé", "assistance": "Assistance",
                    "aide": "Aide", "d'aide": "Aide", "soutenir jarvis": "Soutenir Jarvis", "soutien": "Soutenir Jarvis", "a propos": "À propos"}
 _NOMS_PAGES = {"Son": "Voix et son", "Assistants": "Assistants IA", "Profils": "Personnes", "Système": "Mon PC"}
 

@@ -455,7 +455,7 @@ def _reecrire2(t, tel_quel, texte):
         return ("chatgpt", "ouvre la page assistants des réglages")
     if _REACTEUR.match(t):
         return ("reacteur", "")
-    if _BATTERIE.search(t) and len(t.split()) <= 14:
+    if _BATTERIE.search(t) and len(t.split()) <= 14 and not re.search(r"\b(?:capteurs?|d[ée]tecteurs?|sondes?)\b", t):
         return ("relancer", "état de la batterie")
     r = _reecrire3(t)
     if r:

@@ -66,6 +66,14 @@ class PasAcces(PermissionError): pass
 import urllib.request
 def ouvrir(*a, **k): raise PermissionError(13, "Permission denied")
 urllib.request.urlopen = ouvrir
+# L'installateur verrouille le fichier. Aucun processus réel ne doit être consulté ou arrêté.
+from types import SimpleNamespace
+def liste(*args, **kw):
+    assert args[0][0] == "tasklist" and kw.get("errors")=="replace"
+    return SimpleNamespace(returncode=0, stdout="Installer-Jarvis.exe")
+m.subprocess = SimpleNamespace(run=liste)
+m._arreter_installateur_bloque = lambda: 0
+
 phrase = m.installer()
 verif("Permission denied : message juste (pas 'connexion Internet')", "Internet" not in phrase and "déjà utilisé" in phrase)
 verif("Permission denied : lancee remis a False", m.lancee is False)

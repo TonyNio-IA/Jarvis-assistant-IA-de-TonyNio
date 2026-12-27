@@ -169,6 +169,11 @@ class Regulateur:
             self.pic_cpu = max(self.pic_cpu, self._ech.pic_cpu)
         return v
 
+    def charge(self):
+        """Mesure lissée partagée, sans lancer un second échantillonneur ni consommer un feu vert."""
+        with self._verrou:
+            return self._lisse()
+
     def feu_vert(self):
         """Bloque (jamais plus de ATTENTE_MAX_S) jusqu'a ce qu'un nouvel essai puisse etre lance. Retourne les secondes attendues."""
         debut = self._horloge()

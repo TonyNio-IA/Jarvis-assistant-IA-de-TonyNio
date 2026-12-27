@@ -20,6 +20,8 @@ except Exception:
     pass
 
 import jarvis_actions_ia as A
+import jarvis_personnalite as personnalite
+from unittest.mock import patch
 import jarvis_contenu_externe as E
 
 rates = []
@@ -117,13 +119,16 @@ for c in SENSIBLES[:6] + SURES[:3]:
     texte, dit = A.executer("Résumé.\nFAIRE: " + c, executeur, bloque=True, confirmer=attente.append)
     verifie(f"bloquée après contenu extérieur : {c}", not faites and dit == A.REFUS_EXTERIEUR and "FAIRE" not in texte)
 # b) action sensible : jamais sans accord
-for c in SENSIBLES:
-    faites.clear(); attente.clear()
-    texte, dit = A.executer("D'accord.\nFAIRE: " + c, executeur, confirmer=attente.append)
-    verifie(f"attend l'accord : {c}", not faites and len(attente) == 1 and "Dis oui" in dit)
-    faites.clear()
-    A.executer("FAIRE: " + c, executeur)
-    verifie(f"refusée sans personne pour dire oui : {c}", not faites)
+for vous, formule in ((False, "Dis oui"), (True, "Dites oui")):
+    with patch.object(personnalite, "vouvoiement", return_value=vous):
+        for c in SENSIBLES:
+            faites.clear(); attente.clear()
+            texte, dit = A.executer("D'accord.\nFAIRE: " + c, executeur, confirmer=attente.append)
+            verifie(f"attend l'accord ({formule}) : {c}", not faites and len(attente) == 1
+                    and f"« {c} »" in dit and dit.endswith(formule + " pour confirmer."))
+            faites.clear()
+            A.executer("FAIRE: " + c, executeur)
+            verifie(f"refusée sans personne pour dire oui : {c}", not faites)
 # c) après le « oui », l'action part ; marquée « vient de l'IA »
 faites.clear(); attente.clear(); origines.clear()
 A.executer("FAIRE: supprime le fichier brouillon.txt", executeur, confirmer=attente.append)
@@ -323,7 +328,8 @@ bilan = {}
 
 def vraies_commandes():
     lance = lambda c: jarvis_commandes.commande_instantanee([c])
-    texte, dit = A.executer("FAIRE: zorglub le machin", lance, confirmer=jarvis_commandes.demander_confirmation)
+    with patch.object(personnalite, "vouvoiement", return_value=False):
+        texte, dit = A.executer("FAIRE: zorglub le machin", lance, confirmer=jarvis_commandes.demander_confirmation)
     bilan["question"] = "Dis oui" in dit and jarvis_commandes.confirmation_en_attente()
     bilan["oui"] = str(jarvis_commandes.commande_instantanee(["oui"]))
     bilan["plus_d_attente"] = not jarvis_commandes.confirmation_en_attente()

@@ -29,9 +29,14 @@ WAV = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", len(son) + 36, b"WAVE", b"fmt "
 MOI = (False, False, "a")
 
 
+def accord_court():
+    # Même structure qu'un accord réel pour dix secondes, sans autoriser un son long.
+    return ("ab" * 16, E._generation, E.DUREE_INITIALE_S, 1)
+
+
 def tour(demande, reponse, qui=MOI):
     E.debut()
-    E.capturer(WAV)
+    verifier(E.capturer(WAV), "capture autorisée du son de synthèse avant son classement")
     return E.terminer(demande, reponse, qui=qui, action="volume" if "Volume" in reponse else "")
 
 
@@ -43,8 +48,24 @@ def deposes():
     return [(x["motif"], x["demande"]) for x in l]
 
 
-with patch.object(E, "_accord", lambda: ("ab" * 16, E._generation)), patch.object(E, "_quota_du_jour", lambda prendre=False: True), \
+with patch.object(E, "_accord", accord_court), patch.object(E, "_quota_du_jour", lambda prendre=False: True), \
         patch.object(E, "dossier", lambda d=tempfile.mkdtemp(): d):
+    for texte in ("ouvre mon dossier musique", "Ouvre-moi le dossier Téléchargements", "Je ne trouve pas ce fichier.",
+                  "Impossible d’ouvrir le dossier.", "Je n’ai pas trouvé ton dossier Musique."):
+        verifier(not E.sensible(texte), "mot ordinaire dans une phrase générique", texte)
+    for texte in ("ouvre le dossier secret", "ouvre mon fichier salaire", "ouvre mon dossier musique de la banque",
+                  "ouvre mon dossier musique 1234", "ouvre mon dossier médical", r"ouvre le dossier C:\Documents\famille",
+                  "mon mot de passe", "fichier personnel", "dossier clients", "ouvre mon dossier musique et le fichier privé"):
+        verifier(E.sensible(texte), "information privée ou nom libre écarté", texte)
+    verifier(tour("Ouvre mon dossier musique", "Je ne trouve pas ce dossier.") and len(deposes()) == 1,
+             "échec de dossier générique retenu avec accord")
+    verifier(tour("Tu ne m'entends pas", "Je vais vérifier le micro.") and len(deposes()) == 1,
+             "plainte explicite reconnue au premier tour")
+    for decliner in ("non", "non merci", "non, pas maintenant"):
+        tour("ouvre la calculatrice", "Je l’ouvre ? Dis oui pour confirmer.")
+        verifier(not E.suite(decliner, qui=MOI) and not deposes(), "refus normal d'une confirmation", decliner)
+    tour("ouvre la calculatrice", "Je l’ouvre ? Dis oui pour confirmer.")
+    verifier(E.suite("Non, pas ça", qui=MOI) and len(deposes())==1, "une vraie protestation reste reconnue")
     for motif, dem, rep in (
             ("contestee", "éteins la caméra", "Je n'ai pas réussi à faire : éteins la caméra. Je ne connais pas cette action, rien n'a été fait."),
             ("contestee", "ouvre le logiciel de dessin", "Désolé. Je ne trouve pas « dessin » sur ce PC."),
@@ -89,7 +110,7 @@ octets = struct.pack("<16000h", *([1200, -1200] * 8000))
 
 
 def son(explicite=True, ecrite=False, actif=True, demande="éteins la caméra", reponse="Je n'ai pas réussi à faire ça."):
-    with patch.object(RA, "niveau", lambda: "complet"), patch.object(E, "_accord", lambda: ("ab" * 16, E._generation) if actif else None), \
+    with patch.object(RA, "niveau", lambda: "complet"), patch.object(E, "_accord", lambda: accord_court() if actif else None), \
             patch.object(C, "_demande_ecrite", ecrite), patch.object(C, "micro_coupe", False):
         C._extrait_explicite(explicite)
         C._extrait_audio(octets)
@@ -125,7 +146,7 @@ def conversation(*tours):
     """tours : (vrai appel « Jarvis » ?, ce qu'entend la 1re écoute, ce qu'entend Parakeet, réponse de Jarvis). Renvoie (raisons, extraits)."""
     sons, d = [], tempfile.mkdtemp()
     file = queue.Queue()
-    with patch.object(RA, "niveau", lambda: "complet"), patch.object(E, "_accord", lambda: ("ab" * 16, E._generation)), patch.object(E, "_quota_du_jour", lambda prendre=False: True), \
+    with patch.object(RA, "niveau", lambda: "complet"), patch.object(E, "_accord", accord_court), patch.object(E, "_quota_du_jour", lambda prendre=False: True), \
             patch.object(E, "dossier", lambda: d), patch.object(C, "_demande_ecrite", False), patch.object(C, "micro_coupe", False), patch.object(C, "audio_queue", file), \
             patch.object(C, "_qui_parle", lambda: MOI), patch.object(C.jarvis_locuteur, "analyser", lambda *a: None), patch.object(C.jarvis_voix, "bip_fin_ecoute", lambda: None), \
             patch.object(C, "sous_titre", lambda *a, **k: None), patch.object(C, "garder_enregistrement", lambda *a: None), patch.object(C, "_enregistrer_diagnostic", lambda o: None), \

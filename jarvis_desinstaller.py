@@ -28,6 +28,7 @@ import tempfile
 import time
 import zipfile
 
+import jarvis_compte
 import jarvis_config
 
 CLE_REGISTRE = r"Software\Jarvis-TonyNio"
@@ -155,8 +156,18 @@ def obsidian_par_jarvis(fichier=None):
         return False
 
 
+def _donnees():
+    """2.24 : le dossier des données du compte Windows en cours (celui des programmes pour le compte d'origine)."""
+    return jarvis_compte.donnees(jarvis_config.DOSSIER)
+
+
+AUTRE_COMPTE = ("Ce Jarvis a été installé par un autre compte Windows de ce PC : le retirer d'ici effacerait aussi ses réglages et sa "
+                "mémoire. Désinstalle-le depuis le compte qui l'a installé. Tes données à toi sont dans ton propre espace Windows, "
+                "dossier « Jarvis-Donnees ».")
+
+
 def personnels_presents(dossier=None):
-    dossier = dossier or jarvis_config.DOSSIER
+    dossier = dossier or _donnees()
     return ([n for n in FICHIERS_PERSONNELS if os.path.isfile(os.path.join(dossier, n))],
             [n for n in DOSSIERS_PERSONNELS if os.path.isdir(os.path.join(dossier, n))])
 
@@ -196,7 +207,7 @@ def raccourcis():
 
 def garder(destination=None, dossier=None):
     """Copie les fichiers personnels dans un dossier du Bureau. Renvoie (dossier, nombre de fichiers copiés)."""
-    dossier = dossier or jarvis_config.DOSSIER
+    dossier = dossier or _donnees()
     destination = destination or os.path.join(bureau(), NOM_DOSSIER_GARDE)
     fichiers, dossiers = personnels_presents(dossier)
     os.makedirs(destination, exist_ok=True)
@@ -222,7 +233,7 @@ def garder(destination=None, dossier=None):
 
 def sauvegarde(destination=None, dossier=None):
     """Copie compressée des fichiers personnels, sur le Bureau. Renvoie le chemin du fichier .zip."""
-    dossier = dossier or jarvis_config.DOSSIER
+    dossier = dossier or _donnees()
     destination = destination or bureau()
     fichiers, dossiers = personnels_presents(dossier)
     os.makedirs(destination, exist_ok=True)
@@ -555,6 +566,8 @@ def preparer(garder_dans=None, fichier_zip=None, retirer=(), supprimer_extras=Fa
              autres=None, cle="HKCU:\\" + CLE_REGISTRE, silencieux=False, resultat=None):
     """Écrit le programme de désinstallation et son plan dans le dossier temporaire. Renvoie la commande à lancer.
     retirer : parmi « python », « vc », « claude », « obsidian ». Les autres paramètres servent aux essais (dossier factice)."""
+    if dossier is None and jarvis_compte.dossier_a_part():
+        raise PermissionError(AUTRE_COMPTE)                 # 2.24 : jamais les données d'un autre compte Windows
     travail = tempfile.mkdtemp(prefix="Jarvis-desinstallation-")
     if autres is None:
         autres = traces_diverses() + (extras_personnels() if supprimer_extras else [])
@@ -607,6 +620,8 @@ def ouvrir(parent=None):
     import tkinter as tk
     from tkinter import messagebox
 
+    if jarvis_compte.dossier_a_part():
+        raise PermissionError(AUTRE_COMPTE)
     autonome = parent is None
     racine = tk.Tk() if autonome else parent
     if autonome:

@@ -16,7 +16,7 @@ try:
     for f in glob.glob(os.path.join(racine, "essais", "*.py")):     # 15/12/2026 : ceux rangés seulement dans « essais »
         if not os.path.exists(os.path.join(copie, "tests", os.path.basename(f))):
             shutil.copy2(f, os.path.join(copie, "tests"))
-    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=copie, TMP=copie)
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=copie, TMP=copie, TMPDIR=copie)
     r = subprocess.run([sys.executable, os.path.join(copie, "tests", sys.argv[1])], cwd=os.path.join(copie, "tests"), env=env)
     sys.exit(r.returncode)
 finally:

@@ -27,7 +27,8 @@ t.FICHIER, t.DOSSIER = os.path.join(tmp, "tablette.json"), os.path.join(tmp, "ta
 t.APK, t.APK_INFOS = os.path.join(tmp, "docs", "Jarvis-tablette.apk"), os.path.join(tmp, "docs", "Jarvis-tablette.json")
 t.APK_LOCALE = (os.path.join(tmp, "android", "Jarvis-tablette.apk"), os.path.join(tmp, "android", "Jarvis-tablette.json"))
 t.HOTE, t.PORT = "127.0.0.1", 47938
-t._montrer_qr = lambda adresse, minutes=10: True
+t.adresse_locale = lambda: t.HOTE  # réseau simulé sur la boucle locale
+t._montrer_qr = lambda adresse, minutes=10: adresse.startswith("https://127.0.0.1:")
 t._autoriser_au_parefeu = lambda: None            # jamais de vraie demande à Windows pendant les essais
 t._son = lambda texte, enfant=False: None
 t._commande = lambda texte: "Il est midi." if "heure" in texte else None

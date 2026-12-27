@@ -151,6 +151,54 @@ _ENTOURE = re.compile(r"^(?:moi )?(?:(?:le |la |les |mon |ma |mes |l'|un |une )?
                       r"de fichiers|internet|web|par d[ée]faut|en grand|devant|pour moi))+$", re.I)
 
 
+
+# Noms génériques uniquement. Une correction concerne un titre complet, jamais
+# un mot dans une phrase, et n'est valable que si la cible existe chez la personne.
+_VARIANTES_224 = {
+    "reblox": "roblox", "ro blox": "roblox", "roblocks": "roblox",
+    "robloxe": "roblox", "roblocs": "roblox", "rob locks": "roblox",
+}
+
+def titre_entendu(demande, catalogue, raccourcis):
+    """Renvoie la cible locale ou les variantes à départager, sans rien lancer."""
+    cible = _VARIANTES_224.get(demande)
+    if not cible or demande in raccourcis or demande in catalogue:
+        return None, []
+    presents = {**catalogue, **raccourcis}
+    if cible not in presents:
+        return None, []
+    # « Reblox Studio » et « Roblox » peuvent désigner deux programmes différents.
+    if any(nom.startswith(demande+" ") for nom in presents):
+        return None, []
+    return cible, voisins_ambigus(demande, presents, cible)
+
+
+def voisins_ambigus(demande, programmes, cible=None):
+    """Ne pas choisir le premier nom d'une liste en cas de quasi-égalité."""
+    if not 5 <= len(demande) <= 64 or demande in programmes or len(programmes) < 2:
+        return []
+    # Même première lettre et longueur voisine avant la comparaison coûteuse.
+    candidats = [k for k in programmes if k[:1] == demande[:1] and abs(len(k)-len(demande)) <= 2]
+    if len(candidats) < 2:
+        return []
+    proches = difflib.get_close_matches(demande, candidats, n=6, cutoff=0.82)
+    if cible and cible not in proches:
+        proches.append(cible)
+    if len(proches) < 2:
+        return []
+    score = lambda nom: difflib.SequenceMatcher(None, demande, nom, autojunk=False).ratio()
+    note = max(score(nom) for nom in proches)
+    choix = []
+    vus = set()
+    for nom in proches:
+        if nom != cible and (note-score(nom) > 0.045 or not convient(demande, nom)):
+            continue
+        libelle = str(programmes[nom][0]).lower()
+        if libelle not in vus:
+            vus.add(libelle)
+            choix.append(programmes[nom])
+    return choix if len(choix) >= 2 else []
+
 def nom_seul(reste):
     """« ma calculatrice s'il te plaît » → « calculatrice »."""
     t = reste.replace("’", "'").strip(" .!?,-")

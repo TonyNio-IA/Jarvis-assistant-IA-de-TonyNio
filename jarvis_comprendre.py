@@ -496,7 +496,7 @@ def _ouvrir_assistants():
         jarvis_reglages_ui.ouvrir()
     except Exception as erreur:
         print("Assistants :", erreur)
-        return "Je n'arrive pas à ouvrir mes réglages. Fais un clic droit sur moi, puis Réglages, onglet Assistants."
+        return "Je n'arrive pas à ouvrir mes réglages. Fais un clic droit sur moi, puis Réglages, rubrique Accueil, page Assistants IA."
     return _tu("J'ouvre mes réglages, onglet Assistants. Dans « Gratuits », choisis Gemini ou Groq et suis les étapes.",
                "J'ouvre mes réglages, onglet Assistants. Dans « Gratuits », choisissez Gemini ou Groq et suivez les étapes.")
 
@@ -625,7 +625,10 @@ _REDIS_ADRESSE = re.compile(r"^\W*(?:jarvis\W+)?(?:rappelle|redis|redonne|repete
 def dors(t):
     """2.04 : « mets-toi en pause », « mets tout en standby », « va dormir »… : Jarvis se remet en veille. Regardé en tête
     des commandes (avant la musique, qui prenait « mets tout en standby » pour une vidéo). Rien d'autre n'est touché."""
-    if not _DORS.match(t or ""):
+    if not _DORS.match(t or "") and not re.fullmatch(
+            r"\s*(?:jarvis[ ,]+)?(?:arr[eê]te d'[ée]couter|ne m'[ée]coute plus|n'[ée]coute plus|fais une pause)"
+            r" jusqu'[àa] ce que je (?:t'appelle|te rappelle|redise (?:ton nom|jarvis))[.!, ]*",
+            (t or "").replace("’", "'"), re.I):
         return None
     _veille["demandee"] = True
     return _tu("D'accord, je me mets en veille. Dis « Jarvis » pour me réveiller. Pour me fermer complètement : "

@@ -848,7 +848,8 @@ def demander(texte, longue=False):
                 journaliser(c, texte, reponse, "" if reponse else "réponse vide", time.time() - debut,
                             "histoire" if longue else "normal")
                 if reponse and not longue:
-                    reponse = sans_fausse_action(texte, reponse)
+                    import jarvis_langage
+                    reponse = jarvis_langage.reponse_francaise(texte, sans_fausse_action(texte, reponse))
                 if reponse:
                     _retenir(texte, reponse)
                     if not longue:

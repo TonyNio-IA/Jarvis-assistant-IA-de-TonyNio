@@ -11,6 +11,7 @@ import socket
 import struct
 import threading
 import time
+import unicodedata
 import zlib
 from jarvis_tablette_page import PAGE, _reacteur_svg
 
@@ -569,6 +570,53 @@ _MONTRER = re.compile(r"\b(?:montre[rs]?|affiche[rs]?|redonne|r[ée]affiche|donn
 
 
 _QUESTION = re.compile(r"\best-ce que\b|\best[- ]elle\b|\best (?:activ|reli|connect|branch)")
+
+
+# 2.24 : « connecte mon téléphone », « Jarvis sur mon téléphone », « le QR code du téléphone » : le même accès que la tablette
+_APPAREIL = r"(?:telephone|smartphone|portable|mobile|iphone|android|samsung|xiaomi|huawei|pixel)(?: (?:portable|mobile|android|samsung|xiaomi|huawei|iphone))*"
+_FIN_TEL = r"(?: (?:a|avec|sur) (?:toi|jarvis))?(?: pour (?P<pour>[a-z\-]+))?(?: (?:s'il te plait|s'il vous plait|stp|maintenant))?"
+_POLI_TEL = (r"(?:(?:jarvis|ok|bon|alors|dis|euh) )*(?:(?:est-ce que )?(?:tu peux|peux-tu|tu pourrais|pourrais-tu|vous pouvez|pouvez-vous) (?:me |m')?|"
+             r"(?:je (?:veux|voudrais|souhaite)|j'aimerais|il faut|on va|aide-moi a|comment (?:je peux |je fais pour |on fait pour |faire pour |puis-je )?) ?)?")
+_TEL_RELIER = re.compile(_POLI_TEL + r"(?:(?:te |t'|me |nous )?(?:connecte[rz]?|relie[rz]?|lie[rz]?|branche[rz]?|active[rz]?|associe[rz]?|autorise[rz]?|appaire[rz]?|jumele[rz]?))"
+                         r"(?:-moi|-toi| toi| jarvis)? (?:(?:a|avec|sur) )?(?:mon|le|un|ton|son|notre) (?P<app>" + _APPAREIL + r")" + _FIN_TEL)
+_TEL_JARVIS = re.compile(_POLI_TEL + r"(?:(?:mets|met|mettre|avoir|utiliser|ouvrir|ouvre|active|activer) )?jarvis (?:sur|avec|depuis) (?:mon|le|un|notre) (?P<app>" + _APPAREIL + r")" + _FIN_TEL)
+_TEL_QR = re.compile(_POLI_TEL + r"(?:(?:montre|affiche|donne|redonne|remontre|reaffiche|montrer|afficher|donner)(?:-moi| moi)? )?(?:le |un )?(?:qr|q r) ?code "
+                     r"(?:du|de mon|pour le|pour mon|de l'|pour l'|pour un|sur mon|pour) ?(?P<app>" + _APPAREIL + r")" + _FIN_TEL)
+_TEL_COUPER = re.compile(r"(?:jarvis )?(?:desactive[rz]?|coupe[rz]?|retire[rz]?|supprime[rz]?|deconnecte[rz]?)(?:-toi)? (?:l'acces (?:du|de mon|au) |de mon |du )(?:" + _APPAREIL
+                         + r")(?: s'il te plait)?|(?:jarvis )?desactive[rz]? (?:mon|le) (?:" + _APPAREIL + r")(?: s'il te plait)?")
+_TEL_ECHEC = re.compile(r"(?=.*\b(?:" + _APPAREIL + r")\b)(?=.*(?:\bjarvis\b|\bqr\b|\b[at]\s?toi\b))(?=.*\b(?:impossible|probleme|echec|(?:n')?arrive (?:pas|plus)|connecte (?:pas|plus)|"
+                        r"(?:marche|fonctionne|repond|affiche) (?:pas|plus|rien)|deconnecte)\b).{8,120}")
+
+
+def telephone_demande(t):
+    """2.24 : (« ouvrir », « couper » ou « echec », appareil, prénom) quand on demande Jarvis sur un téléphone, sinon None.
+    Une phrase entière, jamais un mot attrapé au passage : « connecte mon téléphone en Bluetooth » n'est pas pour nous."""
+    s = unicodedata.normalize("NFD", str(t or "").lower().replace("’", "'"))
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = re.sub(r"\s+", " ", re.sub(r"[,.;:!?«»\"]+", " ", s)).strip()
+    if len(s) > 140:
+        return None
+    for motif in (_TEL_RELIER, _TEL_JARVIS, _TEL_QR):
+        m = motif.fullmatch(s)
+        if m:
+            return "ouvrir", appareil_cite(m["app"]), m["pour"] or ""
+    if _TEL_COUPER.fullmatch(s):
+        return "couper", "telephone", ""
+    if _TEL_ECHEC.fullmatch(s):
+        return "echec", appareil_cite(s), ""
+    return None
+
+
+def appareil_cite(s):
+    """« iphone », « android », « telephone » ou « tablette », d'après les mots employés (le guide s'ouvre sur les bons dessins)."""
+    s = str(s or "").lower().replace("é", "e")
+    if re.search(r"\biphone\b", s):
+        return "iphone"
+    if re.search(r"\btablette|\bipad\b", s):
+        return "tablette"
+    if re.search(r"\b(?:android|samsung|xiaomi|huawei|pixel)\b", s):
+        return "android"
+    return "telephone" if re.search(r"\b(?:telephone|smartphone|portable|mobile)\b", s) else "tablette"
 
 
 _PAREFEU = re.compile(r"\b(?:autorise[rs]?|d[ée]bloque[rs]?|laisse[rs]? passer)\b.*\btablettes\b"   # pluriel : « autorise la tablette » reste « active la tablette »

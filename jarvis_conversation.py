@@ -370,7 +370,7 @@ def _jouer_ou_windows(voix, son, morceau, hote):
     except Exception as erreur:
         print("Lecture impossible (", erreur, ") : voix Windows utilisée.")
         try:
-            voix.voix_windows(morceau)
+            return voix.voix_windows(morceau, interruption=hote.interruption) is True
         except Exception as erreur2:
             print("Voix Windows impossible aussi :", erreur2)
         return False
@@ -732,6 +732,7 @@ class Flux:
 
     def abandonner(self):
         self.arret.set()
+        self.sons.put(None)  # libère aussi le lecteur si la première synthèse est encore en cours
 
     # --- fabrication des sons (une phrase à l'avance) ---
     def _fabriquer(self):
@@ -783,6 +784,13 @@ class Flux:
             self.sons.put(None)
 
     def _morceaux(self, bout):
+        if getattr(self, "_anglais_ignore", False):
+            return []
+        if getattr(self, "demande", None):
+            import jarvis_langage
+            verifie = jarvis_langage.reponse_francaise(self.demande, bout)
+            if verifie != bout:
+                bout, self._anglais_ignore = verifie, True
         propre = re.sub(r"[*_#`>]", "", bout).strip()
         if self.prefixe:
             propre, self.prefixe = (self.prefixe + propre).strip(), ""
@@ -818,8 +826,25 @@ class Flux:
         voix = self.voix
         deja = False
         try:
-            while True:
-                element = self.sons.get()
+            while not self.arret.is_set():
+                # Entre deux phrases, la synthèse ou le modèle peut tarder.
+                # Le lecteur reste le seul à surveiller le micro, à partir de
+                # preparer_parole(), avec les protections anti-écho habituelles.
+                try:
+                    element = self.sons.get(timeout=0.05 if deja else None)
+                except queue.Empty:
+                    if self.arret.is_set():
+                        return
+                    try:
+                        coupe = hote.interruption()
+                    except Exception:
+                        # Une panne d'écoute ne doit ni relancer la voix ni bloquer la file.
+                        continue
+                    if coupe:
+                        self.interrompu = True
+                        self.coupe_par_jarvis = bool(hote.coupe_par_jarvis)
+                        return
+                    continue
                 if element is None:
                     return
                 morceau, son = element
@@ -833,11 +858,18 @@ class Flux:
                     # pourra encore lire la réponse complète si elle arrive.
                     if morceau in self.remplissages:
                         return
+                    if not deja:
+                        hote.preparer_parole()
+                        hote.etat("reponse")
                     noter_dit(morceau)
-                    voix.voix_windows(morceau)
+                    hote._jarvis_dans_texte = "jarvis" in morceau.lower()
+                    voix._morceau(morceau)
+                    if voix.voix_windows(morceau, interruption=hote.interruption) is True:
+                        self.interrompu = True
+                        self.coupe_par_jarvis = bool(hote.coupe_par_jarvis)
                     self.a_parle = True
                     self.dit += " " + morceau
-                    continue
+                    return
                 remplissage = morceau in self.remplissages
                 if not deja:
                     deja = True

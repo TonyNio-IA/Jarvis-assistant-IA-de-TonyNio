@@ -1,5 +1,5 @@
 """Essai : « est-ce que Gemini est connecté ? » est une question (réponse oui/non), pas un ordre qui rouvre le guide.
-Les vrais ordres (« branche Gemini », « connecte Gemini ») ouvrent toujours le guide."""
+Les vrais ordres (« branche Gemini », « connecte Gemini ») ouvrent le guide seulement si le compte manque."""
 import os, sys, subprocess
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import jarvis_guide_ia as g
@@ -15,7 +15,7 @@ def verifier(nom, condition):
     ok = ok and bool(condition)
 
 def avec(comptes):
-    jarvis_assistants.charger = lambda: {"comptes": comptes}
+    jarvis_assistants.charger = lambda: {"comptes": [dict(c, cle="fictive") for c in comptes], "consentement": True}
 
 QUESTIONS = ["est-ce que Gemini est connecté ?", "Jarvis, Gemini est connecté ?", "ESC, Gemini et Connecté.",
              "est-ce que Gemini est branché", "j'ai connecté Gemini", "Gemini est déjà configuré ?"]
@@ -39,7 +39,10 @@ for etat, comptes in (("connecté", [{"fournisseur": "gemini"}]), ("pas connect�
     for o in ORDRES:
         ouvertures.clear()
         r = g.commande(o)
-        verifier(f"{etat}, ordre « {o} » : le guide s'ouvre", r and r.startswith("J'ouvre le guide") and len(ouvertures) == 1)
+        if comptes:
+            verifier(f"{etat}, ordre « {o} » : compte reconnu, aucun double guide", r and r.startswith("Oui") and "déjà" in r and not ouvertures)
+        else:
+            verifier(f"{etat}, ordre « {o} » : le guide s'ouvre", r and r.startswith("J'ouvre le guide") and len(ouvertures) == 1)
 
 print("=== TOUT EST BON" if ok else "=== ECHEC")
 sys.exit(0 if ok else 1)

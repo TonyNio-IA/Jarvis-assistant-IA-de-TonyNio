@@ -52,9 +52,11 @@ DETAIL = ("Rapport technique : les phrases mal comprises, les erreurs, les fonct
           "Le contenu de vos mails et de votre "
           "agenda n'y figure jamais : une réponse qui les lit est remplacée par une mention neutre.\n\n"
           "Avant l'envoi, les textes sont nettoyés : prénoms des profils, ville, adresses mail, numéros de téléphone et "
-          "codes sont remplacés. Depuis la 2.20, le rapport complet (et lui seul) peut joindre un court extrait audio, de 10 secondes au plus, des demandes ratées : celles que Jarvis n'a pas comprises, qu'il a mal exécutées, ou que vous avez dû répéter ou corriger. Ces extraits servent uniquement à améliorer la compréhension de la voix : le créateur les écoute lui-même. Jamais plus de 50 extraits par PC et par jour, jamais pour un profil enfant ni en mode invité, jamais quand le micro est coupé, et rien en dehors d'une demande faite à Jarvis. Un extrait non retenu est effacé au bout de 7 jours ; un extrait retenu est gardé pour vérifier les versions suivantes, jusqu'à votre demande d'effacement. En attendant l'envoi, un extrait reste sur votre PC 48 heures au plus, et « Effacer mes enregistrements » l'efface aussi. Sont concernées les demandes ouvertes par le nom « Jarvis » et, depuis la 2.22, les phrases dites à la suite dans la même conversation, sans redire « Jarvis » : la voix d'une autre personne proche du micro peut donc s'y trouver. Une phrase dite juste après un sujet confidentiel n'est jamais gardée, et une demande qui touche à un sujet confidentiel (mot de passe, code, message, note, numéro…) n'est jamais gardée. Avec le rapport technique ou « Rien », aucune voix n'est envoyée. Les rapports sont gardés 12 mois, puis effacés.\n\n"
+          "codes sont remplacés. Depuis la 2.20, le rapport complet (et lui seul) peut joindre un court extrait audio, de 10 secondes au plus (20 secondes uniquement si vous confirmez le rapport complet avec cette nouvelle durée à partir de la 2.24), des demandes ratées : celles que Jarvis n'a pas comprises, qu'il a mal exécutées, ou que vous avez dû répéter ou corriger. Ces extraits servent uniquement à améliorer la compréhension de la voix : le créateur les écoute lui-même. Jamais plus de 50 extraits par PC et par jour, jamais pour un profil enfant ni en mode invité, jamais quand le micro est coupé, et rien en dehors d'une demande faite à Jarvis. Un extrait non retenu est effacé au bout de 7 jours ; un extrait retenu est gardé pour vérifier les versions suivantes, jusqu'à votre demande d'effacement. En attendant l'envoi, un extrait reste sur votre PC 48 heures au plus, et « Effacer mes enregistrements » l'efface aussi. Sont concernées les demandes ouvertes par le nom « Jarvis » et, depuis la 2.22, les phrases dites à la suite dans la même conversation, sans redire « Jarvis » : la voix d'une autre personne proche du micro peut donc s'y trouver. Une phrase dite juste après un sujet confidentiel n'est jamais gardée, et une demande qui touche à un sujet confidentiel (mot de passe, code, message, note, numéro…) n'est jamais gardée. Avec le rapport technique ou « Rien », aucune voix n'est envoyée. Les rapports sont gardés 12 mois, puis effacés.\n\n"
           "Sur accord séparé, un adulte peut relier ce numéro de PC à son pseudo et identifiant Discord. "
           "Le rapport transporte une référence et une empreinte temporaire. Déliez avant de couper les rapports.\n\n"
+          "Depuis la 2.24, chaque envoi porte deux numéros sans aucun nom : celui de ce PC et celui du compte Windows en cours. "
+          "Sur un PC partagé, chaque compte a ainsi ses propres rapports et ses propres choix.\n\n"
           "Dans tous les cas, un compteur (un numéro propre à ce PC, la version de Jarvis et de Windows, et le "
           "type de matériel : processeur, mémoire, carte graphique, portable ou fixe, et depuis la 1.76 deux indicateurs sans texte : le nombre de plantages et si un micro est branché, oui ou non, et depuis la 2.08 où en est l'installation de l'écoute Parakeet, en quelques mots comme « prête » ou « téléchargement 320/640 Mo ») sert à "
           "compter les utilisateurs ; il se coupe dans les réglages.\n\n"
@@ -250,7 +252,7 @@ def _accord():
     cadre.pack(fill="x", padx=20, pady=(12, 4))
     for valeur, libelle, sous in (("technique", "Rapport technique (conseillé)",
                                    "Erreurs, phrases mal comprises, statistiques, et pour les demandes confiées à une IA ou en erreur : la phrase et la réponse. Pas le reste de vos conversations."),
-                                  ("complet", "Rapport complet", "La même chose, plus vos conversations avec Jarvis.")):
+                                  ("complet", "Rapport complet", "En plus, vos conversations et parfois la voix des demandes ratées (10 s au plus), écoutée par le créateur pour améliorer Jarvis. Vous pourrez choisir 20 s dans Réglages → Rapports.")):
         ligne = tk.Frame(cadre, bg=PANNEAU2, highlightthickness=1, highlightbackground=BORD)
         ligne.pack(fill="x", pady=3)
         tk.Radiobutton(ligne, text=libelle, variable=choix, value=valeur, bg=PANNEAU2, fg=TEXTE, selectcolor=PANNEAU,
@@ -485,13 +487,13 @@ def ouvrir_page_info():
 
 
 # ---------- 2.20 : les conditions, relisibles à tout moment, et montrées une fois après la mise à jour ----------
-# Décisions de TonyNio (22/12/2026) : l'audio des demandes ratées fait partie du rapport complet, sans case à part ;
-# dans les réglages, une seule ligne cliquable, la même qu'à l'installation ; après la mise à jour, la page des rapports
-# s'ouvre une fois : on peut lire les conditions, changer de niveau, ou fermer (fermer vaut accord).
+# Deux repères distincts pour préserver les droits des personnes déjà équipées.
+# Voir la nouvelle durée ou fermer la fenêtre ne vaut jamais confirmation.
 VERSION_CONDITIONS = "2.22"
-NOUVEAU_CONDITIONS = ("Nouveau dans la 2.22 : avec le rapport complet, l'extrait audio d'une demande ratée peut aussi venir d'une phrase dite "
-                      "à la suite, sans redire « Jarvis », tant que Jarvis écoute encore. Pour n'envoyer aucun son de ta voix, choisis le "
-                      "rapport technique ou « Rien ».")
+VERSION_CONDITIONS_LONGUES = "2.24"
+NOUVEAU_CONDITIONS = ("Le créateur peut écouter un extrait des demandes ratées pour améliorer la compréhension de Jarvis, "
+                      "y compris si vous enchaînez sans redire « Jarvis ». Avec le rapport complet, la limite reste de 10 secondes "
+                      "sauf si vous confirmez ici 20 secondes. Avec « Technique » ou « Rien », aucune voix n’est envoyée.")
 LIEN_CONDITIONS = "Lire les conditions d'utilisation et la façon dont tes données sont traitées"
 
 
@@ -565,7 +567,9 @@ def _ancien_utilisateur(maintenant=None):
 
 
 def conditions_vues():
-    return jarvis_rapports.valeur("conditions_vues") == VERSION_CONDITIONS
+    return (jarvis_rapports.valeur("conditions_vues") == VERSION_CONDITIONS
+            and (not jarvis_rapports.gere_audio224(jarvis_rapports._version_en_cours())
+                 or jarvis_rapports.valeur("conditions_audio224") == VERSION_CONDITIONS_LONGUES))
 
 
 def noter_conditions_vues():
@@ -573,16 +577,23 @@ def noter_conditions_vues():
     try:
         if not conditions_vues():
             jarvis_rapports.regler("conditions_vues", VERSION_CONDITIONS)
+            if jarvis_rapports.gere_audio224(jarvis_rapports._version_en_cours()):
+                jarvis_rapports.regler("conditions_audio224", VERSION_CONDITIONS_LONGUES)
     except Exception as erreur:
         print("(Rapports, conditions :", type(erreur).__name__, ")")
 
 
 def conditions_a_montrer(maintenant=None):
-    """Vrai s'il faut ouvrir une fois la page des rapports : rapport complet actif, accord déjà donné avant la 2.20, page
-    pas encore montrée. Une installation neuve (conditions acceptées à l'installation) est notée « vue » sans rien ouvrir."""
+    """Montrer la durée applicable. Voir la page et autoriser 20 secondes restent deux actions distinctes."""
     try:
         if conditions_vues() or jarvis_rapports.a_demander() or jarvis_rapports.niveau() != "complet":
             return False
+        # Le choix initial d’une nouvelle installation en 2.24 décrit déjà la voix et sa limite à 10 s.
+        # Un choix d’une version antérieure, même 2.22 ou 2.23, doit repasser par la page mise à jour.
+        if (jarvis_rapports.gere_audio224(jarvis_rapports._version_en_cours())
+                and jarvis_rapports.valeur("choisi_version")
+                and not jarvis_rapports.gere_audio224(jarvis_rapports.valeur("choisi_version"))):
+            return True
         if not _ancien_utilisateur(maintenant):
             noter_conditions_vues()
             return False

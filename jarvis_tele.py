@@ -19,7 +19,7 @@ import re
 import threading
 import time
 
-DOSSIER_CERT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tele")
+DOSSIER_CERT = __import__("jarvis_compte").chemin("tele")
 CERT = os.path.join(DOSSIER_CERT, "cert.pem")
 CLE = os.path.join(DOSSIER_CERT, "key.pem")
 _memo = {"ip": None, "quand": 0.0}
@@ -69,16 +69,41 @@ def teles():
         return []
 
 
-def tele_nommee(t):
-    """(télé citée dans la phrase ou None, phrase sans le nom de la pièce). None : la télé par défaut."""
+_MARQUE_TV = re.compile(r"\b(?:sony|bravia|samsung|lg|philips|tcl|hisense|panasonic|xiaomi|toshiba|sharp|thomson|haier|grundig|jvc|schaub(?: lorenz)?)\b")
+
+
+def _choix_tele(t):
+    """Résout ensemble les précisions explicites. Une cible inconnue ne commande jamais le Player."""
     simple = _sans_accents(t)
-    for tele in teles():
-        for mot in sorted(tele.get("mots") or [], key=len, reverse=True):
-            m = re.search(r"\s*\b(?:(?:de|dans|à|a) (?:la |le |l')?|du |d')?" + re.escape(_sans_accents(mot)) + r"\b", simple)
-            if m:
-                reste = (t[:m.start()] + t[m.end():]).strip()
-                return (None if tele.get("defaut") else tele), " ".join(reste.split())
-    return None, t
+    liste = teles()
+    trouves = {}
+    for i, tele in enumerate(liste):
+        for mot in tele.get("mots") or []:
+            if not isinstance(mot, str) or not mot.strip():
+                continue
+            motif = r"\b" + re.escape(_sans_accents(mot.strip())) + r"\b"
+            for m in re.finditer(motif, simple):
+                trouves.setdefault(m.span(), set()).add(i)
+    # « chambre de Paul » prime sur « chambre » quel que soit l'ordre du fichier.
+    plages = [ab for ab in trouves if not any(a <= ab[0] and b >= ab[1] and (a, b) != ab for a, b in trouves)]
+    possibles = set.intersection(*(trouves[ab] for ab in plages)) if plages else set()
+    if plages and len(possibles) != 1:
+        return None, t, "Plusieurs téléviseurs correspondent à ta demande. Quelle télé veux-tu utiliser ?"
+    reste = t
+    for a, b in sorted(plages, reverse=True):
+        prefixe = re.sub(r"\s*\b(?:(?:de|dans|à|a) (?:la |le |l')?|du |d')$", "", reste[:a])
+        reste = prefixe + reste[b:]
+    reste = " ".join(reste.split())
+    net = _sans_accents(reste)
+    if _TELE.search(net) and _MARQUE_TV.search(net):
+        return None, t, "Je n'ai pas identifié cette télévision. Vérifie son nom dans les associations."
+    tele = liste[next(iter(possibles))] if possibles else None
+    return (None if tele and tele.get("defaut") else tele), reste, None
+
+
+def tele_nommee(t):
+    """Ancienne interface à deux valeurs pour l'affichage."""
+    return _choix_tele(t)[:2]
 
 
 def _est_cet_appareil(h, appareil):
@@ -700,7 +725,9 @@ def commande_associer(t, enfant=False):
         else:
             outil, texte = "jarvis_associer_tele.py", ("J'ouvre la fenêtre d'association. Allume la télé : un code de six "
                                                       "caractères va s'y afficher, tape-le dans la fenêtre.")
-            cible = tele_nommee(t)[0]                      # « associe la télé de la chambre » : une autre télé
+            cible, _, doute = _choix_tele(t)
+            if doute:
+                return "Ça, c'est pour les parents." if enfant else doute
             if cible:
                 arguments = (cible["appareil"],)
                 texte = (f"J'ouvre la fenêtre d'association. Allume la télé {cible['nom']} : un code de six "
@@ -780,7 +807,9 @@ def commande(t, enfant=False):
             return "Aucune télé n'est associée à Jarvis pour l'instant. Pour en associer une, dis-moi : associe la télé."
         return ("Une association de télé est enregistrée" + (" ; télés décrites : " + ", ".join(noms) if noms else "")
                 + ". Je n'ai pas vérifié si elle répond en ce moment.")
-    cible, t = tele_nommee(t)                            # « … sur la télé de la chambre » : quelle télé ?
+    cible, t, doute = _choix_tele(t)
+    if doute and _TELE.search(t):
+        return doute
     tele = bool(_TELE.search(t))
     dit = _plus_tard(t, cible, enfant) if tele else None      # 2.23 (n° 191)
     if dit:

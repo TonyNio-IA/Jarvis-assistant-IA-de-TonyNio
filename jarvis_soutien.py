@@ -219,9 +219,9 @@ def _annonce(ouverte, tu, vous):
         return _dire("La page « Soutenir Jarvis » est en train de s'ouvrir, elle met un peu de temps.",
                      "La page « Soutenir Jarvis » est en train de s'ouvrir, elle met un peu de temps.")
     return _dire("Je n'ai pas réussi à ouvrir la page « Soutenir Jarvis ». Tu peux l'ouvrir toi-même : dis « ouvre les "
-                 "réglages », puis choisis « Soutenir Jarvis » dans le menu.",
+                 "réglages », puis choisis « Soutenir Jarvis » dans la rubrique Aide.",
                  "Je n'ai pas réussi à ouvrir la page « Soutenir Jarvis ». Vous pouvez l'ouvrir vous-même : dites « ouvre "
-                 "les réglages », puis choisissez « Soutenir Jarvis » dans le menu.")
+                 "les réglages », puis choisissez « Soutenir Jarvis » dans la rubrique Aide.")
 
 
 def ouvrir_paypal():

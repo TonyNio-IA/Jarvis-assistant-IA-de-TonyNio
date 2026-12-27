@@ -80,6 +80,28 @@ def _noter_associee(appareil):
         print("Réglage des télés non mis à jour :", erreur)
 
 
+_annule = []        # 2.24 : une ou plusieurs télés trouvées, mais aucune choisie
+
+
+def _demander_numero(combien, essais=5):
+    """2.24 : le numéro choisi. Un numéro faux est expliqué et redemandé (avant, l'outil s'arrêtait en disant qu'il ne trouvait
+    pas la télé). None : Entrée sans rien, ou cinq réponses fausses."""
+    import re
+    for essai in range(essais):
+        try:
+            rep = input(f"Tape le numéro de la bonne télé, de 1 à {combien}, puis Entrée (Entrée sans rien pour annuler) : ").strip()
+        except EOFError:
+            return None
+        if not rep:
+            return None
+        m = re.fullmatch(r"(?:n°|no|numéro|numero|la|le)?\s*([0-9]{1,3})\s*[.)]?", rep.lower())
+        if m and 1 <= int(m[1]) <= combien:
+            return int(m[1])
+        print(f"Il n'y a pas de télé numéro {int(m[1])} : les numéros vont de 1 à {combien}." if m else
+              f"Je n'ai pas compris. Tape seulement le chiffre écrit devant la télé, de 1 à {combien}.")
+    return None
+
+
 def _choisir_sur_le_reseau():
     """2.23 (n° 190) : sans Freebox, ou avec plusieurs télés : la liste de celles qui s'annoncent. (nom, ip) ou (None, None)."""
     import jarvis_tele_reseau
@@ -92,11 +114,12 @@ def _choisir_sur_le_reseau():
         print("\nJ'ai trouvé plusieurs télés :")
         for i, t in enumerate(liste, 1):
             print(f"  {i}. {t['nom']}")
-        rep = input("Tape le numéro de la bonne télé, puis Entrée : ").strip()
-        if not rep.isdigit() or not 1 <= int(rep) <= len(liste):
-            print("Ce numéro n'est pas dans la liste.")
+        numero = _demander_numero(len(liste))
+        if not numero:
+            _annule.append(True)
             return None, None
-        choix = liste[int(rep) - 1]
+        choix = liste[numero - 1]
+        print(f"Tu as choisi : {choix['nom']}.")
     return choix["nom"], choix["ip"]
 
 
@@ -111,10 +134,13 @@ def main():
     if not ip and appareil:
         ip = jarvis_tele.adresse(appareil=appareil)
     elif not ip:
+        del _annule[:]
         trouvee, ip = _choisir_sur_le_reseau()
         nom = trouvee or "de télé Android TV ou Google TV"
     del _echecs[:]
-    if not ip:
+    if not ip and _annule:                           # trouvée mais pas choisie : ce n'est pas une télé injoignable
+        print("Aucune télé choisie : rien n'a été changé. Relance « associe la télé » quand tu veux.")
+    elif not ip:
         print(f"Je ne trouve pas {nom} sur le réseau. La télé est allumée, et sur le même réseau que ce PC ?")
         _diagnostics(["tv_injoignable"])
     else:

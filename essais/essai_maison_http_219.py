@@ -79,6 +79,10 @@ class Faux(BaseHTTPRequestHandler):
 
 
 serveur = ThreadingHTTPServer(("127.0.0.1", 0), Faux)
+def communication_fictive(evenement, parametres):
+    if evenement == "socket.connect" and parametres[1] != serveur.server_address:
+        raise PermissionError("Seul le serveur fictif est accessible.")
+sys.addaudithook(communication_fictive)
 threading.Thread(target=serveur.serve_forever, daemon=True).start()
 url = "http://127.0.0.1:%d" % serveur.server_address[1]
 faux = dict(jarvis_profils=SimpleNamespace(actif=lambda: "adulte"),
@@ -89,7 +93,16 @@ faux = dict(jarvis_profils=SimpleNamespace(actif=lambda: "adulte"),
                                               dechiffrer_cle=lambda s: bytes.fromhex(s).decode()))
 try:
     with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as tmp, patch.dict(sys.modules, faux), \
-            patch.dict(os.environ, LOCALAPPDATA=tmp), patch.object(maison, "diagnostic"):
+            patch.dict(os.environ, LOCALAPPDATA=tmp), patch.object(maison, "diagnostic"), \
+            patch.object(maison, "os", SimpleNamespace(**vars(os))):
+        # Contrôler d'abord le verrou normal des essais, puis l'association
+        # ordinaire avec le seul serveur fictif autorisé et un dossier vide.
+        os.environ["JARVIS_DONNEES_ESSAI"] = tmp
+        refuse(module.Association, PermissionError)
+        refuse(lambda: maison.appel({"url": url, "jeton": JETON}, "states"), PermissionError)
+        assert not vus and maison.fichier("adulte").resolve().is_relative_to(Path(tmp).resolve())
+        maison.os.environ = {k:v for k,v in os.environ.items() if k != "JARVIS_DONNEES_ESSAI"}
+        assert module.os.environ["JARVIS_DONNEES_ESSAI"] == tmp and maison.os.environ["LOCALAPPDATA"] == tmp
         a = module.Association()
         refuse(lambda: a.tester(url, "mauvais-jeton"), OSError)          # jeton refusé par le serveur : rien d'enregistré
         a.tester(url, JETON)

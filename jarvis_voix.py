@@ -63,7 +63,7 @@ _vitesse_enregistree = False       # True : une vitesse a été enregistrée ou 
 VOIX = VOIXS["henri"]
 MOTEUR = "edge"          # toujours la voix en ligne (Henri, Denise) ; la voix locale Piper a été retirée le 28/11/2026 (licence GPL)
 VITESSE = f"+{VITESSE_NORMALE}%"
-FICHIER_REGLAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reglages_voix.json")   # reste sur ce PC
+FICHIER_REGLAGES = __import__("jarvis_compte").chemin("reglages_voix.json")   # reste sur ce PC
 try:
     _r = jarvis_donnees.lire_json(FICHIER_REGLAGES, {})
     VOIX = VOIXS.get(_r.get("voix"), VOIX)
@@ -160,7 +160,7 @@ def forcer_nuit(actif):
 
 
 FREQ = 24000        # fréquence du son fourni par edge-tts
-DOSSIER_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache_voix")
+DOSSIER_CACHE = __import__("jarvis_compte").chemin("cache_voix")
 TAILLE_MORCEAU = 220   # longueur (en caractères) des morceaux d'une longue réponse
 
 niveau = 0.0        # volume de la voix à cet instant (0 à 1), lu par le réacteur
@@ -667,9 +667,10 @@ def speak(texte, interruption=None, toujours=False):
         time.sleep(min(5.0, 1.0 + len(texte) / 40))       # le temps de lire le début
         return False
     print("JARVIS :", sans_balises_voix(texte))
+    ecoute = {} if interruption is None else {"interruption": interruption}      # 2.24 (B15) : la voix de Windows se coupe aussi
     if av is None or sd is None:
-        voix_windows(texte)
-        return False
+        _morceau(texte)
+        return bool(voix_windows(texte, **ecoute))
     son_pret = _cache.get(texte)
     if son_pret is not None and not voix_enfant_active() and MOTEUR == "edge":   # les phrases préparées sont dans la voix habituelle
         try:
@@ -677,16 +678,15 @@ def speak(texte, interruption=None, toujours=False):
             return _jouer_echantillons(son_pret, interruption=interruption)
         except sd.PortAudioError:
             # Refaire la synthèse ne réparera pas une sortie débranchée.
-            voix_windows(texte)
-            return False
+            return bool(voix_windows(texte, **ecoute))
         except Exception as erreur:
             print("Lecture directe impossible :", erreur)
 
     avec_voix = _morceaux_et_voix(texte)
     morceaux = [m for m, _ in avec_voix]
     if _son_pour is _SON_POUR_ORIGINAL and time.monotonic() < _voix_en_ligne["bloquee"]:
-        voix_windows(" ".join(morceaux))
-        return False
+        _morceau(texte)
+        return bool(voix_windows(" ".join(morceaux), **ecoute))
     sons = queue.Queue()
     arret = threading.Event()
     # Jarvis 2 : le premier morceau est joué PENDANT qu'il arrive d'Internet (jarvis_voix_flux) ; les suivants sont
@@ -723,29 +723,39 @@ def speak(texte, interruption=None, toujours=False):
                 if not isinstance(erreur2, sd.PortAudioError):
                     _voix_en_ligne_en_panne()
                 arret.set()
-                voix_windows(" ".join(morceaux))
-                return False
+                _morceau(texte)
+                return bool(voix_windows(" ".join(morceaux), **ecoute))
         deja_dit = 1
     try:
         while True:
-            try:
-                son = sons.get(timeout=DELAI_VOIX_S + MARGE_VOIX_S)      # 2.14 : jamais d'attente sans fin
-            except queue.Empty:
-                son = TimeoutError("voix en ligne trop lente")
+            # 2.24 (B15) : entre deux morceaux, on n'écoutait plus. Si la voix tardait, « stop » et « Jarvis » attendaient
+            # la suite, et au-delà de 2 s de parole les premiers mots étaient jetés.
+            limite = time.monotonic() + DELAI_VOIX_S + MARGE_VOIX_S      # 2.14 : jamais d'attente sans fin
+            while True:
+                reste = max(0.0, limite - time.monotonic())
+                try:
+                    son = sons.get(timeout=reste if interruption is None else min(0.05, reste))
+                    break
+                except queue.Empty:
+                    if interruption is not None and interruption():
+                        return True
+                    if time.monotonic() >= limite:
+                        son = TimeoutError("voix en ligne trop lente")
+                        break
             if son is None:
                 return False
             if isinstance(son, Exception):
                 print("Voix naturelle indisponible (", son, ") : voix Windows utilisée.")
                 _voix_en_ligne_en_panne()
-                voix_windows(" ".join(morceaux[deja_dit:]))
-                return False
+                _morceau(" ".join(morceaux[deja_dit:]))
+                return bool(voix_windows(" ".join(morceaux[deja_dit:]), **ecoute))
             _morceau(morceaux[deja_dit] if deja_dit < len(morceaux) else "")
             try:
                 if _jouer_echantillons(son, interruption=interruption):
                     return True
             except sd.PortAudioError:
-                voix_windows(" ".join(morceaux[deja_dit:]))
-                return False
+                _morceau(" ".join(morceaux[deja_dit:]))
+                return bool(voix_windows(" ".join(morceaux[deja_dit:]), **ecoute))
             deja_dit += 1
     finally:
         arret.set()

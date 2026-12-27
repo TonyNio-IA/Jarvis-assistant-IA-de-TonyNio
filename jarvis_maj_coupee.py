@@ -9,11 +9,68 @@ import hashlib
 import json
 import os
 import shutil
+import re
 import time
 
 TEMOIN = "mise_a_jour_en_cours.json"
 SAUVEGARDE = "mise_a_jour_sauvegarde"
 RESULTAT = "mise_a_jour_directe.json"
+
+
+REPRISE = "mise_a_jour_reprise.json"
+
+
+def _version(cible):
+    v = str(cible or "").strip().lstrip("vV")
+    return v if re.fullmatch(r"[0-9]{1,6}(?:[.][0-9]{1,6}){1,3}", v) else ""
+
+
+def etat_reprise(dossier, cible):
+    """Le quota de reprise survit au redémarrage, même si le second installateur est lui aussi interrompu."""
+    try:
+        with open(os.path.join(dossier, REPRISE), encoding="utf-8") as f:
+            d = json.load(f)
+        if not isinstance(d, dict) or not _version(d.get("version")) or d.get("etat") not in ("attente", "utilisee"):
+            return "incertaine"
+        return d["etat"] if d["version"] == _version(cible) else ""
+    except FileNotFoundError:
+        return ""
+    except (ValueError, OSError):
+        return "incertaine"
+
+
+def _ecrire(fichier, d):
+    tmp = fichier + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, fichier)
+
+
+def reserver_reprise(dossier, cible):
+    # Le verrou de fichier empêche deux demandes simultanées d'utiliser la même reprise.
+    if etat_reprise(dossier, cible) != "attente":
+        return False
+    fichier = os.path.join(dossier, REPRISE)
+    verrou = fichier + ".en_cours"
+    try:
+        with open(verrou, "x", encoding="ascii") as f:
+            f.write("1")
+    except OSError:
+        return False
+    try:
+        if etat_reprise(dossier, cible) != "attente":
+            return False
+        _ecrire(fichier, {"version": _version(cible), "etat": "utilisee"})
+        return True
+    except OSError:
+        return False
+    finally:
+        try:
+            os.remove(verrou)
+        except OSError:
+            pass
 
 
 def _empreinte(fichier):
@@ -51,7 +108,13 @@ def reparer(dossier, noter=print, travaille=_travaille_encore):
         return "impossible"
     if travaille(d.get("pid")):
         return "en cours"
-    if not all(map(_sur, list(remplaces) + nouveaux)):
+    chemins = list(remplaces) + nouveaux
+    if (not chemins or not all(isinstance(s, str) and _sur(s)
+                               and (s.startswith("docs/") or "/" not in s and "\\" not in s
+                                    and (s.endswith((".py", ".md")) or s in (".gitignore", "requirements.txt",
+                                        "requirements-ps5.txt", "config.exemple.json"))) for s in chemins)
+            or len({os.path.normcase(os.path.normpath(s)) for s in chemins}) != len(chemins)
+            or not all(isinstance(h, str) and re.fullmatch("[0-9a-f]{64}", h) for h in remplaces.values())):
         noter("mise à jour coupée : témoin refusé.")
         return "impossible"
     copie = os.path.join(dossier, SAUVEGARDE)
@@ -75,14 +138,26 @@ def reparer(dossier, noter=print, travaille=_travaille_encore):
             os.remove(os.path.join(dossier, *rel.split("/")) + ".nouveau")
         except OSError:
             pass
+    # Relecture de chaque fichier restauré avant de retirer le témoin. Les données de l'utilisateur restent hors du plan.
+    if any(_empreinte(os.path.join(dossier, *rel.split("/"))) != h for rel, h in remplaces.items()) or any(
+            os.path.lexists(os.path.join(dossier, *rel.split("/"))) for rel in nouveaux):
+        noter("mise à jour coupée : restauration incomplète, témoin conservé.")
+        return "impossible"
+    cible = _version(d.get("version"))
+    etat = etat_reprise(dossier, cible)
+    possible = bool(cible and (remplaces or nouveaux) and etat in ("", "attente"))
     try:
-        with open(os.path.join(dossier, RESULTAT), "w", encoding="utf-8") as f:
-            json.dump({"ok": False, "version": "", "erreur": "mise à jour coupée (PC éteint) : ancienne version remise, à refaire",
-                       "quand": int(time.time())}, f, ensure_ascii=False)
+        if possible:
+            _ecrire(os.path.join(dossier, REPRISE), {"version": cible, "etat": "attente"})
+        _ecrire(os.path.join(dossier, RESULTAT), {
+            "ok": False, "version": "" if possible else cible, "interrompue": cible,
+            "erreur": "mise à jour interrompue, ancienne version restaurée", "quand": int(time.time())})
     except OSError:
-        pass
+        noter("mise à jour coupée : impossible de conserver le résultat de la restauration.")
+        return "impossible"
     os.remove(temoin)
     shutil.rmtree(copie, ignore_errors=True)
     shutil.rmtree(os.path.join(dossier, "mise_a_jour_prete"), ignore_errors=True)
-    noter(f"mise à jour coupée (panne de courant ?) : {len(a_remettre)} fichier(s) de l'ancienne version remis. Elle sera proposée de nouveau.")
+    noter(f"Mise à jour interrompue. {len(a_remettre)} fichier(s) remis et vérifiés. "
+          + ("Une reprise possible si la version est encore proposée." if possible else "Aucune nouvelle reprise automatique."))
     return "remis"

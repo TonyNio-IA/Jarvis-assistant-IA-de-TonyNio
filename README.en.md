@@ -1,6 +1,6 @@
 # Jarvis, a French voice assistant for Windows 10 and 11
 
-**Français : [README.md](README.md)** · **Current version: 2.23**
+**Français : [README.md](README.md)** · **Current version: 2.24**
 
 **To install Jarvis** $\color{limegreen}{\textsf{\textbf{(recommended method)}}}$: open Terminal (Windows key + X, then **Terminal**), paste this line, then press Enter. Checks to make before pasting, explanations and the other method (.exe file): see [Installation](#installation).
 
@@ -56,6 +56,19 @@ Everything can be set without editing a file: right-click the reactor then « R�
 - **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
 - **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
 - **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+
+**Reports and voice from 2.24** — The full report keeps the 10-second limit for failed requests unless you explicitly accept 20 seconds. You can switch back to 10 seconds in report settings. Technical reports and “None” never send voice clips.
+
+## New in 2.24
+
+- **Jarvis on iPhone and Android** — Say “Connecte mon téléphone” on your PC and follow the on-screen guide. On iPhone, open the page in Safari and add it to your Home Screen. The Android guide also supports tablets. Keep the PC on with Jarvis running and your phone on the same local network. The QR code alone does not provide access over mobile data.
+- **Search all settings** — Type “micro” or “agenda” to see matching settings. Jump to the relevant control and browse all results, including those beyond the first thirty.
+- **More precise voice commands** — Jarvis distinguishes opening a site from saving it. “Arrête-toi” interrupts the exchange, “mets-toi en veille” shrinks the reactor and “éteins-toi” closes Jarvis. You can mute the microphone separately.
+- **Windows and displays** — Ask for the left, right, portrait or numbered display. Jarvis can ask a follow-up question if more than one matches.
+- **Assistants and connectivity** — Local commands remain available offline. Jarvis checks connected assistants and limits repeated setup prompts.
+- **Smart home** — With Home Assistant, ask about humidity, battery levels, occupancy and whether a door or window is open. These queries are read-only and never control locks, alarms or gates.
+- **Separate Windows accounts** — Each account on a shared PC has its own settings and memory. The installer checks who owns the folder before making changes.
+- **Audio from unsuccessful requests** — Only full reports can include these clips. The limit stays at ten seconds unless you explicitly accept twenty seconds. You can switch back to ten seconds in settings. Privacy exclusions still apply.
 
 ## New in 2.23
 

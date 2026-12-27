@@ -8,8 +8,6 @@ sys.path.insert(0, _RACINE)
 os.chdir(_RACINE)
 import jarvis_infos as _ji, shutil as _sh   # jamais le vrai infos.json (son cache est réécrit quand il est périmé)
 _copie = os.path.join(tempfile.mkdtemp(), "infos.json")
-if os.path.exists(_ji.FICHIER):
-    _sh.copy(_ji.FICHIER, _copie)
 _ji.FICHIER = _copie
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -18,9 +16,28 @@ except Exception:
 import jarvis_infos as i
 import jarvis_commandes as c
 
-i.FICHIER = os.path.join(tempfile.gettempdir(), "jarvis_infos_essai.json")
-if os.path.exists(i.FICHIER):
-    os.remove(i.FICHIER)
+i.FICHIER = _copie
+# Dates relatives et réponses fictives. Les services réels restent disponibles uniquement sur demande.
+if "--avec-services-reels" not in sys.argv:
+    import datetime
+    def reponse_publique(url):
+        jour = datetime.date.today()
+        if url.startswith(i.URL_VACANCES):
+            return {"results":[{"description":"Vacances d'hiver","population":"Élèves",
+                               "start_date":(jour+datetime.timedelta(days=6)).isoformat(),
+                               "end_date":(jour+datetime.timedelta(days=22)).isoformat()}]}
+        if url.startswith(i.URL_FERIES.split("{")[0]):
+            return {(jour+datetime.timedelta(days=9)).isoformat():"Fête nationale"}
+        if url.startswith(i.URL_CARBURANTS.split("{")[0]):
+            # Prix frais et distincts pour tester le choix du moins cher, y compris pour l'essence.
+            return {"results":[dict({"ville": "Toulouse", "adresse": adresse},
+                **{nom+"_prix": prix for nom in i._NOMS_CARBURANTS},
+                **{nom+"_maj": jour.isoformat() for nom in i._NOMS_CARBURANTS})
+                for adresse, prix in (("Station des Lilas", 1.99), ("Station des Roses", 1.72))]}
+        if url.startswith(i.URL_EPHEMERIDE.split("{")[0]):
+            return {"selected":[{"year":1789, "text":"Prise de la Bastille à Paris."}]}
+        raise AssertionError("Requête inattendue dans l'essai")
+    i._json = reponse_publique
 i._ville = lambda: ("Toulouse", 43.6045, 1.4442)
 i._departement = lambda: "31"
 erreurs = 0
@@ -51,6 +68,8 @@ verifie("c'est quand le prochain jour férié ?", r"Le prochain jour férié")
 verifie("est-ce que demain est férié ?", r"férié")
 verifie("combien coûte le gazole ?", r"gazole le moins cher|aucune station|Aucune station|n'arrive pas")
 verifie("quel est le prix de l'essence ?", r"moins cher|Aucune station|n'arrive pas")
+if "--avec-services-reels" not in sys.argv:
+    verifie("quel est le prix de l'essence ?", r"moins cher.*1 euro 72.*roses")
 verifie("l'éphéméride", r"Wikipédia|n'arrive pas|pas d'histoire")
 verifie("qu'est-ce qui s'est passé un 14 juillet ?", r"14 juillet|n'arrive pas")
 for phrase in ["quelle heure est-il", "mets un minuteur de 10 minutes", "quel temps fait-il demain",
@@ -170,3 +189,4 @@ for phrase in ["cherche des aspirateurs sur amazon", "quelle heure est-il", "lan
     erreurs += 0 if ok else 1
     print(("OK   " if ok else "ÉCHEC ") + f"« {phrase} » n'est pas une tâche de fond")
 print(f"erreurs : {erreurs}")
+sys.exit(1 if erreurs else 0)

@@ -95,7 +95,7 @@ PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <title>Jarvis</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Jarvis">
@@ -372,6 +372,73 @@ body.ecoute #etat:before,body.reflechit #etat:before{animation:clignote 1s ease-
   background:rgba(255,255,255,.04);color:#9fb3c8;font-size:16px;max-width:92%;transition:opacity .45s ease}
 #idee b{color:var(--c,#4ff2dc);font-weight:600}
 body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #idee.cache{opacity:0}
+/* 2.24 : tous les écrans. --vh est la hauteur vraiment visible (clavier déduit) et --vt son décalage, donnés par
+   ajuster() ; les classes tel, couche, serre, mince et court aussi. Une tablette qui a la place garde son affichage. */
+/* Le bandeau de panne a sa propre place au-dessus des commandes. */
+#hors{position:fixed;top:var(--vt,0px);left:0;right:0;z-index:3;padding:env(safe-area-inset-top) 8px 0;
+ text-align:center;font-size:14px;font-weight:600;line-height:var(--bandeau,26px);background:#7a2a22;color:#fff;pointer-events:none}
+body{position:fixed;left:0;right:0;top:calc(var(--vt,0px) + var(--bandeau,0px));height:var(--vh,100%);
+ padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right))}
+#voile{top:var(--vt,0px);bottom:auto;height:var(--ecran,100%);
+ padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+body.clavier{padding-bottom:0} body.clavier #forme{margin-bottom:8px}
+body.tel #haut{flex:none;margin-top:8px} body.tel #qui{max-width:46%}
+body.tel #micro{position:static;flex:none;width:44px;height:44px;margin-left:8px}
+body.tel #etat{flex:none;margin-top:6px} body.tel #scene{flex:none;margin-top:8px}
+body.tel #rond{width:min(54vmin,calc(var(--vh) * .32));height:min(54vmin,calc(var(--vh) * .32));min-width:0;min-height:0}
+@media (min-width:700px){body.tel:not(.serre):not(.couche):not(.atelier) #rond{width:calc(var(--vh) * .42);height:calc(var(--vh) * .42)}}
+body.tel #minuteurs{flex:none;max-height:74px;overflow-y:auto}
+body.tel #textes{flex:1 1 0;min-height:0;overflow:hidden}
+body.tel #textes>*{flex:none} body.tel #entendu:empty{display:none}
+body.tel #bulle{flex:0 1 auto;min-height:0;max-height:none;font-size:18px;line-height:1.4} body.tel #bulle.calme{font-size:16px}
+body.tel .pastille{margin-top:8px} body.tel #idee{margin-top:10px;font-size:15px}
+body.tel #forme{flex:none;margin:8px 0 12px} body.tel.clavier #forme{margin-bottom:6px}
+/* Peu de hauteur, écran debout (petit téléphone, ou clavier ouvert) : le réacteur se fait petit */
+body.serre #haut{margin-top:4px} body.serre #etat{font-size:11px;letter-spacing:3px;padding:3px 12px;margin-top:2px}
+body.serre #rond{width:calc(var(--vh) * .2);height:calc(var(--vh) * .2)} body.serre #idee.on{display:none}
+body.serre #bulle:not(:empty):not(.calme){padding:8px 16px}
+/* Écran couché : le réacteur à gauche, la réponse et la saisie à droite */
+body.couche{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;column-gap:22px;justify-items:center}
+body.couche #haut{grid-column:2;grid-row:1;max-width:none;margin-top:4px} body.couche #etat{grid-column:1;grid-row:1;align-self:end}
+body.couche #scene{grid-column:1;grid-row:2/5;align-self:center;margin:0 10px}
+body.couche #rond{width:min(38vw,calc(var(--vh) - 96px));height:min(38vw,calc(var(--vh) - 96px));max-width:300px;max-height:300px}
+body.couche #minuteurs{grid-column:2;grid-row:2;max-height:38px} body.couche #textes{grid-column:2;grid-row:3;height:100%;max-width:none}
+body.couche #forme{grid-column:2;grid-row:4;max-width:none;margin:6px 0 10px}
+body.couche #bulle{max-width:none} body.court #idee.on{display:none}
+/* Presque plus de place (écran couché et clavier ouvert) : la réponse et la saisie seulement */
+body.mince #etat,body.mince #scene,body.mince #minuteurs,body.mince #idee.on,body.mince #entendu{display:none}
+body.mince.couche{display:flex} body.mince.couche #haut{display:none} body.mince.couche #forme{margin:4px 0 6px}
+body.mince.couche #textes{flex-direction:row;gap:10px;height:auto;align-items:stretch} body.mince.couche .pastille{margin:0;padding:7px 14px;align-self:center}
+body.mince.couche #bulle{max-height:100%;align-self:center}
+body.mince #bulle:not(:empty):not(.calme){padding:4px 14px}
+/* 2.24 : les mots entendus qui accompagnent une erreur restent lisibles, même couché, clavier ouvert ou dans un atelier */
+#entendu.vu:empty{display:none}
+body.mince #entendu.vu,body.atelier #entendu.vu{display:block;font-size:13px;min-height:0;margin:0 0 4px;max-height:3em;overflow:hidden;overflow-wrap:anywhere}
+body.mince.couche #entendu.vu{align-self:center;max-width:38%;margin:0}
+/* Les ateliers : toute la place, et ce qui dépasse défile */
+body.tel.atelier #textes{flex:none;margin:6px 0 0;min-height:24px} body.tel.atelier #bulle{font-size:16px;max-height:4.3em}
+body.tel.atelier #rond{width:max(64px,calc(var(--vh) * .13));height:max(64px,calc(var(--vh) * .13))}
+body.tel.atelier #atelier{flex:1 1 0;max-height:none;margin:6px 0 10px;padding:56px 8px 12px;overflow-y:auto;justify-content:flex-start}
+body.tel.atelier #atelier:before,body.tel.atelier #atelier:after{content:"";margin:auto}
+body.tel .at_rang{width:100%;gap:4px} body.tel .at_clavier button{flex:1 1 0;min-width:0;max-width:46px;height:46px}
+body.tel .at_clavier button.large{flex:0 1 auto;max-width:none;padding:0 12px;font-size:16px} body.tel .at_clavier button.espace{min-width:88px}
+body.tel #at_choix button{min-width:96px;min-height:56px;font-size:24px} body.tel .at_indice{font-size:24px;letter-spacing:5px}
+body.tel #at_progres{top:40px} body.tel #at_progres i{width:10px;height:10px} body.tel #at_etoiles{top:10px;font-size:20px} body.tel #at_fermer{top:6px;right:8px}
+body.couche.atelier{grid-template-rows:auto minmax(0,1fr)} body.couche.atelier #haut{display:none}
+body.couche.atelier #scene{grid-row:1/3;margin:0} body.couche.atelier #textes{grid-row:1;height:auto}
+body.couche.atelier #atelier{grid-column:2;grid-row:2;align-self:stretch;max-width:none;margin:6px 0 8px}
+body.couche .at_clavier button{height:36px}
+body.tel #at_corps{gap:8px} body.tel .at_tape{font-size:26px;min-height:1.3em}
+body.couche.atelier #atelier{padding-top:44px} body.couche.atelier #at_progres{top:14px} body.couche.atelier #at_fermer{width:36px;height:36px}
+/* Les fenêtres */
+body.tel .panneau{padding:18px 14px 14px} body.tel .nuancier{grid-template-columns:repeat(auto-fit,minmax(36px,1fr));gap:6px}
+body.tel #r_fermer{bottom:-14px} body.tel .ligne{overflow-wrap:anywhere}
+body.couche #touches{max-width:440px;gap:8px} body.couche #touches button{width:64px;height:50px}
+body.couche .points{margin:6px 0 2px} body.couche #msg_code{min-height:22px;margin:4px 0}
+.pas{display:flex;align-items:center;gap:14px;margin:12px 0;text-align:left;font-size:16px;line-height:1.4;color:#d7e4f0}
+.pas svg{width:46px;height:46px;flex:none;padding:9px;border-radius:13px;border:2px solid #ffa53a;background:#0b131d;fill:none;stroke:#e8f4ff;
+ stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.verif{margin:10px 0;padding:0 0 0 22px;font-size:16px;line-height:1.45;color:#d7e4f0} .verif li{margin:8px 0}
 </style>
 </head>
 <body class="veille">
@@ -387,18 +454,21 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
 <div id="at_corps"></div><div id="at_choix"></div></div>
 <div id="textes"><div id="entendu"></div><div id="bulle" class="calme"></div>
 <button id="ouvrir" class="pastille" type="button">Ouvrir</button><button id="propose" class="pastille" type="button"></button>
+<button id="relire" class="pastille" type="button">▶ Écouter la réponse</button>
 <button id="idee" type="button"></button></div>
 <form id="forme" autocomplete="off">
 <input id="champ" type="text" maxlength="400" enterkeyhint="send" placeholder="Ou écris ici…">
 <button id="envoi" type="submit" aria-label="Envoyer"><svg viewBox="0 0 24 24"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10.1 15 12 3.4 13.9z"/></svg></button>
 </form>
 <audio id="lecteur" preload="auto"></audio>
+<div id="hors" role="status" aria-live="polite" style="display:none">PC injoignable</div>
 
 <div id="voile">
 <div class="panneau" id="p_bienvenue">
  <h2>Bienvenue sur Jarvis</h2>
  <p id="donnees1"></p>
  <p class="petit" id="donnees2"></p>
+ <p>C'est le PC qui répond : garde-le allumé et éveillé, avec Jarvis lancé.</p>
  <button class="ligne plein" type="button" id="b_compris">J'ai compris</button>
 </div>
 <div class="panneau" id="p_profils">
@@ -435,7 +505,7 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
  <div class="sect">Application</div>
  <div class="groupe">
  <button class="ligne nav" type="button" id="r_maj"><span class="ic c2"><svg viewBox="0 0 24 24"><path d="M11 4h2v9l3.5-3.5 1.4 1.4L12 16.8 6.1 10.9l1.4-1.4L11 13V4zM5 18h14v2H5z"/></svg></span><span class="lib">Mise à jour</span><span class="droite" id="r_maj_etat"></span></button>
- <button class="ligne nav" type="button" id="r_installer"><span class="ic c2"><svg viewBox="0 0 24 24"><path d="M11 4h2v9l3.5-3.5 1.4 1.4L12 16.8 6.1 10.9l1.4-1.4L11 13V4zM5 18h14v2H5z"/></svg></span><span class="lib">Installer l'application</span></button>
+ <button class="ligne nav" type="button" id="r_installer"><span class="ic c2"><svg viewBox="0 0 24 24"><path d="M11 4h2v9l3.5-3.5 1.4 1.4L12 16.8 6.1 10.9l1.4-1.4L11 13V4zM5 18h14v2H5z"/></svg></span><span class="lib" id="r_installer_nom">Installer l'application</span></button>
  <button class="ligne nav" type="button" id="r_aide"><span class="ic c3"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 17h-2v-2h2v2zm2.1-7.7-.9.9c-.7.7-1.2 1.3-1.2 2.8h-2v-.5c0-1.1.5-2.1 1.2-2.8l1.2-1.3c.4-.4.6-.9.6-1.4a2 2 0 0 0-4 0H8a4 4 0 0 1 8 0c0 .9-.4 1.7-.9 2.3z"/></svg></span><span class="lib">Aide : que demander à Jarvis ?</span></button>
  <button class="ligne nav" type="button" id="r_apropos"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg></span><span class="lib">À propos</span></button>
  <button class="ligne nav" type="button" id="r_sante"><span class="ic c2"><svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span><span class="lib">Sant&eacute; de Jarvis</span></button>
@@ -449,7 +519,6 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
  </div>
  <button class="ligne plein" type="button" id="r_fermer">Fermer</button>
 </div>
-<div id="hors" style="display:none;position:fixed;top:0;left:0;right:0;z-index:60;padding:10px 16px;text-align:center;font-size:16px;background:#7a2a22;color:#fff">Jarvis ne r&eacute;pond pas : le PC est-il allum&eacute; et sur le m&ecirc;me Wi-Fi ?</div>
 <div class="panneau" id="p_partage">
  <h2>Rapports envoy&eacute;s par Jarvis</h2>
  <p class="petit">C'est un r&eacute;glage du PC de la maison. Les noms, villes, adresses mail et num&eacute;ros sont remplac&eacute;s avant l'envoi. Avec le rapport complet, un court extrait audio des demandes rat&eacute;es peut &ecirc;tre joint ; sinon aucune voix n'est envoy&eacute;e.</p>
@@ -498,7 +567,7 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
 </div>
 <div class="panneau" id="p_aide">
  <h2>Que demander à Jarvis ?</h2>
- <p class="petit">Dis « Jarvis », attends le bip, puis l'une de ces phrases. Touche une phrase pour l'essayer.</p>
+ <p class="petit" id="aide_intro">Dis « Jarvis », attends le bip, puis l'une de ces phrases. Touche une phrase pour l'essayer.</p>
  <div id="aide_liste"></div>
  <button class="ligne plein" type="button" id="b_aide_ok">J'ai compris</button>
 </div>
@@ -511,12 +580,32 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
 </div>
 <div class="panneau" id="p_installer">
  <h2>L'application Jarvis</h2>
- <p>Avec l'application, Jarvis peut ouvrir les applications de cette tablette et se met à jour tout seul.</p>
+ <p id="texte_appli">Avec l'application, Jarvis peut ouvrir les applications de cette tablette et se met à jour tout seul.</p>
  <p id="donnees5"></p>
  <a class="ligne plein" id="lien_apk" href="/jarvis.apk" style="text-decoration:none">1. Télécharger et installer</a>
  <p class="petit">Android demande d'autoriser l'installation : accepte, puis reviens sur cette page.</p>
  <a class="ligne plein" id="lien_appli" href="#" style="text-decoration:none">2. Ouvrir dans l'application</a>
  <button class="ligne sobre" type="button" id="b_installer_retour">Plus tard</button>
+</div>
+<div class="panneau" id="p_icone">
+ <h2>Jarvis sur l'écran d'accueil</h2>
+ <p id="icone_safari">Ouvre d'abord cette page dans Safari.</p>
+ <div class="pas"><svg viewBox="0 0 24 24"><path d="M12 15V3M8 6.5 12 3l4 3.5M8 10H6v11h12V10h-2"/></svg><span><b>1.</b> Touche <b>Partager</b>. S'il n'est pas visible, touche d'abord « ••• ».</span></div>
+ <div class="pas"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM12 8v8M8 12h8"/></svg><span><b>2.</b> Fais défiler, puis touche <b>Sur l'écran d'accueil</b>.</span></div>
+ <div class="pas"><svg viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5"/></svg><span><b>3.</b> Touche <b>Ajouter</b>. L'icône Jarvis rejoint tes applications.</span></div>
+ <p class="petit">Si l'icône n'affiche rien, reviens dans Safari avec le QR code du PC.</p>
+ <button class="ligne plein" type="button" id="b_icone_ok">J'ai compris</button>
+</div>
+<div class="panneau" id="p_verifier">
+ <h2>Jarvis ne répond pas</h2>
+ <ol class="verif">
+  <li>Le PC est allumé et éveillé.</li>
+  <li>Jarvis est lancé sur le PC.</li>
+  <li id="verif_wifi">Cette tablette est sur le Wi-Fi de la maison, pas sur le réseau invité.</li>
+ </ol>
+ <p class="petit">Toujours rien ? Demande un nouveau QR code à Jarvis, sur le PC.</p>
+ <button class="ligne plein" type="button" id="b_verif_encore">Réessayer</button>
+ <button class="ligne sobre" type="button" id="b_verif_fermer">Fermer</button>
 </div>
 <div class="panneau" id="p_message">
  <p id="texte_message"></p>
@@ -545,6 +634,42 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
   var origine = "";                              // pourquoi Jarvis écoute : "" (le rond), "voix" (on a dit « Jarvis ») ou "question" (il vient d'en poser une)
   var paroleDite = false, minuteurs = [], horloge = null, pileBasse = 100, pileVue = -1;
 
+  // ----- 2.24 : téléphone ou tablette ? (la même page sert aux deux ; en dessous de 600 points de large, c'est un téléphone)
+  var telephone = Math.min(screen.width, screen.height) < 600;
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  function mots(t) {                             // les phrases de la page, écrites pour une tablette, dites pour un téléphone
+    if (!telephone || !t) { return t; }
+    return t.replace(/ette tablette n'est plus reliée/g, "e téléphone n'est plus relié").replace(/ette tablette n'est pas encore reliée/g, "e téléphone n'est pas encore relié")
+      .replace(/([Cc])ette tablette/g, "$1e téléphone").replace(/de la\s+tablette/g, "du téléphone").replace(/([Ll])a tablette/g, "$1e téléphone")
+      .replace(/ta tablette/g, "ton téléphone");
+  }
+  function surAccueil() {
+    try { return navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches; } catch (e) { return false; }
+  }
+  // La hauteur vraiment visible. Sur Android le clavier rétrécit la page ; sur iPhone il la recouvre, et seul visualViewport le dit.
+  function ajuster() {
+    var vv = window.visualViewport, L = window.innerWidth, H = window.innerHeight, haut = 0;
+    if (vv && Math.abs(vv.scale - 1) < 0.02) { H = vv.height; haut = Math.max(0, vv.offsetTop); }     // page agrandie avec les doigts : on ne suit pas
+    if (!H || !L) { return; }
+    var ouvert = window.innerHeight - H > 100, b = $("hors"), bandeau = b && b.style.display === "block" ? (H < 270 ? 20 : 26) : 0;
+    document.body.style.setProperty("--ecran", Math.floor(H) + "px");
+    document.body.style.setProperty("--bandeau", bandeau + "px");
+    H = Math.max(1, H - bandeau);
+    var couche = H < 520 && L >= 480 && L > H * 1.15, avant = document.body.className;
+    document.body.style.setProperty("--vh", Math.floor(H) + "px");
+    document.body.style.setProperty("--vt", Math.round(haut) + "px");
+    [["tel", L < 600 || H <= 640], ["couche", couche], ["serre", H < 520 && !couche], ["mince", H < (couche ? 230 : 340)], ["court", H < 340], ["clavier", ouvert]]
+      .forEach(function (c) { if ((" " + document.body.className + " ").indexOf(" " + c[0] + " ") >= 0 !== c[1]) { classe(c[0], c[1]); } });
+    if (!ouvert && !haut && window.scrollY) { window.scrollTo(0, 0); }        // Safari laisse parfois la page décalée
+    if (avant !== document.body.className && document.activeElement === $("texte_envoi")) { $("texte_envoi").scrollIntoView({ block: "nearest" }); }
+  }
+  window.addEventListener("resize", ajuster);
+  window.addEventListener("orientationchange", function () { setTimeout(ajuster, 300); });
+  if (window.visualViewport) { window.visualViewport.addEventListener("resize", ajuster); window.visualViewport.addEventListener("scroll", ajuster); }
+  document.addEventListener("focusout", function () { setTimeout(ajuster, 250); });
+  ajuster();
+  ["texte_appli", "verif_wifi"].forEach(function (i) { $(i).textContent = mots($(i).textContent); });
+
   // ----- La batterie de la tablette, à côté de la roue ; un message quand elle est faible
   function batterie() {
     var b = null;
@@ -557,8 +682,8 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
     var palier = b.niveau <= 5 ? 5 : b.niveau <= 15 ? 15 : 100;
     if (palier < pileBasse && profil && mode === "veille" && voile.className !== "ouvert" && !atelier) {
       pileBasse = palier;
-      montrer("La batterie de la tablette est à " + b.niveau + " %. Pense à la recharger.", "erreur");
-      var entetes = { "X-Jarvis-Cle": cle || "", "X-Jarvis-Tablette": tablette, "Content-Type": "application/json" };
+      montrer(telephone ? "La batterie du téléphone est à " + b.niveau + " %. Pense à le recharger." : "La batterie de la tablette est à " + b.niveau + " %. Pense à la recharger.", "erreur");
+      var entetes = { "X-Jarvis-Cle": cle || "", "X-Jarvis-Tablette": tablette, "X-Jarvis-Appareil": telephone ? "telephone" : "tablette", "Content-Type": "application/json" };
       if (silencieux()) { entetes["X-Jarvis-Muet"] = "1"; }
       fetch("/batterie", { method: "POST", headers: entetes, body: JSON.stringify({ niveau: b.niveau }) })   // Jarvis le dit, avec sa voix
         .then(function (r) { return r.json(); })
@@ -798,9 +923,13 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
     minPatience = setTimeout(function () {
       minPatience = null;
       if (mode !== "reflechit") { return; }
+      if (!liaisonSure()) {                      // 2.24 : le PC n'a pas encore donné signe de vie pour cette demande :
+        etat.textContent = "Je vérifie la liaison avec le PC…";     // ni phrase ni voix de patience, on attend la vérification
+        return suivantePatience(1000);
+      }
       var texte = nPatience === 0 ? phrasePatience() : PATIENCE_SUITE_TAB[nPatience - 1];
       etat.textContent = texte;
-      if (!silencieux()) {
+      if (!silencieux() && !document.hidden) {   // page cachée ou téléphone verrouillé : pas de voix qui partirait au retour
         try {
           var u = new SpeechSynthesisUtterance(texte);
           u.lang = "fr-FR"; u.volume = Math.max(0, Math.min(1, reglages.volume / 100));
@@ -857,12 +986,14 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
         : peutEcouter() ? "Appuie sur le rond et parle-moi." : "Écris-moi ta question juste en dessous."), "calme");
     lancerIdees();
   }
+  var cleRefusee = false;                        // 2.24 : la page est bloquée (clé absente ou révoquée)
   function bloquer(message) {
+    cleRefusee = true;
     fermer();
     montrer(message, "erreur");
     rond.disabled = champ.disabled = $("envoi").disabled = true;
     if (appli && appli.oublier) {
-      $("ouvrir").textContent = "Relier de nouveau la tablette";
+      $("ouvrir").textContent = mots("Relier de nouveau la tablette");
       $("ouvrir").style.display = "inline-block";
       lienAttente = null;
       $("ouvrir").onclick = function () { try { appli.oublier(); } catch (e) {} };
@@ -878,23 +1009,129 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
     if (compteur && id !== "p_code") { clearInterval(compteur); compteur = null; }
   }
   function fermer() { voile.className = ""; if (compteur) { clearInterval(compteur); compteur = null; } majVeille(); }
-  function message(texte, ensuite) { $("texte_message").textContent = texte; apresMessage = ensuite || null; ouvrir("p_message"); }
+  function message(texte, ensuite) { $("texte_message").textContent = mots(texte); apresMessage = ensuite || null; ouvrir("p_message"); }
   $("b_message_ok").onclick = function () { var f = apresMessage; apresMessage = null; if (f) { f(); } else { fermer(); } };
 
   var echecsLiaison = 0;
   function liaison(ok) {      // deux \u00e9checs de suite : la banni\u00e8re \u00ab Jarvis ne r\u00e9pond pas \u00bb ; le premier succ\u00e8s la retire
     echecsLiaison = ok ? 0 : echecsLiaison + 1;
+    if (ok) { contact = Date.now(); }
     var b = document.getElementById("hors");
-    if (b) { b.style.display = echecsLiaison >= 2 ? "block" : "none"; }
+    var afficher = echecsLiaison >= 2 ? "block" : "none";
+    if (b && b.style.display !== afficher) { b.style.display = afficher; ajuster(); }
+  }
+  // 2.24 : ce que le PC a répondu. 403 veut dire « clé refusée » pour le serveur historique, mais peut aussi venir d'une
+  // fonction ou d'un profil refusés : c'est refuse() qui tranche, avec /etat. Une réponse illisible (502, page d'erreur)
+  // est un incident passager, pas un PC injoignable.
+  var INCIDENT = "Jarvis a eu un souci passager sur le PC. Réessaie dans un instant.";
+  function lireReponse(r) {
+    if (r.status === 403) {
+      return r.json().then(function (d) { return { refus: true, detail: d && typeof d === "object" ? d : null }; },
+                           function () { return { refus: true }; });
+    }
+    return r.json().then(function (d) { return d === null || d === undefined ? { incident: r.status, erreur: INCIDENT } : d; },
+                         function () { return { incident: r.status || 1, erreur: INCIDENT }; });
   }
   function api(chemin, corps, suite) {
-    var entetes = { "X-Jarvis-Cle": cle || "", "X-Jarvis-Tablette": tablette };
+    var entetes = { "X-Jarvis-Cle": cle || "", "X-Jarvis-Tablette": tablette, "X-Jarvis-Appareil": telephone ? "telephone" : "tablette" };
     if (jeton) { entetes["X-Jarvis-Profil"] = jeton; }
     var options = { headers: entetes };
     if (corps !== null) { options.method = "POST"; entetes["Content-Type"] = "application/json"; options.body = JSON.stringify(corps); }
-    fetch(chemin, options).then(function (r) { liaison(true); return r.status === 403 ? { refus: true } : r.json(); })
+    fetch(chemin, options).then(function (r) { liaison(true); return lireReponse(r); })
       .then(suite).catch(function () { liaison(false); suite(null); });
   }
+
+  // ----- 2.24 : le PC est-il joignable ? Une vérification légère, en lecture seule (/etat, avec la clé comme le reste),
+  // bornée dans le temps. Avant la première phrase de patience, puis de temps en temps tant que Jarvis réfléchit.
+  // Une vraie demande lente (reconnaissance, longue réponse) n'a aucune limite de durée : seul le silence du PC compte.
+  var SONDE_MS = 5000, GARDE_MS = 15000, DOUTE_MS = 30000, contact = 0, garde = null, demandeVue = "", enPanne = false;
+  var ctrlDemande = null;
+  function entetesBase() {
+    var e = { "X-Jarvis-Cle": cle || "", "X-Jarvis-Tablette": tablette, "X-Jarvis-Appareil": telephone ? "telephone" : "tablette" };
+    if (jeton) { e["X-Jarvis-Profil"] = jeton; }
+    return e;
+  }
+  // suite("ok") : le PC répond ; "refus" : /etat refuse la clé (la vraie révocation) ; "incident" : il répond mal ;
+  // "injoignable" : rien dans le délai, ou le réseau a échoué.
+  function sonder(suite) {
+    var fini = false, ctrl = null, borne = null, options = { headers: entetesBase(), cache: "no-store" };
+    try { if (window.AbortController) { ctrl = new AbortController(); options.signal = ctrl.signal; } } catch (e) { ctrl = null; }
+    function finir(etatPC) { if (fini) { return; } fini = true; if (borne) { clearTimeout(borne); } suite(etatPC); }
+    borne = setTimeout(function () {
+      if (fini) { return; }
+      try { if (ctrl) { ctrl.abort(); } } catch (e) {}
+      liaison(false); finir("injoignable");
+    }, SONDE_MS);
+    try {
+      fetch("/etat", options).then(function (r) {
+        if (fini) { return; }
+        liaison(true);
+        if (r.status === 403) { return finir("refus"); }
+        if (!r.ok) { return finir("incident"); }
+        return r.json().then(function (d) { finir(d && d.ok ? "ok" : "incident"); }, function () { finir("incident"); });
+      }).catch(function () { if (!fini) { liaison(false); } finir("injoignable"); });
+    } catch (e) { liaison(false); finir("injoignable"); }
+  }
+  function liaisonSure() {        // le PC a répondu depuis le départ de cette demande, il y a peu
+    if (!garde || garde.tour !== tour) { return true; }
+    return contact >= garde.depuis && Date.now() - contact < GARDE_MS + SONDE_MS;
+  }
+  function arreterGarde() {
+    if (garde && garde.minut) { clearTimeout(garde.minut); }
+    garde = null;
+  }
+  function surveillerLiaison(ceTour, delai) {
+    arreterGarde();
+    var g = garde = { tour: ceTour, depuis: Date.now(), echecs: 0, minut: null };
+    function plan(attente) {
+      g.minut = setTimeout(function () {
+        g.minut = null;
+        if (garde !== g || tour !== g.tour || mode !== "reflechit") { return; }
+        if (contact >= g.depuis && Date.now() - contact < GARDE_MS - 1000) { return plan(GARDE_MS); }   // il vient de répondre
+        sonder(function (etatPC) {
+          if (garde !== g || tour !== g.tour || mode !== "reflechit") { return; }
+          if (etatPC === "refus") { return revoque(); }
+          if (etatPC === "injoignable") {           // deux silences de suite : coupure (le second essai part aussitôt)
+            g.echecs++;
+            return g.echecs >= 2 ? coupure() : plan(400);
+          }
+          g.echecs = 0;                             // "ok" ou "incident" : le PC est là, la demande suit son cours
+          plan(GARDE_MS);
+        });
+      }, attente);
+    }
+    plan(delai);
+  }
+  function coupure() {            // le PC ne répond plus : la demande est abandonnée ici, jamais renvoyée toute seule
+    var vu = demandeVue;
+    arreterGarde();
+    tour++;
+    if (ctrlDemande) { try { ctrlDemande.abort(); } catch (e) {} ctrlDemande = null; }
+    horsLigne(vu);
+  }
+  function montrerEntendu(vu) {   // les mots de CETTE demande avec l'erreur, s'ils sont connus ; sinon rien (jamais une ancienne)
+    entendu.textContent = vu ? "« " + vu + " »" : "";
+    entendu.className = vu ? "vu" : "";
+  }
+  function texteDe(corps, type) {
+    if (type !== "application/json") { return ""; }
+    try { var t = JSON.parse(corps).texte; return typeof t === "string" ? t : ""; } catch (e) { return ""; }
+  }
+  var repriseEnCours = false;
+  function verifierReprise() {    // réseau revenu, page de nouveau visible : le PC répond-il ? Rien n'est renvoyé.
+    if (!enPanne || !serveur || repriseEnCours || mode !== "veille") { return; }
+    repriseEnCours = true;
+    sonder(function (etatPC) {
+      repriseEnCours = false;
+      if (etatPC === "refus") { return revoque(); }
+      if (etatPC !== "ok" || !enPanne || mode !== "veille" || voile.className === "ouvert") { return; }
+      enPanne = false;
+      $("ouvrir").style.display = "none";
+      montrerEntendu("");
+      montrer("Jarvis répond de nouveau. Tu peux refaire ta demande.", "calme");
+    });
+  }
+  window.addEventListener("online", function () { setTimeout(verifierReprise, 800); });
 
   // ----- Couleurs et réglages
   function peindre(couleurs, palette, apercu) {    // apercu : on essaie des couleurs, rien n'est encore gardé
@@ -920,6 +1157,7 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
     $("r_veille").style.display = peutVeiller() ? "" : "none";
     majVeille();
     try { if (neuve) { appli.reglerSons(reglages.volume, silencieux()); } } catch (e) {}     // les bips suivent le volume ; aucun en mode silencieux ou nuit
+    if (silencieux()) { cacherRelire(); }         // 2.24 : silence ou nuit, pas de bouton pour faire parler Jarvis
     ecrire("jarvis_reglages", JSON.stringify(reglages));
   }
   function silencieux() { return reglages.muet || reglages.nuit; }
@@ -1008,7 +1246,7 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
     var nom = profilCode.prenom || "";
     $("titre_code").textContent = etape === "entrer" ? "Code de " + nom : etape === "ancien" ? "Ton code actuel"
       : etape === "creer1" ? "Choisis ton code à 4 chiffres" : "Encore une fois, pour être sûr";
-    $("msg_code").textContent = texte || "";
+    $("msg_code").textContent = mots(texte || "");
     $("b_autre").textContent = profil && etape !== "entrer" ? "Annuler" : "Changer de profil";
     ouvrir("p_code");
     var boutons = $("touches").querySelectorAll("button");
@@ -1064,7 +1302,8 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
     $("r_code").style.display = profil.enfant ? "none" : "";
     $("r_signaler").style.display = $("r_idee").style.display = $("r_partage").style.display = $("r_effacer").style.display = profil.enfant ? "none" : "";     // les retours sont réservés aux adultes
     $("r_maj").style.display = $("r_desinstaller").style.display = appli ? "" : "none";
-    $("r_installer").style.display = !appli && serveur.apk && /Android/i.test(navigator.userAgent) ? "" : "none";
+    $("r_installer").style.display = !appli && (serveur.apk && /Android/i.test(navigator.userAgent) || ios && !surAccueil()) ? "" : "none";
+    $("r_installer_nom").textContent = ios ? "Mettre Jarvis sur l'écran d'accueil" : "Installer l'application";
     $("r_maj_etat").textContent = majDisponible() ? (serveur.apk_nom ? "Installer la version " + serveur.apk_nom : "Installer la nouvelle version") : "Rechercher";
     appliquer();
     ouvrir("p_reglages");
@@ -1128,7 +1367,7 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
         liste.appendChild(ligneSante("Liaison avec le PC", ping > 2500 ? "attention" : "ok", ping > 2500 ? "lente (" + ping + " ms)" : "bonne (" + ping + " ms)"));
         var l = d && d.liste ? d.liste : [];
         for (var i = 0; i < l.length; i++) { liste.appendChild(ligneSante(l[i][0], l[i][1], l[i][2])); }
-        liste.appendChild(ligneSante("Micro de la tablette", reglages.coupe ? "attention" : "ok", reglages.coupe ? "coup\u00e9 avec le bouton" : "ouvert"));
+        liste.appendChild(ligneSante(mots("Micro de la tablette"), reglages.coupe ? "attention" : "ok", reglages.coupe ? "coup\u00e9 avec le bouton" : "ouvert"));
         if (typeof pileVue === "number" && pileVue >= 0) { liste.appendChild(ligneSante("Batterie", pileVue <= 15 ? "attention" : "ok", pileVue + " %")); }
         if (appli) { liste.appendChild(ligneSante("Application", majDisponible() ? "attention" : "ok", majDisponible() ? "une nouvelle version est disponible (r\u00e9glages, Mise \u00e0 jour)" : "\u00e0 jour")); }
       });
@@ -1214,7 +1453,7 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
       ["Questions", ["Raconte-moi une histoire", "Pourquoi le ciel est bleu ?", "Dis-moi une blague", "Combien de pattes a une araignée ?",
                      "Pourquoi les chats ronronnent ?", "Quel est le plus grand animal du monde ?", "Raconte-moi un truc incroyable",
                      "Quelle heure est-il ?", "Quel temps fait-il ?", "C'est quand les vacances ?"]],
-      ["La tablette", ["Ouvre YouTube Kids", "Mets un minuteur de 10 minutes", "Combien de temps il reste ?"]],
+      [mots("La tablette"), ["Ouvre YouTube Kids", "Mets un minuteur de 10 minutes", "Combien de temps il reste ?"]],
       ["Parler à la famille", ["Dis à " + nom + " que je t'aime"]],
       ["Si tu n'as pas entendu", ["Répète"]]
     ] : [
@@ -1225,7 +1464,7 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
                    "Une idée de dîner rapide avec des courgettes", "Combien de grammes dans une cuillère à soupe de farine ?"]],
       ["Rappels et famille", ["Rappelle-moi dans 20 minutes de sortir le linge", "Dis à " + nom + " que je rentre tard",
                               "Qu'est-ce qu'on a demain ?", "Mets un réveil à 7 heures", "C'est quand mon prochain rendez-vous ?"]],
-      ["La tablette", ["Ouvre YouTube", "Cherche des vidéos de chats sur YouTube", "Montre-moi des images de dauphins",
+      [mots("La tablette"), ["Ouvre YouTube", "Cherche des vidéos de chats sur YouTube", "Montre-moi des images de dauphins",
                        "Cherche un restaurant italien sur Internet"]],
       ["Pendant une réponse", ["Jarvis (pour lui couper la parole)", "Répète"]]
     ];
@@ -1287,6 +1526,9 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
         boite.appendChild(b);
       });
     });
+    if (!peutVeiller()) {                          // dans un navigateur, le mot « Jarvis » n'est pas écouté : on touche le rond
+      $("aide_intro").textContent = "Touche le rond et parle, ou touche une de ces phrases pour l'essayer.";
+    }
     ouvrir("p_aide");
     $("p_aide").className = "panneau ouvert" + (enfant ? " grand" : "");
   }
@@ -1301,6 +1543,7 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
   $("b_apropos_retour").onclick = roue;
   $("r_desinstaller").onclick = function () { try { appli.desinstaller(); } catch (e) {} };
   $("r_installer").onclick = function () { installer(); };
+  $("b_icone_ok").onclick = function () { fermer(); if (!profil) { demarrer(); } };
   $("b_installer_retour").onclick = function () { fermer(); if (!profil) { demarrer(); } };
   $("r_maj").onclick = function () {
     if (majDisponible()) { $("r_maj_etat").textContent = "Téléchargement…"; try { appli.mettreAJour(); } catch (e) {} return; }
@@ -1345,6 +1588,10 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
     });
   };
   function installer() {
+    if (ios) {                                   // pas d'application iPhone : Safari pose une icône sur l'écran d'accueil
+      $("icone_safari").style.display = /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(navigator.userAgent) ? "" : "none";
+      return ouvrir("p_icone");
+    }
     $("lien_appli").href = "intent://relier?h=" + encodeURIComponent(location.host) + "&c=" + encodeURIComponent(cle)
       + "&e=" + encodeURIComponent(serveur.empreinte || "") + "#Intent;scheme=jarvis;package=" + serveur.paquet + ";end";
     ouvrir("p_installer");
@@ -1406,6 +1653,13 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
   $("b_couleurs_ok").onclick = function () { garderCouleurs({ perso: choix }); };
   $("b_couleurs_retour").onclick = function () { peindre(profil.couleurs, profil.palette); roue(); };
 
+  function reveillerSon() {                      // la mesure du micro (fin de phrase) : à ouvrir pendant l'appui, sinon Safari la laisse endormie
+    if (natif() || !peutEcouter()) { return; }
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) { ctx = ctx || new AC(); if (ctx.state !== "running") { ctx.resume(); } }
+    } catch (e) {}
+  }
   // Au premier appui, un son silencieux : la page a ensuite le droit de faire parler Jarvis
   function debloquer() {
     if (debloque) { return; }
@@ -1481,24 +1735,78 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
     suiteFin = 0;
     questionEnAttente = /\?\s*$/.test(texte || "");
   }
-  function voixTablette(texte) {
+  // ----- 2.24 : jamais de silence sans le dire. Si aucune voix n'a pu partir (lecture refusée au retour du verrouillage,
+  // page cachée, synthèse absente ou muette), un bouton propose d'écouter la réponse : rien ne démarre tout seul,
+  // et seulement hors mode silencieux ou nuit. Le bouton ne rejoue que la réponse de la demande en cours.
+  var relire = null;
+  function proposerRelire(texte, sonPC) {
+    if (silencieux() || !texte || mode !== "repond") { return; }
+    var son = !!(sonPC && adresseSon);
+    if (!son && !window.speechSynthesis) { return; }   // rien à faire entendre : la réponse reste écrite en entier
+    relire = { tour: tour, texte: texte, son: son };
+    $("relire").style.display = "inline-block";
+  }
+  function cacherRelire() { relire = null; $("relire").style.display = "none"; }
+  $("relire").onclick = function () {            // un appui : le navigateur accepte alors de jouer le son
+    var r = relire;
+    cacherRelire();
+    if (!r || r.tour !== tour || silencieux() || mode !== "veille") { return; }
+    debloque = true;
+    mettre("repond");
+    if (r.son && adresseSon) {                   // la voix du PC d'abord
+      var repli = function () { if (mode === "repond") { lecteur.onerror = null; voixTablette(r.texte); } };
+      lecteur.onended = fin;
+      lecteur.onplaying = null;
+      lecteur.onerror = repli;
+      try {
+        if (lecteur.src !== adresseSon) { lecteur.src = adresseSon; }
+        try { lecteur.currentTime = 0; } catch (e) {}
+        var p = lecteur.play();
+        if (p && p.catch) { p.catch(repli); }
+      } catch (e) { repli(); }
+      return;
+    }
+    voixTablette(r.texte);
+  };
+  function repliVoix(texte, bloque) {           // la voix du PC n'a pas pu être jouée
+    if (mode !== "repond") { return; }           // on lui a coupé la parole entre-temps : aucune autre voix
+    if (bloque || document.hidden) { proposerRelire(texte, true); return fin(); }   // une autre voix serait bloquée, ou partirait plus tard
+    voixTablette(texte, true);
+  }
+  function voixTablette(texte, sonPC) {
     toutAfficher();
     try {
-      if (!window.speechSynthesis) { return fin(); }
-      var u = new SpeechSynthesisUtterance(texte);
-      u.lang = "fr-FR"; u.volume = Math.max(0, Math.min(1, reglages.volume / 100)); u.onend = fin; u.onerror = fin;
+      if (!window.speechSynthesis || document.hidden) { proposerRelire(texte, sonPC); return fin(); }
+      var u = new SpeechSynthesisUtterance(texte), parti = false, fini = false, gardeVoix = null;
+      var finir = function () { if (fini) { return; } fini = true; if (gardeVoix) { clearTimeout(gardeVoix); } fin(); };
+      u.lang = "fr-FR"; u.volume = Math.max(0, Math.min(1, reglages.volume / 100));
+      u.onstart = function () { parti = true; };
+      u.onend = finir;
+      u.onerror = function () { if (!parti) { proposerRelire(texte, sonPC); } finir(); };
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(u);
-    } catch (e) { fin(); }
+      gardeVoix = setTimeout(function () {       // synthèse muette (aucune voix, ou bloquée) : on le dit au lieu d'attendre
+        gardeVoix = null;
+        if (parti || fini || window.speechSynthesis.speaking) { return; }
+        proposerRelire(texte, sonPC);
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+        finir();
+      }, 4000);
+    } catch (e) { proposerRelire(texte, sonPC); fin(); }
   }
   function dire(d) {
+    cacherRelire();                               // 2.24 : une nouvelle parole remplace le bouton de la précédente
     if (silencieux()) { toutAfficher(); mettre("veille"); return setTimeout(apresReponse, 700); }
     mettre("repond");
     if (d.voix_attente) {                         // la voix arrive dès qu'elle est fabriquée
       var numero = d.voix_attente, parties = d.voix_parties || null;
       d.voix_attente = null; voixAttendue = numero;
-      return api("/voix", { id: numero, partie: 0 }, function (v) {
+      var essaisVoix = 0;
+      var prendreVoix = function (v) {
         if (voixAttendue !== numero || mode !== "repond") { return; }
+        if (!v && essaisVoix++ < 1) {             // 2.24 : la voix du PC d'abord ; un raté réseau, on la redemande une fois
+          return setTimeout(function () { if (voixAttendue === numero && mode === "repond") { api("/voix", { id: numero, partie: 0 }, prendreVoix); } }, 700);
+        }
         voixAttendue = null;
         if (!v || !v.voix) { d.voix = null; return dire(d); }
         if (!parties || parties.length < 2) { return jouer(v.voix, d.reponse, "", fin, d.reponse); }
@@ -1513,7 +1821,8 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
             jouer(v2.voix, parties[1], parties[0] + " ", fin, d.reponse);
           });
         }, d.reponse);
-      });
+      };
+      return api("/voix", { id: numero, partie: 0 }, prendreVoix);
     }
     if (!d.voix) { return voixTablette(d.a_dire || d.reponse); }
     jouer(d.voix, d.reponse, "", fin, d.reponse);
@@ -1526,12 +1835,13 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
       adresseSon = URL.createObjectURL(new Blob([octets], { type: /^UklGR/.test(voix64) ? "audio/wav" : "audio/mpeg" }));
       lecteur.onended = ensuite;
       lecteur.onplaying = atelier && atelier.epeler ? function () { lecteur.onplaying = null; epeler(); } : null;
-      lecteur.onerror = function () { toutAfficher(); voixTablette(tout); };
+      lecteur.onerror = function () { toutAfficher(); repliVoix(tout, false); };
       lecteur.src = adresseSon;
       if (!atelier) { suivreVoix(texte, octets, avant, tout); }   // dans un atelier, le texte reste entier (les lettres s'allument déjà)
       var p = lecteur.play();
-      if (p && p.catch) { p.catch(function () { toutAfficher(); voixTablette(tout); }); }
-    } catch (e) { toutAfficher(); voixTablette(tout); }
+      // lecture refusée (NotAllowedError : pas d'appui depuis le retour du verrouillage) : le bouton, pas une autre voix
+      if (p && p.catch) { p.catch(function (e) { if (mode !== "repond") { return; } toutAfficher(); repliVoix(tout, !!(e && e.name === "NotAllowedError")); }); }
+    } catch (e) { toutAfficher(); repliVoix(tout, false); }
   }
   function annuler() {          // on touche le rond pendant que Jarvis réfléchit : la demande est abandonnée, sa réponse sera ignorée
     tour++;
@@ -1542,18 +1852,68 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
   }
   function seTaire() {
     toutAfficher();
+    cacherRelire();
     aFaire = null; voixAttendue = null; questionEnAttente = false;
     try { lecteur.pause(); } catch (e) {}
     try { if (window.speechSynthesis) { window.speechSynthesis.cancel(); } } catch (e) {}
     mettre("veille");
   }
 
-  function horsLigne() {
+  function horsLigne(vu) {        // vu : les mots de la demande en cours, s'ils sont connus (2.24)
     fermer();
+    arreterGarde();
+    enPanne = true;
     montrer("Je n'arrive pas à joindre Jarvis. L'ordinateur est-il allumé ?", "erreur");
+    montrerEntendu(vu);
     mettre("veille");
+    $("ouvrir").textContent = "Que vérifier ?";
+    $("ouvrir").style.display = "inline-block";
+    $("ouvrir").onclick = function () { ouvrir("p_verifier"); };
   }
-  function refuse() { bloquer("Cette tablette n'est plus reliée à Jarvis. Demande à un adulte de montrer le QR code de la tablette."); }
+  $("b_verif_fermer").onclick = fermer;
+  $("b_verif_encore").onclick = function () {
+    if (!serveur) { return location.reload(); }
+    fermer();
+    montrerEntendu("");
+    montrer("Je vérifie la liaison avec le PC…", "calme");
+    sonder(function (etatPC) {     // lecture seule : rien n'est renvoyé, ni demande ni note
+      if (etatPC === "refus") { return revoque(); }
+      if (etatPC === "injoignable") { return horsLigne(); }
+      enPanne = false;
+      $("ouvrir").style.display = "none";
+      if (etatPC !== "ok") { return montrer(INCIDENT, "erreur"); }
+      montrer("Jarvis répond de nouveau. Tu peux refaire ta demande.", "calme");
+    });
+  };
+  // La vraie révocation : /etat refuse la clé. Même message et même bouton « Relier de nouveau » qu'avant.
+  function revoque() {
+    arreterGarde();
+    tour++;                                  // une réponse encore en route ne s'affichera pas
+    if (mode === "reflechit") { mettre("veille"); }
+    bloquer(mots("Cette tablette n'est plus reliée à Jarvis. Demande à un adulte de montrer le QR code de la tablette."));
+  }
+  // 2.24 : un 403 ailleurs que sur /etat n'est pas forcément une révocation (fonction ou profil refusés, session finie).
+  // /etat tranche : refusé aussi, c'est la révocation ; joignable, la tablette reste reliée et utilisable.
+  function refuse(d, vu) {
+    arreterGarde();
+    if (mode === "reflechit") { mettre("veille"); }
+    var ceTour = tour, detail = d && d.detail ? d.detail : null;
+    sonder(function (etatPC) {
+      if (etatPC === "refus") { return revoque(); }
+      if (ceTour !== tour) { return; }       // une autre demande est partie entre-temps
+      if (etatPC === "injoignable") { return horsLigne(vu); }
+      if (detail && detail.session === "finie" && serveur) {    // session expirée : on rouvre le profil, sans rien renvoyer
+        jeton = null; ecrire("jarvis_jeton", "");
+        return choisir(trouver(profil ? profil.id : serveur.defaut) || trouver(serveur.defaut));
+      }
+      var texte = detail && typeof detail.erreur === "string" && detail.erreur ? detail.erreur
+        : etatPC === "ok" ? "Jarvis n'a pas accepté cette demande. La liaison avec Jarvis reste en place : réessaie, ou change de profil."
+        : INCIDENT;
+      if (!profil && serveur) { return message(texte, function () { listeProfils(true); }); }   // pas encore de profil : la liste
+      montrerEntendu(vu);
+      montrer(texte, "erreur");
+    });
+  }
   function proposer(id) {            // la voix d'un adulte du foyer a été reconnue : on lui propose son profil (avec son code)
     var p = id ? trouver(id) : null;
     if (p && profil && p.id !== profil.id) {
@@ -1565,30 +1925,35 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
   function recevoir(d) {
     $("ouvrir").style.display = "none";
     if (d && (d.reponse || d.entendu) && voile.className === "ouvert") { fermer(); }   // la réponse s'affiche devant une fenêtre restée ouverte
-    if (d && d.refus) { mettre("veille"); return refuse(); }
+    enPanne = false;
+    if (d && d.refus) { mettre("veille"); return refuse(d, demandeVue); }
     if (d && d.session === "finie") {             // le profil est resté trop longtemps sans rien demander
       mettre("veille"); jeton = null; ecrire("jarvis_jeton", ""); reprise = dernier;
       return choisir(trouver(profil ? profil.id : serveur.defaut) || trouver(serveur.defaut));
     }
     if (d && d.ecoute) { return ecouter(""); }    // on a seulement redit « Jarvis » après le bip : il écoute encore
     if (d.bascule && trouver(d.bascule.profil)) { entrerDans(trouver(d.bascule.profil), d.bascule.jeton, true); }
-    if (d.entendu) { entenduDernier = d.entendu; }
+    if (d.entendu) { entenduDernier = d.entendu; demandeVue = d.entendu; }
     if (d.attente) {                              // comme sur le PC : la phrase comprise s'affiche, puis la réponse la remplace
-      entendu.textContent = "";
+      entendu.textContent = ""; entendu.className = "";
       montrer(d.entendu || "…", "demande");
       parEtapes = true;
       proposer(d.propose);
       mettre("reflechit");
       var ceTour = tour;
+      if (!garde || garde.tour !== ceTour) { surveillerLiaison(ceTour, GARDE_MS); }   // coupure pendant la longue attente
       return api("/resultat", { id: d.attente }, function (r) {
         if (ceTour !== tour) { return; }          // abandonnée entre-temps
-        if (r && r.refus) { return refuse(); }
-        if (!r) { return horsLigne(); }
+        if (r && r.refus) { return refuse(r, demandeVue); }
+        if (!r) { return horsLigne(demandeVue); }
         recevoir(r);
       });
     }
+    arreterGarde();
+    entendu.className = "";
     entendu.textContent = d.entendu && mode === "reflechit" && bulle.className !== "demande" ? "« " + d.entendu + " »" : "";
-    if (d.erreur || !d.reponse) {
+    if (d.erreur || !d.reponse) {                 // 2.24 : les mots entendus restent affichés avec l'erreur
+      montrerEntendu(d.entendu || demandeVue);
       montrer(d.erreur || "Je n'ai pas de réponse.", "erreur");
       return mettre("veille");
     }
@@ -1612,15 +1977,24 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
   function envoyer(corps, type) {
     dernier = { corps: corps, type: type };
     parEtapes = false;
+    demandeVue = texteDe(corps, type);           // la demande en cours, et elle seule (une voix : ses mots arriveront du PC)
+    enPanne = false;
+    cacherRelire();
+    // le PC n'a rien dit depuis un moment (ou vient d'échouer) : on vérifie tout de suite, en même temps que la demande
+    var douteux = echecsLiaison > 0 || Date.now() - contact > DOUTE_MS;
     mettre("reflechit");
-    var entetes = { "X-Jarvis-Cle": cle || "", "X-Jarvis-Tablette": tablette, "Content-Type": type, "X-Jarvis-Etapes": "1" };
+    var entetes = { "X-Jarvis-Cle": cle || "", "X-Jarvis-Tablette": tablette, "X-Jarvis-Appareil": telephone ? "telephone" : "tablette", "Content-Type": type, "X-Jarvis-Etapes": "1" };
     if (jeton) { entetes["X-Jarvis-Profil"] = jeton; }
     if (silencieux()) { entetes["X-Jarvis-Muet"] = "1"; }
     var ceTour = ++tour;
-    fetch("/demande", { method: "POST", headers: entetes, body: corps })
-      .then(function (r) { return r.status === 403 ? { refus: true } : r.json(); })
+    surveillerLiaison(ceTour, douteux ? 0 : 3500);
+    var options = { method: "POST", headers: entetes, body: corps }, ctrl = null;
+    try { if (window.AbortController) { ctrl = new AbortController(); options.signal = ctrl.signal; } } catch (e) { ctrl = null; }
+    ctrlDemande = ctrl;                          // seule une coupure constatée l'interrompt (aucune limite de durée)
+    fetch("/demande", options)
+      .then(function (r) { if (ctrlDemande === ctrl) { ctrlDemande = null; } liaison(true); return lireReponse(r); })
       .then(function (d) { if (ceTour === tour) { recevoir(d); } })
-      .catch(function () { if (ceTour === tour) { horsLigne(); } });
+      .catch(function () { if (ceTour === tour) { liaison(false); horsLigne(demandeVue); } });
   }
 
   // ----- Écouter : on parle, et l'enregistrement s'arrête tout seul au silence -----
@@ -1652,7 +2026,7 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) { minuterie = setTimeout(arreter, 8000); return; }
     ctx = ctx || new AC();
-    if (ctx.state === "suspended") { ctx.resume(); }
+    if (ctx.state !== "running") { ctx.resume(); }
     source = ctx.createMediaStreamSource(flux);
     var analyse = ctx.createAnalyser();
     analyse.fftSize = 1024;
@@ -1666,13 +2040,16 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
       plancher = plancher === null || niveau < plancher ? niveau : plancher * 0.98 + niveau * 0.02;   // bruit de la pièce
       if (niveau > Math.max(0.035, plancher * 3)) { parle = true; dernierSon = maintenant; }
       rond.style.setProperty("--n", Math.min(1, niveau * 6));
-      if ((parle && maintenant - dernierSon > 1400) || (!parle && maintenant - debut > 7000) || maintenant - debut > 20000) { arreter(); }
+      if ((parle && maintenant - dernierSon > 1400) || (!parle && maintenant - debut > (ctx.state === "running" ? 7000 : 12000)) || maintenant - debut > 20000) { arreter(); }
     }, 80);
   }
+  // 2.24 : seul un refus d'autorisation est un « pas le droit » ; micro absent, occupé ou en panne, c'est une panne.
+  var REFUS_MICRO = { refus: 1, NotAllowedError: 1, PermissionDeniedError: 1, SecurityError: 1 };
   function microRefuse(raison) {
-    montrer(raison === "panne" ? "Je n'ai pas réussi à utiliser le micro. Réessaie, ou écris ta question."
-      : "Je n'ai pas le droit d'utiliser le micro. Autorise-le, ou écris ta question.", "erreur");
+    montrer(REFUS_MICRO[raison] ? "Je n'ai pas le droit d'utiliser le micro. Autorise-le, ou écris ta question."
+      : "Je n'ai pas réussi à utiliser le micro. Réessaie, ou écris ta question.", "erreur");
     mettre("veille");
+    if (profil && !cleRefusee) { champ.disabled = $("envoi").disabled = false; }    // seul le micro a échoué : l'écrit reste là
     api("/note", { texte: "micro : " + raison }, function () {});
   }
   window.jarvisNiveau = function (n) { if (mode === "ecoute") { rond.style.setProperty("--n", n); } };
@@ -1712,21 +2089,24 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
     if (enVol) { enAttente = { son: son, type: type }; return; }     // le PC est occupé : la dernière phrase attend son tour
     enVol = true;
     var suite = Date.now() < suiteFin;
-    var entetes = { "X-Jarvis-Cle": cle || "", "X-Jarvis-Tablette": tablette, "Content-Type": type, "X-Jarvis-Veille": suite ? "suite" : "1",
+    var entetes = { "X-Jarvis-Cle": cle || "", "X-Jarvis-Tablette": tablette, "X-Jarvis-Appareil": telephone ? "telephone" : "tablette", "Content-Type": type, "X-Jarvis-Veille": suite ? "suite" : "1",
                     "X-Jarvis-Etapes": "1" };
     if (jeton) { entetes["X-Jarvis-Profil"] = jeton; }
     if (silencieux()) { entetes["X-Jarvis-Muet"] = "1"; }
     fetch("/demande", { method: "POST", headers: entetes, body: son })
-      .then(function (r) { return r.status === 403 ? { refus: true } : r.json(); })
+      .then(function (r) { liaison(true); return lireReponse(r); })
       .then(function (d) {
         enVol = false;
         var suivante = enAttente; enAttente = null;
         if (suivante && (!d || d.ignore) && mode === "veille") { return phraseEntendue(suivante.son, suivante.type); }
         if (!d || d.ignore || mode !== "veille") { return; }
+        if (d.incident) { return; }                 // écoute permanente : un incident passager ne s'affiche pas
         if (d.ecoute) { debloquer(); return ecouter(); }
         suiteFin = 0;
         dernier = { corps: son, type: type };
         parEtapes = false;
+        demandeVue = "";                            // ses mots arrivent avec la réponse (jamais ceux d'une ancienne demande)
+        cacherRelire();
         mode = "reflechit";
         recevoir(d);
       })
@@ -1751,7 +2131,10 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
       }
       return;
     }
-    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    var demandeMicro;
+    try { demandeMicro = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e) { return microRefuse(e && e.name ? e.name : "panne"); }      // pas de micro utilisable dans ce navigateur
+    demandeMicro
       .then(function (f) {
         flux = f; morceaux = [];
         rec = new MediaRecorder(f);
@@ -1773,12 +2156,13 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
   rond.addEventListener("click", function () {
     debloquer();
     if (!profil) { return; }
+    if (mode === "veille") { reveillerSon(); }
     // un deuxième appui juste après le premier (les enfants tapent deux fois) ne coupe pas l'écoute qui commence
     if (mode === "ecoute" && Date.now() - ecouteDepuis < 1500) { return; }
     if (mode === "ecoute") { return arreter(); }
     if (mode === "repond") { return seTaire(); }  // on lui coupe la parole ; un nouvel appui, et il écoute
     if (mode === "reflechit") { return annuler(); }
-    if (reglages.coupe) { montrer("Le micro est coupé. Touche le micro, sous la roue, pour le rallumer, ou écris-moi.", "calme"); return; }
+    if (reglages.coupe) { montrer("Le micro est coupé. Touche le micro, " + (document.body.className.indexOf("tel") >= 0 ? "à côté de la roue" : "sous la roue") + ", pour le rallumer, ou écris-moi.", "calme"); return; }
     if (peutEcouter()) { ecouter(""); } else { champ.focus(); }
   });
   forme.addEventListener("submit", function (e) {
@@ -1802,7 +2186,9 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
   document.addEventListener("visibilitychange", function () {
     if (document.hidden && mode === "ecoute") { mode = "veille"; arreter(); mettre("veille"); }
     majVeille();
+    if (!document.hidden && serveur && !appli) { window.jarvisNote(""); }     // téléphone déverrouillé : le PC répond-il encore ?
     if (!document.hidden && serveur) { envoyerApplis(); }      // une application installée entre-temps est aussitôt connue
+    if (!document.hidden && enPanne) { setTimeout(verifierReprise, 600); }   // 2.24 : de retour, le PC répond-il ? (rien n'est renvoyé)
   });
 
   // ----- Ouverture
@@ -1812,12 +2198,12 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
   }
   appliquer();
   if (!cle) {
-    bloquer("Cette tablette n'est pas encore reliée à Jarvis. Sur l'ordinateur, demande « Jarvis, montre le QR code de la tablette », puis vise-le avec l'appareil photo.");
+    bloquer(mots("Cette tablette n'est pas encore reliée à Jarvis. Sur l'ordinateur, demande « Jarvis, montre le QR code de la tablette », puis vise-le avec l'appareil photo."));
     return;
   }
   rond.disabled = champ.disabled = $("envoi").disabled = true;
   api("/etat", null, function (d) {
-    if (d && d.refus) { return refuse(); }
+    if (d && d.refus) { return revoque(); }        // /etat lui-même refuse la clé : la vraie révocation
     if (!d || !d.ok) { return horsLigne(); }
     serveur = d;
     var gardees = "Chaque demande (le texte, et la voix quand tu parles) est aussi gardée sur le PC de la maison, rangée par profil : les "
@@ -1838,6 +2224,10 @@ body.veille #idee.on{display:inline-block} body.atelier #idee.on{display:none} #
     function suite() {            // dans le navigateur d'une tablette Android : l'application est proposée une fois
       if (!appli && d.apk && /Android/i.test(navigator.userAgent) && !lire("jarvis_appli_vue")) {
         ecrire("jarvis_appli_vue", "1");
+        return installer();
+      }
+      if (!appli && ios && !surAccueil() && !lire("jarvis_icone_vue")) {      // iPhone : l'icône est proposée une fois
+        ecrire("jarvis_icone_vue", "1");
         return installer();
       }
       demarrer();

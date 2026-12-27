@@ -12,6 +12,8 @@ C'est la seule source du dossier de Jarvis : tous les modules passent par chemin
 """
 import os
 
+import jarvis_compte
+
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -70,7 +72,8 @@ def chemin(*morceaux):
                 import shutil
                 shutil.copy2(vrai, copie)
         return copie
-    return vrai
+    # 2.24 : PC partagé. Un autre compte Windows que celui des données déjà là a son propre dossier (jarvis_compte).
+    return vrai if _DONNEES_ESSAI else jarvis_compte.chemin(*morceaux, base=DOSSIER)
 
 
 from jarvis_donnees import lire_json   # noqa: E402  (après chemin : jarvis_donnees s'en sert)

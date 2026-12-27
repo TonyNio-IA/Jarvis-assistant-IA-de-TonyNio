@@ -32,7 +32,8 @@ FICHIERS = (
 DOSSIERS = ("profils", "tele", "mot_appel", "tablette")       # voix des profils, télés, mot d'appel, tablette
 # Écrits par Jarvis mais PAS personnels (états passagers, caches, journaux d'envoi) : ni gardés ni sauvegardés.
 # Un essai exige que chaque fichier écrit par Jarvis soit dans FICHIERS ou ici : un nouveau fichier oblige à choisir.
-PASSAGERS = ("mise_a_jour_en_cours.json", "souvenirs_partage.flag", "portables_connus.json", "annonces_historique.json", "annonces_vues.json", "astuce_ia.txt", "astuce_voix.json", "messages_dits.json", "parakeet_suivi.json",
+PASSAGERS = ("proprietaire.json", "compte.json",         # 2.24 : à quel compte Windows sont les données (un numéro, jamais un nom)
+             "mise_a_jour_en_cours.json", "souvenirs_partage.flag", "portables_connus.json", "annonces_historique.json", "annonces_vues.json", "astuce_ia.txt", "astuce_voix.json", "messages_dits.json", "parakeet_suivi.json",
              "ateliers_en_cours.json", "chat_assistance.json", "disque.json", "jarvis_en_vie.txt",
              "mise_a_jour_echecs.json", "nom_appel_demande.json", "obsidian_auto.json", "rapports_journal.jsonl",
              "reseau_max.txt", "retour_version.json", "signature_refusee.json", "taches_fond.json",
@@ -45,7 +46,7 @@ PASSAGERS = ("mise_a_jour_en_cours.json", "souvenirs_partage.flag", "portables_c
              # 2.04 : la box du foyer, retrouvée toute seule par le réseau
              "box.json",
              # 07/12/2026 : le résultat de la mise à jour sans installateur (jarvis_appliquer_maj.py)
-             "mise_a_jour_directe.json",
+             "mise_a_jour_directe.json", "mise_a_jour_reprise.json",
              # 15/12/2026 : le carnet des incidents (jarvis_incidents), la liste des modules Python d'avant une mise à
              # jour (dans version_precedente et mise_a_jour_sauvegarde), l'état de préparation des télés (dossier tele)
              "incidents.json", "modules_avant.txt", "preparation.json",

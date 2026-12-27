@@ -861,15 +861,73 @@ def choisir_theme(nom):
     d = _lire_apparence()
     if d.get("couleur") and d["couleur"] != nom:
         _theme_d_avant = d["couleur"]         # 2.23 (n° 151) : « remets la couleur d'avant »
-    appliquer_couleur(nom)
-    d = _lire_apparence()                     # les thèmes de la personne sont gardés : on ne change que le thème choisi
     d["couleur"] = nom
-    _ecrire_apparence(d)
-    return nom
+    if not _ecrire_apparence(d) or theme_actuel() != nom:
+        return None
+    return appliquer_couleur(nom)
 
 
 def choisir_couleur(texte):
     return choisir_theme(_theme_dans(texte))
+
+
+_NUANCE_REACTEUR = re.compile(
+    r"^(?:jarvis[ ,]+)?(?:(?:tu peux |peux-tu |pourrais-tu |je voudrais que tu )?)"
+    r"(?:(?:re)?(?:mets?|mettre|passe|passer)[- ](?:toi|vous) (?:en |de )(?:couleur )?|"
+    r"(?:change[rz]?|passe[rz]?|colore[rz]?|(?:re)?mets?|mettre)(?:[- ]moi)? "
+    r"(?:(?:(?:les?|la) couleurs? (?:de ton |du |de mon ))?(?:le |ton |mon )?r[ée]acteur|(?:ta|tes) couleurs?)"
+    r" (?:en |pour |vers |[àa] )(?:du |le |couleur )?)(?P<nom>[\w' -]{2,56})$", re.I)
+_TEINTES = re.compile(r"\b(?:bleue?|verte?|rouge|violet(?:te)?|orange|rose|jaune|blan(?:c|che)|noire?|grise?|marron|turquoise|cyan|magenta|dor[ée]|argent[ée]|beige|indigo|bordeaux)\b")
+
+
+def nuance_reacteur(phrase, proposer, profil, restreint):
+    """Réserver les réglages fins à la palette existante, une seule question pour l'ouvrir."""
+    t = phrase.lower().replace("’", "'").strip(" .!?")
+    m = _NUANCE_REACTEUR.fullmatch(t)
+    effet = (not m and re.fullmatch(r"(?:change|modifie|personnalise|règle|regle|ajuste) (?:le |la |les |ton |tes |l')?"
+                                     r"(?:halo|relief|effets?|couleurs?) (?:du |de ton |de mon )r[ée]acteur", t))
+    if not m and not effet:
+        return None
+    nom = re.sub(r" s'il (?:te|vous) pla[iî]t$", "", m["nom"]).strip() if m else ""
+    if re.search(r"\b(?:pas|sans|sauf|ni|puis|lance|ouvre|lampe|lumière|ampoule|écran|musique|vidéo)\b", nom):
+        return None
+    exact = {"bleue":"bleu","verte":"vert","violette":"violet","foret":"forêt","ocean":"océan"}.get(nom,nom)
+    couleur = exact if nom and palette(exact) else None
+    teintes = _TEINTES.findall(nom)
+    if not couleur and not teintes and not effet and not re.search(r"\b(?:effets?|halo|relief|d[ée]grad[ée])\b",nom):
+        return None
+    if restreint():
+        return "Les réglages du réacteur ne sont pas disponibles avec ce profil."
+    if not couleur and len(teintes) == 1 and nom.startswith(teintes[0]) and not re.search(r"\b(?:ou|et|avec)\b", nom):
+        base = {"bleue":"bleu","verte":"vert","violette":"violet"}.get(teintes[0],teintes[0])
+        if base in PALETTES:
+            couleur = base
+    if couleur:
+        if choisir_theme(couleur) != couleur:
+            return "Je n'ai pas pu enregistrer cette couleur."
+        module = _reacteur()
+        if module is None:
+            debut = f"Le thème {couleur} du réacteur est enregistré. Je ne peux pas vérifier l'affichage."
+        elif tuple(module.COULEURS_VEILLE) != tuple(palette(couleur) or ()):
+            debut = "La couleur est enregistrée, mais je ne la vois pas sur le réacteur."
+        else:
+            debut = f"Mon réacteur passe en {couleur}."
+        if exact == couleur:
+            return debut
+    elif effet or len(teintes) != 1:
+        debut = "Je garde le thème actuel. La palette permet de personnaliser les couleurs et les effets."
+    else:
+        debut = "Je n'ai pas cette couleur. Je garde le thème actuel. À la voix, je connais le bleu, le vert, le rouge, le violet et l'orange."
+    qui = profil()
+    def ouvrir():
+        if restreint() or profil() != qui:
+            return "Le profil a changé. Je n'ouvre pas les réglages."
+        import jarvis_demandes
+        if jarvis_demandes._ouvrir_reglages("Apparence"):
+            return "J'ouvre la page Apparence pour personnaliser le réacteur."
+        return "Je n'arrive pas à ouvrir la page Apparence."
+    proposer(ouvrir)
+    return debut + " Est-ce que j'ouvre les réglages d'apparence pour affiner le résultat ?"
 
 
 def commande_couleur(t):

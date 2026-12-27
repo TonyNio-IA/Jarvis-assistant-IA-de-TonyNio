@@ -30,7 +30,8 @@ def _plein(nom):
     cfg = sys.modules.get("jarvis_config")
     if cfg is not None and hasattr(cfg, "chemin"):
         return cfg.chemin(nom)
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), nom)
+    import jarvis_compte
+    return jarvis_compte.chemin(nom)
 
 
 _TEXTES = {}      # chemin -> (date, taille, texte) : un fichier inchangé n'est pas relu sur le disque

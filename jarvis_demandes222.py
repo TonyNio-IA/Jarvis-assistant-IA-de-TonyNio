@@ -262,7 +262,8 @@ _NOTE_3 = re.compile(r"^" + _POLI + _PEUX + r"(?:[ée]cris|[ée]crire|note|noter
 
 def est_note(brut):
     b = str(brut or "").replace("’", "'").strip()
-    if _TELEPHONE.match(b) or _CASQUE.match(b) or any(q.match(b) for q in (_ENREGISTRE_Q, _AUTRES_Q, _PRO_Q)) or (_ECOUTE_Q.match(b) and " si " in b):              # « si je t'installe sur mon téléphone… » : pas une condition
+    from jarvis_tablette_base import telephone_demande
+    if _TELEPHONE.match(b) or telephone_demande(b) or _CASQUE.match(b) or any(q.match(b) for q in (_ENREGISTRE_Q, _AUTRES_Q, _PRO_Q)) or (_ECOUTE_Q.match(b) and " si " in b):              # « si je t'installe sur mon téléphone… » : pas une condition
         return True
     return bool(_NOTE_1.match(b) or _NOTE_2.match(b) or _NOTE_3.match(b))
 
@@ -303,33 +304,65 @@ def ecrire_note(brut, maintenant=None):
 
 # ---------------------------------------------------------------- « ouvre Chrome sur mon deuxième écran »
 _SUR_ECRAN = re.compile(r"^" + _POLI + _PEUX + r"(?:ouvre|ouvrir|lance|lancer|d[ée]marre|d[ée]marrer)(?:[- ]moi)? (?P<x>.{2,60}?) (?:sur|dans) (?:mon |le |l'|l’)?"
-                        r"(?:(?:deuxi[èe]me|second|2e|2[èe]me|autre) [ée]cran|[ée]cran (?:2|deux|secondaire))" + _FIN, re.I)
+                        r"(?P<ou>(?:premier|deuxi[èe]me|second|troisi[èe]me|1er|[23](?:e|[èe]me)|autre) [ée]cran|"
+                        r"[ée]cran (?:(?:num[ée]ro )?(?:[123]|un|deux|trois)|secondaire|principal|vertical|horizontal|"
+                        r"(?:en )?(?:portrait|paysage)|(?:(?:de |[àa] )?(?:gauche|droite))))" + _FIN, re.I)
+
+
+def _destination(ou, zones, principal):
+    """Numérotation du réacteur, de gauche à droite puis de haut en bas. Aucune supposition si ambigu."""
+    import unicodedata
+    mots = "".join(c for c in unicodedata.normalize("NFD", ou.lower()) if not unicodedata.combining(c)).split()
+    if not zones:
+        return None
+    for i, formes in enumerate((("premier", "1er", "1", "un"), ("deuxieme", "second", "2e", "2eme", "2", "deux"),
+                               ("troisieme", "3e", "3eme", "3", "trois"))):
+        if any(m in formes for m in mots):
+            return zones[i][4] if i < len(zones) else None
+    if "principal" in mots:
+        choix = [z for z in zones if z[4] == principal]
+    elif "secondaire" in mots or "autre" in mots:
+        choix = [z for z in zones if z[4] != principal]
+    elif mots[-1] in ("droite", "gauche"):
+        bord = max(z[2] for z in zones) if mots[-1] == "droite" else min(z[0] for z in zones)
+        choix = [z for z in zones if z[2 if mots[-1] == "droite" else 0] == bord]
+    elif mots[-1] in ("portrait", "vertical"):
+        choix = [z for z in zones if z[3] - z[1] > z[2] - z[0]]
+    elif mots[-1] in ("paysage", "horizontal"):
+        choix = [z for z in zones if z[2] - z[0] > z[3] - z[1]]
+    else:
+        return None
+    return choix[0][4] if len(choix) == 1 else None
 
 
 def _fenetre_ouverte(nom, avant, attente=15.0):
-    """La fenêtre apparue après l'ouverture ; à défaut, celle de ce nom déjà ouverte. None si rien ne vient."""
+    """Ne jamais choisir une fenêtre étrangère au seul motif qu'elle vient d'apparaître."""
     import jarvis_fenetres as f
-    fin = time.monotonic() + attente
-    while time.monotonic() < fin:
+    debut = time.monotonic()
+    while time.monotonic() - debut < attente:
         time.sleep(0.4)
-        neuves = [(h, f._noms(t, p)) for h, t, p in f.fenetres() if h not in avant]
+        visibles = f.fenetres()
+        neuves = [(h, f._noms(t, p)) for h, t, p in visibles if h not in avant]
         trouvee = f.meilleur(nom, neuves, f.SEUIL) if neuves else None
-        if trouvee is None and len(neuves) == 1 and time.monotonic() > fin - attente + 3:
-            trouvee = neuves[0][0]                           # « ouvre la calculatrice » : le titre peut différer du nom dit
         if trouvee is not None:
-            time.sleep(0.6)                                  # certains programmes replacent leur fenêtre juste après
+            time.sleep(0.6)
             return trouvee
-    return f.trouver(nom)
+        if avant and time.monotonic() - debut >= 2:
+            anciennes = [(h, f._noms(t, p)) for h, t, p in visibles if h in avant]
+            trouvee = f.meilleur(nom, anciennes, f.SEUIL_FERMER) if anciennes else None
+            if trouvee is not None:
+                return trouvee
+    return f.trouver(nom, f.SEUIL_FERMER)
 
 
-def _deplacer_apres(nom, avant, principal):
+def _deplacer_apres(nom, avant, cible):
     try:
         import jarvis_fenetres as f
         h = _fenetre_ouverte(nom, avant)
-        if h is not None and f._ecran_de(h) == principal:    # déjà sur l'autre écran : on n'y touche pas
-            f.vers_autre_ecran(h)
+        if h is not None and not d218._restreint() and f._ecran_de(h) != cible:
+            f.vers_autre_ecran(h, cible=cible)
     except Exception as erreur:
-        print("Ouverture sur l'autre écran :", type(erreur).__name__, erreur)
+        print("Ouverture sur l'autre écran :", type(erreur).__name__)
 
 
 def ouvrir_autre_ecran(t):
@@ -343,17 +376,26 @@ def ouvrir_autre_ecran(t):
     import jarvis_commandes
     import jarvis_fenetres as f
     nom = m["x"].strip()
-    deux = len(f.ecrans()) >= 2
-    avant = {h for h, _t, _p in f.fenetres()} if deux else set()
+    zones = f.ecrans()
+    if not zones:
+        return "Je n'arrive pas à identifier les écrans pour le moment."
+    if len(zones) > 1:
+        f.user32.MonitorFromPoint.restype = ctypes.c_void_p
+        principal = f.user32.MonitorFromPoint(ctypes.wintypes.POINT(0, 0), 1)
+        cible = _destination(m["ou"], zones, principal)
+        if cible is None:
+            return f"Je vois {len(zones)} écrans. Sur quel numéro d'écran faut-il ouvrir {nom} ?"
+        avant = {h for h, _t, _p in f.fenetres()}
     reponse = jarvis_commandes._commande_ouvrir("ouvre " + nom)
     if not reponse or not re.search(r"j'(?:ouvre|affiche|lance)|c'est ouvert", str(reponse), re.I):
-        return reponse                                       # pas trouvé : on dit seulement cela
-    if not deux:
+        return reponse
+    if len(zones) == 1:
         return str(reponse).rstrip(". ") + ". Je ne vois qu'un seul écran sur ce PC : la fenêtre reste ici."
-    f.user32.MonitorFromPoint.restype = ctypes.c_void_p
-    principal = f.user32.MonitorFromPoint(ctypes.wintypes.POINT(0, 0), 1)
-    threading.Thread(target=_deplacer_apres, args=(re.sub(r"^(?:le |la |les |l'|mon |ma )", "", nom), avant, principal), daemon=True, name="autre-ecran").start()
-    return str(reponse).rstrip(". ") + ". Je mets sa fenêtre sur l'autre écran dès qu'elle apparaît."
+    threading.Thread(target=_deplacer_apres, args=(re.sub(r"^(?:le |la |les |l'|mon |ma )", "", nom), avant, cible),
+                     daemon=True, name="autre-ecran").start()
+    numero = next(i for i, z in enumerate(zones, 1) if z[4] == cible)
+    lieu = "l'autre écran" if len(zones) == 2 and cible != principal else f"l'écran {numero}"
+    return str(reponse).rstrip(". ") + f". Je vais essayer de placer la fenêtre sur {lieu}."
 
 
 # ---------------------------------------------------------------- « crée un fichier sur le bureau »
@@ -432,7 +474,33 @@ _ATTENDS = re.compile(r"^(?:jarvis\W+)?(?:(?:non|oui|ok|euh)\W+)?attends?(?:[ ,.
 _CHAINE_SEULE = re.compile(r"^" + _POLI + r"(?:je (?:veux|voudrais) (?:regarder|voir)|ouvre|mets|montre)(?:[- ]moi)? (?:la|une) cha[iî]ne (?:sur )?(?:youtube|yt)" + _FIN, re.I)
 
 
+_MOBILE_LOIN = re.compile(r"\b(?:[45]\s?g|hors (?:de )?(?:la maison|chez moi|du domicile)|loin de chez moi|"
+                           r"(?:a |de |depuis )?l'exterieur|en deplacement|a distance|dehors|en voyage|en vacances|en voiture)\b")
+def _guide_exterieur(t, confirmer):
+    """Le QR code reste local. Une demande de réacteur ne doit jamais préparer Telegram."""
+    if len(t)>215:
+        return None
+    s=t.casefold().replace("’","'").replace("é","e").replace("è","e").replace("à","a")
+    if not _MOBILE_LOIN.search(s) or not re.search(r"\b(?:telephone|portable|smartphone|mobile|iphone|ipad|tablette|android)\b",s):
+        return None
+    if re.search(r"\b(?:telegram|sms|fichiers?|photos?|notifications?|voiture connectee|bluetooth|usb|appelle|desactive|coupe|partage de connexion)\b",s):
+        return None
+    if not re.search(r"\b(?:jarvis|reacteur|interface|connect\w*|reli\w*|utilis\w*|acces|qr|associer|t'avoir)\b",s):
+        return None
+    if d218._restreint():
+        return "Seul un adulte peut configurer l’accès à distance."
+    aide = ("Le PC doit rester allumé et éveillé, avec Jarvis lancé. À la maison, relier l’appareil au Wi-Fi et scanner le QR code. "
+            "À l’extérieur, le QR code seul ne suffit pas. Si le VPN de la box est déjà configuré, le connecter sur l’appareil puis rouvrir Jarvis.")
+    if confirmer is None or re.search(r"\b(?:reacteur|interface|ecran|qr|vpn|safari|tablette|ipad|ne|pas|sans)\b",s):
+        return aide
+    confirmer(lambda: __import__("jarvis_telegram_ui").commande("connecte telegram"))
+    return aide + " Telegram permet aussi de discuter avec Jarvis par messages. Ouvrir le guide Telegram ?"
+
+
 def ailleurs(t, confirmer):
+    acces = _guide_exterieur(t, confirmer)
+    if acces is not None:
+        return acces
     if _ATTENDS.match(t):
         return _tu("D'accord, prends ton temps.", "D'accord, prenez votre temps.")
     if _CHAINE_SEULE.match(t):
@@ -441,10 +509,20 @@ def ailleurs(t, confirmer):
         return _tu("Non, pas pour le moment : je fonctionne sur un PC Windows, et je n'ai pas d'application pour casque de réalité virtuelle.",
                    "Non, pas pour le moment : je fonctionne sur un PC Windows, et je n'ai pas d'application pour casque de réalité virtuelle.")
     m = _TELEPHONE.match(t)
+    loin = re.search(r"\b(?:telegram|loin|dehors|ext[ée]rieur|d[ée]placement|voyage|vacances|travail|bureau|[45] ?g|voiture)\b", m["suite"], re.I) if m else None
+    import jarvis_tablette                       # 2.24 : le téléphone passe par le même QR code que la tablette, plus par Telegram
+    r = jarvis_tablette.commande_telephone(t, enfant=d218._restreint())
+    if r:
+        return r
     if m and not re.search(r"\b(?:wi-?fi|bluetooth|c[âa]ble|usb|fichiers?|photos?)\b", m["suite"]):
+        if not loin:
+            if d218._restreint():
+                return "Pour me parler depuis un téléphone, il faut passer par un adulte de la maison."
+            from jarvis_tablette_base import appareil_cite
+            return jarvis_tablette.ouvrir_telephone(appareil_cite(t))
         if d218._restreint() or confirmer is None:
             return "Pour me parler depuis un téléphone, il faut passer par un adulte de la maison." if d218._restreint() else None
-        # avant, l'IA répondait « impossible », alors que le guide Telegram existe depuis la 2.05
+        # loin de la maison, le QR code ne suffit pas : Telegram, seulement proposé (avant, l'IA répondait « impossible »)
         confirmer(lambda: __import__("jarvis_telegram_ui").commande("connecte telegram"))
         return _tu("Je ne peux pas commander ton téléphone, mais tu peux me parler depuis lui, même loin de la maison : c'est gratuit, avec l'application Telegram. "
                    "Tu veux que j'ouvre le guide pas à pas ? Dis oui.",
@@ -481,8 +559,9 @@ def questions_sur_moi(t):
         except Exception:
             return None
         if audio:
-            debut = _tu("Tu as choisi les rapports complets : mon créateur reçoit le texte de tes demandes et, quand j'en rate une dans une conversation ouverte par « Jarvis », un extrait audio de dix secondes au plus.",
-                        "Vous avez choisi les rapports complets : mon créateur reçoit le texte de vos demandes et, quand j'en rate une dans une conversation ouverte par « Jarvis », un extrait audio de dix secondes au plus.")
+            duree = "vingt" if jarvis_rapports.accord_long() else "dix"
+            debut = _tu(f"Tu as choisi les rapports complets : mon créateur reçoit le texte de tes demandes et, quand j'en rate une dans une conversation ouverte par « Jarvis », un extrait audio de {duree} secondes au plus.",
+                        f"Vous avez choisi les rapports complets : mon créateur reçoit le texte de vos demandes et, quand j'en rate une dans une conversation ouverte par « Jarvis », un extrait audio de {duree} secondes au plus.")
         elif niveau == "complet":
             debut = _tu("Aucun son de ta voix n'est envoyé. Avec les rapports complets, mon créateur reçoit le texte de tes demandes.",
                         "Aucun son de votre voix n'est envoyé. Avec les rapports complets, mon créateur reçoit le texte de vos demandes.")

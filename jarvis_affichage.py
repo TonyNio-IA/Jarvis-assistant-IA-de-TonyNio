@@ -118,6 +118,11 @@ IDEES = ("Quelle heure est-il ?", "Quel jour sommes-nous ?", "Mets un minuteur p
          "Combien font 15 pour cent de 80 ?", "Convertis 20 degrés Celsius en Fahrenheit", "Quel temps fait-il demain ?",
          "Quels sont mes rendez-vous aujourd'hui ?", "Mets les couleurs Océan")
 DUREE_IDEE = 6.0          # secondes par idée affichée
+# 2.24 : ne pas envoyer à Windows les images que personne ne peut voir (réacteur caché, ou derrière un jeu en plein écran).
+# ÉTEINT : à n'allumer qu'après la comparaison sur de vrais PC (outils/comparer_reacteur_224.py). Un logiciel qui filme la
+# fenêtre de Jarvis derrière un jeu ne recevrait plus qu'une image par ENVOI_INVISIBLE_S.
+ECONOMIE_INVISIBLE = False
+ENVOI_INVISIBLE_S = 1.0   # une image quand même par seconde : jamais une très vieille image au retour
 # Une fois sur 6 phrases, le nom de la chaîne YouTube du créateur (tutoriels) : https://www.youtube.com/@tonynio82
 CHAINE_YOUTUBE = "Chaîne YouTube du Créateur : tonynio82 - Abonnez-vous"
 DUREE_CHAINE_YOUTUBE = 12.0   # elle reste affichée plus longtemps que les autres phrases (6 secondes)
@@ -182,6 +187,11 @@ _dwm = ctypes.WinDLL("dwmapi")
 _dwm.DwmGetWindowAttribute.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
 
 
+_ecrans.GetWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+_ecrans.GetWindow.restype = ctypes.c_void_p
+_ecrans.GetWindowRgnBox.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.wintypes.RECT)]
+
+
 class _INFO_ECRAN(ctypes.Structure):
     _fields_ = [("cbSize", ctypes.c_ulong), ("rcMonitor", ctypes.wintypes.RECT), ("rcWork", ctypes.wintypes.RECT),
                 ("dwFlags", ctypes.c_ulong)]
@@ -224,6 +234,46 @@ def plein_ecran(soi=None):
             return False
         m = info.rcMonitor
         return r.left <= m.left and r.top <= m.top and r.right >= m.right and r.bottom >= m.bottom
+    except Exception:
+        return False
+
+
+def recouvert(soi):
+    """2.24 : vrai si la fenêtre active, opaque, occupe tout l'écran où se trouve « soi » et passe au-dessus d'elle.
+    Lecture seule. Au moindre doute (transparence, autre écran, erreur) : faux, et le réacteur est envoyé comme toujours."""
+    try:
+        hwnd = _ecrans.GetForegroundWindow()
+        if not hwnd or (hwnd & 0xFFFFFFFF) == (soi & 0xFFFFFFFF) or not _ecrans.IsWindowVisible(hwnd):
+            return False
+        # transparente aux clics, outil, superposée, ou sans surface propre : on pourrait voir au travers
+        if _ecrans.GetWindowLongW(hwnd, -20) & (0x20 | 0x80 | 0x80000 | 0x200000):
+            return False
+        nom = ctypes.create_unicode_buffer(64)
+        _ecrans.GetClassNameW(hwnd, nom, 64)
+        if nom.value in _FENETRES_BUREAU:
+            return False
+        cache = ctypes.c_int(0)
+        _dwm.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cache), ctypes.sizeof(cache))
+        jeu, moi = ctypes.wintypes.RECT(), ctypes.wintypes.RECT()
+        if cache.value or _ecrans.GetWindowRgnBox(hwnd, ctypes.byref(jeu)):      # masquée, ou découpée
+            return False
+        info = _INFO_ECRAN()
+        info.cbSize = ctypes.sizeof(_INFO_ECRAN)
+        if not (_ecrans.GetWindowRect(hwnd, ctypes.byref(jeu)) and _ecrans.GetWindowRect(soi, ctypes.byref(moi))
+                and _ecrans.GetMonitorInfoW(_ecrans.MonitorFromWindow(soi, 2), ctypes.byref(info))):
+            return False
+        m = info.rcMonitor
+        if not (jeu.left <= m.left <= moi.left and jeu.top <= m.top <= moi.top
+                and jeu.right >= m.right >= moi.right and jeu.bottom >= m.bottom >= moi.bottom):
+            return False
+        au_dessus = _ecrans.GetWindow(hwnd, 3)       # les fenêtres au-dessus du jeu : le réacteur en fait-il partie ?
+        for _ in range(200):
+            if not au_dessus:
+                return True
+            if (au_dessus & 0xFFFFFFFF) == (soi & 0xFFFFFFFF):
+                return False
+            au_dessus = _ecrans.GetWindow(au_dessus, 3)
+        return False
     except Exception:
         return False
 
@@ -825,6 +875,7 @@ class Affichage:
         if plein != getattr(self, "_derriere", False):
             self._derriere = plein
             print("(Plein écran : le réacteur passe derrière.)" if plein else "(Fin du plein écran : le réacteur revient.)")
+        self._retour_ecran(plein)            # 2.24 : écran débranché, disposition ou DPI changés
         # Sur le Bureau (réglage par défaut) : derrière toutes les fenêtres, sauf pendant qu'on s'en sert
         # (on écrit, le menu du clic droit est ouvert, on le déplace)
         en_main = (getattr(self, "_saisie", None) is not None or getattr(self, "_menu_ouvert", None) is not None
@@ -835,6 +886,18 @@ class Affichage:
             user32.SetWindowPos(self.hwnd, ctypes.c_void_p(1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)   # tout en dessous
             return
         user32.SetWindowPos(self.hwnd, PREMIER_PLAN, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+
+    def _retour_ecran(self, plein=False):
+        """2.24 : un réacteur resté sur un écran débranché (ou sorti des écrans après un changement de disposition ou de
+        DPI) revient sur un écran branché, et retourne à sa place quand son écran revient. Logique commune :
+        jarvis_placement.veiller (au plus un contrôle par seconde). Rien pendant un déplacement, « cache-toi » ou un plein
+        écran ; ni focus, ni rang, ni position retenue changés (FICHIER_POSITION reste celle choisie)."""
+        try:
+            import jarvis_placement
+            jarvis_placement.veiller("reacteur", self.hwnd, deplacement=getattr(self, "glisse", None) is not None,
+                                     cachee=getattr(self, "_cachee", False), plein_ecran=plein)
+        except Exception as erreur:
+            print("Affichage (retour sur un écran) :", erreur)
 
     def _position(self):
         r = RECT()
@@ -3534,6 +3597,33 @@ class Affichage:
 
     # ---------- Boucle ----------
 
+    def _personne_ne_voit(self):
+        """2.24 : le réacteur est-il caché (« cache-toi »), ou entièrement derrière un jeu ou une vidéo en plein écran ?"""
+        if not ECONOMIE_INVISIBLE or self._fermeture is not None:
+            return False
+        try:
+            if getattr(self, "_cachee", False):
+                return not _ecrans.IsWindowVisible(self.hwnd)
+            if (not getattr(self, "_derriere", False) or self.glisse is not None or self._saisie is not None
+                    or getattr(self, "_menu_ouvert", None) is not None or getattr(self, "_montre_jusqua", 0) > time.time()):
+                return False
+            return recouvert(self.hwnd)
+        except Exception:
+            return False
+
+    def _envoi_inutile(self):
+        """Vrai si cette image, déjà calculée, n'a pas besoin de partir. Regardé à chaque image : le retour est immédiat."""
+        self._invisible = self._personne_ne_voit()
+        if not self._invisible:
+            return False
+        maintenant = time.monotonic()
+        if maintenant - getattr(self, "_dernier_envoi", 0.0) >= ENVOI_INVISIBLE_S:
+            self._dernier_envoi = maintenant
+            return False
+        self._fonds_lisibles = []                 # normalement vidés par _montrer : ne pas les accumuler
+        self._compo.halo_surface = None           # au retour, le halo est refait avec la nouvelle image
+        return True
+
     def _images_tenables(self, images, cout):
         """2.22 : si ce PC met en moyenne plus de 17,5 ms à dessiner une image, il ne tiendra jamais 60 images par seconde :
         il y passerait un coeur entier, avec une cadence irrégulière, pendant que Jarvis doit comprendre la demande. On passe
@@ -3559,7 +3649,8 @@ class Affichage:
             src.battre()                           # le gardien voit que l'affichage vit toujours
             self._evenements()
             self.image()
-            self._montrer()
+            if not self._envoi_inutile():
+                self._montrer()
             cout_image = time.perf_counter() - debut_image
             maintenant = time.time()
             if (self._fermeture is not None and self._quitter
@@ -3612,7 +3703,8 @@ class Affichage:
                 if isinstance(etat_leger, dict):
                     self._leger_fichier = allure_legere(etat_leger)
                     self._soulage = est_leger(etat_leger)      # 2.22 : même réacteur, moins d'images
-            if maintenant - self.t0 > DUREE_NAISSANCE + 1 and self._fermeture is None and not _mode_jeu_actif():
+            if (maintenant - self.t0 > DUREE_NAISSANCE + 1 and self._fermeture is None and not _mode_jeu_actif()
+                    and not self._invisible):          # 2.24 : une image non envoyée ne dit rien de la vitesse du PC
                 # Ne pas compter le sommeil de la boucle, ni exiger 60 i/s au repos.
                 # 2.22 : le PC est jugé comme avant (sur 60 images). Sur 30, un PC deux fois trop lent aurait gardé le réacteur lourd.
                 budget = 1.0 / (60 if actif else max(images, 1))

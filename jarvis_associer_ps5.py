@@ -23,7 +23,7 @@ import jarvis_ps5
 # Ce que tu tapes (adresse, code) n'y est jamais écrit : seulement sa longueur.
 import builtins
 import time
-_JOURNAL = os.path.join(DOSSIER, "tele", "ps5_association.log")
+_JOURNAL = __import__("jarvis_compte").chemin("tele", "ps5_association.log")
 _print, _input = builtins.print, builtins.input
 
 
@@ -56,8 +56,9 @@ def choisir(consoles):
         print(f"  {i}. {nom}" + ("" if ip else "  (éteinte ou introuvable)"))
     while True:
         choix = input("Tape son numéro, puis Entrée : ").strip()
-        if choix.isdigit() and 1 <= int(choix) <= len(consoles):
+        if choix.isdecimal() and 1 <= int(choix) <= len(consoles):
             return consoles[int(choix) - 1]
+        print(f"Ce numéro n'est pas dans la liste : tape un numéro de 1 à {len(consoles)}.")
 
 
 def main():

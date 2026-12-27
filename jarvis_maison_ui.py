@@ -54,10 +54,14 @@ def _dire(texte):
         pass
 
 
+_NOMS_LUS = {"humidite": "humidité", "batterie": "batterie", "mouvement": "mouvement", "presence": "présence", "porte": "porte", "fenetre": "fenêtre"}
+_INTIMES = ("mouvement", "presence", "porte", "fenetre")
+
+
 class NomRefuse(ValueError):
     """Une association déjà enregistrée porte un nom de pièce que la règle actuelle n'accepte plus."""
 _TYPES = {d: noms[0] for d, noms in maison._TYPES.items()}
-_TYPES.update(maison._AUTRES_TYPES, sensor="temperature")
+_TYPES.update(maison._AUTRES_TYPES, sensor="temperature", binary_sensor="capteur")
 
 
 def _catalogue(etats):
@@ -75,25 +79,28 @@ def _catalogue(etats):
         if domaine not in _TYPES or not isinstance(a, dict):
             continue
         classe = a.get("device_class")
-        if domaine == "sensor" and (classe != "temperature" or a.get("unit_of_measurement") not in ("°C", "°F")):
+        lecture = maison.types_capteur(ident, a)     # 2.24 : humidité, batterie, mouvement, présence, porte, fenêtre
+        if domaine == "binary_sensor" and not lecture:
+            continue
+        if domaine == "sensor" and not lecture and (classe != "temperature" or a.get("unit_of_measurement") not in ("°C", "°F")):
             continue
         if domaine == "cover" and classe not in ("blind", "shade", "shutter", "curtain"):
             continue
         if domaine == "switch" and classe not in (None, "switch", "outlet"):
             continue
         nom = " ".join(str(a.get("friendly_name") or "").split())[:100]
-        if _INTERDIT.search(maison.normaliser(ident + " " + nom)):
+        if maison.interdit_lecture(ident, nom) if lecture else _INTERDIT.search(maison.normaliser(ident + " " + nom)):
             continue
         choix[ident] = nom
     return dict(sorted(choix.items()))
 
 
-def _alias(ident, piece):
+def _alias(ident, piece, genre=None):
     piece = maison.normaliser(piece)
     if (not re.fullmatch(r"[a-z][a-z0-9]*(?:[ '-][a-z0-9]+)*", piece) or len(piece) > 40
-            or _INTERDIT.search(piece) or re.search(r"\b(?:tous|tout|toutes|partout|maison|et|puis)\b", piece)):
+            or _INTERDIT.search(maison._sans_porte(piece) if genre in maison.CAPTEURS else piece) or re.search(r"\b(?:tous|tout|toutes|partout|maison|et|puis)\b", piece)):
         raise ValueError("Indiquez un nom de pièce simple et distinct, par exemple salon ou bureau.")
-    return _TYPES[ident.split(".")[0]] + " " + piece
+    return (genre or _TYPES[ident.split(".")[0]]) + " " + piece
 
 
 class Association:
@@ -105,6 +112,9 @@ class Association:
         self.cfg = None
         self.catalogue = {}
         self.choix = {}
+        self.genres = {}                             # 2.24 : « tele » ou « enceinte » (media_player), ou le type d'un capteur
+        self.classes = {}
+        self.lectures = {}                           # types possibles des capteurs en lecture seule
         if self.empreinte:
             self.verifier()
             try:
@@ -133,30 +143,56 @@ class Association:
             raise ValueError()
         cfg = {"url": url, "jeton": jeton}
         self.verifier()
-        catalogue = _catalogue(maison.appel(cfg, "states"))
+        etats = maison.appel(cfg, "states")
+        catalogue = _catalogue(etats)
         self.verifier()
         self.catalogue = catalogue
-        self.choix = {}
+        self.classes = {e["entity_id"]: (e.get("attributes") or {}).get("device_class") for e in etats
+                        if isinstance(e, dict) and e.get("entity_id") in catalogue}
+        self.lectures = {e["entity_id"]: types for e in etats if isinstance(e, dict) and e.get("entity_id") in catalogue
+                         and (types := maison.types_capteur(e["entity_id"], e.get("attributes") or {}))}
+        self.choix, self.genres = {}, {}
         if url == self.initial.get("url"):
             for alias, ident in self.initial["appareils"].items():
                 if ident in catalogue and isinstance(alias, str):
                     self.choix[ident] = alias.partition(" ")[2]
+                    if ident.startswith("media_player."):    # une ancienne association garde le nom qu'elle avait
+                        self.genres[ident] = "enceinte" if alias.startswith("enceinte ") else "tele"
+                    elif alias.partition(" ")[0] in maison.CAPTEURS:
+                        self.genres[ident] = alias.partition(" ")[0]
         self.cfg = cfg
+
+    def nom(self, ident, piece=None):
+        """Le nom vocal d'un appareil choisi. ValueError si la pièce n'est pas acceptée."""
+        return _alias(ident, self.choix[ident] if piece is None else piece, self.genres.get(ident))
 
     def autoriser(self, ident, piece):
         self.verifier()
         if not self.cfg or ident not in self.catalogue:
             raise ValueError("Teste la connexion et sélectionne un appareil disponible.")
-        nom = _alias(ident, piece)
+        genre = None
+        if ident.startswith("media_player."):
+            genre, piece = maison.nom_media(self.classes.get(ident), maison.normaliser(piece),
+                                            self.genres.get(ident) if ident in self.choix else None)
+        elif ident in self.lectures:
+            genre, piece = maison.nom_capteur(self.lectures[ident], maison.normaliser(piece),
+                                              self.genres.get(ident) if ident in self.choix else None)
+        nom = _alias(ident, piece, genre)
 
-        def autre(i, p):                            # une ancienne association au nom refusé ne bloque pas les autres
+        def autre(i):                               # une ancienne association au nom refusé ne bloque pas les autres
             try:
-                return _alias(i, p)
+                return self.nom(i)
             except ValueError:
                 return None
-        if any(i != ident and autre(i, p) == nom for i, p in self.choix.items()):
+        pris = next((i for i in self.choix if i != ident and autre(i) == nom), None)
+        if pris:
+            if genre == "tele" and self.classes.get(pris) in maison._ENCEINTES:
+                raise ValueError("Ce nom vocal est déjà pris par une enceinte. Sélectionnez-la et autorisez-la de nouveau : "
+                                 f"elle s’appellera « enceinte {self.choix[pris]} ».")
             raise ValueError("Ce nom vocal est déjà pris pour ce type d’appareil.")
         self.choix[ident] = nom.partition(" ")[2]
+        if genre:
+            self.genres[ident] = genre
 
     def enregistrer(self):
         self.verifier()
@@ -165,7 +201,7 @@ class Association:
         appareils = {}
         for i, p in self.choix.items():
             try:
-                appareils[_alias(i, p)] = i
+                appareils[self.nom(i)] = i
             except ValueError:
                 raise NomRefuse(f"Le nom « {p} » ({i}) n’est plus accepté. Retirez cet appareil ou renommez-le.") from None
         if len(appareils) != len(self.choix):
@@ -199,6 +235,9 @@ class Association:
         self.initial = {}
         self.catalogue.clear()
         self.choix.clear()
+        self.genres.clear()
+        self.classes.clear()
+        self.lectures.clear()
 
 
 def _aux_couleurs(fen, ui):
@@ -298,7 +337,8 @@ def ouvrir(ui):
     note(4, "ÉTAPE 4 — Cliquez sur un appareil de la liste, écrivez la pièce où il se trouve (salon, bureau…) dans "
             "« Pièce », puis cliquez sur « Autoriser ». Recommencez pour chaque appareil voulu.\n"
             "ÉTAPE 5 — Cliquez sur « Enregistrer ». Ensuite tout se fait à la voix : « Jarvis, allume la lampe du bureau ». "
-            "Par sécurité, ni chauffage, ni serrure, ni prise critique. Températures en lecture seule.")
+            "Par sécurité, ni chauffage, ni serrure, ni alarme, ni prise critique. Les capteurs (température, humidité, "
+            "batterie, mouvement, présence, porte, fenêtre) sont en lecture seule.")
     tableau = ttk.Treeview(cadre, columns=("appareil", "voix"), show="headings", selectmode="browse", height=5)
     tableau.heading("appareil", text="Appareil disponible")
     tableau.heading("voix", text="Nom vocal autorisé")
@@ -391,8 +431,10 @@ def ouvrir(ui):
         tableau.delete(*tableau.get_children())
         for ident, nom in association.catalogue.items():
             voix = association.choix.get(ident)
-            libelle = (_TYPES[ident.split(".")[0]] + " " + voix) if voix else "—"
-            tableau.insert("", "end", iid=ident, values=(f"{nom} · {ident}" if nom else ident, libelle))
+            libelle = ((association.genres.get(ident) or _TYPES[ident.split(".")[0]]) + " " + voix) if voix else "—"
+            types = [_NOMS_LUS[g] for g in association.lectures.get(ident, ())]
+            tableau.insert("", "end", iid=ident, values=((f"{nom} · {ident}" if nom else ident)
+                                                         + (f" ({' ou '.join(types)}, lecture seule)" if types else ""), libelle))
         enregistrer_btn.configure(state="normal" if association.choix else "disabled")
         etat.set(f"{len(association.catalogue)} appareil(s) disponible(s), {len(association.choix)} autorisé(s). "
                  "Les changements prennent effet après enregistrement.")
@@ -411,6 +453,10 @@ def ouvrir(ui):
             if ident.startswith("switch.") and not messagebox.askyesno(
                     "Prise ou interrupteur", "Confirmer que cet appareil ne commande aucun chauffage, serrure, "
                     "équipement médical ou autre appareil critique ?", parent=fen, default="no"):
+                return
+            if set(association.lectures.get(ident, ())) & set(_INTIMES) and not messagebox.askyesno(
+                    "Capteur en lecture seule", "Ce capteur renseigne sur les personnes ou les ouvertures de la maison. Autoriser "
+                    "Jarvis à lire son état et à le dire à voix haute, pour ce profil ?", parent=fen, default="no"):
                 return
             try:
                 association.autoriser(ident, piece.get())
@@ -542,6 +588,7 @@ def ouvrir(ui):
     tester_btn.pack(side="left")
     ttk.Button(barre, text="Créer un jeton", command=page_jeton).pack(side="left", padx=(6, 0))
     ttk.Button(barre, text="Coller le jeton", command=coller).pack(side="left", padx=(6, 0))
+    ttk.Button(barre, text="Guide en images", command=lambda: __import__("jarvis_guide_maison").ouvrir(ui, "maison")).pack(side="left", padx=(6, 0))
     ttk.Button(ligne, text="Autoriser", command=modifier).grid(row=0, column=2)
     ttk.Button(ligne, text="Retirer", command=lambda: modifier(True)).grid(row=0, column=3, padx=(6, 0))
     if association.empreinte:

@@ -16,6 +16,7 @@ import jarvis_demandes218 as d218
 import jarvis_demandes222 as d
 import jarvis_discord
 import jarvis_multi
+import jarvis_tablette
 
 c = b.c
 ok = []
@@ -125,9 +126,10 @@ for intact in ("pourquoi je t'aime", "quelle application utilise mon micro", "le
 # ---- 2e série : téléphone, casque VR, VPN, « tu as planté », récits
 with patch.object(d218, "_restreint", lambda: False):
     for phrase in ("peux-tu te connecter à mon téléphone ?", "peux-tu connecter à mon téléphone ?", "comment te relier à mon téléphone", "je veux te relier à mon portable", "si je t'installe sur mon téléphone, est-ce que tu pourrais faire la connexion"):
-        attente = []
-        rep = d.commande(phrase, attente.append)
-        verifier(f"téléphone, guide proposé : « {phrase} »", rep and "Telegram" in rep and len(attente) == 1, rep)
+        attente, montres = [], []                # 2.24 : le téléphone passe par le QR code de la tablette, plus par Telegram
+        with patch.object(jarvis_tablette, "ouvrir_telephone", lambda *a, **k: montres.append(a) or "Vise le QR code"):
+            rep = d.commande(phrase, attente.append)
+        verifier(f"téléphone, QR code et guide : « {phrase} »", rep and "QR code" in rep and len(montres) == 1 and not attente, rep)
     for phrase in ("connecte mon téléphone en bluetooth", "appelle mon téléphone", "où est mon téléphone", "envoie la photo sur mon téléphone", "connecte la manette à mon pc"):
         verifier(f"pas pour ici : « {phrase} »", d.ailleurs(phrase, [].append) is None, d.ailleurs(phrase, [].append))
     verifier("casque VR : limite dite clairement", "casque" in (d.commande("est-il possible de t'installer sur un casque VR.", [].append) or ""))
@@ -176,15 +178,16 @@ bouge = []
 for ecrans, attendu, sur in (([1, 2], "autre écran", 7), ([1], "un seul écran", 7), ([1, 2], "autre écran", 8)):
     bouge.clear()
     listes = iter([[(1, "Ancienne", "x")]])
-    with patch.object(d218, "_restreint", lambda: False), patch.object(jf, "ecrans", lambda: ecrans), patch.object(jf, "fenetres", lambda: next(listes, [(1, "Ancienne", "x"), (5, "Sans titre - Bloc-notes", "notepad")])), \
-            patch.object(c, "_commande_ouvrir", lambda t: "J'ouvre le bloc-notes."), patch.object(jf, "_ecran_de", lambda h: sur), patch.object(jf, "vers_autre_ecran", lambda h, sens="autre": bouge.append(h) or "ok"), \
+    with patch.object(d218, "_restreint", lambda: False), patch.object(jf, "ecrans", lambda: [(0, 0, 1920, 1080, 7), (1920, 0, 3840, 1080, 8)][:len(ecrans)]), patch.object(jf, "fenetres", lambda: next(listes, [(1, "Ancienne", "x"), (5, "Sans titre - Bloc-notes", "notepad")])), \
+            patch.object(c, "_commande_ouvrir", lambda t: "J'ouvre le bloc-notes."), patch.object(jf, "_ecran_de", lambda h: sur), patch.object(jf, "vers_autre_ecran", lambda h, sens="autre", cible=None: bouge.append(h if cible == 8 else -1) or "ok"), \
             patch.object(jf, "user32", type("U", (), {"MonitorFromPoint": type("F", (), {"__call__": lambda self, *a: 7})()})()):
         rep = d.commande("ouvre le bloc-notes sur mon deuxième écran", None)
         for fil in threading.enumerate():
             if fil.name == "autre-ecran":
                 fil.join(20)
         verifier(f"ouverture sur l'autre écran ({len(ecrans)} écran(s), fenêtre sur {sur})", rep and attendu in rep and bouge == ([5] if len(ecrans) == 2 and sur == 7 else []), (rep, bouge))
-with patch.object(d218, "_restreint", lambda: False), patch.object(jf, "ecrans", lambda: [1, 2]), patch.object(jf, "fenetres", lambda: []), patch.object(c, "_commande_ouvrir", lambda t: "Je ne trouve pas « zorglub » sur ce PC."):
+with patch.object(d218, "_restreint", lambda: False), patch.object(jf, "ecrans", lambda: [(0, 0, 1920, 1080, 7), (1920, 0, 3840, 1080, 8)]), patch.object(jf, "fenetres", lambda: []), patch.object(c, "_commande_ouvrir", lambda t: "Je ne trouve pas « zorglub » sur ce PC."), \
+        patch.object(jf, "user32", type("U", (), {"MonitorFromPoint": type("F", (), {"__call__": lambda self, *a: 7})()})()):
     verifier("application introuvable : il ne promet pas de la déplacer", "écran" not in d.commande("ouvre zorglub sur l'autre écran", None))
 import jarvis_assistants
 verifier("les IA savent qu'elles peuvent inventer un poème ou une chanson", "poème, chanson" in jarvis_assistants.consigne())
