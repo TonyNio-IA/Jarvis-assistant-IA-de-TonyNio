@@ -98,6 +98,14 @@ if __name__ == "__main__":
     elif len(sys.argv) > 1 and sys.argv[1] == "a":
         phase_a()
     else:
-        env = dict(os.environ)
-        subprocess.run([sys.executable, __file__, "a"], check=True, env=env, cwd=DOSSIER)
-        sys.exit(subprocess.run([sys.executable, __file__, "b"], env=env, cwd=DOSSIER).returncode)
+        # Deux vrais processus, un même profil vierge et unique, aucun fichier de l'utilisateur.
+        with tempfile.TemporaryDirectory(prefix="jarvis-redemarrage-") as espace:
+            env = dict(os.environ, TEMP=espace, TMP=espace, TMPDIR=espace, PYTHONIOENCODING="utf-8",
+                       JARVIS_DONNEES_ESSAI=espace, JARVIS_ESSAI_DONNEES_VIERGES="1", JARVIS_SANS_COFFRE="1",
+                       JARVIS_JOURNAL_ESSAI=os.path.join(espace, "journal.jsonl"))
+            for phase, preuve in (("a", "phase A :"), ("b", "RESULTAT : TOUT EST BON")):
+                p = subprocess.run([sys.executable, __file__, phase], env=env, cwd=DOSSIER,
+                                   stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", timeout=150)
+                print(p.stdout or "", end="")
+                if p.returncode or preuve not in (p.stdout or ""):
+                    sys.exit(f"NON phase {phase} incomplète ou en échec (code {p.returncode})")

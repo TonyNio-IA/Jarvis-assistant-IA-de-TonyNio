@@ -112,6 +112,7 @@ with tempfile.TemporaryDirectory() as banc:
     origine = module.stat().st_mtime_ns
     compiler = contexte["_compiler_224"]
     cache = Path(compiler(str(module), str(repli)))
+    verifier(cache.parent == Path(importlib.util.cache_from_source(str(module))).parent, "cache vérifié au lieu d'import réel")
     verifier(cache.is_file() and cache.read_bytes()[4:8]==b"\x03\0\0\0", "contrôle à chaque import")
     def relire():
         spec = importlib.util.spec_from_file_location("mini_224", str(module))
@@ -124,6 +125,13 @@ with tempfile.TemporaryDirectory() as banc:
     verifier(relire()==22, "une modification de même taille dans la même seconde est prise en compte")
     replie = Path(compiler(str(module), str(repli), False))
     verifier(replie.is_file() and replie.parent == repli, "compilation obligatoire sans cache réutilisable")
+    from unittest.mock import patch
+    with patch.object(os.path, "realpath", return_value=str(repli / "autre")):
+        detourne = Path(compiler(str(module), str(repli)))
+        verifier(detourne.parent == repli, "aucun cache partagé si le chemin réel diffère")
+    with patch.object(os.path, "islink", side_effect=lambda chemin: Path(chemin) == cache):
+        lien = Path(compiler(str(module), str(repli)))
+        verifier(lien.parent == repli, "aucun cache partagé si la destination est un lien")
     module.write_bytes(b"valeur=..\n")
     for partage in (True, False):
         try:
@@ -132,6 +140,29 @@ with tempfile.TemporaryDirectory() as banc:
             verifier(True, "erreur de syntaxe bien remontée")
         else:
             raise AssertionError("l'ancienne compilation n'est pas valable")
+    # Sur Windows, même un PC dont TEMP est normal doit vérifier les noms courts
+    # de la machine de publication dès que le volume fournit ces noms.
+    if os.name == "nt":
+        import ctypes
+        dossier = Path(banc).resolve() / "essai du cache en chemin long"
+        dossier.mkdir()
+        tampon = ctypes.create_unicode_buffer(32768)
+        taille = ctypes.windll.kernel32.GetShortPathNameW(str(dossier), tampon, len(tampon))
+        if not 0 < taille < len(tampon):
+            raise OSError("Impossible de vérifier le chemin temporaire de la compilation")
+        alias = Path(tampon.value)
+        verifier(alias.samefile(dossier), "les deux chemins désignent le même dossier")
+        print("Chemin Windows 8.3 :", "utilisé" if alias != dossier else "non fourni par ce volume")
+        for chemin in (dossier, alias):
+            module = chemin / "controle_224.py"
+            module.write_bytes(b"valeur=11\n")
+            origine = module.stat().st_mtime_ns
+            cache = Path(compiler(str(module), str(repli)))
+            verifier(cache.parent == chemin / "__pycache__", "compilation dans le dossier réellement importé")
+            verifier(relire() == 11, "première lecture par le chemin Windows")
+            module.write_bytes(b"valeur=22\n")
+            os.utime(module, ns=(origine, origine))
+            verifier(relire() == 22, "le chemin Windows ne masque pas un changement à taille et heure égales")
 # Le calcul préparatoire passe hors du lanceur habituel. Aucun vrai micro,
 # détecteur ou processus n'est démarré par ce contrôle.
 from unittest.mock import patch, Mock

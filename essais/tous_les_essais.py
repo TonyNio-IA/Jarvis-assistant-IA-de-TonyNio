@@ -143,6 +143,7 @@ SEULS = {"essai_demarrage_etale_217.py", "essai_conversation_integration.py", "e
          "essai_audio_pertes_1712.py", "essai_motappel_rapide.py",
          "essai_controle_parallele_217.py",  # mesure comparative sans concurrence extérieure
          "essai_images_reglages_216.py",  # 34 ouvertures Tk, sans concurrence avec les autres essais
+         "essai_textes_coupes_tous_ecrans.py",  # vraies fenêtres et mesures pour chaque échelle
          "essai_pilotage_fenetre_createur_1812.py",  # démarrage Chrome et mesures de charge au repos
          "essai_discussion.py"}      # 20/12/2026 : animations mesurées en temps réel (veille, survol). Plus bas : 17/12/2026 : mesure un retard de fils avec 3 fils qui calculent : seul, sans gêner les autres
 # 23/12/2026 : cet essai ajoute près de 4 minutes de mesures seulement AFFICHÉES (aucun contrôle n'en dépend). Tous ses contrôles
@@ -393,6 +394,10 @@ def _lancer(commande, delai=420):
         sortie, code, coupe = _recu_avant_coupure(erreur), "délai dépassé", True
     lignes = [l for l in sortie.splitlines() if l.strip()]
     echecs = [l.strip()[:170] for l in lignes if ECHEC.match(l)]
+    if code and not echecs and os.path.basename(commande[-1]) in (
+            "essai_textes_coupes_reglages.py", "essai_textes_coupes_tous_ecrans.py"):
+        # Conserver aussi la mesure lorsque le libellé coupé contient un saut de ligne.
+        echecs = [l.strip()[:170] for l in lignes if l.startswith(("COUPÉ", "ERREUR")) or " » ->" in l]
     trace = [l.strip()[:170] for l in lignes if re.search(r"Traceback|^\w*Error:|^\w+Exception:", l)]
     bilan = next((l.strip() for l in reversed(lignes) if re.search(r"\d+\s*/\s*\d+|réussi|BON|OK|erreurs?|ÉCHEC|ECHEC|PROBLEME", l)), "")
     if coupe:                                  # jamais la dernière ligne « réussie » comme bilan d'un essai coupé
@@ -504,8 +509,18 @@ def _compiler_224(f, dossier_provisoire, reutiliser=True):
     mode = py_compile.PycInvalidationMode.CHECKED_HASH
     sortie = importlib.util.cache_from_source(f)
     cache = os.path.dirname(sortie)
+    chemin = os.path.abspath(cache)
+    if os.name == "nt" and "~" in chemin and reutiliser and not sys.pycache_prefix:
+        # Windows donne parfois TEMP sous forme courte (8.3). Développer uniquement
+        # les noms du dossier existant, sans suivre les liens ni les jonctions.
+        import ctypes
+        parent, dernier = os.path.split(chemin)
+        long = ctypes.create_unicode_buffer(32768)
+        taille = ctypes.windll.kernel32.GetLongPathNameW(parent, long, len(long))
+        if 0 < taille < len(long):
+            chemin = os.path.join(long.value, dernier)
     if (reutiliser and not sys.pycache_prefix
-            and os.path.normcase(os.path.realpath(cache)) == os.path.normcase(os.path.abspath(cache))
+            and os.path.normcase(os.path.realpath(cache)) == os.path.normcase(chemin)
             and not os.path.islink(sortie)):
         try:
             return py_compile.compile(f, cfile=sortie, doraise=True, invalidation_mode=mode)

@@ -3543,7 +3543,6 @@ def _construire():
     # petit écran : les lignes du menu sont plus basses, pour que « Mode : Essentiel / Avancé » reste visible sans défiler
     PETIT = int(racine.winfo_screenheight() * 0.82) < px(640)
     HL = px(28) if PETIT else px(33)       # (1.84 : petit écran : lignes basses et pas de titres de familles)
-    YL = HL // 2
     for nom, fonction in pages:
         if nom in DEBUTS_FAMILLE and not PETIT:
             tk.Label(menu, text=FAMILLES[nom], bg=FOND, fg=DISCRET, font=(HUD, 8), anchor="w",
@@ -3559,12 +3558,18 @@ def _construire():
             premier, _, reste = nom.partition(" ")
             lib = tk.Label(ligne_menu, text=premier + "\n" + reste, anchor="w", justify="left", bg=FOND, fg=DISCRET,
                            font=("Segoe UI", 9), width=11)
-            hauteur_nom = px(34)
+            # Le nombre de pixels nécessaire à deux lignes varie avec la police et le zoom.
+            # Seule cette entrée grandit sur un écran peu haut, sans réduire la taille du texte.
+            hauteur_nom = lib.winfo_reqheight()
         else:
             lib = tk.Label(ligne_menu, text=LIBELLES.get(nom, nom), anchor="w", bg=FOND, fg=DISCRET, font=("Segoe UI", 11), width=11)
             hauteur_nom = px(24)
-        ligne_menu.create_window(px(30), YL, window=ic)
-        ligne_menu.create_window(px(52), YL, window=lib, anchor="w", width=px(108), height=min(hauteur_nom, HL - px(2)))
+        hauteur_ligne = max(HL, hauteur_nom + px(2))
+        if hauteur_ligne != HL:
+            ligne_menu.configure(height=hauteur_ligne)
+        centre_ligne = hauteur_ligne // 2
+        ligne_menu.create_window(px(30), centre_ligne, window=ic)
+        ligne_menu.create_window(px(52), centre_ligne, window=lib, anchor="w", width=px(108), height=hauteur_nom)
         for w in (ligne_menu, ic, lib):
             w.bind("<Button-1>", lambda e, n=nom, f=fonction: montrer(n, f))
             w.bind("<Enter>", lambda e, n=nom: rubrique_de(courant["nom"]) != n and style_ligne(n, False, True))
@@ -3745,7 +3750,7 @@ def _construire():
             # Le témoin de connexion reste distinct du contour de sélection et du focus clavier.
             if absent and courant.get("nom") != "Assistants":
                 if not lueur["menu"]:
-                    x, y = px(10), YL
+                    x, y = px(10), int(lm.cget("height")) // 2
                     r = px(3)
                     lm.create_oval(x-r, y-r, x+r, y+r, outline="", tags="lueurm")
                     lueur["menu"] = True
