@@ -32,30 +32,40 @@ Un réacteur animé, toujours visible dans un coin de l'écran, montre ce qu'il 
 
 ## La fenêtre de réglages
 
-Tout se règle sans toucher à un fichier : clic droit sur le réacteur puis « Réglages… », ou « **Jarvis, ouvre les réglages** ». Chaque changement s'applique en direct, avec un aperçu du réacteur. Les réglages sont rangés en 10 catégories (Accueil, Assistants IA, Mémoire, Voix et son, Apparence, Personnes, Vie privée, Mon PC, Aide, À propos), avec une barre de recherche, un mode Essentiel (par défaut) ou Avancé, et se parcourent aussi au clavier (Tab, flèches, Entrée).
+Pour accéder aux réglages, fais un clic droit sur le réacteur et choisis « Réglages… », ou dis « **Jarvis, ouvre les réglages** ». Les changements s’affichent directement avec un aperçu du réacteur. Depuis la 2.24, huit rubriques regroupent les pages. Pour trouver une option, tape « micro » ou « agenda » dans la recherche à gauche. Toutes les correspondances restent accessibles. Tu peux aussi naviguer avec Tab, les flèches et Entrée, en mode Essentiel ou Avancé.
+
+<p align="center"><img src="docs/reglages_accueil.png" alt="Accueil et recherche dans les réglages" width="49%"> <img src="docs/reglages_comptes.png" alt="Comptes et maison, agenda et messagerie" width="49%"></p>
 
 <p align="center">
 <img src="docs/reglages_apparence.png" alt="Réglages, Apparence : thèmes, la nuit, taille du réacteur, ancien ou nouveau réacteur" width="49%">
 <img src="docs/reglages_apparence_graphite.png" alt="Réglages avec le thème Graphite : graphite et bleu nuit, accent cyan" width="49%">
 <img src="docs/reglages_son.png" alt="Réglages : bips, voix, vitesse et sensibilité du micro" width="49%">
-<img src="docs/reglages_profils.png" alt="Réglages, Personnes : un profil par personne du foyer, mode enfant, agenda et boîte mail" width="49%">
+<img src="docs/reglages_profils.png" alt="Réglages, Personnes : un profil par personne du foyer, mode enfant" width="49%">
 <img src="docs/reglages_aide.png" alt="Réglages, Aide : écrire au créateur, ses réponses et le tchat" width="49%">
 <img src="docs/reglages_assistants.png" alt="Réglages, Assistants : Gemini gratuit pour commencer, Claude comme assistant principal" width="49%">
-<img src="docs/reglages_a_propos.png" alt="Réglages, onglet À propos : la version, les mises à jour et la désinstallation" width="49%">
+<img src="docs/reglages_a_propos.png" alt="Réglages, Aide → À propos : la version, les mises à jour et la désinstallation" width="49%">
 </p>
 
-- **Accueil** : les deux essentiels (son cerveau, les assistants IA, et sa mémoire), puis toutes les catégories.
-- **Assistants IA** : relier Claude, l'assistant principal, ou brancher Gemini (gratuit, mais limité) et d'autres assistants de secours.
-- **Mémoire** : ce que Jarvis a retenu, et Obsidian (gratuit) pour lire, corriger et voir sa mémoire en graphique.
-- **Voix et son** : bips, voix d'homme ou de femme, vitesse, micro et mot d'appel, et la conversation vocale (réservée à l'abonnement Claude Pro ou supérieur : voir [Nouveau en 1.70](#nouveau-en-170) et [la démo en vidéo](https://youtu.be/37qGZVvGeFQ)).
-- **Apparence** : thèmes prêts à l'emploi (Vice City, Galaxie, Forêt, Graphite…) ou le tien, la nuit, la taille et la place du réacteur, l'ancien ou le nouveau réacteur (mode léger).
-- **Personnes** : les profils du foyer, le mode enfant, et les comptes (agenda et boîte mail de chaque profil).
-- **Vie privée** : les rapports (rien, technique ou complet), « Voir ce qui partirait », « Effacer mes données », les enregistrements de voix et l'historique. Détail : [ce qui est envoyé, et pourquoi](docs/confidentialite.md).
-- **Mon PC** : démarrage avec Windows, contrôle des boutons des fenêtres, sauvegarde et restauration, « Par défaut », alertes et automatismes, et la santé du PC (diagnostic en un clic).
-- **Aide** : écrire au créateur (signaler un problème, proposer une amélioration, tchat), ses réponses et annonces, et toutes les commandes avec une recherche.
-- **À propos** : la version, les mises à jour, et le bouton « Désinstaller Jarvis… ».
+- **Accueil** donne accès aux assistants IA et à la mémoire de Jarvis, y compris les notes Obsidian.
+- **Voix et son** permet de choisir la voix, sa vitesse, les bips, le micro et le mot d’appel. Les commandes vocales locales fonctionnent sans Claude Pro. Le mode [Conversation vocale](#nouveau-en-170) avec Claude a ses propres conditions d’accès. [Voir la démonstration](https://youtu.be/37qGZVvGeFQ).
+- **Apparence** regroupe les thèmes, les couleurs personnalisées, la taille et la position du réacteur, les effets et le mode nuit.
+- **Comptes et maison** permet de configurer l’agenda, les mails, Telegram et les appareils Home Assistant du profil.
+- **Personnes** regroupe les profils du foyer et le mode enfant.
+- **Vie privée** permet de consulter l’historique, de choisir les rapports transmis et de gérer les enregistrements vocaux. [Voir les données envoyées et leur usage](docs/confidentialite.md).
+- **Mon PC** propose le démarrage avec Windows, les sauvegardes, le mode léger, les alertes, les automatismes et le diagnostic de santé du PC.
+- **Aide** donne accès à l’assistance, au guide des commandes et à « Soutenir Jarvis ». Ouvre « À propos » pour vérifier la version, les mises à jour ou désinstaller Jarvis.
 
 **Rapports et voix à partir de la 2.24** — Pour les demandes ratées, la limite du rapport complet reste de 10 secondes. Elle passe à 20 secondes uniquement si vous confirmez cette durée. Vous pouvez revenir à 10 secondes dans les réglages des rapports. Aucune voix n’est envoyée avec « Technique » ou « Rien ».
+
+## Connecter un téléphone ou une tablette
+
+Garde Jarvis ouvert sur le PC et connecte les deux appareils au même réseau de confiance. Dis « **Jarvis, connecte mon téléphone** » ou « **Jarvis, active la tablette** ». Choisis ton appareil sur le PC et scanne uniquement le code que ton PC vient de générer. Garde ce code privé. En cas d’alerte sur le certificat, arrête-toi si tu ne peux pas en vérifier l’identité.
+
+Sur **iPhone**, ouvre la page dans Safari et choisis **Partager → Sur l’écran d’accueil → Ajouter**. Sur **Android**, suis les étapes proposées par Jarvis. Essaie ensuite « Quelle heure est-il ? ». [Guide détaillé et dépannage](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/wiki/Tablette)
+
+<p align="center"><img src="docs/telephone_association.png" alt="Choix de l’appareil sur le PC" width="60%"> <img src="docs/telephone_224.jpg" alt="Jarvis sur un écran de téléphone simulé" width="21%"></p>
+
+*Démonstration avec un profil fictif et un code sans accès.*
 
 ## Nouveau en 2.24
 
@@ -384,7 +394,7 @@ Jarvis a été réécrit en entier : les mêmes fonctions, un code plus propre e
 
 - **Un réacteur holographique en 3D** : le réacteur devient un globe de verre lumineux posé sur une plateforme holographique, avec des anneaux en orbite, une sphère de fils de lumière qui tourne autour du cœur, et des fenêtres du haut et du bas en verre translucide. L'heure, la date et la météo s'affichent en grand dans les coins. Tout le reste ne change pas : fenêtre de discussion, clic droit, déplacement, jauges, thèmes, mode discret, mode enfant, fêtes, alertes et rappels.
 - **Les PC modestes gardent l'ancien réacteur** : c'est le réglage « Mode léger » (Réglages > Système > Vitesse). Automatique : Jarvis choisit selon la puissance du PC. Toujours : l'ancien réacteur, plus économe. Jamais : le réacteur holographique. Le changement se voit en quelques secondes. En veille, l'animation tourne à 10 images par seconde pour économiser le processeur.
-- **La mémoire de Jarvis dans Obsidian** : si Obsidian est relié (Réglages > Personnes > Comptes), Jarvis range ce qu'il retient dans un dossier « Mémoire de Jarvis » : une note par thème, une note par personne ou chose qu'il connaît, et un journal de ce qu'il apprend chaque jour. La vue graphique d'Obsidian montre toute la toile de ses souvenirs. Ce que tu modifies dans ces notes, il le sait aussitôt. Aide complète : « comment utiliser Obsidian ».
+- **La mémoire de Jarvis dans Obsidian** : si Obsidian est relié (Réglages > Accueil > Mémoire), Jarvis range ce qu'il retient dans un dossier « Mémoire de Jarvis » : une note par thème, une note par personne ou chose qu'il connaît, et un journal de ce qu'il apprend chaque jour. La vue graphique d'Obsidian montre toute la toile de ses souvenirs. Ce que tu modifies dans ces notes, il le sait aussitôt. Aide complète : « comment utiliser Obsidian ».
 - **Une mémoire mieux rangée** : de nouveaux thèmes (films, séries et musique ; voyages et sorties ; jardin ; sport…), et des phrases mieux comprises (« va à la piscine », « tous les samedis », « mes sœurs »).
 - **Corrections tirées des rapports** : plus de plantage quand l'horloge de Windows recule ; si la sortie son change (casque débranché, enceinte Bluetooth), Jarvis la retrouve au lieu de rester muet ; « mise à jour importante » ou « tu peux installer la mise à jour » ne sont plus pris pour un nom de jeu ; « Rocket League » n'est plus confondu avec League of Legends ; sans Internet, Gemini propose une recherche Google ; « je lance la musique du générique » trouve le générique sur YouTube.
 - **Réglages** : la case « Nom » d'un thème personnel se voit bien (le curseur s'y place tout seul), et l'aperçu du réacteur n'apparaît que dans l'onglet Apparence.
@@ -853,7 +863,7 @@ Voir [Jarvis sur la tablette](#jarvis-sur-la-tablette).
 ## Nouveau en 1.26 et 1.27 : désinstallation complète, plusieurs télés, PS5
 
 <p align="center">
-<img src="docs/reglages_a_propos.png" alt="Réglages, onglet À propos : mises à jour et bouton Désinstaller Jarvis" width="49%">
+<img src="docs/reglages_a_propos.png" alt="Réglages, Aide → À propos : mises à jour et bouton Désinstaller Jarvis" width="49%">
 <img src="docs/desinstaller_confirmation.png" alt="Dernière confirmation avant la désinstallation : la liste de tout ce qui sera retiré" width="49%">
 </p>
 
@@ -884,6 +894,8 @@ Voir [Jarvis sur la tablette](#jarvis-sur-la-tablette).
 - Une connexion Internet pendant l'installation, et environ **3 Go** libres sur le disque.
 - Facultatif : un **abonnement Claude** (Pro ou supérieur), pour lui poser toutes tes questions. Sans lui, Jarvis répond aux commandes immédiates : heure, météo, minuteurs, fenêtres, musique.
 - Rien d'autre à payer : la reconnaissance vocale et la voix utilisent des outils gratuits.
+
+**Installation et mise à jour.** Sur un nouveau PC, l’installateur démarre actuellement sur la version stable 2.21. Laisse ensuite Jarvis ouvert et connecté pour recevoir la [mise à jour automatique 2.24](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/tag/v2.24). Vérifie la version dans **Réglages → Aide → À propos**.
 
 ## Installation
 
@@ -943,7 +955,7 @@ Pour avoir la météo de chez toi, dis-lui une fois : « **Jarvis, ma ville est*
 
 **Mettre à jour, réparer, ajouter Claude ou désinstaller :** relance le même fichier. Une copie est aussi rangée dans `C:\Jarvis` (touche Windows + R, tape `C:\Jarvis`, puis Entrée). Un menu te propose de mettre à jour, de désinstaller, ou d'ajouter Claude s'il manque. Pour ajouter Claude, tu peux aussi dire « Jarvis, ouvre les réglages » et aller dans l'onglet « Assistants ». La mise à jour garde tes réglages, sa mémoire et tes rappels.
 
-<a id="desinstaller"></a>**Désinstaller :** dans les réglages de Jarvis, onglet « À propos », clique sur « Désinstaller Jarvis… » (ou relance l'installateur et choisis « Désinstaller »). Une première fenêtre te demande quoi faire de tes fichiers personnels (réglages, profils et voix, mémoire, rappels, notes, listes) : les garder dans un dossier « Jarvis - fichiers personnels » sur le Bureau, ou les supprimer, avec si tu veux une copie compressée. Une dernière fenêtre liste tout ce qui va être retiré : le dossier de Jarvis, ses raccourcis (Bureau et démarrage de Windows), son repère dans le registre, ses fichiers temporaires, ainsi que Python, Claude Code et les composants Microsoft Visual C++. Ces trois derniers sont cochés d'office : **décoche ceux que tu utilises pour autre chose**. Rien n'est supprimé tant que tu n'as pas écrit « confirmer ». Si tu réinstalles Jarvis plus tard, l'installateur te propose de reprendre les fichiers gardés.
+<a id="desinstaller"></a>**Désinstaller :** dans **Réglages → Aide → À propos**, clique sur « Désinstaller Jarvis… » (ou relance l'installateur et choisis « Désinstaller »). Une première fenêtre te demande quoi faire de tes fichiers personnels (réglages, profils et voix, mémoire, rappels, notes, listes) : les garder dans un dossier « Jarvis - fichiers personnels » sur le Bureau, ou les supprimer, avec si tu veux une copie compressée. Une dernière fenêtre liste tout ce qui va être retiré : le dossier de Jarvis, ses raccourcis (Bureau et démarrage de Windows), son repère dans le registre, ses fichiers temporaires, ainsi que Python, Claude Code et les composants Microsoft Visual C++. Ces trois derniers sont cochés d'office : **décoche ceux que tu utilises pour autre chose**. Rien n'est supprimé tant que tu n'as pas écrit « confirmer ». Si tu réinstalles Jarvis plus tard, l'installateur te propose de reprendre les fichiers gardés.
 
 **Alerte antivirus** — Ne force pas l’installation. Note le nom de la détection et demande de l’aide sans partager tes données personnelles.
 
@@ -1045,7 +1057,7 @@ Jarvis crée aussi ses propres fichiers au fil de l'usage (mémoire, rappels, no
 - Diagnostic : « Jarvis, fais un diagnostic » vérifie le micro, le haut-parleur, la reconnaissance vocale, Claude, la connexion et le disque (aussi dans les réglages : Mon PC, partie Santé). Après un plantage, il dit au redémarrage ce qui s'est passé.
 - Vidéos des enfants en français seulement (YouTube Kids), réglable dans les réglages : Personnes, partie Profils.
 - Premiers pas : après une nouvelle installation, Jarvis fait connaissance pendant les premières conversations, une question à la fois (couleurs, et la voix, le tutoiement ou la ville s'ils n'ont pas été donnés à l'installation), puis présente ce qu'il sait faire.
-- Mises à jour : au démarrage, Jarvis regarde s'il existe une nouvelle version sur GitHub. S'il en trouve une, il te le dit à ta demande suivante et te demande s'il peut l'installer ; il ne fait rien sans ton « oui ». Tes réglages, ta mémoire, tes rappels et tes listes sont gardés. Aussi à la voix : « Jarvis, cherche les mises à jour », « mets-toi à jour », « quelle est ta version ? ». Seules les mises à jour importantes s'installent sans question, après une minute sans aucune demande (cinq minutes après une demande d'une tablette) : Jarvis le dit à voix haute, puis redémarre.
+- Jarvis vérifie les mises à jour au démarrage. Il demande ton accord pour les versions facultatives. Une mise à jour obligatoire comme la 2.24 s’installe automatiquement lorsque les conditions le permettent. Dis « Jarvis, cherche les mises à jour » ou « Jarvis, quelle est ta version ? ». Tes réglages, ta mémoire, tes rappels et tes listes sont conservés.
 - Carburants : « combien coûte le gazole ? », « le prix du sans-plomb 98 » : la station la moins chère près de ta ville (prix officiels). « Mon carburant, c'est le gazole » pour ne plus le préciser.
 - Vacances et jours fériés : « c'est quand les prochaines vacances ? », « c'est quand la rentrée ? », « est-ce que demain est férié ? » (la zone scolaire est retrouvée à partir de ta ville).
 - Éphéméride : « qu'est-ce qui s'est passé un jour comme aujourd'hui ? ».
@@ -1097,7 +1109,7 @@ Les certificats et clés d'association restent sur ton PC (dossier `tele` et Ges
 ## Jarvis sur la tablette
 
 1. Sur le PC : « **Jarvis, active la tablette** » (ou « … pour Léo », le prénom du profil qui s'ouvrira par défaut). Un QR code s'affiche ; « Jarvis, montre le QR code de la tablette » le réaffiche.
-2. Sur la tablette : vise le QR code avec l'appareil photo, ouvre le lien et accepte l'avertissement de sécurité (le certificat est fabriqué par ton Jarvis, il n'est connu de personne d'autre).
+2. Scanne le code privé généré sur ton PC et vérifie que la page correspond à celui-ci. Si tu ne peux pas vérifier un avertissement de sécurité, interromps la connexion.
 3. La page propose l'application Android : « Télécharger et installer » (Android demande d'autoriser l'installation), puis « Ouvrir dans l'application ». Sur une tablette qui n'est pas sous Android, la page s'utilise dans le navigateur.
 4. **Codes des adultes** : pendant les 10 minutes qui suivent l'affichage du QR code, chaque adulte choisit son code à 4 chiffres sur la tablette. Ensuite, « Changer mon code » dans la roue des réglages demande l'ancien.
 
@@ -1106,6 +1118,8 @@ Le PC doit être allumé, avec Jarvis lancé ; Windows demande une fois d'autori
 La roue des réglages : profil, volume, écoute permanente, mode silencieux, mode nuit, nouvelle conversation, couleurs, code, mise à jour, à propos, désinstallation. « Jarvis, désactive la tablette », sur le PC, referme l'accès et jette la clé secrète.
 
 Loin de la maison, la tablette peut joindre Jarvis par le VPN de ta box (WireGuard sur une Freebox récente, par exemple), comme si elle était sur ton Wi-Fi.
+
+<p align="center"><img src="docs/tablette_224.jpg" alt="Accueil de Jarvis 2.24 sur une tablette simulée" width="300"></p>
 
 ## Alertes météo
 

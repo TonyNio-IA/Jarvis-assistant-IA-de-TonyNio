@@ -34,30 +34,40 @@ An animated reactor sits in a corner of the screen and shows what Jarvis is doin
 
 ## The settings window
 
-Everything can be set without editing a file: right-click the reactor then « Réglages… », or say « **Jarvis, ouvre les réglages** ». Every change applies live, with a preview of the reactor. Settings are grouped in 10 categories (Accueil, Assistants IA, Mémoire, Voix et son, Apparence, Personnes, Vie privée, Mon PC, Aide, À propos), with a search bar, an Essential (default) or Advanced mode, and can be browsed with the keyboard (Tab, arrows, Enter).
+To open settings, right-click the reactor and select “Réglages…” or say “**Jarvis, ouvre les réglages**”. Changes appear immediately, with a preview of the reactor. Starting with 2.24, eight sections group the settings pages. Type “micro” or “agenda” in the search box on the left to see all matches. Use Tab, the arrow keys and Enter to navigate in Essential or Advanced mode.
+
+<p align="center"><img src="docs/reglages_accueil.png" alt="Home and settings search" width="49%"> <img src="docs/reglages_comptes.png" alt="Calendar and email accounts" width="49%"></p>
 
 <p align="center">
 <img src="docs/reglages_apparence.png" alt="Settings, Appearance: themes, night, reactor size, old or new reactor" width="49%">
 <img src="docs/reglages_apparence_graphite.png" alt="Settings with the Graphite theme: graphite and midnight blue, cyan accent" width="49%">
 <img src="docs/reglages_son.png" alt="Settings: beeps, voice, speed and microphone sensitivity" width="49%">
-<img src="docs/reglages_profils.png" alt="Settings, People: one profile per household member, child mode, calendar and mailbox" width="49%">
+<img src="docs/reglages_profils.png" alt="Settings, People: one profile per household member, child mode" width="49%">
 <img src="docs/reglages_aide.png" alt="Settings, Help: write to the creator, his answers and the chat" width="49%">
 <img src="docs/reglages_assistants.png" alt="Settings, Assistants: free Gemini to start, Claude as the main assistant" width="49%">
-<img src="docs/reglages_a_propos.png" alt="Settings, About tab: version, updates and uninstall" width="49%">
+<img src="docs/reglages_a_propos.png" alt="Settings, Help → About: version, updates and uninstall" width="49%">
 </p>
 
-- **Accueil** (home): the two essentials (its brain, the AI assistants, and its memory), then every category.
-- **Assistants IA** (AI assistants): link Claude, the main assistant, or connect Gemini (free but limited) and other backup assistants.
-- **Mémoire** (memory): what Jarvis remembers, and Obsidian (free) to read, correct and see its memory as a graph.
-- **Voix et son** (voice and sound): beeps, male or female voice, speed, microphone and wake word, and voice conversation (requires a Claude Pro subscription or higher: see [New in 1.70](#new-in-170) and [the video demo (in French)](https://youtu.be/37qGZVvGeFQ)).
-- **Apparence** (appearance): ready-made themes (Vice City, Galaxy, Forest, Graphite…) or your own, night, size and position of the reactor, old or new reactor (light mode).
-- **Personnes** (people): household profiles, child mode, and accounts (each profile's calendar and mailbox).
-- **Vie privée** (privacy): reports (nothing, technical or full), see what would be sent, erase my data, voice recordings and history. Details (in French): [what is sent, and why](docs/confidentialite.md).
-- **Mon PC** (my PC): start with Windows, window-button control, backup and restore, reset, alerts and automations, and PC health (one-click check).
-- **Aide** (help): write to the creator (report a problem, suggest an improvement, chat), his answers and announcements, and every command with search.
-- **À propos** (about): the version, updates, and the « Désinstaller Jarvis… » (uninstall) button.
+- **Accueil** (Home) gives you access to your AI assistants and Jarvis’s memory, including Obsidian notes.
+- **Voix et son** (Voice and sound) lets you choose a voice, speaking speed, beeps, microphone and wake word. Local voice commands work without Claude Pro. [Voice conversation](#new-in-170) with Claude has separate access requirements. [Watch the demo in French](https://youtu.be/37qGZVvGeFQ).
+- **Apparence** (Appearance) groups themes, custom colors, reactor size and position, effects and night mode.
+- **Comptes et maison** (Accounts and home) lets you set up the calendar, email, Telegram and Home Assistant devices for the profile.
+- **Personnes** (People) groups household profiles and child mode.
+- **Vie privée** (Privacy) lets you review your history, choose which reports to send and manage voice recordings. [See which data is sent and why, in French](docs/confidentialite.md).
+- **Mon PC** (My PC) covers startup with Windows, backups, light mode, alerts, automations and PC health checks.
+- **Aide** (Help) takes you to support, the voice command guide and “Soutenir Jarvis”. Open “À propos” to check the version, manage updates or uninstall Jarvis.
 
 **Reports and voice from 2.24** — The full report keeps the 10-second limit for failed requests unless you explicitly accept 20 seconds. You can switch back to 10 seconds in report settings. Technical reports and “None” never send voice clips.
+
+## Connect a phone or tablet
+
+Keep your PC awake with Jarvis running. Use the same trusted local network. Say “**Jarvis, connecte mon téléphone**” for a phone or “**Jarvis, active la tablette**” for a tablet. Scan only the private code on your own PC. If you cannot verify a certificate warning, stop.
+
+On **iPhone**, open the page in Safari and select **Share → Add to Home Screen → Add**. On **Android**, follow the guide on your PC. Try “Quelle heure est-il ?”. [Setup and troubleshooting in French](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/wiki/Tablette)
+
+<p align="center"><img src="docs/telephone_association.png" alt="Choose a device on your PC" width="56%"> <img src="docs/telephone_224.jpg" alt="Phone preview" width="17%"> <img src="docs/tablette_224.jpg" alt="Tablet preview" width="23%"></p>
+
+*Simulated mobile screens with a sample profile and a nonfunctional QR code.*
 
 ## New in 2.24
 
@@ -386,7 +396,7 @@ Jarvis has been rewritten from top to bottom: the same features, cleaner and fas
 
 - **A holographic 3D reactor**: the reactor becomes a glowing glass globe standing on a holographic platform, with orbiting rings, a sphere of light threads turning around the core, and translucent glass top and bottom windows. Time, date and weather are shown large in the corners. Everything else is unchanged: chat window, right-click, moving, gauges, themes, discreet mode, child mode, holidays, alerts and reminders.
 - **Modest PCs keep the old reactor**: this is the "Mode leger" setting (Settings > System > Speed). Automatic: Jarvis chooses from the PC's power. Always: the old, lighter reactor. Never: the holographic reactor. The change shows within a few seconds. When idle, the animation runs at 10 frames per second to save the processor.
-- **Jarvis's memory in Obsidian**: if Obsidian is linked (Settings > People > Accounts), Jarvis files what he remembers in a "Memoire de Jarvis" folder: one note per theme, one note per person or thing he knows, and a daily journal of what he learns. Obsidian's graph view shows the whole web of his memories. Whatever you change in these notes, he knows at once. Full help: "comment utiliser Obsidian".
+- **Jarvis's memory in Obsidian**: if Obsidian is linked (Settings > Home > Memory), Jarvis files what he remembers in a "Memoire de Jarvis" folder: one note per theme, one note per person or thing he knows, and a daily journal of what he learns. Obsidian's graph view shows the whole web of his memories. Whatever you change in these notes, he knows at once. Full help: "comment utiliser Obsidian".
 - **Better organised memory**: new themes (films, series and music; trips and outings; garden; sport...), and better understood sentences.
 - **Fixes from the reports**: no more crash when the Windows clock goes back; if the sound output changes (headset unplugged, Bluetooth speaker), Jarvis finds it again instead of staying silent; "mise a jour importante" or "tu peux installer la mise a jour" are no longer taken for a game name; "Rocket League" is no longer confused with League of Legends; without Internet, Gemini offers a Google search; a cartoon opening theme is found on YouTube.
 - **Settings**: the "Name" box of a custom theme is clearly visible (the cursor goes there by itself), and the reactor preview only appears in the Appearance tab.
@@ -827,7 +837,7 @@ Jarvis adapts to what you use, instead of requiring Chrome and iCloud.
 ## New in 1.26 and 1.27: full uninstall, several TVs, PS5
 
 <p align="center">
-<img src="docs/reglages_a_propos.png" alt="Settings, About tab: updates and the Uninstall Jarvis button" width="49%">
+<img src="docs/reglages_a_propos.png" alt="Settings, Help → About: updates and the Uninstall Jarvis button" width="49%">
 <img src="docs/desinstaller_confirmation.png" alt="Last confirmation before uninstalling: the list of everything that will be removed" width="49%">
 </p>
 
@@ -858,6 +868,8 @@ Jarvis adapts to what you use, instead of requiring Chrome and iCloud.
 - An Internet connection during setup, and about **3 GB** of free disk space.
 - Optional: a **Claude subscription** (Pro or higher), to ask it anything. Without it, Jarvis answers the instant commands: time, weather, timers, windows, music.
 - Nothing else to pay for: speech recognition and the voice use free tools.
+
+**Installing and updating.** New PCs currently start on stable version 2.21. Keep Jarvis running and connected to receive the [mandatory 2.24 update](https://github.com/TonyNio-IA/Jarvis-assistant-IA-de-TonyNio/releases/tag/v2.24). Check the version under **Réglages → Aide → À propos**.
 
 ## Installation
 
@@ -913,7 +925,7 @@ To get your local weather, say once: "**Jarvis, ma ville est** …" followed by 
 
 **Update, repair, add Claude or uninstall:** run the same file again. A copy is also kept in `C:\Jarvis` (Windows key + R, type `C:\Jarvis`, then Enter). A menu lets you update, uninstall, or add Claude if it is missing. Updating keeps your settings, its memory and your reminders.
 
-<a id="uninstall"></a>**Uninstall:** in Jarvis's settings, « À propos » tab, click « Désinstaller Jarvis… » (or run the installer again and choose « Désinstaller »). A first window asks what to do with your personal files (settings, profiles and voices, memory, reminders, notes, lists): keep them in a « Jarvis - fichiers personnels » folder on the desktop, or delete them, with a compressed copy if you wish. A last window lists everything that will be removed: the Jarvis folder, its shortcuts (desktop and Windows startup), its registry marker, its temporary files, plus Python, Claude Code and the Microsoft Visual C++ components. These last three are ticked by default: **untick the ones you use for something else**. Nothing is deleted until you type « confirmer ». If you install Jarvis again later, the installer offers to restore the kept files.
+<a id="uninstall"></a>**Uninstall:** under **Réglages → Aide → À propos**, click « Désinstaller Jarvis… » (or run the installer again and choose « Désinstaller »). A first window asks what to do with your personal files (settings, profiles and voices, memory, reminders, notes, lists): keep them in a « Jarvis - fichiers personnels » folder on the desktop, or delete them, with a compressed copy if you wish. A last window lists everything that will be removed: the Jarvis folder, its shortcuts (desktop and Windows startup), its registry marker, its temporary files, plus Python, Claude Code and the Microsoft Visual C++ components. These last three are ticked by default: **untick the ones you use for something else**. Nothing is deleted until you type « confirmer ». If you install Jarvis again later, the installer offers to restore the kept files.
 
 **Antivirus alert** — Stop the installation. Note the detection name and ask for help without sharing personal information.
 
@@ -975,7 +987,7 @@ The commands below are the French phrases Jarvis understands, with their meaning
 - Videos: « avance de 30 secondes ». One app's volume: « baisse le son de Chrome ».
 - Browser by voice: « cherche des recettes sur YouTube », « clique sur Connexion », « clique sur la deuxième vidéo », « clique sur le premier résultat », « fais défiler », « reviens en arrière », « lis-moi cette page », « résume cette page ».
 - Windows: dark or light mode, Bluetooth on or off, screen brightness (on screens that allow it from Windows).
-- Jarvis on a tablet or phone at home: « active la tablette » shows a QR code; scan it with the tablet, accept the security warning (the certificate is made by your Jarvis), then install the Android app the page offers (or use the page in the browser). During the 10 minutes after the QR code is shown, each adult chooses a 4-digit code on the tablet. Jarvis answers on the tablet in writing and aloud, opens the tablet's apps and runs searches, but performs no action on the PC or the house. « désactive la tablette » closes the access. Away from home, the tablet can reach Jarvis through your router's VPN (WireGuard on a recent Freebox, for example).
+- Jarvis on a tablet or phone at home: « active la tablette » shows a QR code; scan it with the tablet, stop if you cannot verify the certificate. Otherwise, install the Android app the page offers (or use the page in the browser). During the 10 minutes after the QR code is shown, each adult chooses a 4-digit code on the tablet. Jarvis answers on the tablet in writing and aloud, opens the tablet's apps and runs searches, but performs no action on the PC or the house. « désactive la tablette » closes the access. Away from home, the tablet can reach Jarvis through your router's VPN (WireGuard on a recent Freebox, for example).
 - Night mode, only when you ask for it (« active le mode nuit »): answers are written in the chat panel above the reactor, with no voice or beep (reminders still ring). It stays on, even after a restart, until « désactive le mode nuit ». Fixed hours are possible in `config.json`: `"mode_nuit": {"debut": 22, "fin": 7}`.
 - Voice: a female voice (« prends une voix de femme »), faster or slower speech. « Qu'est-ce que tu sais faire ? » lists the commands.
 
@@ -1002,7 +1014,7 @@ The commands below are the French phrases Jarvis understands, with their meaning
 - Display: Vice City sunset colours when idle, a compact gauges-only strip after 35 s, gauge icons, a light glint running around the panels and the reactor, the reactor dances with music, looks towards the mouse, dims at night, and celebrates midnight and your birthday.
 
 **New in 1.21: updates**
-- At startup, Jarvis checks GitHub for a new version. If there is one, it tells you at your next request and asks whether to install it; nothing happens without your « oui ». Your settings, memory, reminders and lists are kept. By voice too: « Jarvis, cherche les mises à jour », « mets-toi à jour », « quelle est ta version ? ».
+- Jarvis checks for updates at startup. Optional updates require your consent. Mandatory updates such as 2.24 install automatically when conditions allow. Say “Jarvis, cherche les mises à jour” or “Jarvis, quelle est ta version ?”. Your settings, memory, reminders and lists are kept.
 - Night mode now turns on only when you ask for it, no longer at fixed hours.
 
 **Mails, only when you ask** (« est-ce que j'ai des nouveaux mails ? », « lis-moi mes mails », « lis-moi le premier mail »)
